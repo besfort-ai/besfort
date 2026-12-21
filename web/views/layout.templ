@@ -1,0 +1,65 @@
+package views
+
+// Page is what every page needs from the server.
+type Page struct {
+	Title  string
+	Stage  string // local, dev, test, prod
+	Assets Assets
+}
+
+// Assets holds the cache-busted paths of the static files.
+type Assets struct {
+	CSS  string
+	HTMX string
+	App  string
+}
+
+templ layout(p Page, user *User) {
+	<!DOCTYPE html>
+	<html lang="en" class="h-full">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<meta name="color-scheme" content="light"/>
+			<meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false,"selfRequestsOnly":true}'/>
+			<title>{ p.Title } · Besfort</title>
+			<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"/>
+			<link rel="stylesheet" href={ p.Assets.CSS }/>
+			<script src={ p.Assets.HTMX } defer></script>
+			<script src={ p.Assets.App } defer></script>
+		</head>
+		<body class="min-h-full bg-paper text-ink antialiased">
+			<header class="border-b border-line border-t-4 border-t-lime bg-white">
+				<div class="mx-auto flex max-w-6xl items-center gap-4 px-6 py-3">
+					<a href="/" class="flex items-center" aria-label="Besfort home">
+						<img src="/static/logo.svg" alt="Besfort" width="122" height="32" class="h-8 w-auto"/>
+					</a>
+					if p.Stage != "prod" {
+						<span class="rounded-full bg-amber/20 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-amber-ink" title="Not production. Test data only.">{ p.Stage }</span>
+					}
+					<div class="ml-auto flex items-center gap-3">
+						if user != nil {
+							<span class="hidden text-sm text-mute sm:inline">{ user.TenantName }</span>
+							<details class="relative">
+								<summary class="flex cursor-pointer list-none items-center gap-2 rounded-lg px-2 py-1 hover:bg-paper">
+									<span class="grid size-8 place-items-center rounded-full bg-ink text-sm font-semibold text-white">{ user.Initials() }</span>
+									<span class="text-sm font-medium">{ user.Name }</span>
+								</summary>
+								<div class="absolute right-0 z-10 mt-2 w-64 rounded-xl border border-line bg-white p-3 shadow-lg">
+									<p class="truncate text-sm font-medium">{ user.Email }</p>
+									<p class="mt-0.5 text-xs text-mute">{ user.RoleLabel() } at { user.TenantName }</p>
+									<form method="post" action="/signout" class="mt-3">
+										<button type="submit" class="w-full rounded-lg border border-line px-3 py-2 text-left text-sm hover:border-ink">Sign out</button>
+									</form>
+								</div>
+							</details>
+						}
+					</div>
+				</div>
+			</header>
+			<main class="mx-auto max-w-6xl px-6 py-8">
+				{ children... }
+			</main>
+		</body>
+	</html>
+}

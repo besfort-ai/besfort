@@ -1,0 +1,16 @@
+/* Colours and type. Light theme only. Lime is for filled shapes, never for text. */
+@theme {
+  --color-ink: #0a0a0a;
+  --color-paper: #f2f2ee;
+  --color-line: #dcdcd4;
+  --color-mute: #4a4a45;
+  --color-lime: #c6f432;
+  --color-lime-hover: #b5e31f;
+  --color-lime-line: #5f7a00; /* lime dark enough for thin lines and focus rings */
+  --color-amber: #f5a524;
+  --color-amber-ink: #8a5200;
+  --color-red: #c4281c;
+  --font-sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: Sora, Inter, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}

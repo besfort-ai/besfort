@@ -1,0 +1,178 @@
+// Package server wires the portal's HTTP routes and middleware.
+package server
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io/fs"
+	"log/slog"
+	"net"
+	"net/http"
+	"time"
+
+	"github.com/a-h/templ"
+
+	"github.com/besfort-ai/besfort/internal/auth"
+	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/store"
+	"github.com/besfort-ai/besfort/web"
+	"github.com/besfort-ai/besfort/web/views"
+)
+
+// Store is what the handlers need from the database.
+type Store interface {
+	Ping(ctx context.Context) error
+	UpsertUser(ctx context.Context, id store.Identity) (store.User, error)
+	CreateSession(ctx context.Context, u store.User) (string, time.Time, error)
+	UserBySession(ctx context.Context, token string) (store.User, error)
+	RevokeSession(ctx context.Context, token string) error
+	SaveLoginState(ctx context.Context, ls store.LoginState) (string, error)
+	TakeLoginState(ctx context.Context, state string) (store.LoginState, error)
+}
+
+// Server is the portal.
+type Server struct {
+	cfg       config.Config
+	store     Store
+	providers map[string]auth.Provider
+	order     []string
+	log       *slog.Logger
+	assets    views.Assets
+	static    http.Handler
+	version   string
+}
+
+// New builds the server. providers are shown in the given order.
+func New(cfg config.Config, st Store, log *slog.Logger, version string, providers ...auth.Provider) (*Server, error) {
+	sub, err := fs.Sub(web.Static, "static")
+	if err != nil {
+		return nil, err
+	}
+	s := &Server{
+		cfg:       cfg,
+		store:     st,
+		providers: map[string]auth.Provider{},
+		log:       log,
+		static:    http.StripPrefix("/static/", http.FileServerFS(sub)),
+		version:   version,
+	}
+	for _, p := range providers {
+		s.providers[p.ID()] = p
+		s.order = append(s.order, p.ID())
+	}
+	s.assets = views.Assets{
+		CSS:  assetURL(sub, "app.css"),
+		HTMX: assetURL(sub, "htmx-2.0.11.min.js"),
+		App:  assetURL(sub, "app.js"),
+	}
+	return s, nil
+}
+
+// Handler returns the full handler with middleware.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", s.healthz)
+	mux.HandleFunc("GET /readyz", s.readyz)
+	mux.Handle("GET /static/", s.cacheStatic(s.static))
+
+	mux.HandleFunc("GET /{$}", s.home)
+	mux.HandleFunc("GET /signin", s.signInPage)
+	mux.HandleFunc("POST /signin/{provider}", s.startSignIn)
+	mux.HandleFunc("GET /auth/callback/{provider}", s.callback)
+	mux.HandleFunc("POST /signout", s.signOut)
+	if _, ok := s.providers["dev"]; ok {
+		mux.HandleFunc("GET /dev/signin", s.devSignInPage)
+		mux.HandleFunc("POST /dev/signin", s.devSignInPost)
+	}
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		s.problem(w, r, http.StatusNotFound, "Not found", "There is no page at this address.")
+	})
+
+	// Go's own cross-origin check on every unsafe method: blocks login CSRF
+	// and any cross-site form post, without tokens in every form.
+	cop := http.NewCrossOriginProtection()
+	h := cop.Handler(mux)
+	h = s.securityHeaders(h)
+	h = s.recoverer(h)
+	h = s.accessLog(h)
+	return h
+}
+
+func (s *Server) page(title string) views.Page {
+	return views.Page{Title: title, Stage: s.cfg.Stage, Assets: s.assets}
+}
+
+func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, c templ.Component) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	if err := c.Render(r.Context(), w); err != nil {
+		s.log.ErrorContext(r.Context(), "render failed", "err", err)
+	}
+}
+
+func (s *Server) problem(w http.ResponseWriter, r *http.Request, status int, title, msg string) {
+	s.render(w, r, status, views.Problem(s.page(title), title, msg))
+}
+
+func (s *Server) healthz(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, _ = w.Write([]byte("ok " + s.version + "\n"))
+}
+
+// readyz also checks the database, so it can say 503 while healthz says ok.
+func (s *Server) readyz(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	if err := s.store.Ping(ctx); err != nil {
+		s.log.WarnContext(r.Context(), "database not ready", "err", err)
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte("database not reachable\n"))
+		return
+	}
+	_, _ = w.Write([]byte("ready\n"))
+}
+
+func (s *Server) cacheStatic(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("v") != "" {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "public, max-age=300")
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+// assetURL adds a content hash, so a new release never serves a stale file from cache.
+func assetURL(fsys fs.FS, name string) string {
+	b, err := fs.ReadFile(fsys, name)
+	if err != nil {
+		return "/static/" + name
+	}
+	sum := sha256.Sum256(b)
+	return "/static/" + name + "?v=" + hex.EncodeToString(sum[:6])
+}
+
+// isRefusal tells sign-in failures we explain from real errors.
+func isRefusal(err error) (string, bool) {
+	switch {
+	case errors.Is(err, auth.ErrTenantNotAllowed):
+		return "Your organization cannot sign in to this portal.", true
+	case errors.Is(err, auth.ErrNoMFA):
+		return "Microsoft signed you in without multi-factor authentication. Open a private browser window and sign in with a passkey or the Microsoft Authenticator app. If that does not help, ask your admin to require MFA for this app.", true
+	case errors.Is(err, auth.ErrMFAUnknown):
+		return "Microsoft did not say whether you used multi-factor authentication. The person who set up this portal has to add the \"amr\" claim to its app registration.", true
+	}
+	return "", false
+}
+
+func clientIP(r *http.Request) string {
+	if ip, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return ip
+	}
+	return r.RemoteAddr
+}

@@ -1,0 +1,108 @@
+// Package db opens the Postgres pool and runs the migrations.
+package db
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
+	"github.com/pressly/goose/v3/lock"
+
+	"github.com/besfort-ai/besfort/internal/config"
+)
+
+// TokenSource returns a short-lived password, for example an Entra access token.
+type TokenSource func(ctx context.Context) (string, error)
+
+// connectTimeout limits getting a token and, separately, opening a connection. A stopped
+// Azure server swallows packets, and pgxpool finishes a connect in the background even when
+// the caller gave up, so without a short limit hung connects would use up the small pool.
+const connectTimeout = 10 * time.Second
+
+// Open sets up the pool. It does not connect yet, so an error means wrong settings.
+// With cfg.DBAuth "azure", tokens supplies the password for every new connection, so
+// nothing secret is stored anywhere.
+func Open(ctx context.Context, cfg config.Config, tokens TokenSource) (*pgxpool.Pool, error) {
+	var pc *pgxpool.Config
+	var err error
+	switch cfg.DBAuth {
+	case "azure":
+		if tokens == nil {
+			return nil, errors.New("db: azure auth needs a token source")
+		}
+		pc, err = pgxpool.ParseConfig(fmt.Sprintf("host=%s dbname=%s user=%s sslmode=verify-full",
+			quote(cfg.PGHost), quote(cfg.PGDatabase), quote(cfg.PGUser)))
+		if err != nil {
+			return nil, fmt.Errorf("db: %w", err)
+		}
+		pc.BeforeConnect = func(ctx context.Context, cc *pgx.ConnConfig) error {
+			ctx, cancel := context.WithTimeout(ctx, connectTimeout)
+			defer cancel()
+			tok, err := tokens(ctx)
+			if err != nil {
+				return fmt.Errorf("db: get token: %w", err)
+			}
+			cc.Password = tok
+			return nil
+		}
+	default:
+		pc, err = pgxpool.ParseConfig(cfg.DatabaseURL)
+		if err != nil {
+			return nil, fmt.Errorf("db: parse BESFORT_DATABASE_URL: %w", err)
+		}
+	}
+	if pc.ConnConfig.ConnectTimeout == 0 {
+		pc.ConnConfig.ConnectTimeout = connectTimeout
+	}
+	// Small pool, because small Postgres servers allow few connections.
+	pc.MaxConns = 5
+	pc.MaxConnIdleTime = 5 * time.Minute
+	pc.MaxConnLifetime = 50 * time.Minute // Entra tokens live about an hour.
+	return pgxpool.NewWithConfig(ctx, pc)
+}
+
+// Migrate applies every pending migration under one Postgres advisory lock, so two
+// replicas starting at once do not race.
+func Migrate(ctx context.Context, pool *pgxpool.Pool, migrations fs.FS, log *slog.Logger) error {
+	sqlDB := stdlib.OpenDBFromPool(pool)
+	defer func() { _ = sqlDB.Close() }()
+	return migrate(ctx, sqlDB, migrations, log)
+}
+
+func migrate(ctx context.Context, sqlDB *sql.DB, migrations fs.FS, log *slog.Logger) error {
+	locker, err := lock.NewPostgresSessionLocker()
+	if err != nil {
+		return err
+	}
+	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations, goose.WithSessionLocker(locker))
+	if err != nil {
+		return fmt.Errorf("db: migrations: %w", err)
+	}
+	res, err := p.Up(ctx)
+	for _, r := range res {
+		log.Info("migration applied", "migration", r.Source.Version, "file", r.Source.Path, "took", r.Duration.String())
+	}
+	if err != nil {
+		return fmt.Errorf("db: migrate: %w", err)
+	}
+	return nil
+}
+
+func quote(s string) string {
+	b := []byte{'\''}
+	for _, r := range []byte(s) {
+		if r == '\'' || r == '\\' {
+			b = append(b, '\\')
+		}
+		b = append(b, r)
+	}
+	return string(append(b, '\''))
+}

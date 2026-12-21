@@ -1,0 +1,7 @@
+/.cache/
+/besfort-server
+/dist/
+*.test
+*.out
+.env
+.DS_Store

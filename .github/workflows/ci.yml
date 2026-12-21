@@ -1,0 +1,83 @@
+name: ci
+
+on:
+  pull_request:
+    paths-ignore: ["**/*.md", "LICENSE", "cx/LICENSE"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GOLANGCI_LINT_VERSION: 2.16.0
+  GOLANGCI_LINT_SHA256: 9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758
+  GOVULNCHECK_VERSION: v1.11.0
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: make open-core
+      - run: go mod verify
+      - run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - run: go vet ./...
+      - name: Normal database role (superusers skip Row-Level Security)
+        env:
+          PGPASSWORD: ci-only
+        run: |
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE besfort_app LOGIN PASSWORD 'ci-only' NOSUPERUSER NOBYPASSRLS" \
+            -c "CREATE DATABASE besfort_test OWNER besfort_app"
+      - run: go test -race -count=1 ./...
+        env:
+          BESFORT_TEST_DATABASE_URL: postgres://besfort_app:ci-only@localhost:5432/besfort_test?sslmode=disable
+      - name: Builds without the paid folder
+        run: rm -rf cx && go build ./...
+
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: No internal notes in public files
+        run: scripts/wording.sh
+      - name: Generated files are current (templ, Tailwind)
+        run: scripts/generate.sh --check
+      - name: Lint
+        run: |
+          name="golangci-lint-${GOLANGCI_LINT_VERSION}-linux-amd64"
+          curl -sSfL -o "$RUNNER_TEMP/lint.tar.gz" \
+            "https://github.com/golangci/golangci-lint/releases/download/v${GOLANGCI_LINT_VERSION}/${name}.tar.gz"
+          echo "${GOLANGCI_LINT_SHA256}  $RUNNER_TEMP/lint.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/lint.tar.gz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/$name/golangci-lint" run ./...
+      - name: Known vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@"$GOVULNCHECK_VERSION" ./...
+      - name: Licences of every dependency
+        run: scripts/third-party-notices.sh --check
+      - name: Image builds
+        run: docker build -t besfort:ci .

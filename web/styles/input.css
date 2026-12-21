@@ -1,0 +1,12 @@
+/* Portal styles. Colours and type come from the design repo (scripts/update_design.sh). */
+@import "tailwindcss";
+@import "./tokens.css";
+@source "../views";
+
+:root {
+  color-scheme: light;
+}
+
+@view-transition {
+  navigation: auto;
+}

@@ -1,0 +1,191 @@
+package server
+
+import (
+	"errors"
+	"net/http"
+	"net/url"
+	"time"
+
+	"golang.org/x/oauth2"
+
+	"github.com/besfort-ai/besfort/internal/auth"
+	"github.com/besfort-ai/besfort/internal/store"
+	"github.com/besfort-ai/besfort/web/views"
+)
+
+func (s *Server) sessionCookie() string {
+	if s.cfg.SecureCookies() {
+		return "__Host-besfort_session"
+	}
+	return "besfort_session" // local http run: browsers refuse __Host- without https
+}
+
+func (s *Server) stateCookie() string {
+	if s.cfg.SecureCookies() {
+		return "__Host-besfort_signin"
+	}
+	return "besfort_signin"
+}
+
+func (s *Server) setCookie(w http.ResponseWriter, name, value string, expires time.Time) {
+	c := &http.Cookie{ //nolint:gosec // Secure is false only on a local http run (config refuses http elsewhere).
+		Name:     name,
+		Value:    value,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   s.cfg.SecureCookies(),
+		// Lax, not Strict: the return from the identity provider is a cross-site
+		// navigation and must carry the sign-in cookie. Every change is a POST that the
+		// cross-origin check guards.
+		SameSite: http.SameSiteLaxMode,
+	}
+	if value == "" {
+		c.MaxAge = -1
+	} else {
+		c.Expires = expires
+	}
+	http.SetCookie(w, c)
+}
+
+// currentUser returns the signed-in user, or nil.
+func (s *Server) currentUser(r *http.Request) *store.User {
+	c, err := r.Cookie(s.sessionCookie())
+	if err != nil || c.Value == "" {
+		return nil
+	}
+	u, err := s.store.UserBySession(r.Context(), c.Value)
+	if err != nil {
+		if !errors.Is(err, store.ErrNotFound) {
+			s.log.ErrorContext(r.Context(), "session lookup failed", "err", err)
+		}
+		return nil
+	}
+	return &u
+}
+
+func (s *Server) home(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	if u == nil {
+		http.Redirect(w, r, "/signin", http.StatusSeeOther)
+		return
+	}
+	s.render(w, r, http.StatusOK, views.Home(s.page("Home"), viewUser(*u)))
+}
+
+func viewUser(u store.User) views.User {
+	return views.User{Name: u.DisplayName, Email: u.Email, Role: u.Role, TenantName: u.TenantName}
+}
+
+func (s *Server) signInPage(w http.ResponseWriter, r *http.Request) {
+	if s.currentUser(r) != nil {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+	s.renderSignIn(w, r, http.StatusOK, "")
+}
+
+func (s *Server) renderSignIn(w http.ResponseWriter, r *http.Request, status int, problem string) {
+	var opts []views.SignInOption
+	for _, id := range s.order {
+		opts = append(opts, views.SignInOption{ID: id, Label: s.providers[id].Label()})
+	}
+	s.render(w, r, status, views.SignIn(s.page("Sign in"), opts, problem))
+}
+
+// startSignIn stores state, nonce and PKCE verifier, binds the state to this browser with
+// a cookie, and sends the browser to the identity provider.
+func (s *Server) startSignIn(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.providers[r.PathValue("provider")]
+	if !ok {
+		s.problem(w, r, http.StatusNotFound, "Not found", "This sign-in method does not exist.")
+		return
+	}
+	ls := store.LoginState{Provider: p.ID(), Nonce: oauth2.GenerateVerifier(), Verifier: oauth2.GenerateVerifier()}
+	state, err := s.store.SaveLoginState(r.Context(), ls)
+	if err != nil {
+		s.log.ErrorContext(r.Context(), "save login state failed", "err", err)
+		s.renderSignIn(w, r, http.StatusServiceUnavailable, "Sign-in is not available right now. Try again in a minute.")
+		return
+	}
+	s.setCookie(w, s.stateCookie(), state, time.Now().Add(store.LoginTTL))
+	http.Redirect(w, r, p.AuthURL(state, ls.Nonce, ls.Verifier), http.StatusSeeOther)
+}
+
+func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.providers[r.PathValue("provider")]
+	if !ok {
+		s.problem(w, r, http.StatusNotFound, "Not found", "This sign-in method does not exist.")
+		return
+	}
+	q := r.URL.Query()
+	if e := q.Get("error"); e != "" {
+		s.log.WarnContext(r.Context(), "identity provider returned an error", "provider", p.ID(), "error", e)
+		s.renderSignIn(w, r, http.StatusUnauthorized, "Sign-in was stopped or refused. Try again.")
+		return
+	}
+	state := q.Get("state")
+	c, err := r.Cookie(s.stateCookie())
+	s.setCookie(w, s.stateCookie(), "", time.Time{})
+	if err != nil || state == "" || c.Value != state {
+		s.renderSignIn(w, r, http.StatusBadRequest, "This sign-in link is not from this browser or has expired. Try again.")
+		return
+	}
+	ls, err := s.store.TakeLoginState(r.Context(), state)
+	if err != nil || ls.Provider != p.ID() {
+		s.renderSignIn(w, r, http.StatusBadRequest, "This sign-in has expired. Try again.")
+		return
+	}
+	id, err := p.Exchange(r.Context(), q.Get("code"), ls.Verifier, ls.Nonce)
+	if err != nil {
+		if msg, refused := isRefusal(err); refused {
+			s.log.WarnContext(r.Context(), "sign-in refused", "provider", p.ID(), "err", err)
+			s.renderSignIn(w, r, http.StatusForbidden, msg)
+			return
+		}
+		s.log.ErrorContext(r.Context(), "sign-in failed", "provider", p.ID(), "err", err)
+		s.renderSignIn(w, r, http.StatusUnauthorized, "Sign-in failed. Try again.")
+		return
+	}
+	u, err := s.store.UpsertUser(r.Context(), id)
+	if err != nil {
+		s.log.ErrorContext(r.Context(), "save user failed", "err", err)
+		s.renderSignIn(w, r, http.StatusServiceUnavailable, "Sign-in is not available right now. Try again in a minute.")
+		return
+	}
+	token, exp, err := s.store.CreateSession(r.Context(), u)
+	if err != nil {
+		s.log.ErrorContext(r.Context(), "create session failed", "err", err)
+		s.renderSignIn(w, r, http.StatusServiceUnavailable, "Sign-in is not available right now. Try again in a minute.")
+		return
+	}
+	s.log.InfoContext(r.Context(), "signed in", "provider", p.ID(), "tenant", u.TenantID, "user", u.ID, "role", u.Role)
+	s.setCookie(w, s.sessionCookie(), token, exp)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func (s *Server) signOut(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(s.sessionCookie()); err == nil && c.Value != "" {
+		if err := s.store.RevokeSession(r.Context(), c.Value); err != nil {
+			s.log.ErrorContext(r.Context(), "revoke session failed", "err", err)
+		}
+	}
+	s.setCookie(w, s.sessionCookie(), "", time.Time{})
+	http.Redirect(w, r, "/signin", http.StatusSeeOther)
+}
+
+// The dev provider's "identity provider" is this form. Registered only when the dev
+// provider exists, which config allows only on the local stage.
+func (s *Server) devSignInPage(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	s.render(w, r, http.StatusOK, views.DevSignIn(s.page("Dev sign-in"), q.Get("state"), q.Get("nonce")))
+}
+
+func (s *Server) devSignInPost(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
+	code := auth.DevCode(r.PostFormValue("email"), r.PostFormValue("name"), r.PostFormValue("nonce"))
+	v := url.Values{"code": {code}, "state": {r.PostFormValue("state")}}
+	http.Redirect(w, r, "/auth/callback/dev?"+v.Encode(), http.StatusSeeOther)
+}

@@ -1,0 +1,25 @@
+version: "2"
+linters:
+  default: standard
+  enable:
+    - gosec
+    - bodyclose
+    - errorlint
+    - misspell
+    - nolintlint
+    - unconvert
+  settings:
+    misspell:
+      locale: US
+  exclusions:
+    presets:
+      - std-error-handling
+    rules:
+      - path: _test\.go
+        linters: [errcheck, gosec, bodyclose]
+      # templ writes these files.
+      - path: _templ\.go
+        linters: [errcheck, gosec, unconvert]
+formatters:
+  enable:
+    - gofmt

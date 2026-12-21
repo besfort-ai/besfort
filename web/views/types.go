@@ -1,0 +1,52 @@
+// Package views holds the portal pages (templ).
+package views
+
+import (
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+// User is the signed-in person as the pages show them.
+type User struct {
+	Name       string
+	Email      string
+	Role       string
+	TenantName string
+}
+
+// Initials returns up to two letters for the avatar.
+func (u User) Initials() string {
+	var out []rune
+	for _, f := range strings.Fields(u.Name) {
+		r, _ := utf8.DecodeRuneInString(f)
+		if unicode.IsLetter(r) {
+			out = append(out, unicode.ToUpper(r))
+		}
+		if len(out) == 2 {
+			break
+		}
+	}
+	if len(out) == 0 {
+		return "?"
+	}
+	return string(out)
+}
+
+// RoleLabel is the role as a word.
+func (u User) RoleLabel() string {
+	switch u.Role {
+	case "owner":
+		return "Owner"
+	case "approver":
+		return "Approver"
+	default:
+		return "Viewer"
+	}
+}
+
+// SignInOption is one button on the sign-in page.
+type SignInOption struct {
+	ID    string
+	Label string
+}

@@ -1,0 +1,297 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/besfort-ai/besfort/internal/auth"
+	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/store"
+)
+
+// memStore is an in-memory Store for handler tests. The real one is tested against
+// Postgres in internal/store.
+type memStore struct {
+	mu       sync.Mutex
+	users    map[string]store.User // by subject
+	sessions map[string]string     // token -> subject
+	states   map[string]store.LoginState
+	n        int
+	down     bool
+}
+
+func newMem() *memStore {
+	return &memStore{users: map[string]store.User{}, sessions: map[string]string{}, states: map[string]store.LoginState{}}
+}
+
+func (m *memStore) Ping(context.Context) error {
+	if m.down {
+		return errors.New("down")
+	}
+	return nil
+}
+
+func (m *memStore) UpsertUser(_ context.Context, id store.Identity) (store.User, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if u, ok := m.users[id.Subject]; ok {
+		return u, nil
+	}
+	role := "viewer"
+	if len(m.users) == 0 {
+		role = "owner"
+	}
+	m.n++
+	u := store.User{ID: id.Subject, TenantID: "t1", TenantName: id.TenantName, Email: id.Email, DisplayName: id.Name, Role: role}
+	m.users[id.Subject] = u
+	return u, nil
+}
+
+func (m *memStore) CreateSession(_ context.Context, u store.User) (string, time.Time, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.n++
+	tok := "tok" + strings.Repeat("x", m.n)
+	m.sessions[tok] = u.ID
+	return tok, time.Now().Add(time.Hour), nil
+}
+
+func (m *memStore) UserBySession(_ context.Context, tok string) (store.User, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	sub, ok := m.sessions[tok]
+	if !ok {
+		return store.User{}, store.ErrNotFound
+	}
+	return m.users[sub], nil
+}
+
+func (m *memStore) RevokeSession(_ context.Context, tok string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.sessions, tok)
+	return nil
+}
+
+func (m *memStore) SaveLoginState(_ context.Context, ls store.LoginState) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.n++
+	st := "state" + strings.Repeat("y", m.n)
+	m.states[st] = ls
+	return st, nil
+}
+
+func (m *memStore) TakeLoginState(_ context.Context, st string) (store.LoginState, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	ls, ok := m.states[st]
+	if !ok {
+		return store.LoginState{}, store.ErrNotFound
+	}
+	delete(m.states, st)
+	return ls, nil
+}
+
+// refusingProvider stands in for Microsoft and refuses every directory.
+type refusingProvider struct{}
+
+func (refusingProvider) ID() string    { return "microsoft" }
+func (refusingProvider) Label() string { return "Sign in with Microsoft" }
+func (refusingProvider) AuthURL(state, _, _ string) string {
+	return "https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize?state=" + state
+}
+func (refusingProvider) Exchange(context.Context, string, string, string) (store.Identity, error) {
+	return store.Identity{}, auth.ErrTenantNotAllowed
+}
+
+func newTestServer(t *testing.T, providers ...auth.Provider) (*httptest.Server, *memStore) {
+	t.Helper()
+	u, _ := url.Parse("http://localhost:8080")
+	cfg := config.Config{Stage: config.StageLocal, PublicURL: u, DevSignIn: true}
+	st := newMem()
+	srv, err := New(cfg, st, slog.New(slog.NewTextHandler(io.Discard, nil)), "test", providers...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(srv.Handler())
+	t.Cleanup(ts.Close)
+	return ts, st
+}
+
+func client(t *testing.T, follow bool) *http.Client {
+	jar, _ := cookiejar.New(nil)
+	c := &http.Client{Jar: jar}
+	if !follow {
+		c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	}
+	return c
+}
+
+func body(t *testing.T, r *http.Response) string {
+	t.Helper()
+	b, _ := io.ReadAll(r.Body)
+	_ = r.Body.Close()
+	return string(b)
+}
+
+func TestHealthAndHeaders(t *testing.T) {
+	ts, st := newTestServer(t, &auth.Dev{})
+	r, err := http.Get(ts.URL + "/healthz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.StatusCode != 200 || !strings.HasPrefix(body(t, r), "ok test") {
+		t.Fatal("healthz")
+	}
+	csp := r.Header.Get("Content-Security-Policy")
+	for _, want := range []string{"default-src 'none'", "script-src 'self'", "frame-ancestors 'none'"} {
+		if !strings.Contains(csp, want) {
+			t.Errorf("CSP lacks %q: %s", want, csp)
+		}
+	}
+	if strings.Contains(csp, "unsafe") {
+		t.Errorf("CSP must not allow unsafe sources: %s", csp)
+	}
+	if r.Header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Error("nosniff missing")
+	}
+
+	st.down = true
+	r, _ = http.Get(ts.URL + "/readyz")
+	if r.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("readyz with the database down = %d", r.StatusCode)
+	}
+}
+
+func TestHomeNeedsSignIn(t *testing.T) {
+	ts, _ := newTestServer(t, &auth.Dev{})
+	r, err := client(t, false).Get(ts.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.StatusCode != http.StatusSeeOther || r.Header.Get("Location") != "/signin" {
+		t.Fatalf("got %d to %q", r.StatusCode, r.Header.Get("Location"))
+	}
+	r, _ = http.Get(ts.URL + "/nope")
+	if r.StatusCode != 404 {
+		t.Fatalf("unknown page = %d", r.StatusCode)
+	}
+}
+
+// The whole sign-in round trip with the local dev provider: start, provider form,
+// callback, session, home page, sign-out.
+func TestDevSignInRoundTrip(t *testing.T) {
+	ts, st := newTestServer(t, &auth.Dev{})
+	c := client(t, true)
+
+	r, err := c.Get(ts.URL + "/signin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := body(t, r)
+	if !strings.Contains(page, `action="/signin/dev"`) {
+		t.Fatal("sign-in page lacks the dev button")
+	}
+	// Start: the redirect lands on the dev form, which carries state and nonce.
+	r, err = c.Post(ts.URL+"/signin/dev", "application/x-www-form-urlencoded", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	form := body(t, r)
+	state := between(form, `name="state" value="`, `"`)
+	nonce := between(form, `name="nonce" value="`, `"`)
+	if state == "" || nonce == "" {
+		t.Fatalf("dev form lacks state or nonce: %s", form)
+	}
+	r, err = c.PostForm(ts.URL+"/dev/signin", url.Values{"state": {state}, "nonce": {nonce}, "email": {"pat@example.com"}, "name": {"Pat Example"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := body(t, r)
+	if r.Request.URL.Path != "/" || !strings.Contains(home, "Welcome, Pat Example") || !strings.Contains(home, "Owner") {
+		t.Fatalf("expected the home page as owner, got %s: %.300s", r.Request.URL, home)
+	}
+	if len(st.sessions) != 1 {
+		t.Fatal("one session expected")
+	}
+	// The same state cannot be used twice.
+	r, _ = c.Get(ts.URL + "/auth/callback/dev?" + url.Values{"state": {state}, "code": {auth.DevCode("x@y.z", "X", nonce)}}.Encode())
+	if r.StatusCode != http.StatusBadRequest {
+		t.Fatalf("replayed callback = %d", r.StatusCode)
+	}
+	// Sign out ends the session.
+	r, err = c.Post(ts.URL+"/signout", "application/x-www-form-urlencoded", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Request.URL.Path != "/signin" || len(st.sessions) != 0 {
+		t.Fatalf("sign-out: at %s with %d sessions", r.Request.URL.Path, len(st.sessions))
+	}
+}
+
+func TestCallbackNeedsSameBrowser(t *testing.T) {
+	ts, st := newTestServer(t, &auth.Dev{})
+	state, _ := st.SaveLoginState(context.Background(), store.LoginState{Provider: "dev", Nonce: "n", Verifier: "v"})
+	// A different browser (no sign-in cookie) brings a valid state: refused.
+	r, err := client(t, false).Get(ts.URL + "/auth/callback/dev?" + url.Values{"state": {state}, "code": {auth.DevCode("a@b.c", "A", "n")}}.Encode())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.StatusCode != http.StatusBadRequest {
+		t.Fatalf("callback without the sign-in cookie = %d", r.StatusCode)
+	}
+}
+
+func TestRefusedDirectoryShowsMessage(t *testing.T) {
+	ts, _ := newTestServer(t, refusingProvider{})
+	c := client(t, false)
+	r, err := c.Post(ts.URL+"/signin/microsoft", "application/x-www-form-urlencoded", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loc, _ := url.Parse(r.Header.Get("Location"))
+	if loc.Host != "login.microsoftonline.com" {
+		t.Fatalf("redirect to %s", loc)
+	}
+	r, _ = c.Get(ts.URL + "/auth/callback/microsoft?" + url.Values{"state": {loc.Query().Get("state")}, "code": {"c"}}.Encode())
+	if r.StatusCode != http.StatusForbidden || !strings.Contains(body(t, r), "cannot sign in to this portal") {
+		t.Fatalf("refused directory = %d", r.StatusCode)
+	}
+}
+
+func TestCrossSitePostIsBlocked(t *testing.T) {
+	ts, _ := newTestServer(t, &auth.Dev{})
+	req, _ := http.NewRequest(http.MethodPost, ts.URL+"/signin/dev", nil)
+	req.Header.Set("Sec-Fetch-Site", "cross-site")
+	r, err := client(t, false).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.StatusCode != http.StatusForbidden {
+		t.Fatalf("cross-site POST = %d, want 403", r.StatusCode)
+	}
+}
+
+func between(s, a, b string) string {
+	i := strings.Index(s, a)
+	if i < 0 {
+		return ""
+	}
+	s = s[i+len(a):]
+	j := strings.Index(s, b)
+	if j < 0 {
+		return ""
+	}
+	return s[:j]
+}

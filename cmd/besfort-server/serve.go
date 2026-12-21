@@ -1,0 +1,215 @@
+package main
+
+import (
+	"context"
+	"log/slog"
+	"net"
+	"net/http"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/besfort-ai/besfort/internal/auth"
+	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/db"
+	"github.com/besfort-ai/besfort/internal/server"
+	"github.com/besfort-ai/besfort/internal/store"
+	"github.com/besfort-ai/besfort/migrations"
+)
+
+// Every try during start has a time limit, so a database or sign-in host that swallows
+// packets cannot hold the start forever. The next try comes after a pause that doubles.
+const (
+	pingTimeout      = 25 * time.Second // longer than the token and connect limits in internal/db
+	migrateTimeout   = 10 * time.Minute // longer than goose waits for another replica's lock
+	discoveryTimeout = 15 * time.Second
+	firstPause       = time.Second
+	maxPause         = 30 * time.Second
+	shutdownTimeout  = 20 * time.Second
+)
+
+// app is the service between reading the settings and the end of the process.
+type app struct {
+	cfg   config.Config
+	log   *slog.Logger
+	pool  *pgxpool.Pool
+	store server.Store
+	entra *auth.EntraConfig // nil when Microsoft sign-in is off
+
+	migrate              func(context.Context) error // tests replace it
+	firstPause, maxPause time.Duration
+}
+
+func serve(ctx context.Context, log *slog.Logger) error {
+	cfg, err := config.FromEnv()
+	if err != nil {
+		return err
+	}
+	a, err := newApp(ctx, cfg, log.With("stage", cfg.Stage, "version", buildVersion()))
+	if err != nil {
+		return err
+	}
+	ln, err := new(net.ListenConfig).Listen(ctx, "tcp", cfg.Addr)
+	if err != nil {
+		a.pool.Close()
+		return err
+	}
+	return a.run(ctx, ln)
+}
+
+// newApp does everything that needs no network. An error here is a wrong setting that
+// waiting cannot heal, so the process stops at once.
+func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, error) {
+	a := &app{cfg: cfg, log: log, firstPause: firstPause, maxPause: maxPause}
+	if cfg.EntraClientID != "" {
+		ecfg := auth.EntraConfig{
+			ClientID:     cfg.EntraClientID,
+			RedirectURL:  cfg.PublicURL.JoinPath("/auth/callback/microsoft").String(),
+			ClientSecret: cfg.EntraClientSecret,
+			Allowed:      cfg.TenantAllowed,
+		}
+		proof := "client secret"
+		if cfg.EntraClientSecret == "" {
+			proof = "managed identity"
+			var err error
+			if ecfg.Assertion, err = auth.ManagedIdentityAssertion(cfg.AzureClientID); err != nil {
+				return nil, err
+			}
+		}
+		if err := ecfg.Validate(); err != nil {
+			return nil, err
+		}
+		log.Info("microsoft sign-in", "proof", proof) // never the secret itself
+		a.entra = &ecfg
+	}
+	pool, err := openPool(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	a.pool = pool
+	a.store = store.New(pool)
+	a.migrate = func(ctx context.Context) error {
+		pctx, cancel := context.WithTimeout(ctx, pingTimeout)
+		defer cancel()
+		if err := pool.Ping(pctx); err != nil {
+			return err
+		}
+		mctx, cancel := context.WithTimeout(ctx, migrateTimeout)
+		defer cancel()
+		return db.Migrate(mctx, pool, migrations.FS, log)
+	}
+	return a, nil
+}
+
+// run serves on ln until ctx ends. It answers at once through a closed gate and opens the
+// gate when prepare is done.
+func (a *app) run(ctx context.Context, ln net.Listener) error {
+	gate, err := server.NewGate(a.cfg, a.log, buildVersion())
+	if err != nil {
+		return err
+	}
+	hs := &http.Server{
+		Handler:           gate,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    64 << 10,
+	}
+	failed := make(chan error, 2) // the server and prepare can each send once
+	go func() {
+		a.log.Info("listening", "addr", ln.Addr().String(), "public_url", a.cfg.PublicURL.String())
+		failed <- hs.Serve(ln)
+	}()
+
+	pctx, stopPrepare := context.WithCancel(ctx)
+	defer stopPrepare()
+	prepared := make(chan struct{})
+	go func() {
+		defer close(prepared)
+		h, err := a.prepare(pctx)
+		switch {
+		case err == nil:
+			gate.Open(h)
+			a.log.Info("ready")
+		case pctx.Err() == nil:
+			failed <- err
+		}
+	}()
+
+	var cause error
+	select {
+	case cause = <-failed:
+	case <-ctx.Done():
+	}
+	a.log.Info("shutting down")
+	stopPrepare()
+	sctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	err = hs.Shutdown(sctx)
+	select {
+	case <-prepared:
+		if err == nil {
+			a.pool.Close()
+		}
+	case <-sctx.Done():
+		// Closing the pool would wait for the stuck connection. The process ends anyway.
+		a.log.Warn("start-up work did not stop in time")
+	}
+	if cause != nil {
+		return cause
+	}
+	return err
+}
+
+// prepare waits for the database, applies the migrations (they also set up Row-Level
+// Security), sets up sign-in and returns the real handler. It retries until ctx ends.
+func (a *app) prepare(ctx context.Context) (http.Handler, error) {
+	if err := a.retry(ctx, "database and migrations", a.migrate); err != nil {
+		return nil, err
+	}
+	var providers []auth.Provider
+	if a.entra != nil {
+		var entra *auth.Entra
+		err := a.retry(ctx, "microsoft sign-in", func(ctx context.Context) (err error) {
+			ctx, cancel := context.WithTimeout(ctx, discoveryTimeout)
+			defer cancel()
+			entra, err = auth.NewEntra(ctx, *a.entra)
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+		providers = append(providers, entra)
+	}
+	if a.cfg.DevSignIn {
+		a.log.Warn("dev sign-in is on: anyone who reaches this server can sign in as anyone")
+		providers = append(providers, &auth.Dev{})
+	}
+	srv, err := server.New(a.cfg, a.store, a.log, buildVersion(), providers...)
+	if err != nil {
+		return nil, err
+	}
+	return srv.Handler(), nil
+}
+
+// retry calls try until it works. It returns an error only when ctx ends.
+func (a *app) retry(ctx context.Context, what string, try func(context.Context) error) error {
+	pause := a.firstPause
+	for n := 1; ; n++ {
+		err := try(ctx)
+		if err == nil {
+			return nil
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		a.log.Warn("not ready yet", "waiting_for", what, "try", n, "next_try_in", pause.String(), "err", err)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(pause):
+		}
+		pause = min(pause*2, a.maxPause)
+	}
+}

@@ -1,0 +1,180 @@
+// Package store reads and writes the control database.
+//
+// Tables with tenant data have forced Row-Level Security. Code reaches them only through
+// InTenant, which sets besfort.tenant_id for one transaction.
+package store
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// ErrNotFound means no live row matched.
+var ErrNotFound = errors.New("store: not found")
+
+// Store wraps the pool.
+type Store struct {
+	pool *pgxpool.Pool
+	now  func() time.Time
+}
+
+// New returns a Store on pool.
+func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool, now: time.Now} }
+
+// Ping checks the database answers.
+func (s *Store) Ping(ctx context.Context) error { return s.pool.Ping(ctx) }
+
+// InTenant runs fn in a transaction that can see only one tenant's rows.
+func (s *Store) InTenant(ctx context.Context, tenantID string, fn func(tx pgx.Tx) error) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT set_config('besfort.tenant_id', $1, true)", tenantID); err != nil {
+			return err
+		}
+		return fn(tx)
+	})
+}
+
+// Identity is a person as their identity provider describes them.
+type Identity struct {
+	IdP         string // entra, google or dev
+	IdPTenantID string // Entra directory id, Google hosted domain, or "dev"
+	Subject     string // stable id inside that directory (Entra oid)
+	Email       string
+	Name        string
+	TenantName  string // shown in the portal; the email domain until the owner renames it
+}
+
+// User is a signed-in person.
+type User struct {
+	ID          string
+	TenantID    string
+	TenantName  string
+	Email       string
+	DisplayName string
+	Role        string
+}
+
+// UpsertUser finds or creates the tenant and the user for a fresh sign-in.
+// The first person from a directory becomes its Owner; later ones are Viewers.
+func (s *Store) UpsertUser(ctx context.Context, id Identity) (User, error) {
+	var u User
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `
+			INSERT INTO tenants (name, idp, idp_tenant_id) VALUES ($1, $2, $3)
+			ON CONFLICT (idp, idp_tenant_id) DO UPDATE SET idp = EXCLUDED.idp
+			RETURNING id, name`, id.TenantName, id.IdP, id.IdPTenantID).Scan(&u.TenantID, &u.TenantName)
+		if err != nil {
+			return fmt.Errorf("tenant: %w", err)
+		}
+		if _, err := tx.Exec(ctx, "SELECT set_config('besfort.tenant_id', $1, true)", u.TenantID); err != nil {
+			return err
+		}
+		// Queue first sign-ins of one tenant, so two people cannot both become Owner.
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", u.TenantID); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `
+			INSERT INTO users (tenant_id, subject, email, display_name, role)
+			VALUES ($1, $2, $3, $4,
+			        CASE WHEN EXISTS (SELECT 1 FROM users) THEN 'viewer' ELSE 'owner' END)
+			ON CONFLICT (tenant_id, subject) DO UPDATE
+			   SET email = EXCLUDED.email, display_name = EXCLUDED.display_name, last_sign_in_at = now()
+			RETURNING id, email, display_name, role`,
+			u.TenantID, id.Subject, id.Email, id.Name).Scan(&u.ID, &u.Email, &u.DisplayName, &u.Role)
+	})
+	return u, err
+}
+
+// SessionTTL is how long a portal session lasts.
+const SessionTTL = 8 * time.Hour
+
+// CreateSession stores a new session and returns the cookie value. Only its hash is stored.
+func (s *Store) CreateSession(ctx context.Context, u User) (string, time.Time, error) {
+	token := randomToken()
+	exp := s.now().Add(SessionTTL)
+	_, err := s.pool.Exec(ctx,
+		`INSERT INTO sessions (token_hash, tenant_id, user_id, expires_at) VALUES ($1, $2, $3, $4)`,
+		hash(token), u.TenantID, u.ID, exp)
+	return token, exp, err
+}
+
+// UserBySession returns the user behind a live session cookie.
+func (s *Store) UserBySession(ctx context.Context, token string) (User, error) {
+	var tenantID, userID string
+	err := s.pool.QueryRow(ctx, `
+		SELECT tenant_id, user_id FROM sessions
+		 WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > $2`,
+		hash(token), s.now()).Scan(&tenantID, &userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, ErrNotFound
+	}
+	if err != nil {
+		return User{}, err
+	}
+	var u User
+	err = s.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `
+			SELECT u.id, u.tenant_id, t.name, u.email, u.display_name, u.role
+			  FROM users u JOIN tenants t ON t.id = u.tenant_id
+			 WHERE u.id = $1`, userID).Scan(&u.ID, &u.TenantID, &u.TenantName, &u.Email, &u.DisplayName, &u.Role)
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, ErrNotFound
+	}
+	return u, err
+}
+
+// RevokeSession ends one session.
+func (s *Store) RevokeSession(ctx context.Context, token string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE sessions SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL`, hash(token))
+	return err
+}
+
+// LoginState is a sign-in that has started at the identity provider.
+type LoginState struct {
+	Provider string
+	Nonce    string
+	Verifier string
+}
+
+// LoginTTL is how long a person has to finish signing in at the identity provider.
+const LoginTTL = 10 * time.Minute
+
+// SaveLoginState stores state for the callback and returns the state value.
+func (s *Store) SaveLoginState(ctx context.Context, ls LoginState) (string, error) {
+	state := randomToken()
+	_, err := s.pool.Exec(ctx, `
+		WITH gone AS (DELETE FROM login_states WHERE expires_at < now())
+		INSERT INTO login_states (state_hash, provider, nonce, verifier, expires_at) VALUES ($1, $2, $3, $4, $5)`,
+		hash(state), ls.Provider, ls.Nonce, ls.Verifier, s.now().Add(LoginTTL))
+	return state, err
+}
+
+// TakeLoginState returns and deletes a pending sign-in. It works once.
+func (s *Store) TakeLoginState(ctx context.Context, state string) (LoginState, error) {
+	var ls LoginState
+	err := s.pool.QueryRow(ctx, `
+		DELETE FROM login_states WHERE state_hash = $1 AND expires_at > $2
+		RETURNING provider, nonce, verifier`, hash(state), s.now()).Scan(&ls.Provider, &ls.Nonce, &ls.Verifier)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return LoginState{}, ErrNotFound
+	}
+	return ls, err
+}
+
+// randomToken returns 256 random bits as text.
+func randomToken() string {
+	return rand.Text() + rand.Text()
+}
+
+func hash(s string) []byte {
+	h := sha256.Sum256([]byte(s))
+	return h[:]
+}
