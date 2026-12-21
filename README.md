@@ -1,11 +1,13 @@
 # Besfort
 
-A place on your own server where AI assistants reach your firewall, behind your own
-sign-in. The [relay](https://github.com/besfort-ai/relay) reads the firewall and keeps its
+Connect AI assistants to your IT, with you in control. The
+[relay](https://github.com/besfort-ai/relay) talks to your devices and keeps their
 credentials on your network.
 
 **Early version.** It has the portal and the sign-in. You cannot connect a relay or an AI
-client to it. To review a FortiGate, use the relay on its own.
+client to it. To let an AI assistant read a device, use the relay on its own.
+
+Supported devices, through the relay: FortiGate (read-only).
 
 - Sign in with Microsoft, multi-factor authentication required
 - No passwords stored; sessions end after 8 hours
