@@ -10,12 +10,35 @@ GO_LICENSES="go run github.com/google/go-licenses/v2@v2.0.1"
 SELF=github.com/besfort-ai/besfort
 PKGS="./cmd/besfort-server"
 
+# One library has a licence that the tool does not know: MIT-0, which is MIT without the duty to
+# name the author. Only this module passes, and only with exactly this text as its one licence.
+MIT0_MODULE=github.com/segmentio/asm
+MIT0_TEXT=cca993712df289a5958bdef69031a5dac0f951ac15afeb313f9eeea55ed59443 # SHA-256 of its LICENSE
+ignore=(--ignore "$SELF")
+mit0=""
+# The tool ignores by the beginning of a path, so another module below this path has to stop it.
+mit0_dirs=$(go list -deps -f '{{with .Module}}{{.Path}} {{.Dir}} {{end}}{{.ImportPath}}' $PKGS |
+  awk -v m="$MIT0_MODULE" 'index($NF, m "/") == 1 { print ($1 == m ? $2 : "another module") }' | sort -u)
+if [[ -d "$mit0_dirs" ]]; then
+  licences=$(find "$mit0_dirs" -type f \( -iname '*licen[cs]e*' -o -iname '*copying*' -o -iname '*notice*' \))
+  if [[ "$licences" == "$mit0_dirs/LICENSE" ]] && echo "$MIT0_TEXT  $licences" | sha256sum --check --status; then
+    mit0=$licences
+    ignore+=(--ignore "$MIT0_MODULE/") # what it imports is still checked
+  fi
+fi
+
 # forbidden = AGPL and the like, restricted = GPL and LGPL, unknown = no licence found.
-$GO_LICENSES check $PKGS --ignore "$SELF" --disallowed_types=forbidden,restricted,unknown
+$GO_LICENSES check $PKGS "${ignore[@]}" --disallowed_types=forbidden,restricted,unknown
 
 out=$(mktemp)
 trap 'rm -f "$out"' EXIT
-$GO_LICENSES report $PKGS --ignore "$SELF" --template scripts/notices.tpl 2>/dev/null > "$out"
+$GO_LICENSES report $PKGS "${ignore[@]}" --template scripts/notices.tpl 2>/dev/null > "$out"
+if [[ -n "$mit0" ]]; then
+  {
+    printf '\n%s\n%s\nLicence: MIT-0\n%s\n' "$(printf '=%.0s' {1..80})" "$MIT0_MODULE" "$(printf -- '-%.0s' {1..80})"
+    cat "$mit0"
+  } >> "$out"
+fi
 
 if [[ "${1:-}" == "--check" ]]; then
   if ! diff -u THIRD_PARTY_NOTICES "$out"; then
