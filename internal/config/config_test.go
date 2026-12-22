@@ -95,7 +95,8 @@ func TestParse(t *testing.T) {
 		{"plain http on the network", func(m map[string]string) {
 			m["BESFORT_STAGE"], m["BESFORT_PUBLIC_URL"] = "local", "http://192.168.1.10:8080"
 		}, "BESFORT_PUBLIC_URL can use http only with localhost"},
-		{"url with a name", func(m map[string]string) { m["BESFORT_PUBLIC_URL"] = "https://me@x.example" }, "plain origin"},
+		{"url with a name", func(m map[string]string) { m["BESFORT_PUBLIC_URL"] = "https://me:hidden@x.example" }, "plain origin"},
+		{"url with a fragment", func(m map[string]string) { m["BESFORT_PUBLIC_URL"] = "https://x.example#a" }, "plain origin"},
 		{"url with a path", func(m map[string]string) { m["BESFORT_PUBLIC_URL"] = "https://x.example/app" }, "plain origin"},
 		{"no allowlist", func(m map[string]string) { delete(m, "BESFORT_ALLOWED_TENANT_IDS") }, "BESFORT_ALLOWED_TENANT_IDS is required"},
 		{"no allowlist on prod", func(m map[string]string) {
@@ -126,6 +127,9 @@ func TestParse(t *testing.T) {
 			_, err := parse(env(m))
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("want error containing %q, got %v", tc.want, err)
+			}
+			if strings.Contains(err.Error(), "hidden") {
+				t.Errorf("the error shows a password: %v", err)
 			}
 		})
 	}

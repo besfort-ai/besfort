@@ -227,10 +227,11 @@ func TestRealDatabaseComesUpLater(t *testing.T) {
 		t.Fatal(err)
 	}
 	var up atomic.Bool
-	u.Host = switchTo(t, u.Host, &up)
+	var silent atomic.Bool
+	u.Host = switchTo(t, u.Host, &up, &silent)
 
 	a := testApp(t, testConfig(u.String()))
-	base, _ := start(t, a)
+	base, stop := start(t, a)
 	wantClosed(t, base)
 	var tables int
 	if err := admin.QueryRow(ctx, `SELECT count(*) FROM pg_tables WHERE schemaname = $1`, schema).Scan(&tables); err != nil || tables != 0 {
@@ -251,11 +252,18 @@ func TestRealDatabaseComesUpLater(t *testing.T) {
 	if code, body := fetch(t, c, "POST", base+"/signin/dev"); code != 200 || !strings.Contains(body, "Dev sign-in") {
 		t.Fatalf("start of sign-in = %d", code)
 	}
+
+	// A database that does not answer any more does not hold up the stop.
+	silent.Store(true)
+	if code, _ := fetch(t, noRedirect, "GET", base+"/readyz"); code != http.StatusServiceUnavailable {
+		t.Errorf("readyz with a silent database = %d", code)
+	}
+	stop()
 }
 
 // switchTo listens on a new address. It passes connections on to target while up is true
-// and drops them otherwise.
-func switchTo(t *testing.T, target string, up *atomic.Bool) string {
+// and drops them otherwise. While silent is true, connections stay open and nothing gets through.
+func switchTo(t *testing.T, target string, up, silent *atomic.Bool) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -277,11 +285,24 @@ func switchTo(t *testing.T, target string, up *atomic.Bool) string {
 				_ = in.Close()
 				continue
 			}
-			go func() { _, _ = io.Copy(out, in); _ = out.Close() }()
-			go func() { _, _ = io.Copy(in, out); _ = in.Close() }()
+			go func() { _, _ = io.Copy(quiet{out, silent}, in); _ = out.Close() }()
+			go func() { _, _ = io.Copy(quiet{in, silent}, out); _ = in.Close() }()
 		}
 	}()
 	return ln.Addr().String()
+}
+
+// quiet swallows everything while silent is true.
+type quiet struct {
+	io.Writer
+	silent *atomic.Bool
+}
+
+func (q quiet) Write(b []byte) (int, error) {
+	if q.silent.Load() {
+		return len(b), nil
+	}
+	return q.Writer.Write(b)
 }
 
 func TestInactiveMenuOnProdIsIgnoredWithALine(t *testing.T) {

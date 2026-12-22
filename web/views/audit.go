@@ -67,7 +67,7 @@ func (c AuditCall) Fields() []Field {
 		{Name: "Reason", Value: c.Reason},
 		{Name: "Outcome", Value: c.Outcome()},
 		{Name: "Duration", Value: c.Duration},
-		{Name: "Size of the result", Value: strconv.FormatInt(c.ResultBytes, 10) + " bytes"},
+		{Name: "Size of the result", Value: size(c.ResultBytes)},
 		{Name: "SHA-256 of the result", Value: c.ResultSHA256, Code: true},
 		{Name: "Organization id", Value: c.Organization, Code: true},
 		{Name: "Hash of the record before", Value: c.PrevHash, Code: true},
@@ -101,4 +101,11 @@ func orDash(s string) string {
 		return "–"
 	}
 	return s
+}
+
+func size(bytes int64) string {
+	if bytes == 1 {
+		return "1 byte"
+	}
+	return strconv.FormatInt(bytes, 10) + " bytes"
 }

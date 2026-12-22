@@ -40,8 +40,8 @@ func TestInactiveMenu(t *testing.T) {
 
 	entries := []config.MenuEntry{{Name: "Example", Text: "One sentence."}, {Name: `<b>x</b><a href="/y">`, Text: `<script>alert(1)</script>`}}
 	page := home(token, entries...)
-	list := between(page, `<ul aria-label="Inactive menu entries"`, "</ul>")
-	for _, want := range []string{"Example", "> (inactive)<", "One sentence.", "&lt;b&gt;x&lt;/b&gt;&lt;a href=", "&lt;script&gt;alert(1)&lt;/script&gt;"} {
+	list := between(page, "</nav>", "</header>")
+	for _, want := range []string{"<details class=", ">Not active</summary>", "Example", "> (inactive)<", "One sentence.", "&lt;b&gt;x&lt;/b&gt;&lt;a href=", "&lt;script&gt;alert(1)&lt;/script&gt;"} {
 		if !strings.Contains(list, want) {
 			t.Errorf("the entries lack %q: %s", want, list)
 		}
@@ -55,7 +55,7 @@ func TestInactiveMenu(t *testing.T) {
 		}
 	}
 	// Nothing else on the page changes, and without entries there is no trace of them.
-	if plain := home(token); strings.Replace(page, `<ul aria-label="Inactive menu entries"`+list+"</ul>", "", 1) != plain || strings.Contains(plain, "nactive") {
+	if plain := home(token); strings.Replace(page, list, "", 1) != plain || strings.Contains(plain, "nactive") {
 		t.Errorf("the page without entries differs in more than the entries: %s", plain)
 	}
 	if home("", entries...) != home("") {

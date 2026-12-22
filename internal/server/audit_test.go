@@ -53,8 +53,8 @@ func (c *countingTrail) Verify(ctx context.Context, tenantID string) (int64, err
 	if c.down.Load() {
 		return 0, io.ErrUnexpectedEOF
 	}
-	if end, ok := ctx.Deadline(); !ok || time.Until(end) > 20*time.Second {
-		return 0, errors.New("the check must end before the time for the page is over")
+	if end, ok := ctx.Deadline(); !ok || time.Until(end) > 20*time.Second || time.Until(end) < 18*time.Second {
+		return 0, errors.New("the check gets 20 seconds, and must end before the time for the page is over")
 	}
 	return c.Log.Verify(ctx, tenantID)
 }
