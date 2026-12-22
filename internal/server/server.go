@@ -45,6 +45,11 @@ type Server struct {
 	assets    views.Assets
 	static    http.Handler
 	version   string
+
+	// How long a page may wait for the database and the identity provider, and how long the check
+	// of a whole chain may take. Both end before the server stops writing an answer, so a database
+	// that went silent still leads to a page that says so.
+	pageLimit, chainLimit time.Duration
 }
 
 // New builds the server. providers are shown in the given order.
@@ -61,6 +66,9 @@ func New(cfg config.Config, st Store, trail AuditLog, log *slog.Logger, version 
 		log:       log,
 		static:    http.StripPrefix("/static/", http.FileServerFS(sub)),
 		version:   version,
+
+		pageLimit:  15 * time.Second,
+		chainLimit: 20 * time.Second,
 	}
 	for _, p := range providers {
 		s.providers[p.ID()] = p
@@ -74,6 +82,14 @@ func New(cfg config.Config, st Store, trail AuditLog, log *slog.Logger, version 
 	return s, nil
 }
 
+func limited(limit time.Duration, h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), limit)
+		defer cancel()
+		h(w, r.WithContext(ctx))
+	}
+}
+
 // Handler returns the full handler with middleware.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -81,14 +97,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /readyz", s.readyz)
 	mux.Handle("GET /static/", s.cacheStatic(s.static))
 
-	mux.HandleFunc("GET /{$}", s.home)
-	mux.HandleFunc("GET /audit", s.auditList)
-	mux.HandleFunc("GET /audit/{number}", s.auditRecord)
-	mux.HandleFunc("GET /audit/{number}/chain", s.auditRecord)
-	mux.HandleFunc("GET /signin", s.signInPage)
-	mux.HandleFunc("POST /signin/{provider}", s.startSignIn)
-	mux.HandleFunc("GET /auth/callback/{provider}", s.callback)
-	mux.HandleFunc("POST /signout", s.signOut)
+	mux.HandleFunc("GET /{$}", limited(s.pageLimit, s.home))
+	mux.HandleFunc("GET /audit", limited(s.pageLimit, s.auditList))
+	mux.HandleFunc("GET /audit/{number}", limited(s.pageLimit, s.auditRecord))
+	mux.HandleFunc("GET /audit/{number}/chain", limited(s.chainLimit*5/4, s.auditRecord))
+	mux.HandleFunc("GET /signin", limited(s.pageLimit, s.signInPage))
+	mux.HandleFunc("POST /signin/{provider}", limited(s.pageLimit, s.startSignIn))
+	mux.HandleFunc("GET /auth/callback/{provider}", limited(s.pageLimit, s.callback))
+	mux.HandleFunc("POST /signout", limited(s.pageLimit, s.signOut))
 	if _, ok := s.providers["dev"]; ok {
 		mux.HandleFunc("GET /dev/signin", s.devSignInPage)
 		mux.HandleFunc("POST /dev/signin", s.devSignInPost)
@@ -119,7 +135,8 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, c te
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
-	if err := c.Render(r.Context(), w); err != nil {
+	// The time for the database may be over, and the page that says so must still be drawn.
+	if err := c.Render(context.WithoutCancel(r.Context()), w); err != nil {
 		s.log.ErrorContext(r.Context(), "render failed", "err", err)
 	}
 }

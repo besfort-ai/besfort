@@ -196,8 +196,7 @@ func (s *Server) auditRecord(w http.ResponseWriter, r *http.Request) {
 	wantChain := strings.HasSuffix(r.URL.Path, "/chain")
 	var chain *views.AuditChain
 	if wantChain {
-		// Less than the server has for writing an answer, so a slow check still gets one.
-		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		ctx, cancel := context.WithTimeout(r.Context(), s.chainLimit)
 		defer cancel()
 		c, err := s.checkChain(ctx, u.TenantID)
 		if err != nil {
