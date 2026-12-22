@@ -1,8 +1,9 @@
 # Records of AI calls
 
 Besfort can keep one record for every call an AI makes. A record cannot be changed or
-removed without it showing. In this version no AI client can connect to Besfort, so there
-are no records yet.
+removed without it showing, except by someone with
+[full rights on the database](#what-it-does-not-protect-against). In this version no AI client
+can connect to Besfort, so there are no records.
 
 ## What a record holds
 
