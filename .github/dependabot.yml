@@ -1,0 +1,127 @@
+# Routine version updates wait seven days; security fixes are not delayed.
+version: 2
+updates:
+- package-ecosystem: gomod
+  directory: /
+  schedule:
+    interval: weekly
+    day: monday
+  open-pull-requests-limit: 3
+  groups:
+    patch:
+      patterns:
+      - '*'
+      update-types:
+      - patch
+    minor:
+      patterns:
+      - '*'
+      update-types:
+      - minor
+    security-patch:
+      applies-to: security-updates
+      patterns:
+      - '*'
+      update-types:
+      - patch
+    security-minor:
+      applies-to: security-updates
+      patterns:
+      - '*'
+      update-types:
+      - minor
+  cooldown:
+    default-days: 7
+- package-ecosystem: docker
+  directory: /
+  schedule:
+    interval: weekly
+    day: monday
+  open-pull-requests-limit: 3
+  groups:
+    patch:
+      patterns:
+      - '*'
+      update-types:
+      - patch
+    minor:
+      patterns:
+      - '*'
+      update-types:
+      - minor
+    security-patch:
+      applies-to: security-updates
+      patterns:
+      - '*'
+      update-types:
+      - patch
+    security-minor:
+      applies-to: security-updates
+      patterns:
+      - '*'
+      update-types:
+      - minor
+  cooldown:
+    default-days: 7
+- package-ecosystem: docker-compose
+  directory: /
+  schedule:
+    interval: weekly
+    day: monday
+  open-pull-requests-limit: 3
+  groups:
+    patch:
+      patterns:
+      - '*'
+      update-types:
+      - patch
+    minor:
+      patterns:
+      - '*'
+      update-types:
+      - minor
+    security-patch:
+      applies-to: security-updates
+      patterns:
+      - '*'
+      update-types:
+      - patch
+    security-minor:
+      applies-to: security-updates
+      patterns:
+      - '*'
+      update-types:
+      - minor
+  cooldown:
+    default-days: 7
+- package-ecosystem: github-actions
+  directory: /
+  schedule:
+    interval: weekly
+    day: monday
+  open-pull-requests-limit: 3
+  groups:
+    patch:
+      patterns:
+      - '*'
+      update-types:
+      - patch
+    minor:
+      patterns:
+      - '*'
+      update-types:
+      - minor
+    security-patch:
+      applies-to: security-updates
+      patterns:
+      - '*'
+      update-types:
+      - patch
+    security-minor:
+      applies-to: security-updates
+      patterns:
+      - '*'
+      update-types:
+      - minor
+  cooldown:
+    default-days: 7
