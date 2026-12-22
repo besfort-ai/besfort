@@ -5,8 +5,9 @@ Connect AI assistants to your IT, with you in control. The
 credentials on your network.
 
 **Early version.** It has the portal, the sign-in and the server's side of the connection to a
-relay. The published relay has no command to connect to it, and you cannot connect an AI client.
-To let an AI assistant read a device, use the relay on its own.
+relay. [AI clients can connect](docs/ai-clients.md), but they find no tools, and the published
+relay has no command to connect to it. To let an AI assistant read a device, use the relay on
+its own.
 
 Supported devices, through the relay: FortiGate (read-only).
 
@@ -14,11 +15,12 @@ Supported devices, through the relay: FortiGate (read-only).
 - No passwords stored; sessions end after 8 hours
 - A page to connect one [relay](docs/setup.md#5-connect-a-relay) per organization, from the inside, so no port has to be opened.
   The published relay does not have the command for it
+- AI clients sign in through your browser: no API keys, and you agree to each one
 - Each organization's data kept apart in the database
 - One small container and PostgreSQL
 - An audit trail page and [records of AI calls](docs/audit.md) that show later changes,
-  [within limits](docs/audit.md#what-it-does-not-protect-against). Without a connected AI client
-  they stay empty
+  [within limits](docs/audit.md#what-it-does-not-protect-against). They stay empty as
+  long as AI clients find no tools
 
 ## Try it
 
@@ -46,7 +48,8 @@ make check   # everything
 ## Licence
 
 MIT, see [LICENSE](LICENSE). Paid features in [`cx/`](cx/README.md) are under the
-[Besfort Commercial License](cx/LICENSE).
+[Besfort Commercial License](cx/LICENSE). [`internal/mcpserver`](internal/mcpserver) is under
+[Apache-2.0](internal/mcpserver/LICENSE).
 The [Besfort name and logo](TRADEMARKS.md) are not included.
 [Contributing](CONTRIBUTING.md), [security reports](SECURITY.md), [third-party licences](THIRD_PARTY_NOTICES).
 

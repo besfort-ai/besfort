@@ -15,9 +15,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/besfort-ai/besfort/internal/audit"
 	"github.com/besfort-ai/besfort/internal/auth"
 	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/oauth"
 	"github.com/besfort-ai/besfort/internal/store"
 )
 
@@ -468,6 +471,43 @@ func TestPagesDoNotWaitForeverForTheDatabase(t *testing.T) {
 		if took := time.Since(start); w.Code != http.StatusServiceUnavailable || !db.asked[c.asks] || took > 2*time.Second ||
 			!strings.Contains(page, c.text) || !strings.Contains(page, "</html>") {
 			t.Errorf("%s %s = %d after %s (%s asked: %v): %s", c.method, c.path, w.Code, took, c.asks, db.asked[c.asks], page)
+		}
+	}
+}
+
+// silentTenants is the database of the AI clients when it stays silent.
+type silentTenants struct{}
+
+func (silentTenants) InTenant(ctx context.Context, _ string, _ func(pgx.Tx) error) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestAIClientsDoNotWaitForeverForTheDatabase(t *testing.T) {
+	local, _ := url.Parse("http://localhost:8080")
+	log := slog.New(slog.DiscardHandler)
+	srv, err := New(config.Config{Stage: config.StageLocal, PublicURL: local, DevSignIn: true}, newMem(), nil, log, "test", &auth.Dev{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	clients, err := oauth.New(t.Context(), local, silentTenants{}, log, func(string, string) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.ConnectClients(clients)
+	srv.pageLimit = 40 * time.Millisecond
+	token := "besfort_refresh_5b0c4a52-3a0e-4b3e-9a55-0f5c5d1f7a10_" + strings.Repeat("A", 52)
+	for _, path := range []string{oauth.TokenPath, oauth.RevokePath} {
+		form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {token}, "token": {token}, "client_id": {"https://client.example/id"}}
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second) // only for a test that hangs
+		r := httptest.NewRequestWithContext(ctx, http.MethodPost, path, strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		start := time.Now()
+		srv.Handler().ServeHTTP(w, r)
+		cancel()
+		if took := time.Since(start); w.Code != http.StatusServiceUnavailable || took > 2*time.Second {
+			t.Errorf("%s = %d after %s: %s", path, w.Code, took, w.Body)
 		}
 	}
 }
