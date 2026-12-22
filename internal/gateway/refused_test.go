@@ -80,7 +80,7 @@ func (b *brokenTrail) goAway(away bool, slow time.Duration) {
 func TestTheNumberOfRefusedCalls(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		trail := &brokenTrail{}
-		g := New(nil, trail, slog.New(slog.DiscardHandler), "test")
+		g := New(nil, trail, nil, slog.New(slog.DiscardHandler), "test")
 		refuse := func(n int) (failed int) {
 			for range n {
 				if g.refused(t.Context(), Caller{TenantID: "acme", PersonID: "ann"}, audit.Call{Reason: "no"}) != nil {

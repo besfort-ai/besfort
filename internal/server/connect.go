@@ -12,9 +12,12 @@ import (
 	"github.com/besfort-ai/besfort/web/views"
 )
 
-// ConnectClients lets AI clients in through o, to the tools of g. Without it this server has no
-// address for them.
-func (s *Server) ConnectClients(o *oauth.Server, g *gateway.Gateway) { s.oauth, s.gateway = o, g }
+// ConnectClients lets AI clients in through o. Without it this server has no address for them.
+// Call WithAIAccess before.
+func (s *Server) ConnectClients(o *oauth.Server) {
+	s.oauth = o
+	o.OnEnd(s.ai.StopConnection)
+}
 
 func (s *Server) clientRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+oauth.ServerMetadataPath, s.oauth.ServerMetadata)
@@ -26,7 +29,9 @@ func (s *Server) clientRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+clientsPath, limited(s.pageLimit, s.clientList))
 	mux.HandleFunc("POST "+clientsPath+"/{id}/rename", limited(s.pageLimit, s.clientRename))
 	mux.HandleFunc("POST "+clientsPath+"/{id}/remove", limited(s.pageLimit, s.clientRemove))
-	mux.Handle(oauth.MCPPath, s.oauth.Protect(s.gateway.Handler(caller)))
+	mux.Handle(oauth.MCPPath, s.oauth.Protect(s.ai.Handler(caller, func(ctx context.Context, c gateway.Caller) (bool, error) {
+		return s.oauth.Connected(ctx, c.TenantID, c.ConnectionID)
+	})))
 }
 
 // caller is who asks through an AI client that was let in.
@@ -54,8 +59,12 @@ func (s *Server) connectPage(w http.ResponseWriter, r *http.Request) {
 		s.connectProblem(w, r, err)
 		return
 	}
+	p, ok := s.userPage(w, r, u, "Connect an AI client", "")
+	if !ok {
+		return
+	}
 	s.mayGoTo(w, req.ReturnTo)
-	s.render(w, r, http.StatusOK, views.Connect(s.page("Connect an AI client"), viewUser(*u), views.Client{
+	s.render(w, r, http.StatusOK, views.Connect(p, viewUser(*u), views.Client{
 		Name:     req.ClientName,
 		Host:     req.ClientHost,
 		ReturnTo: req.ReturnTo.Scheme + "://" + req.ReturnTo.Host,

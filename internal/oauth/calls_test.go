@@ -38,8 +38,9 @@ func (p *person) page(path string, form url.Values) string {
 }
 
 // relay connects a relay that reads a simulated FortiGate.
-func (p *person) relay(ctx context.Context) {
+func (p *person) relay(ctx context.Context) (waiting chan struct{}) {
 	p.t.Helper()
+	waiting = make(chan struct{}, 2)
 	device, err := fortios.New("token")
 	if err != nil {
 		p.t.Fatal(err)
@@ -57,6 +58,12 @@ func (p *person) relay(ctx context.Context) {
 	}
 	tools := map[string]*sdk.Tool{}
 	r := &link.Relay{Server: p.app, Version: "v1", Run: func(ctx context.Context, c link.Call) link.Result {
+		if c.Tool == "wait" {
+			waiting <- struct{}{}
+			<-ctx.Done()
+			waiting <- struct{}{}
+			return link.Result{}
+		}
 		out, err := tools[c.Tool].Call(ctx, c.Args)
 		if err != nil {
 			return link.Result{Texts: []string{err.Error()}, Failed: true}
@@ -64,6 +71,7 @@ func (p *person) relay(ctx context.Context) {
 		b, _ := json.Marshal(out)
 		return link.Result{Texts: []string{string(b)}}
 	}}
+	r.Tools = append(r.Tools, link.Tool{Name: "wait", Description: "Waits.", Access: link.ReadOnly, InputSchema: json.RawMessage(`{"type":"object"}`)})
 	for _, t := range connector.Tools() {
 		schema, err := json.Marshal(t.InputSchema)
 		if err != nil {
@@ -85,6 +93,7 @@ func (p *person) relay(ctx context.Context) {
 			p.t.Fatal("the relay does not connect")
 		}
 	}
+	return waiting
 }
 
 type bearer string
@@ -115,7 +124,7 @@ func TestAnAIClientReadsAFirewall(t *testing.T) {
 
 	const tool = "fortigate_list_policies"
 	list, err := c.ListTools(t.Context(), nil)
-	if err != nil || len(list.Tools) != 9 {
+	if err != nil || len(list.Tools) != 10 {
 		t.Fatalf("tools: %+v %v", list, err)
 	}
 	res, err := c.CallTool(t.Context(), &mcp.CallToolParams{Name: tool, Arguments: map[string]any{"device": "lab"}})
@@ -138,4 +147,66 @@ func TestAnAIClientReadsAFirewall(t *testing.T) {
 		t.Errorf("another organization reads the firewall: %+v %v", res, err)
 	}
 	w.noSecretsIn("log", w.log.b.String(), "AI client let in", w.secrets)
+}
+
+// A client that a person removes, that signs out, or whose refresh token was used twice, also loses
+// the call that runs. A call that starts just now finds the connection gone.
+func TestTheEndOfAnAccessStopsItsCall(t *testing.T) {
+	w := newWorld(t, nil)
+	pat := w.signIn("pat@example.com")
+	waiting := pat.relay(t.Context())
+	for name, end := range map[string]func(tokens){
+		"removed on the page": func(tokens) {
+			pat.page(regexp.MustCompile(`/clients/[^/"]+/remove`).FindString(pat.page("/clients", nil)), url.Values{})
+		},
+		"signed out": func(got tokens) {
+			w.post(w.revoke, url.Values{"token": {got.Refresh}, "client_id": {w.clientID}})
+		},
+		"used twice": func(got tokens) { w.refresh(got.Refresh); w.refresh(got.Refresh) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := pat.connect("Claude")
+			c := w.client(got.Access)
+			answer := make(chan *mcp.CallToolResult, 1)
+			go func() {
+				res, _ := c.CallTool(t.Context(), &mcp.CallToolParams{Name: "wait"}) // nil after an error
+				answer <- res
+			}()
+			<-waiting
+			connected := w.look.Load().(func(context.Context) (bool, error))
+			if there, err := connected(t.Context()); !there || err != nil {
+				t.Errorf("before the end: %v %v", there, err)
+			}
+			end(got)
+			if there, err := connected(t.Context()); there || err != nil {
+				t.Errorf("after the end: %v %v", there, err)
+			}
+			select {
+			case res := <-answer:
+				if res == nil || !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "has ended") {
+					t.Errorf("the answer: %+v", res)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("the call goes on")
+			}
+			<-waiting // the relay stopped too
+		})
+	}
+}
+
+// The pages about AI clients say it too when all of them are paused.
+func TestThePagesOfAIClientsShowThePause(t *testing.T) {
+	w := newWorld(t, nil)
+	pat := w.signIn("pat@example.com")
+	pages := []string{"/clients", strings.TrimPrefix(w.authorize, w.app) + "?" + w.ask("a verifier").Encode()}
+	for _, paused := range []bool{false, true} {
+		if paused {
+			pat.page("/relay/pause", url.Values{})
+		}
+		for _, path := range pages {
+			if page := pat.page(path, nil); strings.Contains(page, "All AI access is paused.") != paused || !strings.Contains(page, "AI client") {
+				t.Errorf("paused %v: %s", paused, page)
+			}
+		}
+	}
 }

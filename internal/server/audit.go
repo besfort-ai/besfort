@@ -85,12 +85,6 @@ func auditQuery(f audit.Filter) url.Values {
 	return q
 }
 
-func (s *Server) auditPage(title string) views.Page {
-	p := s.page(title)
-	p.Section = "audit"
-	return p
-}
-
 func (s *Server) auditFailed(w http.ResponseWriter, r *http.Request, err error) {
 	s.log.ErrorContext(r.Context(), "reading the audit trail failed", "err", err)
 	s.problem(w, r, http.StatusServiceUnavailable, "Not available right now", "The audit trail could not be read. Try again in a minute.")
@@ -147,7 +141,9 @@ func (s *Server) auditList(w http.ResponseWriter, r *http.Request) {
 		q.Set("before", strconv.FormatInt(records[len(records)-1].Seq, 10))
 		v.OlderURL = "/audit?" + q.Encode()
 	}
-	s.render(w, r, http.StatusOK, views.Audit(s.auditPage("Audit trail"), viewUser(*u), v))
+	if p, ok := s.userPage(w, r, u, "Audit trail", "audit"); ok {
+		s.render(w, r, http.StatusOK, views.Audit(p, viewUser(*u), v))
+	}
 }
 
 // options marks the chosen value. It stays in the list when no record has it. cut means that
@@ -223,7 +219,9 @@ func (s *Server) auditRecord(w http.ResponseWriter, r *http.Request) {
 		s.problem(w, r, http.StatusNotFound, "Not found", "There is no call with this number in the last 7 days.")
 		return
 	}
-	s.render(w, r, http.StatusOK, views.AuditRecord(s.auditPage(fmt.Sprintf("Call %d", seq)), viewUser(*u), viewCall(rec), chain))
+	if p, ok := s.userPage(w, r, u, fmt.Sprintf("Call %d", seq), "audit"); ok {
+		s.render(w, r, http.StatusOK, views.AuditRecord(p, viewUser(*u), viewCall(rec), chain))
+	}
 }
 
 // chainAge is how long one check of a chain is shown again.

@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package gateway
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/besfort-ai/relay/pkg/link"
+
+	"github.com/besfort-ai/besfort/internal/audit"
+)
+
+func TestStoppingARunningCall(t *testing.T) {
+	s := newSite(t)
+	s.relay(t, s.acme)
+	s.relay(t, s.globex)
+	ctx, giveUp := context.WithCancel(t.Context())
+	defer giveUp()
+	slow := func(person string) chan string { // a call that nobody means until the pause, or at all
+		answer, c := make(chan string, 1), s.client(t, person)
+		go func() {
+			text, _, _ := call(ctx, c, "slow", nil)
+			answer <- text
+		}()
+		<-s.started
+		return answer
+	}
+	gus, bob := slow("globex/gus"), slow("acme/bob")
+	for i, way := range []struct {
+		name, says string
+		do         func() error
+	}{
+		{"its connection is removed", "access of this AI client has ended", func() error { s.gate.StopConnection(s.acme, "connection-of-ann"); return nil }},
+		{"its person is removed", "this person was removed", func() error { s.gate.StopPerson(s.acme, "ann"); return nil }},
+		{"the client says so", "AI client stopped", func() error { s.cancel(t, "acme/ann", "mine"); return nil }},
+		{"the pause", "is paused", func() error { return s.gate.Pause(t.Context(), s.acme, "Olga Owner") }},
+		{"the relay is disconnected", "relay was disconnected", func() error {
+			s.gate.StopRelay(s.acme)
+			return s.hub.Disconnect(t.Context(), s.acme)
+		}},
+	} {
+		if way.name == "the relay is disconnected" {
+			if err := s.gate.Resume(t.Context(), s.acme); err != nil {
+				t.Fatal(err)
+			}
+		}
+		answer := s.slowMine(t, "acme/ann")
+		start := time.Now()
+		if err := way.do(); err != nil {
+			t.Fatal(err)
+		}
+		if text := <-answer; !strings.Contains(text, way.says) || !strings.Contains(text, `"isError":true`) {
+			t.Errorf("%s: the answer is %s", way.name, text)
+		}
+		if way.name == "the pause" {
+			if text := <-bob; !strings.Contains(text, way.says) {
+				t.Errorf("the pause left a call running, or it ended before: %q", text)
+			}
+			<-s.stopped
+		}
+		if err := <-s.stopped; !errors.Is(err, link.ErrCanceled) {
+			t.Errorf("%s: the relay stopped with %v", way.name, err)
+		}
+		if took := time.Since(start); took > 2*time.Second {
+			t.Errorf("%s: it took %s", way.name, took)
+		}
+		r, _, err := s.trail.List(t.Context(), s.acme, audit.Filter{Tool: "slow", UserID: "ann"})
+		if err != nil || len(r) != i+1 || r[0].Outcome != audit.Canceled || !strings.Contains(r[0].Reason, way.says) {
+			t.Errorf("%s: records %+v %v", way.name, r, err)
+		}
+	}
+	// Whatever stopped a call first is its reason.
+	s.gate.StopPerson(s.globex, "gus")
+	if text := <-gus; !strings.Contains(text, "this person was removed") {
+		t.Errorf("another organization's call ended before: %q", text)
+	}
+}
+
+// Clients number their messages, so many use the same id. Only the client's own call with
+// that id ends, and none when it is not clear which one is meant.
+func TestCancelingAnotherCall(t *testing.T) {
+	s := newSite(t)
+	s.relay(t, s.acme)
+	first := s.slowMine(t, "acme/ann")
+	s.cancel(t, "acme/ann", "another")
+	s.cancel(t, "acme/bob", "mine")
+	s.cancel(t, "globex/ann", "mine") // her connection has the same name there
+	second := s.slowMine(t, "acme/ann")
+	s.cancel(t, "acme/ann", "mine")
+	s.gate.StopPerson(s.acme, "ann") // whatever stopped a call first is its reason
+	for _, answer := range []chan string{first, second} {
+		if text := <-answer; !strings.Contains(text, "this person was removed") {
+			t.Errorf("a call ended before: %s", text)
+		}
+	}
+}
+
+// slowMine starts a call with the id "mine" and waits until it runs.
+func (s *site) slowMine(t *testing.T, person string) chan string {
+	t.Helper()
+	answer := make(chan string, 1)
+	go func() {
+		answer <- s.post(t, person, `{"jsonrpc":"2.0","id":"mine","method":"tools/call","params":{"name":"slow"}}`)
+	}()
+	<-s.started
+	return answer
+}
+
+// cancel says that the call with this id is not needed any more.
+func (s *site) cancel(t *testing.T, person, id string) {
+	t.Helper()
+	s.post(t, person, `{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"`+id+`"}}`) //nolint:misspell // the name in MCP
+}
+
+func (s *site) post(t *testing.T, person, message string) string {
+	r, err := http.NewRequestWithContext(t.Context(), "POST", s.url+"/mcp", strings.NewReader(message))
+	if err != nil {
+		t.Error(err)
+		return ""
+	}
+	text, err := send(r, person)
+	if err != nil {
+		t.Error(err)
+	}
+	return text
+}
+
+func TestPause(t *testing.T) {
+	s := newSite(t)
+	s.relay(t, s.acme)
+	c := s.client(t, "acme/ann")
+	if err := s.gate.Pause(t.Context(), s.acme, "Olga Owner"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.gate.Pause(t.Context(), s.acme, "Somebody else"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.ListTools(t.Context(), nil); err == nil || !strings.Contains(err.Error(), "is paused") {
+		t.Errorf("listing tools: %v", err)
+	}
+	if text, failed, err := call(t.Context(), c, "echo", nil); err != nil || !failed || !strings.Contains(text, "is paused") {
+		t.Errorf("a call: %q %v", text, err)
+	}
+	if r := s.records(t, s.acme, 1); r[0].Decision != audit.Denied || !strings.Contains(r[0].Reason, "is paused") {
+		t.Errorf("record %+v", r[0])
+	}
+	// It is still there after a restart, and it is only acme's.
+	again := New(s.hub, s.trail, s.st, slog.New(slog.DiscardHandler), "test")
+	if p, err := again.Paused(t.Context(), s.acme); err != nil || p == nil || p.By != "Olga Owner" || time.Since(p.At) > time.Minute {
+		t.Errorf("after a restart: %+v %v", p, err)
+	}
+	if err := again.Resume(t.Context(), s.globex); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := again.Paused(t.Context(), s.globex); err != nil || p != nil {
+		t.Errorf("globex: %+v %v", p, err)
+	}
+	if _, failed, _ := call(t.Context(), c, "echo", nil); !failed {
+		t.Error("another organization ended the pause")
+	}
+	if err := s.gate.Resume(t.Context(), s.acme); err != nil {
+		t.Fatal(err)
+	}
+	if text, failed, err := call(t.Context(), c, "echo", nil); failed || err != nil {
+		t.Errorf("after the pause: %q %v", text, err)
+	}
+}
+
+// The connection was there when the request came in, but not any more when the call starts.
+func TestAConnectionThatIsJustGone(t *testing.T) {
+	s := newSite(t)
+	s.relay(t, s.acme)
+	for person, want := range map[string]string{"removed": "has ended", "unknown": "cannot check the access"} {
+		if text, failed, err := call(t.Context(), s.client(t, "acme/"+person), "echo", nil); err != nil || !failed || !strings.Contains(text, want) {
+			t.Errorf("%s: %q %v", person, text, err)
+		}
+	}
+	if r := s.records(t, s.acme, 2); r[0].Decision != audit.Denied || r[1].Decision != audit.Denied {
+		t.Errorf("records %+v", r)
+	}
+}
+
+// send posts one MCP message as a person and returns the answer.
+func send(r *http.Request, person string) (string, error) {
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Accept", "application/json, text/event-stream")
+	res, err := (&http.Client{Transport: as(person)}).Do(r)
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+	var b strings.Builder
+	_, err = io.Copy(&b, res.Body)
+	return b.String(), err
+}

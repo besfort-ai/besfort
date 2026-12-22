@@ -261,13 +261,12 @@ func (a *app) prepare(ctx context.Context) (http.Handler, error) {
 		return nil, err
 	}
 	a.hub = hub
-	srv.WithRelays(hub)
+	a.gateway = gateway.New(hub, trail, store.New(a.pool), a.log, buildVersion())
 	clients, err := oauth.New(ctx, a.cfg.PublicURL, store.New(a.pool), a.log, a.cfg.StillAllowed, a.documents)
 	if err != nil {
 		return nil, err
 	}
-	a.gateway = gateway.New(hub, trail, a.log, buildVersion())
-	srv.ConnectClients(clients, a.gateway)
+	srv.WithRelays(hub).WithAIAccess(a.gateway).ConnectClients(clients)
 	return srv.Handler(), nil
 }
 

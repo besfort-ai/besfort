@@ -18,7 +18,6 @@ import (
 
 	"github.com/besfort-ai/besfort/internal/auth"
 	"github.com/besfort-ai/besfort/internal/config"
-	"github.com/besfort-ai/besfort/internal/gateway"
 	"github.com/besfort-ai/besfort/internal/oauth"
 	"github.com/besfort-ai/besfort/internal/store"
 	"github.com/besfort-ai/besfort/web"
@@ -42,6 +41,7 @@ type Server struct {
 	store     Store
 	audit     AuditLog
 	relays    Relays   // nil until WithRelays
+	ai        AIAccess // nil until WithAIAccess
 	chains    sync.Map // organization id to *chainCheck
 	providers map[string]auth.Provider
 	order     []string
@@ -50,8 +50,7 @@ type Server struct {
 	assets    views.Assets
 	static    http.Handler
 	version   string
-	oauth     *oauth.Server    // nil when AI clients can't connect
-	gateway   *gateway.Gateway // set with oauth
+	oauth     *oauth.Server // nil when AI clients can't connect
 
 	// How long a page may wait for the database and the identity provider, and how long the check
 	// of a whole chain may take. Both end before the server stops writing an answer, so a database
@@ -122,6 +121,10 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc("GET /relay", limited(s.pageLimit, s.relayPage))
 		mux.HandleFunc("POST /relay/code", limited(s.pageLimit, s.relayCode))
 		mux.HandleFunc("POST /relay/disconnect", limited(s.pageLimit, s.relayDisconnect))
+	}
+	if s.ai != nil {
+		mux.HandleFunc("POST /relay/pause", limited(s.pageLimit, s.pauseAI))
+		mux.HandleFunc("POST /relay/resume", limited(s.pageLimit, s.resumeAI))
 	}
 	if _, ok := s.providers["dev"]; ok {
 		mux.HandleFunc("GET /dev/signin", s.devSignInPage)

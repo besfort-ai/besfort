@@ -53,6 +53,7 @@ type world struct {
 	secrets  []string     // every code and token there was
 	visits   atomic.Int32 // connections to the website of the client
 	away     atomic.Bool  // the organizations may no longer sign in
+	look     atomic.Value // a func: is the connection of the last call still there
 
 	authorize, token, revoke string // addresses, as the server tells them
 }
@@ -120,11 +121,25 @@ func newWorld(t *testing.T, start starter) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv.WithRelays(hub).ConnectClients(w.oauth, gateway.New(hub, trail, log, "test"))
+	srv.WithRelays(hub).WithAIAccess(watched{gateway.New(hub, trail, st, log, "test"), w}).ConnectClients(w.oauth)
 	app.Config.Handler = srv.Handler()
 	app.Start()
 	w.discover()
 	return w
+}
+
+// watched remembers who called last, and how the server looks whether their connection is there.
+type watched struct {
+	*gateway.Gateway
+	w *world
+}
+
+func (g watched) Handler(who func(context.Context) (gateway.Caller, bool), connected func(context.Context, gateway.Caller) (bool, error)) http.Handler {
+	return g.Gateway.Handler(who, func(ctx context.Context, c gateway.Caller) (bool, error) {
+		look := func(ctx context.Context) (bool, error) { return connected(ctx, c) }
+		g.w.look.Store(look)
+		return look(ctx)
+	})
 }
 
 func (w *world) allowed(idp, tid string) bool { return idp == "dev" && tid != "" && !w.away.Load() }

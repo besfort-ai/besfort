@@ -74,7 +74,11 @@ func (s *Server) Rename(ctx context.Context, u store.User, id, name string) erro
 // Remove ends a connection at once, with every token it has. An owner can remove any of the
 // organization, everyone else their own.
 func (s *Server) Remove(ctx context.Context, u store.User, id string) error {
-	return s.change(ctx, u, id, `DELETE FROM ai_connections WHERE id = $1 AND (user_id = $2 OR $3)`, u.ID, u.Role == ownerRole)
+	err := s.change(ctx, u, id, `DELETE FROM ai_connections WHERE id = $1 AND (user_id = $2 OR $3)`, u.ID, u.Role == ownerRole)
+	if err == nil && s.onEnd != nil {
+		s.onEnd(u.TenantID, id)
+	}
+	return err
 }
 
 func (s *Server) change(ctx context.Context, u store.User, id, sql string, args ...any) error {

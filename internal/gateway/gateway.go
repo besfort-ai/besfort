@@ -8,16 +8,19 @@
 package gateway
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"regexp"
 	"sync"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/besfort-ai/relay/pkg/link"
@@ -43,6 +46,8 @@ type Caller struct {
 	Role         string
 	ConnectionID string
 	Connection   string // its name
+
+	connected func(ctx context.Context, c Caller) (bool, error)
 }
 
 // Relays finds the relay of an organization. *relays.Hub implements it.
@@ -60,6 +65,7 @@ type Trail interface {
 type Gateway struct {
 	relays  Relays
 	trail   Trail
+	store   Store
 	log     *slog.Logger
 	version string
 	limit   time.Duration // for one call
@@ -69,6 +75,7 @@ type Gateway struct {
 	minutes map[string]*refusals // refused calls, by person
 	closing bool                 // Close writes the numbers from now on
 	numbers sync.WaitGroup       // numbers that are being written; grows only under mu and before closing
+	running map[*running]struct{}
 }
 
 // use is what a person did in the last minute.
@@ -78,20 +85,25 @@ type use struct {
 }
 
 // New returns a Gateway.
-func New(r Relays, trail Trail, log *slog.Logger, version string) *Gateway {
-	return &Gateway{relays: r, trail: trail, log: log, version: version, limit: callLimit,
-		people: map[string]*use{}, minutes: map[string]*refusals{}}
+func New(r Relays, trail Trail, st Store, log *slog.Logger, version string) *Gateway {
+	return &Gateway{relays: r, trail: trail, store: st, log: log, version: version, limit: callLimit,
+		people: map[string]*use{}, minutes: map[string]*refusals{}, running: map[*running]struct{}{}}
 }
 
 // Handler answers MCP clients. who returns the caller of a request that was already let in, and
-// false when there is none.
-func (g *Gateway) Handler(who func(ctx context.Context) (Caller, bool)) http.Handler {
+// false when there is none. connected says whether a caller's connection is still there.
+func (g *Gateway) Handler(who func(ctx context.Context) (Caller, bool), connected func(ctx context.Context, c Caller) (bool, error)) http.Handler {
 	h := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		c, ok := who(r.Context())
 		if !ok || c.TenantID == "" || c.PersonID == "" || c.ConnectionID == "" {
 			return nil // refused
 		}
-		return g.server(r.Context(), c)
+		c.connected = connected
+		m, _ := r.Context().Value(messageKey{}).(message)
+		if m.Method == "notifications/cancelled" { //nolint:misspell // the name in MCP
+			g.stopRequest(c, string(m.Params.RequestID))
+		}
+		return g.server(r.Context(), c, string(m.ID))
 		// Without sessions every request stands alone, so its access is checked each time.
 		// The library's own protection refuses every address but localhost when a proxy on the
 		// same computer passes requests on. It is made for servers without a sign-in; here each
@@ -100,14 +112,24 @@ func (g *Gateway) Handler(who func(ctx context.Context) (Caller, bool)) http.Han
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// A call can take longer than a page.
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(g.limit + 30*time.Second))
-		r.Body = http.MaxBytesReader(w, r.Body, maxRequest)
+		b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequest))
+		if err != nil {
+			http.Error(w, "The request is too large or broke off.", http.StatusRequestEntityTooLarge)
+			return
+		}
+		var m message
+		_ = json.Unmarshal(b, &m) // what is no message is answered below
+		r = r.WithContext(context.WithValue(r.Context(), messageKey{}, m))
+		r.Body = io.NopCloser(bytes.NewReader(b))
 		h.ServeHTTP(w, r)
 	})
 }
 
+type messageKey struct{}
+
 // server is the MCP server for one request. It asks for the tools each time, because the relay
 // can come, go or change. A call ends with the request, so when the AI client gives up.
-func (g *Gateway) server(request context.Context, who Caller) *mcp.Server {
+func (g *Gateway) server(request context.Context, who Caller, id string) *mcp.Server {
 	options := &mcp.ServerOptions{Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}}, Logger: g.log,
 		// What Besfort says depends on the organization, so only this person's client may keep it.
 		SetCacheable: func(_ context.Context, _ mcp.Request, c *mcp.Cacheable) { c.CacheScope = private }}
@@ -119,11 +141,11 @@ func (g *Gateway) server(request context.Context, who Caller) *mcp.Server {
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 			switch p := req.GetParams().(type) {
 			case *mcp.ListToolsParams:
-				return g.list(who), nil
+				return g.list(ctx, who)
 			case *mcp.CallToolParamsRaw:
-				ctx, stop := context.WithCancel(ctx)
-				defer stop()
-				defer context.AfterFunc(request, stop)()
+				ctx, end := g.start(ctx, who, id)
+				defer end()
+				defer context.AfterFunc(request, end)()
 				answer := g.call(ctx, who, p.Name, p.Arguments)
 				res := &mcp.CallToolResult{IsError: answer.Failed, Content: []mcp.Content{}}
 				for _, t := range answer.Texts {
@@ -143,12 +165,15 @@ const private = "private" // of the protocol
 const noRelay = "No relay of this organization is connected right now, so Besfort has no tools and cannot read any device. " +
 	"Tell the person: check that the relay runs and reaches Besfort. An owner sees it, and can connect one, on the page \"Relay\" in Besfort."
 
-func (g *Gateway) list(who Caller) *mcp.ListToolsResult {
+func (g *Gateway) list(ctx context.Context, who Caller) (*mcp.ListToolsResult, error) {
+	if err := g.notPaused(ctx, who.TenantID); err != nil {
+		return nil, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: err.Error()}
+	}
 	// This list is made here, so it has to say itself who may keep it. Clients refuse one without.
 	res := &mcp.ListToolsResult{Tools: []*mcp.Tool{}, Cacheable: mcp.Cacheable{CacheScope: private}}
 	relay := g.relays.Open(who.TenantID)
 	if relay == nil {
-		return res
+		return res, nil
 	}
 	for _, t := range relay.Tools {
 		schema := t.InputSchema
@@ -158,7 +183,20 @@ func (g *Gateway) list(who Caller) *mcp.ListToolsResult {
 		res.Tools = append(res.Tools, &mcp.Tool{Name: t.Name, Title: t.Title, Description: t.Description, InputSchema: schema,
 			Annotations: &mcp.ToolAnnotations{Title: t.Title, ReadOnlyHint: true}})
 	}
-	return res
+	return res, nil
+}
+
+// notPaused returns why the organization cannot use AI clients right now, or nil.
+func (g *Gateway) notPaused(ctx context.Context, tenantID string) error {
+	p, err := g.Paused(ctx, tenantID)
+	if err != nil {
+		g.log.ErrorContext(ctx, "looking for a pause failed", "tenant", tenantID, "err", err)
+		return errors.New("Besfort cannot find out whether AI access is paused: try again in a minute") //nolint:staticcheck // a name
+	}
+	if p != nil {
+		return stoppedByPause
+	}
+	return nil
 }
 
 var toolName = regexp.MustCompile(`^[a-z][a-z0-9_]{1,62}$`)
@@ -174,12 +212,15 @@ func (g *Gateway) call(ctx context.Context, who Caller, name string, args json.R
 		rec.Tool = "(not a valid name)" // anything can stand there
 	}
 	res, err := g.run(ctx, who, name, args, &rec)
+	if ctx.Err() != nil { // stopped, so nothing goes out, not even an answer that just came
+		why := stoppedByClient
+		_ = errors.As(context.Cause(ctx), &why)
+		err = why
+		rec.Outcome, rec.Result = audit.Canceled, nil
+	}
 	rec.Duration = time.Since(start)
 	if err != nil {
 		rec.Reason = err.Error()
-		if errors.Is(err, errStopped) {
-			rec.Outcome = audit.Canceled
-		}
 		res = link.Result{Texts: []string{err.Error()}, Failed: true}
 	}
 	if rec.Decision == audit.Denied {
@@ -194,10 +235,20 @@ func (g *Gateway) call(ctx context.Context, who Caller, name string, args json.R
 	return res
 }
 
-var errStopped = errors.New("the call was stopped before it was done")
-
 // run does the call and fills in the record. Its errors are for the people who ask.
 func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.RawMessage, rec *audit.Call) (link.Result, error) {
+	if err := g.notPaused(ctx, who.TenantID); err != nil {
+		return link.Result{}, err
+	}
+	// The connection can be gone since the request came in. The call is in the list of running
+	// ones now, so a later removal stops it.
+	switch ok, err := who.connected(ctx, who); {
+	case err != nil:
+		g.log.ErrorContext(ctx, "looking for a connection failed", "tenant", who.TenantID, "err", err)
+		return link.Result{}, errors.New("Besfort cannot check the access of this AI client: try again in a minute") //nolint:staticcheck // a name
+	case !ok:
+		return link.Result{}, stoppedByConnection
+	}
 	relay := g.relays.Open(who.TenantID)
 	if relay == nil {
 		s, err := g.relays.Status(ctx, who.TenantID)
@@ -236,8 +287,6 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 	res, err := relay.Call(limited, link.Call{Tool: name, Args: args,
 		Person: link.Party{ID: who.PersonID, Name: short(who.Person)}, Connection: link.Party{ID: who.ConnectionID, Name: short(who.Connection)}})
 	switch {
-	case errors.Is(err, link.ErrCanceled):
-		return link.Result{}, errStopped
 	case errors.Is(err, link.ErrTimeLimit):
 		return link.Result{}, fmt.Errorf("the call took longer than %d seconds and was stopped", int(g.limit.Seconds()))
 	case err != nil:

@@ -180,6 +180,15 @@ func (s *Server) withToken(ctx context.Context, r *http.Request, kind, token str
 	if err != nil {
 		return databaseError{err}
 	}
+	// What was done stands, so the client gets its answer even when this look fails. A client that
+	// hangs up now does not keep its calls.
+	look, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.limit)
+	defer cancel()
+	if there, err := s.Connected(look, tenantID, connectionID); err != nil {
+		s.log.ErrorContext(ctx, "looking for a connection failed", "err", err)
+	} else if !there && s.onEnd != nil {
+		s.onEnd(tenantID, connectionID)
+	}
 	return result
 }
 
@@ -230,6 +239,18 @@ func (s *Server) Check(ctx context.Context, token string) (Connection, error) {
 	}
 	return c, err
 }
+
+// Connected says whether a connection is still there.
+func (s *Server) Connected(ctx context.Context, tenantID, id string) (there bool, err error) {
+	err = s.db.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM ai_connections WHERE id = $1)`, id).Scan(&there)
+	})
+	return there, err
+}
+
+// OnEnd sets what is told when a connection has ended: a person removed it, the client signed out,
+// or a code or token was used twice.
+func (s *Server) OnEnd(told func(tenantID, connectionID string)) { s.onEnd = told }
 
 type connectionKey struct{}
 

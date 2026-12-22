@@ -34,9 +34,9 @@ func (s *Server) clientList(w http.ResponseWriter, r *http.Request) {
 		}
 		shown[i] = v
 	}
-	p := s.page("Connected AI clients")
-	p.Section = "clients"
-	s.render(w, r, http.StatusOK, views.Clients(p, viewUser(*u), s.oauth.Address(), u.Role == "owner", shown))
+	if p, ok := s.userPage(w, r, u, "Connected AI clients", "clients"); ok {
+		s.render(w, r, http.StatusOK, views.Clients(p, viewUser(*u), s.oauth.Address(), u.Role == "owner", shown))
+	}
 }
 
 func (s *Server) clientRename(w http.ResponseWriter, r *http.Request) {
