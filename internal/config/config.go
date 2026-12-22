@@ -209,6 +209,12 @@ func relayCanUse(address string) bool {
 	return err == nil
 }
 
+// StillAllowed reports whether people of an organization may still use what they connected
+// earlier. idp and tid are what the organization came in with.
+func (c Config) StillAllowed(idp, tid string) bool {
+	return idp == "entra" && c.TenantAllowed(tid) || idp == "dev" && c.DevSignIn
+}
+
 // SecureCookies is false only for a local run over plain http.
 func (c Config) SecureCookies() bool { return c.PublicURL.Scheme == "https" }
 

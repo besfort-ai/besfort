@@ -1,0 +1,50 @@
+# Connect an AI client
+
+Add this address to your AI client as a remote (HTTP) MCP server:
+
+    https://<your address>/mcp
+
+In Claude Code:
+
+```sh
+claude mcp add --transport http besfort https://<your address>/mcp
+claude mcp login besfort
+```
+
+Your browser opens. Sign in with your normal account, check which client asks, give the
+connection a name and choose Allow.
+
+**In this version a connected client finds no tools**, so it cannot read a device through
+Besfort. For that, use the [relay](https://github.com/besfort-ai/relay) on its own.
+
+## Before you choose Allow
+
+- The page shows the website that describes the client, and where your browser goes next.
+- A client on your own computer cannot prove who made it. Allow it only if you started the
+  connection yourself just now.
+
+## How long it lasts
+
+A connection lasts at most 30 days, then you sign in again. It ends earlier when the client
+signs out, or when a code or refresh token is used a second time, because then somebody else may
+have it.
+
+Blocking somebody in Microsoft Entra stops new sign-ins, but does not end the connections they
+already have. Taking a whole directory out of `BESFORT_ALLOWED_TENANT_IDS` does: its clients are
+out as soon as the server runs with the new list.
+
+Every sign-in is a connection of its own. Signing out in one client leaves the others alone.
+
+## For the person who runs the server
+
+- `BESFORT_PUBLIC_URL` must be the address that people and AI clients use. Tokens are valid for
+  this address only.
+- The server reads the description of an AI client from the client's own website, so it needs
+  outgoing HTTPS. It refuses addresses inside your network, redirects, and descriptions over 5 KB.
+- Only clients that publish such a description can connect. Clients that want to register
+  themselves, or need a client id from you, cannot.
+- The database holds hashes of codes and tokens, never the codes and tokens themselves.
+
+Built to the [MCP specification of 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization):
+OAuth 2.1 with PKCE, Client ID Metadata Documents, RFC 8414, RFC 8707, RFC 9207 and RFC 9728.
+Access tokens live 15 minutes. A refresh token works once.

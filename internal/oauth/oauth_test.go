@@ -49,6 +49,9 @@ type world struct {
 	log      *lockedBuffer
 	secrets  []string     // every code and token there was
 	visits   atomic.Int32 // connections to the website of the client
+	away     atomic.Bool  // the organizations may no longer sign in
+
+	authorize, token, revoke string // addresses, as the server tells them
 }
 
 type lockedBuffer struct {
@@ -91,7 +94,7 @@ func newWorld(t *testing.T, start starter) *world {
 		documents := oauth2.NewSpecialUseAddressGuardedHTTPClient(oauth2.WithSpecialUseAddressGuardAllowLoopback(netip.MustParseAddr("127.0.0.1")))
 		documents.HTTPClient.Transport.(*http.Transport).TLSClientConfig = site.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
 		start = func(ctx context.Context, public *url.URL, db oauth.Database, log *slog.Logger) (*oauth.Server, error) {
-			return oauth.NewServer(ctx, public, db, log, documents)
+			return oauth.NewServer(ctx, public, db, log, w.allowed, documents)
 		}
 	}
 
@@ -112,8 +115,11 @@ func newWorld(t *testing.T, start starter) *world {
 	srv.ConnectClients(w.oauth)
 	app.Config.Handler = srv.Handler()
 	app.Start()
+	w.discover()
 	return w
 }
+
+func (w *world) allowed(idp, tid string) bool { return idp == "dev" && tid != "" && !w.away.Load() }
 
 // person is a browser. It stops at the return address of a client, where nothing listens.
 type person struct {
@@ -166,7 +172,7 @@ func (w *world) ask(verifier string) url.Values {
 
 func (p *person) answer(ask url.Values, answer, name string) (int, url.Values) {
 	p.t.Helper()
-	res, err := p.http.PostForm(p.app+"/oauth/authorize", url.Values{"request": {ask.Encode()}, "answer": {answer}, "name": {name}})
+	res, err := p.http.PostForm(p.authorize, url.Values{"request": {ask.Encode()}, "answer": {answer}, "name": {name}})
 	if err != nil {
 		p.t.Fatal(err)
 	}
@@ -190,7 +196,7 @@ func TestPersonLetsAClientIn(t *testing.T) {
 	ask := w.ask(xoauth2.GenerateVerifier())
 	jar, _ := cookiejar.New(nil)
 	p := &person{w, &http.Client{Jar: jar, CheckRedirect: w.signIn("other@example.com").http.CheckRedirect}}
-	res, err := p.http.Get(w.app + "/oauth/authorize?" + ask.Encode())
+	res, err := p.http.Get(w.authorize + "?" + ask.Encode())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -313,7 +319,7 @@ func TestRequestsThatAreRefused(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ask := w.ask(xoauth2.GenerateVerifier())
 			change(ask)
-			res, err := p.http.Get(w.app + "/oauth/authorize?" + ask.Encode())
+			res, err := p.http.Get(w.authorize + "?" + ask.Encode())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -326,7 +332,7 @@ func TestRequestsThatAreRefused(t *testing.T) {
 	}
 	long := w.ask(xoauth2.GenerateVerifier())
 	long.Set("state", strings.Repeat("x", 5000)) // signing in on the way would lose it
-	res, err := http.Get(w.app + "/oauth/authorize?" + long.Encode())
+	res, err := http.Get(w.authorize + "?" + long.Encode())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -342,7 +348,9 @@ func TestRequestsThatAreRefused(t *testing.T) {
 // The description of a client is at an address that a stranger chooses.
 func TestDescriptionsCannotReachInside(t *testing.T) {
 	t.Run("internal addresses", func(t *testing.T) {
-		w := newWorld(t, oauth.New)
+		w := newWorld(t, func(ctx context.Context, public *url.URL, db oauth.Database, log *slog.Logger) (*oauth.Server, error) {
+			return oauth.New(ctx, public, db, log, everybody)
+		})
 		p := w.signIn("pat@example.com")
 		site, _ := url.Parse(w.clientID)
 		for _, id := range []string{
@@ -388,7 +396,7 @@ func TestNoFalseWebsiteNames(t *testing.T) {
 	w := newWorld(t, func(ctx context.Context, public *url.URL, db oauth.Database, log *slog.Logger) (*oauth.Server, error) {
 		documents := retryablehttp.NewClient()
 		documents.HTTPClient.Transport = everyWebsite{}
-		return oauth.NewServer(ctx, public, db, log, documents)
+		return oauth.NewServer(ctx, public, db, log, everybody, documents)
 	})
 	p := w.signIn("pat@example.com")
 	for _, c := range []struct {
@@ -407,7 +415,7 @@ func TestNoFalseWebsiteNames(t *testing.T) {
 		ask := w.ask(xoauth2.GenerateVerifier())
 		ask.Set("client_id", c.client)
 		ask.Set("redirect_uri", c.returnTo)
-		res, err := p.http.Get(w.app + "/oauth/authorize?" + ask.Encode())
+		res, err := p.http.Get(w.authorize + "?" + ask.Encode())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -442,7 +450,7 @@ func TestAnotherWebsiteCannotAnswer(t *testing.T) {
 	w := newWorld(t, nil)
 	p := w.signIn("pat@example.com")
 	ask := w.ask(xoauth2.GenerateVerifier())
-	res, err := p.http.Get(w.app + "/oauth/authorize?" + ask.Encode())
+	res, err := p.http.Get(w.authorize + "?" + ask.Encode())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -453,7 +461,7 @@ func TestAnotherWebsiteCannotAnswer(t *testing.T) {
 	}
 	form := url.Values{"request": {ask.Encode()}, "answer": {"allow"}}
 	for header, value := range map[string]string{"Origin": "https://attacker.example", "Sec-Fetch-Site": "cross-site"} {
-		r, _ := http.NewRequest(http.MethodPost, w.app+"/oauth/authorize", strings.NewReader(form.Encode()))
+		r, _ := http.NewRequest(http.MethodPost, w.authorize, strings.NewReader(form.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		r.Header.Set(header, value)
 		res, err := p.http.Do(r)
@@ -465,7 +473,7 @@ func TestAnotherWebsiteCannotAnswer(t *testing.T) {
 			t.Errorf("%s: %s gets %d", header, value, res.StatusCode)
 		}
 	}
-	res, err = http.PostForm(w.app+"/oauth/authorize", form)
+	res, err = http.PostForm(w.authorize, form)
 	if err != nil {
 		t.Fatal(err)
 	}

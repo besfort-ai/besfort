@@ -6,7 +6,8 @@
 //   - The only way in is an authorization code with PKCE. Refresh tokens change at every use.
 //   - A client is described by a document at its own web address (Client ID Metadata Document).
 //     There is no registration and no client secret.
-//   - Every time a person lets a client in, that is a connection of its own.
+//   - Every time a person lets a client in, that is a connection of its own. Deleting it ends
+//     its access at once, because every request looks it up.
 //
 // The protocol itself comes from Authelia's OAuth library. This package adds the settings, the
 // storage, and who may do what.
@@ -51,6 +52,7 @@ const (
 	codeLife    = time.Minute
 	accessLife  = 15 * time.Minute
 	refreshLife = 30 * 24 * time.Hour
+	checkLimit  = 10 * time.Second // for the database, when an access token is checked
 )
 
 // Database runs fn in a transaction that sees one organization. *store.Store is one.
@@ -58,11 +60,16 @@ type Database interface {
 	InTenant(ctx context.Context, tenantID string, fn func(tx pgx.Tx) error) error
 }
 
+// Allowed reports whether an organization may still connect. It is asked at every request.
+type Allowed func(idp, idpTenantID string) bool
+
 // Server is the authorization server.
 type Server struct {
 	db       Database
 	log      *slog.Logger
+	allowed  Allowed
 	now      func() time.Time
+	limit    time.Duration
 	issuer   string
 	resource string // the MCP address, the only one tokens are for
 	config   *oauth2.Config
@@ -70,20 +77,20 @@ type Server struct {
 }
 
 // New returns the server for the address people and clients reach it at.
-func New(ctx context.Context, public *url.URL, db Database, log *slog.Logger) (*Server, error) {
+func New(ctx context.Context, public *url.URL, db Database, log *slog.Logger, allowed Allowed) (*Server, error) {
 	// This HTTP client refuses every address that isn't public, after the name was looked up and
 	// for each connection. It follows no redirect and ignores proxies.
-	return newServer(ctx, public, db, log, oauth2.NewSpecialUseAddressGuardedHTTPClient())
+	return newServer(ctx, public, db, log, allowed, oauth2.NewSpecialUseAddressGuardedHTTPClient())
 }
 
-func newServer(ctx context.Context, public *url.URL, db Database, log *slog.Logger, documents *retryablehttp.Client) (*Server, error) {
+func newServer(ctx context.Context, public *url.URL, db Database, log *slog.Logger, allowed Allowed, documents *retryablehttp.Client) (*Server, error) {
 	if t, ok := documents.HTTPClient.Transport.(*http.Transport); ok && t.TLSClientConfig == nil {
 		t.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 	}
 	documents.Logger = nil // it would log addresses
 
 	issuer := strings.TrimSuffix(public.String(), "/")
-	s := &Server{db: db, log: log, now: time.Now, issuer: issuer, resource: issuer + MCPPath}
+	s := &Server{db: db, log: log, allowed: allowed, now: time.Now, limit: checkLimit, issuer: issuer, resource: issuer + MCPPath}
 	s.config = &oauth2.Config{
 		Issuer:                issuer,
 		AuthorizeCodeLifespan: codeLife,

@@ -13,6 +13,7 @@ import (
 	"github.com/besfort-ai/besfort/internal/auth"
 	"github.com/besfort-ai/besfort/internal/config"
 	"github.com/besfort-ai/besfort/internal/db"
+	"github.com/besfort-ai/besfort/internal/oauth"
 	"github.com/besfort-ai/besfort/internal/relays"
 	"github.com/besfort-ai/besfort/internal/server"
 	"github.com/besfort-ai/besfort/internal/store"
@@ -211,7 +212,13 @@ func (a *app) prepare(ctx context.Context) (http.Handler, error) {
 		return nil, err
 	}
 	a.hub = hub
-	return srv.WithRelays(hub).Handler(), nil
+	srv.WithRelays(hub)
+	clients, err := oauth.New(ctx, a.cfg.PublicURL, store.New(a.pool), a.log, a.cfg.StillAllowed)
+	if err != nil {
+		return nil, err
+	}
+	srv.ConnectClients(clients)
+	return srv.Handler(), nil
 }
 
 // retry calls try until it works. It returns an error only when ctx ends.

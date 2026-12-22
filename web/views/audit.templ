@@ -15,7 +15,7 @@ templ Audit(p Page, u User, v AuditList) {
 		if v.Empty {
 			<section class="mt-6 rounded-2xl border border-line bg-white p-6">
 				<h2 class="font-display text-lg font-semibold">No calls yet</h2>
-				<p class="mt-2 max-w-2xl text-sm text-mute">A call shows up here as soon as someone in { u.TenantName } reads a device with an AI client through Besfort. In this version no AI client can connect to Besfort, so the list stays empty.</p>
+				<p class="mt-2 max-w-2xl text-sm text-mute">A call shows up here as soon as someone in { u.TenantName } reads a device with an AI client through Besfort. In this version a connected AI client finds no tools, so the list stays empty.</p>
 			</section>
 		} else {
 			<form method="get" action="/audit" role="search" aria-label="Filter the calls" class="mt-6 grid gap-3 rounded-2xl border border-line bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
