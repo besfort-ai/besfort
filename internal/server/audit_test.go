@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -487,7 +488,7 @@ func TestAuditRecordShowsAllFieldsAndTheChain(t *testing.T) {
 }
 
 // failingTrail stands for a database that is away.
-type failingTrail struct{ onlyChoices bool }
+type failingTrail struct{ onlyChoices, onlyList bool }
 
 func (f failingTrail) List(context.Context, string, audit.Filter) ([]audit.Record, bool, error) {
 	if f.onlyChoices {
@@ -495,7 +496,10 @@ func (f failingTrail) List(context.Context, string, audit.Filter) ([]audit.Recor
 	}
 	return nil, false, io.ErrUnexpectedEOF
 }
-func (failingTrail) Choices(context.Context, string) (audit.Choices, error) {
+func (f failingTrail) Choices(context.Context, string) (audit.Choices, error) {
+	if f.onlyList {
+		return audit.Choices{}, nil
+	}
 	return audit.Choices{}, io.ErrUnexpectedEOF
 }
 func (failingTrail) Get(context.Context, string, int64) (audit.Record, error) {
@@ -516,6 +520,7 @@ func TestAuditWithoutDatabaseSaysSo(t *testing.T) {
 	}{
 		{failingTrail{}, "/audit", 503, "could not be read"},
 		{failingTrail{onlyChoices: true}, "/audit", 503, "could not be read"},
+		{failingTrail{onlyList: true}, "/audit", 503, "could not be read"},
 		{failingTrail{}, "/audit/1", 503, "could not be read"},
 		{failingTrail{}, "/audit/1/chain", 200, "could not be checked"},
 	} {
@@ -530,6 +535,62 @@ func TestAuditWithoutDatabaseSaysSo(t *testing.T) {
 		srv.Handler().ServeHTTP(w, req)
 		if w.Code != c.code || !strings.Contains(w.Body.String(), c.text) {
 			t.Errorf("%+v = %d %s", c, w.Code, w.Body)
+		}
+	}
+}
+
+// meetingTrail answers a read only while the other one is running too.
+type meetingTrail struct {
+	failingTrail
+	list, choices chan struct{}
+	crash         bool
+}
+
+func meet(mine, other chan struct{}) error {
+	close(mine)
+	select {
+	case <-other:
+		return nil
+	case <-time.After(5 * time.Second):
+		return errors.New("the other read has not started")
+	}
+}
+
+func (m meetingTrail) List(_ context.Context, _ string, _ audit.Filter) ([]audit.Record, bool, error) {
+	return nil, false, meet(m.list, m.choices)
+}
+
+func (m meetingTrail) Choices(_ context.Context, _ string) (audit.Choices, error) {
+	err := meet(m.choices, m.list)
+	if m.crash {
+		panic("crash while reading")
+	}
+	return audit.Choices{}, err
+}
+
+func TestAuditReadsAtTheSameTime(t *testing.T) {
+	st := newMem()
+	u, _ := st.UpsertUser(context.Background(), store.Identity{Subject: "a"})
+	token, _, _ := st.CreateSession(context.Background(), u)
+	local, _ := url.Parse("http://localhost:8080")
+	for _, crash := range []bool{false, true} {
+		var out strings.Builder
+		trail := meetingTrail{list: make(chan struct{}), choices: make(chan struct{}), crash: crash}
+		srv, err := New(config.Config{Stage: config.StageLocal, PublicURL: local}, st, trail, slog.New(slog.NewTextHandler(&out, nil)), "test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest("GET", "/audit", nil)
+		req.AddCookie(&http.Cookie{Name: "besfort_session", Value: token})
+		w := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(w, req)
+		// A crash in one of them is an error for this request, and the server goes on.
+		want := http.StatusOK
+		if crash {
+			want = http.StatusInternalServerError
+		}
+		if w.Code != want || strings.Contains(out.String(), "crash while reading") != crash || strings.Contains(out.String(), "meetingTrail.Choices") != crash {
+			t.Errorf("crash = %v: %d, log %s", crash, w.Code, out.String())
 		}
 	}
 }
@@ -552,7 +613,12 @@ func TestAuditIsFastWithManyRecords(t *testing.T) {
 		}
 		t.Logf("%s took %s", path, best)
 		if best > limit {
-			t.Errorf("%s took %s, the limit is %s", path, best, limit)
+			// A busy computer is slow for other reasons, so only the checks on GitHub insist.
+			say := t.Logf
+			if os.Getenv("CI") != "" {
+				say = t.Errorf
+			}
+			say("TOO SLOW: %s took %s, the limit is %s", path, best, limit)
 		}
 	}
 }
