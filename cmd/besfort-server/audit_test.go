@@ -16,7 +16,7 @@ import (
 
 func TestAuditVerifyNamesTheFirstBrokenRecord(t *testing.T) {
 	ctx := context.Background()
-	pool := dbtest.Pool(t)
+	pool, owner := dbtest.Pools(t)
 	s := store.New(pool)
 	log := audit.New(s)
 	var ids []string
@@ -36,7 +36,7 @@ func TestAuditVerifyNamesTheFirstBrokenRecord(t *testing.T) {
 	if err := verifyChains(ctx, s, &out); err != nil || strings.Count(out.String(), ": ok, 3 records\n") != 2 {
 		t.Fatalf("intact chains: %v\n%s", err, &out)
 	}
-	err := s.InTenant(ctx, ids[0], func(tx pgx.Tx) error {
+	err := store.New(owner).InTenant(ctx, ids[0], func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `ALTER TABLE audit_records DISABLE TRIGGER audit_update; UPDATE audit_records SET device = 'x' WHERE seq > 1`)
 		return err
 	})
@@ -53,7 +53,7 @@ func TestAuditVerifyNamesTheFirstBrokenRecord(t *testing.T) {
 	}
 
 	// An organization that can't be checked does not hide the next one. Reading acme's records fails now.
-	if _, err := pool.Exec(ctx, `CREATE POLICY fails ON audit_records AS RESTRICTIVE USING (tenant_id <> '`+ids[0]+`' OR 1 / (seq - seq) = 1)`); err != nil {
+	if _, err := owner.Exec(ctx, `CREATE POLICY fails ON audit_records AS RESTRICTIVE USING (tenant_id <> '`+ids[0]+`' OR 1 / (seq - seq) = 1)`); err != nil {
 		t.Fatal(err)
 	}
 	out.Reset()

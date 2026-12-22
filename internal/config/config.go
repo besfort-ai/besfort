@@ -40,6 +40,10 @@ type Config struct {
 
 	// DatabaseURL is a full Postgres URL. Used locally and in tests.
 	DatabaseURL string
+	// MigrateDatabaseURL is the address with the role that owns the tables and runs the
+	// migrations. The role in DatabaseURL then needs no more rights than the app uses. Without
+	// it, one role does both.
+	MigrateDatabaseURL string
 	// With DBAuth "azure" the service connects with PGHOST, PGDATABASE and PGUSER and a
 	// fresh Entra token from its managed identity as the password. No stored password.
 	DBAuth     string
@@ -93,16 +97,17 @@ func FromEnv() (Config, error) {
 
 func parse(get func(string) string) (Config, error) {
 	c := Config{
-		Stage:         strings.TrimSpace(get("BESFORT_STAGE")),
-		Addr:          or(get("BESFORT_ADDR"), ":8080"),
-		DatabaseURL:   get("BESFORT_DATABASE_URL"),
-		DBAuth:        or(get("BESFORT_DB_AUTH"), "url"),
-		PGHost:        get("PGHOST"),
-		PGDatabase:    get("PGDATABASE"),
-		PGUser:        get("PGUSER"),
-		AzureClientID: get("AZURE_CLIENT_ID"),
-		EntraClientID: get("BESFORT_ENTRA_CLIENT_ID"),
-		DevSignIn:     get("BESFORT_DEV_SIGNIN") == "1",
+		Stage:              strings.TrimSpace(get("BESFORT_STAGE")),
+		Addr:               or(get("BESFORT_ADDR"), ":8080"),
+		DatabaseURL:        get("BESFORT_DATABASE_URL"),
+		MigrateDatabaseURL: get("BESFORT_MIGRATE_DATABASE_URL"),
+		DBAuth:             or(get("BESFORT_DB_AUTH"), "url"),
+		PGHost:             get("PGHOST"),
+		PGDatabase:         get("PGDATABASE"),
+		PGUser:             get("PGUSER"),
+		AzureClientID:      get("AZURE_CLIENT_ID"),
+		EntraClientID:      get("BESFORT_ENTRA_CLIENT_ID"),
+		DevSignIn:          get("BESFORT_DEV_SIGNIN") == "1",
 
 		EntraClientSecret: get("BESFORT_ENTRA_CLIENT_SECRET"),
 	}
@@ -145,6 +150,9 @@ func parse(get func(string) string) (Config, error) {
 			errs = append(errs, errors.New("BESFORT_DATABASE_URL is required when BESFORT_DB_AUTH is url"))
 		}
 	case "azure":
+		if c.MigrateDatabaseURL != "" {
+			errs = append(errs, errors.New("BESFORT_MIGRATE_DATABASE_URL does not work with BESFORT_DB_AUTH=azure"))
+		}
 		if c.PGHost == "" || c.PGDatabase == "" || c.PGUser == "" || c.AzureClientID == "" {
 			errs = append(errs, errors.New("BESFORT_DB_AUTH=azure needs PGHOST, PGDATABASE, PGUSER and AZURE_CLIENT_ID"))
 		}

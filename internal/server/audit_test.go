@@ -34,6 +34,7 @@ type portal struct {
 	url          string
 	srv          *Server
 	st           *store.Store
+	own          *store.Store // with the role that owns the tables
 	trail        *countingTrail
 	alice, carol store.User // acme and globex
 	cookies      map[string]*http.Cookie
@@ -62,8 +63,9 @@ func (c *countingTrail) Verify(ctx context.Context, tenantID string) (int64, err
 func newPortal(t *testing.T) *portal {
 	t.Helper()
 	ctx := context.Background()
-	st := store.New(dbtest.Pool(t))
-	p := &portal{st: st, trail: &countingTrail{Log: audit.New(st)}, cookies: map[string]*http.Cookie{}}
+	pool, owner := dbtest.Pools(t)
+	st := store.New(pool)
+	p := &portal{st: st, own: store.New(owner), trail: &countingTrail{Log: audit.New(st)}, cookies: map[string]*http.Cookie{}}
 	for name, u := range map[string]*store.User{"acme": &p.alice, "globex": &p.carol} {
 		var err error
 		if *u, err = st.UpsertUser(ctx, store.Identity{IdP: "dev", IdPTenantID: name, Subject: name, Email: "x@" + name, Name: "Person " + name, TenantName: name}); err != nil {
@@ -124,7 +126,7 @@ func (p *portal) add(t *testing.T, u store.User, c audit.Call) audit.Record {
 func (p *portal) past(t *testing.T, u store.User, sql string) {
 	t.Helper()
 	const all = `ALTER TABLE audit_records %[1]s TRIGGER USER; ALTER TABLE audit_chains %[1]s TRIGGER USER;`
-	err := p.st.InTenant(context.Background(), u.TenantID, func(tx pgx.Tx) error {
+	err := p.own.InTenant(context.Background(), u.TenantID, func(tx pgx.Tx) error {
 		_, err := tx.Exec(context.Background(), fmt.Sprintf(all, "DISABLE")+sql+";"+fmt.Sprintf(all, "ENABLE"))
 		return err
 	})

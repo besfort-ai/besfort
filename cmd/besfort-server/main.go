@@ -22,7 +22,6 @@ import (
 
 	"github.com/besfort-ai/besfort/internal/config"
 	"github.com/besfort-ai/besfort/internal/db"
-	"github.com/besfort-ai/besfort/migrations"
 )
 
 // version is set at build time with -ldflags "-X main.version=<commit>".
@@ -95,5 +94,5 @@ func migrateOnly(ctx context.Context, log *slog.Logger) error {
 		return err
 	}
 	defer pool.Close()
-	return db.Migrate(ctx, pool, migrations.FS, log)
+	return db.Prepare(ctx, cfg, pool, log)
 }

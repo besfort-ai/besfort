@@ -103,9 +103,9 @@ func TestSetupWritesTheSettingsOnce(t *testing.T) {
 		t.Errorf("others can read the settings: %v %v", info.Mode(), err)
 	}
 	first := s.env(t)
-	passwords := regexp.MustCompile(`(?m)^BESFORT_DB_(?:ADMIN_)?PASSWORD='([0-9a-f]{48})'$`).FindAllStringSubmatch(first, -1)
-	if len(passwords) != 2 || passwords[0][1] == passwords[1][1] {
-		t.Errorf("want two different passwords")
+	passwords := regexp.MustCompile(`(?m)^BESFORT_DB_(?:ADMIN_|APP_)?PASSWORD='([0-9a-f]{48})'$`).FindAllStringSubmatch(first, -1)
+	if len(passwords) != 3 || passwords[0][1] == passwords[1][1] || passwords[1][1] == passwords[2][1] || passwords[0][1] == passwords[2][1] {
+		t.Errorf("want three different passwords")
 	}
 	if err := os.Chmod(filepath.Join(s.dir, ".env"), 0o644); err != nil {
 		t.Fatal(err)
@@ -179,6 +179,22 @@ func TestSetupSaysWhatIsWrong(t *testing.T) {
 			t.Error(out)
 		}
 	})
+	t.Run("from a version with one role", func(t *testing.T) {
+		s := newServer(t)
+		s.setup(t, good)
+		old := strings.TrimSpace(regexp.MustCompile(`(?m)^BESFORT_DB_APP_PASSWORD=.*\n`).ReplaceAllString(s.env(t), ""))
+		s.write(t, ".env", old)
+		if ok, out := s.setup(t, ""); !ok || !strings.Contains(out, "Keep a new copy") {
+			t.Error(out)
+		}
+		first := s.env(t)
+		if !regexp.MustCompile(`^` + regexp.QuoteMeta(old) + `\nBESFORT_DB_APP_PASSWORD='[0-9a-f]{48}'\n$`).MatchString(first) {
+			t.Error("the settings are not the old ones and the new password")
+		}
+		if ok, out := s.setup(t, ""); !ok || s.env(t) != first {
+			t.Errorf("the password changed again: %s", out)
+		}
+	})
 	t.Run("behind NAT", func(t *testing.T) {
 		s := newServer(t)
 		s.addresses = "2: eth0 inet 10.0.0.4/24 scope global eth0"
@@ -198,7 +214,7 @@ func TestSetupSaysWhatIsWrong(t *testing.T) {
 	})
 }
 
-// The role of the app must be a normal one: an administrator skips the rules that keep
+// Both roles must be normal ones: an administrator skips the rules that keep
 // organizations apart.
 func TestBesfortIsNoAdministrator(t *testing.T) {
 	s := newServer(t)
@@ -215,7 +231,13 @@ func TestBesfortIsNoAdministrator(t *testing.T) {
 			did = append(did, strings.TrimSpace(line))
 		}
 	}
-	want := []string{"CREATE ROLE besfort LOGIN PASSWORD :'password';", "CREATE DATABASE besfort OWNER besfort;"}
+	want := []string{
+		"SELECT 'CREATE ROLE besfort' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'besfort') \\gexec",
+		"SELECT 'CREATE ROLE besfort_app' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'besfort_app') \\gexec",
+		"ALTER ROLE besfort LOGIN PASSWORD :'password';",
+		"ALTER ROLE besfort_app LOGIN PASSWORD :'app_password';",
+		"SELECT 'CREATE DATABASE besfort OWNER besfort' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'besfort') \\gexec",
+	}
 	if !slices.Equal(did, want) {
 		t.Errorf("the database script does %q, want %q", did, want)
 	}
@@ -275,6 +297,7 @@ func TestOnlyTheWebServerCanBeReached(t *testing.T) {
 	}
 	var config struct {
 		Services map[string]struct {
+			DependsOn   map[string]struct{ Condition string } `json:"depends_on"`
 			Environment map[string]string
 			Ports       []struct{ Published string }
 			ReadOnly    bool     `json:"read_only"`
@@ -287,6 +310,19 @@ func TestOnlyTheWebServerCanBeReached(t *testing.T) {
 	if err := json.Unmarshal(out, &config); err != nil {
 		t.Fatal(err)
 	}
+	for service, before := range map[string]string{"app": "migrate", "migrate": "roles"} {
+		if config.Services[service].DependsOn[before].Condition != "service_completed_successfully" {
+			t.Errorf("%s does not wait for %s", service, before)
+		}
+	}
+	// With the settings of a version that had one role, nothing starts, and the old version goes on.
+	old := regexp.MustCompile(`(?m)^BESFORT_DB_APP_PASSWORD=.*\n`).ReplaceAllString(settings, "")
+	if err := os.WriteFile(env, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.CommandContext(t.Context(), "docker", "compose", "--env-file", env, "config", "--quiet").CombinedOutput(); err == nil || !strings.Contains(string(out), "run ./setup.sh first") {
+		t.Errorf("without the password of the app: %v %s", err, out)
+	}
 	app := config.Services["app"]
 	if _, dev := app.Environment["BESFORT_DEV_SIGNIN"]; dev || app.Environment["BESFORT_STAGE"] != "prod" {
 		t.Error("the sign-in for local runs can be turned on")
@@ -294,6 +330,16 @@ func TestOnlyTheWebServerCanBeReached(t *testing.T) {
 	// Compose prints a dollar sign twice, so that its output can be used as a file again.
 	if app.Environment["BESFORT_ENTRA_CLIENT_SECRET"] != strings.ReplaceAll(secret, "$", "$$") {
 		t.Error("the client secret does not reach the app as it was entered")
+	}
+	owner := regexp.MustCompile(`(?m)^BESFORT_DB_PASSWORD='(.+)'$`).FindStringSubmatch(settings)[1]
+	admin := regexp.MustCompile(`(?m)^BESFORT_DB_ADMIN_PASSWORD='(.+)'$`).FindStringSubmatch(settings)[1]
+	for name, value := range app.Environment {
+		if strings.Contains(value, owner) || strings.Contains(value, admin) {
+			t.Errorf("the app gets the password of a role that can change the tables in %s", name)
+		}
+	}
+	if !strings.Contains(config.Services["migrate"].Environment["BESFORT_MIGRATE_DATABASE_URL"], owner) {
+		t.Error("nothing can bring the tables up to date")
 	}
 	if !app.ReadOnly || len(app.CapDrop) != 1 || app.CapDrop[0] != "ALL" || !slices.Contains(app.SecurityOpt, "no-new-privileges:true") {
 		t.Error("the app has more rights than it needs")

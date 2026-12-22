@@ -21,12 +21,12 @@ services:
 
   app:
     build: ..
-    environment:
+    environment: &settings
       # Fixed here, so nothing in .env can turn on the sign-in for local runs.
       BESFORT_STAGE: prod
       BESFORT_PUBLIC_URL: https://${BESFORT_ADDRESS}
       BESFORT_PROXIES: web # so the log has the visitor's address
-      BESFORT_DATABASE_URL: postgres://besfort:${BESFORT_DB_PASSWORD}@db:5432/besfort?sslmode=disable
+      BESFORT_DATABASE_URL: postgres://besfort_app:${BESFORT_DB_APP_PASSWORD:?run ./setup.sh first, it adds what is missing in .env}@db:5432/besfort?sslmode=disable
       BESFORT_ENTRA_CLIENT_ID: ${BESFORT_ENTRA_CLIENT_ID}
       BESFORT_ENTRA_CLIENT_SECRET: ${BESFORT_ENTRA_CLIENT_SECRET}
       BESFORT_ALLOWED_TENANT_IDS: ${BESFORT_ALLOWED_TENANT_IDS}
@@ -36,18 +36,53 @@ services:
     networks: [outside, web, data] # outside: it asks Microsoft about the sign-in and reads the descriptions of AI clients
     stop_grace_period: 30s # the app lets running requests finish first; Docker would end it after 10
     depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  # Brings the tables up to date before the app starts, and ends. Only this part knows the password
+  # of the role that owns them, so the app cannot take the protection off the audit trail.
+  migrate:
+    build: ..
+    command: ["migrate"]
+    environment:
+      <<: *settings
+      BESFORT_MIGRATE_DATABASE_URL: postgres://besfort:${BESFORT_DB_PASSWORD}@db:5432/besfort?sslmode=disable
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [data]
+    depends_on:
+      roles:
+        condition: service_completed_successfully
+    restart: "no"
+
+  # Makes the roles of the database if they are missing, and ends.
+  roles:
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    entrypoint: ["sh", "/database.sh"]
+    environment:
+      PGHOST: db
+      PGPASSWORD: ${BESFORT_DB_ADMIN_PASSWORD}
+      BESFORT_DB_PASSWORD: ${BESFORT_DB_PASSWORD}
+      BESFORT_DB_APP_PASSWORD: ${BESFORT_DB_APP_PASSWORD}
+    volumes: ["./database.sh:/database.sh:ro"]
+    user: postgres
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [data]
+    depends_on:
       db:
         condition: service_healthy
-    restart: unless-stopped
+    restart: "no"
 
   db:
     image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     environment:
       POSTGRES_PASSWORD: ${BESFORT_DB_ADMIN_PASSWORD}
-      BESFORT_DB_PASSWORD: ${BESFORT_DB_PASSWORD}
     volumes:
       - database:/var/lib/postgresql
-      - ./database.sh:/docker-entrypoint-initdb.d/besfort.sh:ro
     networks: [data]
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "besfort"]

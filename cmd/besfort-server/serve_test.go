@@ -216,7 +216,8 @@ func TestOpensAfterMigrationsAndDiscovery(t *testing.T) {
 	}
 }
 
-// The same with a real Postgres that becomes reachable only after the app has started.
+// The same with a real Postgres that becomes reachable only after the app has started. The app
+// gets two roles from its settings, and all below works with the one that owns nothing.
 func TestRealDatabaseComesUpLater(t *testing.T) {
 	dsn, schema := dbtest.Schema(t)
 	ctx := context.Background()
@@ -233,7 +234,19 @@ func TestRealDatabaseComesUpLater(t *testing.T) {
 	var silent atomic.Bool
 	u.Host = switchTo(t, u.Host, &up, &silent)
 
-	a := testApp(t, testConfig(u.String()))
+	t.Setenv("BESFORT_STAGE", "local")
+	t.Setenv("BESFORT_PUBLIC_URL", "http://localhost:8080")
+	t.Setenv("BESFORT_DEV_SIGNIN", "1")
+	t.Setenv("BESFORT_MIGRATE_DATABASE_URL", u.String())
+	q := u.Query()
+	q.Set("role", dbtest.AppRole)
+	u.RawQuery = q.Encode()
+	t.Setenv("BESFORT_DATABASE_URL", u.String())
+	cfg, err := config.FromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := testApp(t, cfg)
 	base, stop := start(t, a)
 	wantClosed(t, base)
 	var tables int

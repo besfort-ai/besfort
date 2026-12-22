@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/besfort-ai/besfort/internal/audit"
@@ -24,15 +25,16 @@ import (
 type fixture struct {
 	pool *pgxpool.Pool
 	s    *store.Store
+	own  *store.Store // with the role that owns the tables
 	log  *audit.Log
 	a, b string // two organizations
 }
 
 func setup(t *testing.T) fixture {
 	t.Helper()
-	pool := dbtest.Pool(t)
+	pool, owner := dbtest.Pools(t)
 	s := store.New(pool)
-	return fixture{pool: pool, s: s, log: audit.New(s), a: organization(t, s, "acme"), b: organization(t, s, "globex")}
+	return fixture{pool: pool, s: s, own: store.New(owner), log: audit.New(s), a: organization(t, s, "acme"), b: organization(t, s, "globex")}
 }
 
 func organization(t *testing.T, s *store.Store, name string) string {
@@ -65,8 +67,13 @@ func (f fixture) add(t *testing.T, l *audit.Log, tenant string, n int) (last aud
 	return last
 }
 
+// exec runs sql as the role that owns the tables.
 func (f fixture) exec(tenant, sql string, args ...any) error {
-	return f.s.InTenant(context.Background(), tenant, func(tx pgx.Tx) error {
+	return exec(f.own, tenant, sql, args...)
+}
+
+func exec(s *store.Store, tenant, sql string, args ...any) error {
+	return s.InTenant(context.Background(), tenant, func(tx pgx.Tx) error {
 		_, err := tx.Exec(context.Background(), sql, args...)
 		return err
 	})
@@ -213,6 +220,35 @@ func TestDatabaseRefusesChanges(t *testing.T) {
 	} {
 		if err := f.exec(x.tenant, x.sql); err == nil {
 			t.Errorf("%s: the database allowed it", name)
+		}
+		if err := exec(f.s, x.tenant, x.sql); err == nil {
+			t.Errorf("%s: the database allowed it to the app", name)
+		}
+	}
+	// The app cannot take the protection away either.
+	for _, sql := range []string{
+		`ALTER TABLE audit_records DISABLE TRIGGER USER`,
+		`DROP TRIGGER audit_update ON audit_records`,
+		`CREATE TRIGGER skip BEFORE INSERT ON audit_records FOR EACH ROW EXECUTE FUNCTION audit_refuse()`,
+		`CREATE RULE skip AS ON INSERT TO audit_records DO INSTEAD NOTHING`,
+		`SET LOCAL session_replication_role = replica`,
+		`ALTER TABLE audit_records NO FORCE ROW LEVEL SECURITY`,
+		`ALTER TABLE audit_records DISABLE ROW LEVEL SECURITY`,
+		`DROP POLICY audit_records_by_tenant ON audit_records`,
+		`CREATE POLICY everybody ON audit_records USING (true)`,
+		`CREATE OR REPLACE FUNCTION audit_refuse() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NEW; END'`,
+		`ALTER FUNCTION audit_refuse() SET search_path = pg_temp`,
+		`DROP FUNCTION audit_refuse() CASCADE`,
+		`ALTER TABLE audit_records RENAME TO other`,
+		`ALTER TABLE audit_records OWNER TO CURRENT_USER`,
+		`DROP TABLE audit_records`,
+		`DO $$ BEGIN EXECUTE format('DROP SCHEMA %I CASCADE', current_schema()); END $$`,
+		`CREATE TABLE another (id int)`,
+		`DELETE FROM goose_db_version`,
+	} {
+		err := exec(f.s, f.a, sql)
+		if e, ok := errors.AsType[*pgconn.PgError](err); !ok || e.Code != "42501" { // no right to do it
+			t.Errorf("%s: %v", sql, err)
 		}
 	}
 	f.intact(t, f.a, 3)

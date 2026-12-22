@@ -109,6 +109,7 @@ func TestParse(t *testing.T) {
 			m["BESFORT_ALLOWED_TENANT_IDS"] = "*,33333333-aaaa-3333-3333-333333333333"
 		}, "not both"},
 		{"azure db without host", func(m map[string]string) { delete(m, "PGHOST") }, "PGHOST"},
+		{"two roles with azure", func(m map[string]string) { m["BESFORT_MIGRATE_DATABASE_URL"] = "postgres://x" }, "does not work with BESFORT_DB_AUTH=azure"},
 		{"no sign-in at all", func(m map[string]string) { delete(m, "BESFORT_ENTRA_CLIENT_ID") }, "no sign-in method"},
 		{"entra without any proof", func(m map[string]string) {
 			m["BESFORT_DB_AUTH"] = "url"

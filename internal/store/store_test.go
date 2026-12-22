@@ -92,7 +92,9 @@ func TestEveryTableHasForcedRLS(t *testing.T) {
 		"login_states":     "sign-ins in flight, before anyone is known",
 	}
 	rows, err := pool.Query(context.Background(), `
-		SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity
+		SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity,
+		       has_table_privilege(c.oid, 'SELECT') AND NOT has_table_privilege(c.oid, 'TRUNCATE, TRIGGER, REFERENCES')
+		       AND NOT (c.relname = 'audit_records' AND has_table_privilege(c.oid, 'UPDATE'))
 		  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 		 WHERE c.relkind IN ('r', 'p') AND n.nspname = current_schema()`)
 	if err != nil {
@@ -102,11 +104,14 @@ func TestEveryTableHasForcedRLS(t *testing.T) {
 	seen := 0
 	for rows.Next() {
 		var name string
-		var rls, force bool
-		if err := rows.Scan(&name, &rls, &force); err != nil {
+		var rls, force, rights bool
+		if err := rows.Scan(&name, &rls, &force, &rights); err != nil {
 			t.Fatal(err)
 		}
 		seen++
+		if !rights {
+			t.Errorf("table %s needs a line with what the app may do, and no more, in internal/db/roles.go", name)
+		}
 		if _, ok := noTenantData[name]; ok {
 			continue
 		}
