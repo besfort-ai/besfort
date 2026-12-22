@@ -108,7 +108,11 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) page(title string) views.Page {
-	return views.Page{Title: title, Stage: s.cfg.Stage, Assets: s.assets}
+	p := views.Page{Title: title, Stage: s.cfg.Stage, Assets: s.assets}
+	for _, e := range s.cfg.InactiveMenu {
+		p.Inactive = append(p.Inactive, views.MenuEntry(e))
+	}
+	return p
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, c templ.Component) {

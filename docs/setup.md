@@ -35,6 +35,10 @@ people need a passkey or the Microsoft Authenticator app before they start.
 | `BESFORT_ALLOWED_TENANT_IDS` | Your directory (tenant) id. Several: separate with commas |
 | `BESFORT_ADDR` | Listen address, default `:8080` |
 
+`BESFORT_INACTIVE_MENU` adds greyed-out entries that lead nowhere below the menu, for example
+`[{"name":"Example","text":"One sentence."}]`. At most 8, with 40 characters for a name and 120
+for a text. It is off by default, and ignored when `BESFORT_STAGE` is `prod`.
+
 Use a normal database role that owns the database. A superuser, or a role with
 `BYPASSRLS`, skips the rules that keep organizations apart.
 

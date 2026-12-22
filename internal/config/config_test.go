@@ -1,12 +1,59 @@
 package config
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
 
 func env(m map[string]string) func(string) string {
 	return func(k string) string { return m[k] }
+}
+
+func TestInactiveMenu(t *testing.T) {
+	entry := func(name, text string) string { return `{"name":"` + name + `","text":"` + text + `"}` }
+	long := strings.Repeat("ü", 40)
+	for _, c := range []struct {
+		list, want string // want: part of the message, empty if the list is fine
+		n          int
+	}{
+		{"", "", 0},
+		{" ", "", 0},
+		{"[]", "", 0},
+		{"[" + entry("Example", "One sentence.") + "," + entry(long, long+long+long) + "]", "", 2},
+		{"[" + strings.Repeat(entry("a", "b")+",", 7) + entry("a", "b") + "]", "", 8},
+		{"[" + strings.Repeat(entry("a", "b")+",", 8) + entry("a", "b") + "]", "at most 8", 0},
+		{"[" + entry("a", "b") + "," + entry(long+"x", "b") + "]", "entry 2 is too long", 0},
+		{"[" + entry("a", long+long+long+"x") + "]", "entry 1 is too long", 0},
+		{"[" + entry(" ", "b") + "]", "entry 1 needs a name", 0},
+		{`[{"name":"a"}]`, "entry 1 needs a name and a text", 0},
+		{`[{"name":"a","text":"b","link":"/"}]`, "link", 0},
+		{"Example", "must look like", 0},
+		{"[" + entry("a", "b"), "must look like", 0},
+		{"[] []", "something after", 0},
+	} {
+		for _, stage := range []string{"local", "dev", "test", "prod"} {
+			got, err := parse(env(map[string]string{
+				"BESFORT_STAGE": stage, "BESFORT_PUBLIC_URL": "https://besfort.example.com", "BESFORT_DATABASE_URL": "postgres://x",
+				"BESFORT_ENTRA_CLIENT_ID": "id", "BESFORT_ENTRA_CLIENT_SECRET": "s", "BESFORT_ALLOWED_TENANT_IDS": "t",
+				"BESFORT_INACTIVE_MENU": c.list,
+			}))
+			want, n := c.want, c.n
+			if stage == "prod" {
+				want, n = "", 0
+			}
+			msg := fmt.Sprint(err)
+			if want == "" && err != nil || want != "" && (!strings.Contains(msg, want) || !strings.Contains(msg, "BESFORT_INACTIVE_MENU")) {
+				t.Errorf("%s: %s: error %v, want %q", stage, c.list, err, want)
+			}
+			if err == nil && len(got.InactiveMenu) != n {
+				t.Errorf("%s: %s: %d entries, want %d", stage, c.list, len(got.InactiveMenu), n)
+			}
+			if set := strings.TrimSpace(c.list) != ""; got.InactiveMenuIgnored != (set && stage == "prod") {
+				t.Errorf("%s: %s: ignored = %v", stage, c.list, got.InactiveMenuIgnored)
+			}
+		}
+	}
 }
 
 func TestParse(t *testing.T) {

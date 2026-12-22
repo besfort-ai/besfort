@@ -64,6 +64,9 @@ func serve(ctx context.Context, log *slog.Logger) error {
 // waiting cannot heal, so the process stops at once.
 func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, error) {
 	a := &app{cfg: cfg, log: log, firstPause: firstPause, maxPause: maxPause, cleanUpEvery: cleanUpEvery}
+	if cfg.InactiveMenuIgnored {
+		log.Warn("BESFORT_INACTIVE_MENU is ignored on the prod stage")
+	}
 	if cfg.EntraClientID != "" {
 		ecfg := auth.EntraConfig{
 			ClientID:     cfg.EntraClientID,
