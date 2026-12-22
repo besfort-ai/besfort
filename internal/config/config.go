@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/besfort-ai/relay/pkg/link"
 )
 
 // Stage names. "local" is a developer machine and is the only stage that allows the
@@ -113,10 +115,12 @@ func parse(get func(string) string) (Config, error) {
 	switch {
 	case pub == "":
 		errs = append(errs, errors.New("BESFORT_PUBLIC_URL is required"))
-	case err != nil || u.Host == "" || u.Path != "" && u.Path != "/" || u.RawQuery != "":
+	case err != nil || u.Host == "" || u.Path != "" && u.Path != "/" || u.RawQuery != "" || u.User != nil || u.Fragment != "":
 		errs = append(errs, fmt.Errorf("BESFORT_PUBLIC_URL must be a plain origin like https://app.example.com, got %q", pub))
 	case u.Scheme != "https" && (c.Stage != StageLocal || u.Scheme != "http"):
 		errs = append(errs, errors.New("BESFORT_PUBLIC_URL must use https outside local runs"))
+	case !relayCanUse(pub):
+		errs = append(errs, fmt.Errorf("BESFORT_PUBLIC_URL can use http only with localhost or 127.0.0.1, because a relay connects to other computers only over https, got %q", pub))
 	default:
 		u.Path = ""
 		c.PublicURL = u
@@ -198,6 +202,11 @@ func inactiveMenu(list string) ([]MenuEntry, error) {
 func (c Config) TenantAllowed(tid string) bool {
 	return slices.Contains(c.AllowedTenantIDs, AnyTenant) ||
 		slices.Contains(c.AllowedTenantIDs, strings.ToLower(tid))
+}
+
+func relayCanUse(address string) bool {
+	_, err := link.Address(address)
+	return err == nil
 }
 
 // SecureCookies is false only for a local run over plain http.

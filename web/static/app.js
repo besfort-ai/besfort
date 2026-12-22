@@ -10,3 +10,17 @@ document.addEventListener("keydown", (e) => {
     for (const d of document.querySelectorAll("details[open]")) d.removeAttribute("open");
   }
 });
+// Buttons that copy the text of another element. They are hidden without this script.
+for (const b of document.querySelectorAll("button[data-copy]")) {
+  const text = document.getElementById(b.dataset.copy);
+  if (!text || !navigator.clipboard) continue;
+  b.hidden = false;
+  b.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(text.textContent);
+      b.textContent = "Copied";
+    } catch {
+      b.textContent = "Select the line and copy it";
+    }
+  });
+}

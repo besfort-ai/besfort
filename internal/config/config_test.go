@@ -92,6 +92,10 @@ func TestParse(t *testing.T) {
 		{"unknown stage", func(m map[string]string) { m["BESFORT_STAGE"] = "staging" }, "BESFORT_STAGE"},
 		{"dev sign-in outside local", func(m map[string]string) { m["BESFORT_DEV_SIGNIN"] = "1" }, "only allowed on the local stage"},
 		{"plain http outside local", func(m map[string]string) { m["BESFORT_PUBLIC_URL"] = "http://x.example" }, "https"},
+		{"plain http on the network", func(m map[string]string) {
+			m["BESFORT_STAGE"], m["BESFORT_PUBLIC_URL"] = "local", "http://192.168.1.10:8080"
+		}, "BESFORT_PUBLIC_URL can use http only with localhost"},
+		{"url with a name", func(m map[string]string) { m["BESFORT_PUBLIC_URL"] = "https://me@x.example" }, "plain origin"},
 		{"url with a path", func(m map[string]string) { m["BESFORT_PUBLIC_URL"] = "https://x.example/app" }, "plain origin"},
 		{"no allowlist", func(m map[string]string) { delete(m, "BESFORT_ALLOWED_TENANT_IDS") }, "BESFORT_ALLOWED_TENANT_IDS is required"},
 		{"no allowlist on prod", func(m map[string]string) {

@@ -72,8 +72,13 @@ func (s *Server) currentUser(r *http.Request) (*store.User, error) {
 // needUser returns the signed-in user. For everybody else it answers the request and returns nil.
 func (s *Server) needUser(w http.ResponseWriter, r *http.Request) *store.User {
 	u, err := s.currentUser(r)
-	signIn := "/signin"
-	if next := ownPage(r.URL.RequestURI()); next != "/" {
+	signIn, next := "/signin", r.URL.RequestURI()
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		// Nothing is at the address of a button. The page with the button has its first part.
+		first, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
+		next = "/" + first
+	}
+	if next = ownPage(next); next != "/" {
 		signIn += "?" + url.Values{"next": {next}}.Encode()
 	}
 	switch {
