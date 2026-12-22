@@ -17,6 +17,7 @@ import (
 
 	"github.com/besfort-ai/besfort/internal/auth"
 	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/oauth"
 	"github.com/besfort-ai/besfort/internal/store"
 	"github.com/besfort-ai/besfort/web"
 	"github.com/besfort-ai/besfort/web/views"
@@ -45,6 +46,7 @@ type Server struct {
 	assets    views.Assets
 	static    http.Handler
 	version   string
+	oauth     *oauth.Server // nil when AI clients can't connect
 
 	// How long a page may wait for the database and the identity provider, and how long the check
 	// of a whole chain may take. Both end before the server stops writing an answer, so a database
@@ -105,6 +107,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /signin/{provider}", limited(s.pageLimit, s.startSignIn))
 	mux.HandleFunc("GET /auth/callback/{provider}", limited(s.pageLimit, s.callback))
 	mux.HandleFunc("POST /signout", limited(s.pageLimit, s.signOut))
+	if s.oauth != nil {
+		s.clientRoutes(mux)
+	}
 	if _, ok := s.providers["dev"]; ok {
 		mux.HandleFunc("GET /dev/signin", s.devSignInPage)
 		mux.HandleFunc("POST /dev/signin", s.devSignInPost)

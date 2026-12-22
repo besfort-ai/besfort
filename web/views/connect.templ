@@ -1,0 +1,49 @@
+package views
+
+// Client is an AI client that asks to be let in.
+type Client struct {
+	Name     string // as it calls itself
+	Host     string // the website that describes it
+	ReturnTo string // where the browser goes next
+	Local    bool   // a program on a computer, so nobody can check who made it
+	Request  string // what it sent, checked again when the person answers
+}
+
+// Connect asks the person whether an AI client may connect.
+templ Connect(p Page, u User, c Client) {
+	@layout(p, &u) {
+		<section class="mx-auto mt-6 max-w-lg rounded-2xl border border-line bg-white p-8 shadow-sm">
+			<h1 class="font-display text-2xl font-semibold break-words">Let { c.Name } in?</h1>
+			<p class="mt-2 text-sm text-mute">An AI client wants to use Besfort with your account.</p>
+			<dl class="mt-6 space-y-3 text-sm">
+				<div>
+					<dt class="font-medium">It may</dt>
+					<dd class="text-mute">read what Besfort can read at { u.TenantName }. It can't change anything on your devices.</dd>
+				</div>
+				<div>
+					<dt class="font-medium">It is described by</dt>
+					<dd class="break-all font-mono text-mute">{ c.Host }</dd>
+				</div>
+				<div>
+					<dt class="font-medium">Your browser then goes to</dt>
+					<dd class="break-all font-mono text-mute">{ c.ReturnTo }</dd>
+				</div>
+			</dl>
+			if c.Local {
+				<p class="mt-5 rounded-lg border border-amber bg-amber/10 px-3 py-2 text-sm">This client is a program on a computer, so Besfort can't check who made it. Allow it only if you started this yourself just now.</p>
+			}
+			<form method="post" action="/oauth/authorize" class="mt-6">
+				<input type="hidden" name="request" value={ c.Request }/>
+				<label class="block text-sm font-medium">
+					Name of this connection
+					<input name="name" value={ c.Name } maxlength="60" autocomplete="off" aria-describedby="name-help" class="mt-1 w-full rounded-lg border border-line px-3 py-2 focus:border-ink focus:outline-none"/>
+				</label>
+				<p id="name-help" class="mt-1 text-xs text-mute">So that you recognize it later, for example "{ c.Name } on my laptop".</p>
+				<div class="mt-6 flex flex-col gap-3 sm:flex-row">
+					<button type="submit" name="answer" value="allow" class="flex-1 rounded-xl bg-lime px-4 py-3 font-semibold text-ink hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Allow</button>
+					<button type="submit" name="answer" value="refuse" class="flex-1 rounded-xl border border-line px-4 py-3 font-medium hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Refuse</button>
+				</div>
+			</form>
+		</section>
+	}
+}
