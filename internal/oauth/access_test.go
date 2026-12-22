@@ -336,6 +336,15 @@ func TestTokensThatAreRefused(t *testing.T) {
 	if _, err := elsewhere.Check(t.Context(), first.Access); !errors.Is(err, oauth.ErrNoAccess) {
 		t.Errorf("a token for another address: %v", err)
 	}
+	mine, err := w.oauth.Check(t.Context(), first.Access)
+	if err != nil {
+		t.Fatal(err)
+	}
+	here, err1 := w.oauth.Connections(t.Context(), mine.User)
+	there, err2 := elsewhere.Connections(t.Context(), mine.User)
+	if len(here) == 0 || len(there) != 0 || err1 != nil || err2 != nil {
+		t.Errorf("connections in the list here: %d %v, and after the address changed: %d %v", len(here), err1, len(there), err2)
+	}
 	if !w.works(first.Access) || w.works(first.Refresh) {
 		t.Error("the access token must work and the refresh token must not give access")
 	}

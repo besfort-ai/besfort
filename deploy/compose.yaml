@@ -31,7 +31,7 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    networks: [outside, web, data] # outside: it asks Microsoft about the sign-in
+    networks: [outside, web, data] # outside: it asks Microsoft about the sign-in and reads the descriptions of AI clients
     depends_on:
       db:
         condition: service_healthy

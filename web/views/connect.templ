@@ -38,7 +38,7 @@ templ Connect(p Page, u User, c Client) {
 					Name of this connection
 					<input name="name" value={ c.Name } maxlength="60" autocomplete="off" aria-describedby="name-help" class="mt-1 w-full rounded-lg border border-line px-3 py-2 focus:border-ink focus:outline-none"/>
 				</label>
-				<p id="name-help" class="mt-1 text-xs text-mute">So that you recognize it later, for example "{ c.Name } on my laptop".</p>
+				<p id="name-help" class="mt-1 text-xs text-mute">So that you recognize it later, for example "{ c.Name } on my laptop". You can remove it at any time under "AI clients".</p>
 				<div class="mt-6 flex flex-col gap-3 sm:flex-row">
 					<button type="submit" name="answer" value="allow" class="flex-1 rounded-xl bg-lime px-4 py-3 font-semibold text-ink hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Allow</button>
 					<button type="submit" name="answer" value="refuse" class="flex-1 rounded-xl border border-line px-4 py-3 font-medium hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Refuse</button>

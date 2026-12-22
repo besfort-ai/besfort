@@ -98,6 +98,11 @@ open port on your network.
 An organization has one relay. A new one takes the place of the one before. "Disconnect" ends the
 connection at once, and that relay needs a new code to come back.
 
+## 6. Connect an AI client
+
+The page "AI clients" shows the address to add to your AI client.
+[Connect an AI client](ai-clients.md) says how it goes on and what works in this version.
+
 ## Back up
 
 ```sh
@@ -105,8 +110,8 @@ connection at once, and that relay needs a new code to come back.
 ```
 
 You should get a file like `besfort-2027-01-15.dump` that is not empty. It holds the names and email addresses of
-your people and the records of AI calls, so store it like other personal data, and not only on
-this server. Keep your copy of `.env` with it.
+your people, which AI clients they connected, and the records of AI calls, so store it like other
+personal data, and not only on this server. Keep your copy of `.env` with it.
 
 ## Restore
 
@@ -127,6 +132,9 @@ nobody changed the [records of AI calls](audit.md):
 ```sh
 docker compose exec app /besfort-server audit verify
 ```
+
+AI clients that somebody removed after the backup was made are back too. Look through the page
+"AI clients" and remove what should not have access.
 
 ## Update
 

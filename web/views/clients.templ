@@ -1,0 +1,81 @@
+package views
+
+// Connection is an AI client that somebody connected.
+type Connection struct {
+	ID       string
+	Name     string
+	Client   string // as the client calls itself
+	Host     string // the website that describes it
+	Person   string // empty when it is the person who looks at the page
+	Since    string
+	LastUsed string
+}
+
+// Clients lists the connected AI clients.
+templ Clients(p Page, u User, address string, all bool, list []Connection) {
+	@layout(p, &u) {
+		<h1 class="font-display text-3xl font-semibold">Connected AI clients</h1>
+		<p class="mt-2 max-w-2xl text-sm text-mute">
+			if all {
+				Every AI client that people at { u.TenantName } let in.
+			} else {
+				The AI clients you let in.
+			}
+			Each can use Besfort until you remove it, for 30 days at most. Times are in UTC.
+		</p>
+		<section class="mt-6 rounded-2xl border border-line bg-white p-6">
+			<h2 class="font-display text-lg font-semibold">Connect an AI client</h2>
+			<p class="mt-2 text-sm text-mute">Add this address to it as a remote MCP server, then sign in:</p>
+			<code class="mt-3 block rounded-lg bg-paper px-3 py-2 text-sm break-all select-all">{ address }</code>
+			<p class="mt-3 text-sm text-mute">In this version a connected client finds no tools, so it cannot read a device through Besfort.</p>
+		</section>
+		if len(list) == 0 {
+			<p class="mt-6 text-sm text-mute">No AI client is connected.</p>
+		} else {
+			<ul aria-label="Connected AI clients" class="mt-6 space-y-4">
+				for _, c := range list {
+					<li class="rounded-2xl border border-line bg-white p-6">
+						<h2 class="font-semibold break-words">{ c.Name }</h2>
+						<dl class="mt-3 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+							@fact("AI client", c.Client + " (" + c.Host + ")")
+							if c.Person == "" {
+								@fact("Person", "You")
+							} else {
+								@fact("Person", c.Person)
+							}
+							@fact("Connected since", c.Since)
+							@fact("Last used", c.LastUsed)
+						</dl>
+						<div class="mt-4 flex flex-wrap items-start gap-3">
+							if c.Person == "" {
+								<details>
+									<summary class={ smallButton } aria-label={ "Rename " + c.Name }>Rename</summary>
+									<form method="post" action={ templ.SafeURL("/clients/" + c.ID + "/rename") } class="mt-3 flex flex-wrap gap-2">
+										<input name="name" value={ c.Name } maxlength="60" required autocomplete="off" aria-label="New name" class="rounded-lg border border-line px-3 py-2 text-sm focus:border-ink focus:outline-none"/>
+										<button type="submit" class="rounded-lg bg-lime px-3 py-2 text-sm font-semibold hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Save</button>
+									</form>
+								</details>
+							}
+							<details>
+								<summary class={ smallButton } aria-label={ "Remove " + c.Name }>Remove</summary>
+								<form method="post" action={ templ.SafeURL("/clients/" + c.ID + "/remove") } class="mt-3">
+									<p class="text-sm">Its access ends at once. To use it again, connect it again.</p>
+									<button type="submit" class="mt-2 rounded-lg bg-ink px-3 py-2 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Remove this AI client</button>
+								</form>
+							</details>
+						</div>
+					</li>
+				}
+			</ul>
+		}
+	}
+}
+
+const smallButton = "inline-block cursor-pointer list-none rounded-lg border border-line px-3 py-2 text-sm font-medium hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line"
+
+templ fact(name, value string) {
+	<div>
+		<dt class="text-mute">{ name }</dt>
+		<dd class="break-words">{ value }</dd>
+	</div>
+}
