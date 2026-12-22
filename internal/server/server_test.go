@@ -120,7 +120,7 @@ func newTestServer(t *testing.T, providers ...auth.Provider) (*httptest.Server, 
 	u, _ := url.Parse("http://localhost:8080")
 	cfg := config.Config{Stage: config.StageLocal, PublicURL: u, DevSignIn: true}
 	st := newMem()
-	srv, err := New(cfg, st, slog.New(slog.NewTextHandler(io.Discard, nil)), "test", providers...)
+	srv, err := New(cfg, st, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), "test", providers...)
 	if err != nil {
 		t.Fatal(err)
 	}

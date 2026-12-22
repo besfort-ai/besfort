@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/besfort-ai/besfort/internal/audit"
 	"github.com/besfort-ai/besfort/internal/auth"
 	"github.com/besfort-ai/besfort/internal/config"
 	"github.com/besfort-ai/besfort/internal/db"
@@ -189,7 +190,7 @@ func (a *app) prepare(ctx context.Context) (http.Handler, error) {
 		a.log.Warn("dev sign-in is on: anyone who reaches this server can sign in as anyone")
 		providers = append(providers, &auth.Dev{})
 	}
-	srv, err := server.New(a.cfg, a.store, a.log, buildVersion(), providers...)
+	srv, err := server.New(a.cfg, a.store, audit.New(store.New(a.pool)), a.log, buildVersion(), providers...)
 	if err != nil {
 		return nil, err
 	}
