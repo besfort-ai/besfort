@@ -13,8 +13,8 @@ Supported devices, through the relay: FortiGate (read-only).
 - No passwords stored; sessions end after 8 hours
 - Each organization's data kept apart in the database
 - One small container and PostgreSQL
-- [Records of AI calls](docs/audit.md) that show any later change. The storage and the check
-  are there; without a connected AI client they stay empty
+- An audit trail page and [records of AI calls](docs/audit.md) that show any later change.
+  Without a connected AI client they stay empty
 
 ## Try it
 

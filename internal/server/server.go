@@ -36,6 +36,7 @@ type Store interface {
 type Server struct {
 	cfg       config.Config
 	store     Store
+	audit     AuditLog
 	providers map[string]auth.Provider
 	order     []string
 	log       *slog.Logger
@@ -45,7 +46,7 @@ type Server struct {
 }
 
 // New builds the server. providers are shown in the given order.
-func New(cfg config.Config, st Store, log *slog.Logger, version string, providers ...auth.Provider) (*Server, error) {
+func New(cfg config.Config, st Store, trail AuditLog, log *slog.Logger, version string, providers ...auth.Provider) (*Server, error) {
 	sub, err := fs.Sub(web.Static, "static")
 	if err != nil {
 		return nil, err
@@ -53,6 +54,7 @@ func New(cfg config.Config, st Store, log *slog.Logger, version string, provider
 	s := &Server{
 		cfg:       cfg,
 		store:     st,
+		audit:     trail,
 		providers: map[string]auth.Provider{},
 		log:       log,
 		static:    http.StripPrefix("/static/", http.FileServerFS(sub)),
@@ -78,6 +80,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /static/", s.cacheStatic(s.static))
 
 	mux.HandleFunc("GET /{$}", s.home)
+	mux.HandleFunc("GET /audit", s.auditList)
 	mux.HandleFunc("GET /signin", s.signInPage)
 	mux.HandleFunc("POST /signin/{provider}", s.startSignIn)
 	mux.HandleFunc("GET /auth/callback/{provider}", s.callback)

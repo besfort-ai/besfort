@@ -1,0 +1,109 @@
+package audit
+
+import (
+	"context"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// PageSize is how many records List returns at most.
+const PageSize = 50
+
+// maxChoices limits each list of Choices, so a page stays small.
+const maxChoices = 200
+
+// Filter says which records List returns. An empty field does not filter.
+type Filter struct {
+	UserID   string
+	Device   string
+	Tool     string
+	Decision string
+	Search   string    // part of a tool or device name, upper and lower case are the same
+	Day      time.Time // the start of a day in UTC
+	Before   int64     // only records with a smaller number, for the next page
+}
+
+// Choice is one value to filter by.
+type Choice struct{ Value, Label string }
+
+// Choices are the values that occur in the records.
+type Choices struct {
+	Users, Devices, Tools []Choice
+	Cut                   bool // there are more values than fit
+}
+
+// recent is true for the records people can see. The clean-up runs every hour, so older ones
+// can still be there for a while.
+const recent = `tenant_id = $1 AND time >= now() - interval '7 days'`
+
+// A time without end only gets there past the triggers. The check of the chain reports it.
+const readColumns = `tenant_id::text, seq, CASE WHEN isfinite(time) THEN time ELSE 'epoch' END, user_id, user_name,
+	client, relay, device, tool, args, decision, reason, outcome, duration_ms, result_bytes, result_sha256, prev_hash, hash`
+
+func scanRecord(row pgx.CollectableRow) (r Record, err error) {
+	err = row.Scan(&r.Organization, &r.Seq, &r.Time, &r.UserID, &r.User, &r.Client, &r.Relay, &r.Device, &r.Tool, &r.Args,
+		&r.Decision, &r.Reason, &r.Outcome, &r.DurationMS, &r.ResultBytes, &r.ResultSHA256, &r.PrevHash, &r.Hash)
+	r.Time = r.Time.UTC()
+	return r, err
+}
+
+// List returns the newest records of the last 7 days that match f, and whether there are more.
+func (l *Log) List(ctx context.Context, tenantID string, f Filter) (records []Record, more bool, err error) {
+	var from, to *time.Time
+	if !f.Day.IsZero() {
+		end := f.Day.AddDate(0, 0, 1)
+		from, to = &f.Day, &end
+	}
+	err = l.store.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT `+readColumns+` FROM audit_records
+			 WHERE `+recent+`
+			   AND ($2 = '' OR user_id = $2) AND ($3 = '' OR device = $3) AND ($4 = '' OR tool = $4)
+			   AND ($5 = '' OR decision = $5)
+			   AND ($6 = '' OR strpos(lower(tool), lower($6)) > 0 OR strpos(lower(device), lower($6)) > 0)
+			   AND ($7::timestamptz IS NULL OR time >= $7 AND time < $8)
+			   AND ($9::bigint = 0 OR seq < $9)
+			 ORDER BY seq DESC LIMIT $10`,
+			tenantID, f.UserID, f.Device, f.Tool, f.Decision, f.Search, from, to, f.Before, PageSize+1)
+		if err != nil {
+			return err
+		}
+		records, err = pgx.CollectRows(rows, scanRecord)
+		return err
+	})
+	if len(records) > PageSize {
+		return records[:PageSize], true, err
+	}
+	return records, false, err
+}
+
+// Choices returns the people, devices and tools in the records of the last 7 days.
+func (l *Log) Choices(ctx context.Context, tenantID string) (c Choices, err error) {
+	err = l.store.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
+		// One pass over the records for all three.
+		rows, err := tx.Query(ctx, `
+			SELECT kind, value, label FROM (
+				SELECT CASE WHEN grouping(user_id) = 0 THEN 0 WHEN grouping(device) = 0 THEN 1 ELSE 2 END AS kind,
+				       coalesce(user_id, device, tool) AS value,
+				       CASE WHEN grouping(user_id) = 0 THEN coalesce(nullif(max(user_name), ''), user_id) ELSE coalesce(device, tool) END AS label
+				  FROM audit_records WHERE `+recent+`
+				 GROUP BY GROUPING SETS ((user_id), (device), (tool))) c
+			 ORDER BY kind, lower(label), value`, tenantID)
+		if err != nil {
+			return err
+		}
+		var kind int
+		var choice Choice
+		lists := []*[]Choice{&c.Users, &c.Devices, &c.Tools}
+		_, err = pgx.ForEachRow(rows, []any{&kind, &choice.Value, &choice.Label}, func() error {
+			if list := lists[kind]; len(*list) == maxChoices {
+				c.Cut = true
+			} else if choice.Value != "" {
+				*list = append(*list, choice)
+			}
+			return nil
+		})
+		return err
+	})
+	return c, err
+}

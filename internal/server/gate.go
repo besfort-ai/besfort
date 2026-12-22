@@ -20,7 +20,7 @@ type Gate struct {
 // NewGate returns a closed gate.
 func NewGate(cfg config.Config, log *slog.Logger, version string) (*Gate, error) {
 	// No store and no providers on purpose: startingHandler has no route that needs them.
-	s, err := New(cfg, nil, log, version)
+	s, err := New(cfg, nil, nil, log, version)
 	if err != nil {
 		return nil, err
 	}

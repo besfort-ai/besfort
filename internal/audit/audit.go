@@ -316,10 +316,11 @@ func (l *Log) Cut(ctx context.Context, tenantID string) (int64, error) {
 // maxText is the longest name or reason a record holds.
 const maxText = 300
 
-// clean makes s safe to store: valid text, and not too long. It leaves words alone, because
+// clean makes s safe to store: valid text, one kind of line break, and not too long. It leaves words alone, because
 // a person called "secretary" must stay who they are.
 func clean(s string) string {
 	s = strings.ReplaceAll(strings.ToValidUTF8(s, "\uFFFD"), "\x00", "\uFFFD")
+	s = strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(s)
 	if r := []rune(s); len(r) > maxText {
 		s = string(r[:maxText]) + "…"
 	}

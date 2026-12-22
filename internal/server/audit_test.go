@@ -1,0 +1,380 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"html"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/dbtest"
+	"github.com/besfort-ai/besfort/internal/store"
+)
+
+// portal is a server on a real database with two people from two organizations.
+type portal struct {
+	url          string
+	st           *store.Store
+	trail        *audit.Log
+	alice, carol store.User // acme and globex
+	cookies      map[string]*http.Cookie
+}
+
+func newPortal(t *testing.T) *portal {
+	t.Helper()
+	ctx := context.Background()
+	st := store.New(dbtest.Pool(t))
+	p := &portal{st: st, trail: audit.New(st), cookies: map[string]*http.Cookie{}}
+	for name, u := range map[string]*store.User{"acme": &p.alice, "globex": &p.carol} {
+		var err error
+		if *u, err = st.UpsertUser(ctx, store.Identity{IdP: "dev", IdPTenantID: name, Subject: name, Email: "x@" + name, Name: "Person " + name, TenantName: name}); err != nil {
+			t.Fatal(err)
+		}
+		token, _, err := st.CreateSession(ctx, *u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.cookies[u.ID] = &http.Cookie{Name: "besfort_session", Value: token}
+	}
+	local, _ := url.Parse("http://localhost:8080")
+	srv, err := New(config.Config{Stage: config.StageLocal, PublicURL: local}, st, p.trail, slog.New(slog.NewTextHandler(io.Discard, nil)), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(srv.Handler())
+	t.Cleanup(ts.Close)
+	p.url = ts.URL
+	return p
+}
+
+func (p *portal) get(t *testing.T, u *store.User, path string) (int, string) {
+	t.Helper()
+	req, err := http.NewRequest("GET", p.url+path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u != nil {
+		req.AddCookie(p.cookies[u.ID])
+	}
+	r, err := client(t, false).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r.StatusCode, body(t, r)
+}
+
+func (p *portal) add(t *testing.T, u store.User, c audit.Call) audit.Record {
+	t.Helper()
+	if c.Decision == "" {
+		c.Decision = audit.Allowed
+	}
+	if c.Outcome == "" {
+		c.Outcome = audit.OK
+	}
+	r, err := p.trail.Append(context.Background(), u.TenantID, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// past runs sql in an organization with the triggers off.
+func (p *portal) past(t *testing.T, u store.User, sql string) {
+	t.Helper()
+	const all = `ALTER TABLE audit_records %[1]s TRIGGER USER; ALTER TABLE audit_chains %[1]s TRIGGER USER;`
+	err := p.st.InTenant(context.Background(), u.TenantID, func(tx pgx.Tx) error {
+		_, err := tx.Exec(context.Background(), fmt.Sprintf(all, "DISABLE")+sql+";"+fmt.Sprintf(all, "ENABLE"))
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+var callRow = regexp.MustCompile(`<tr id="call-(\d+)"`)
+
+func calls(page string) (numbers []string) {
+	for _, m := range callRow.FindAllStringSubmatch(page, -1) {
+		numbers = append(numbers, m[1])
+	}
+	return numbers
+}
+
+func TestAuditNeedsSignInAndStaysInTheOrganization(t *testing.T) {
+	p := newPortal(t)
+	for range 3 {
+		p.add(t, p.alice, audit.Call{UserID: "u", User: "acme-person", Tool: "acme-tool", Device: "acme-device"})
+	}
+	p.add(t, p.carol, audit.Call{UserID: "u", User: "globex-person", Tool: "globex-tool"})
+	for _, path := range []string{"/audit", "/audit?tool=acme-tool"} {
+		if code, page := p.get(t, nil, path); code != http.StatusSeeOther || strings.Contains(page, "acme") {
+			t.Errorf("%s without sign-in = %d %s", path, code, page)
+		}
+	}
+	if code, page := p.get(t, &p.alice, "/audit"); code != 200 || !slices.Equal(calls(page), []string{"3", "2", "1"}) {
+		t.Errorf("alice sees %d %v", code, calls(page))
+	}
+	for _, path := range []string{"/audit", "/audit?person=u", "/audit?q=tool"} {
+		if code, page := p.get(t, &p.carol, path); code != 200 || !slices.Equal(calls(page), []string{"1"}) || strings.Contains(page, "acme") {
+			t.Errorf("carol, %s = %d %v, or shows something of acme", path, code, calls(page))
+		}
+	}
+}
+
+func TestAuditShowsMarkupAsText(t *testing.T) {
+	p := newPortal(t)
+	const bad = `"><script>alert(1)</script><img src=x onerror=alert(2)>`
+	args, _ := json.Marshal(map[string]string{"q": bad})
+	p.add(t, p.alice, audit.Call{UserID: bad, User: bad, Client: bad, Relay: bad, Device: bad, Tool: bad, Args: args, Decision: audit.Denied, Outcome: audit.Failed, Reason: bad})
+	for _, path := range []string{"/audit", "/audit?" + url.Values{"q": {bad}, "person": {bad + "2"}, "device": {bad + "2"}, "tool": {bad + "2"}, "day": {bad}, "decision": {bad}, "before": {bad}}.Encode()} {
+		code, page := p.get(t, &p.alice, path)
+		if code != 200 || strings.Contains(page, "<script>alert") || strings.Contains(page, "<img src=x") || !strings.Contains(page, "&lt;script&gt;alert(1)") {
+			t.Errorf("%.40s = %d, or markup got through", path, code)
+		}
+	}
+}
+
+// cells returns the text of each cell in the row of a call.
+func cells(page, number string) (texts []string) {
+	_, row, _ := strings.Cut(page, `<tr id="call-`+number+`"`)
+	row, _, _ = strings.Cut(row, "</tr>")
+	for _, cell := range strings.Split(row, "<td")[1:] {
+		texts = append(texts, strings.Join(strings.Fields(regexp.MustCompile(`^[^>]*>|<[^>]*>`).ReplaceAllString(cell, " ")), " "))
+	}
+	return texts
+}
+
+func TestAuditRowsSayWhatHappened(t *testing.T) {
+	p := newPortal(t)
+	ok := p.add(t, p.alice, audit.Call{UserID: "id-ann", User: "Ann", Client: "claude-ai 1.0", Relay: "office", Device: "fw1", Tool: "list_policies"})
+	refused := p.add(t, p.alice, audit.Call{UserID: "id-bob", Client: "other 2", Relay: "office", Device: "fw2", Tool: "show_status", Decision: audit.Denied, Outcome: audit.Failed})
+	failed := p.add(t, p.alice, audit.Call{UserID: "id-ann", User: "Ann", Relay: "office", Tool: "list_devices", Outcome: audit.Failed})
+	_, page := p.get(t, &p.alice, "/audit")
+	// Narrow screens show the device, person and AI client below the tool or the person.
+	for number, want := range map[string][]string{
+		"1": {ok.Time.Format("2 Jan 15:04:05"), "list_policies fw1, Ann, claude-ai 1.0", "fw1", "Ann claude-ai 1.0", "claude-ai 1.0", "Allowed"},
+		"2": {refused.Time.Format("2 Jan 15:04:05"), "show_status fw2, id-bob, other 2", "fw2", "id-bob other 2", "other 2", "Refused"},
+		"3": {failed.Time.Format("2 Jan 15:04:05"), "list_devices –, Ann, –", "–", "Ann –", "–", "Allowed Failed"},
+	} {
+		if got := cells(page, number); !slices.Equal(got, want) {
+			t.Errorf("row %s = %q, want %q", number, got, want)
+		}
+	}
+	if !strings.Contains(page, `<option value="id-bob">id-bob</option>`) {
+		t.Error("a person without a name is shown by id in the filter too")
+	}
+}
+
+// Every value the filters offer must find its calls, also when a browser changes its line breaks.
+func TestAuditFiltersFindUnusualNames(t *testing.T) {
+	p := newPortal(t)
+	names := []string{" fw ", strings.Repeat("ü", 300), strings.Repeat("😀", 400), `a&b="c"+%20`, "fw\tx", "line\nbreak", "two\r\nlines", "old\rmac"}
+	for _, n := range names {
+		p.add(t, p.alice, audit.Call{UserID: n, User: "u", Device: n, Tool: n})
+	}
+	_, page := p.get(t, &p.alice, "/audit")
+	offered := regexp.MustCompile(`<option value="([^"]+)"`).FindAllStringSubmatch(page, -1)
+	if len(offered) != 3*len(names)+2 {
+		t.Fatalf("%d values offered", len(offered))
+	}
+	browser := strings.NewReplacer("\r\n", "\r\n", "\r", "\r\n", "\n", "\r\n")
+	for i, m := range offered[:3*len(names)] {
+		field := []string{"person", "device", "tool"}[i/len(names)]
+		if _, page := p.get(t, &p.alice, "/audit?"+url.Values{field: {browser.Replace(html.UnescapeString(m[1]))}}.Encode()); len(calls(page)) != 1 || strings.Contains(page, "left out") || strings.Contains(page, "(no calls)") {
+			t.Errorf("%s %.40q finds %d calls", field, m[1], len(calls(page)))
+		}
+	}
+}
+
+func TestAuditSaysWhenAFilterListIsCut(t *testing.T) {
+	p := newPortal(t)
+	const hint = "show the first 200"
+	for i := range 201 {
+		if i == 200 {
+			if _, page := p.get(t, &p.alice, "/audit"); strings.Contains(page, hint) || strings.Count(page, "<option value=\"fw") != 200 {
+				t.Error("200 devices fit")
+			}
+		}
+		p.add(t, p.alice, audit.Call{UserID: "u", Device: fmt.Sprintf("fw%03d", i), Tool: "x"})
+	}
+	if _, page := p.get(t, &p.alice, "/audit"); !strings.Contains(page, hint) || strings.Count(page, "<option value=\"fw") != 200 {
+		t.Error("the page must say that the list is cut")
+	}
+	if _, page := p.get(t, &p.alice, "/audit?device=fw200"); !slices.Equal(calls(page), []string{"201"}) || !strings.Contains(page, `value="fw200" selected>fw200<`) {
+		t.Error("a device that is not in the cut list has its calls, and the filter must not deny it")
+	}
+}
+
+func TestAuditFilters(t *testing.T) {
+	p := newPortal(t)
+	type row struct {
+		person, device, tool, decision string
+		day                            int // days ago
+	}
+	var rows []row
+	for i := range 48 {
+		rows = append(rows, row{[]string{"ann", "bob"}[i%2], []string{"fw1", "FW2", "switch_1"}[i%3], []string{"list_policies", "show_status"}[i/2%2], []string{audit.Allowed, audit.Denied}[i/4%2], i / 8 % 3})
+	}
+	for _, r := range rows {
+		p.add(t, p.alice, audit.Call{UserID: "id-" + r.person, User: r.person, Device: r.device, Tool: r.tool, Decision: r.decision, Outcome: audit.OK})
+	}
+	noon := time.Now().UTC().Truncate(24 * time.Hour)
+	for d := 1; d < 3; d++ {
+		p.past(t, p.alice, fmt.Sprintf(`UPDATE audit_records SET time = '%s' WHERE (seq - 1) / 8 %% 3 = %d`, noon.AddDate(0, 0, -d).Add(12*time.Hour).Format(time.RFC3339), d))
+	}
+	// Every combination of a value and "no filter" in all six fields.
+	for i := range 160 {
+		pick := func(bit int, v string) string {
+			if i&bit == 0 {
+				return ""
+			}
+			return v
+		}
+		person, device, tool, decision, search := pick(1, "id-ann"), pick(2, "FW2"), pick(4, "show_status"), pick(8, audit.Denied), []string{"", "fw", "LIST_", "h_1", "%"}[i/32]
+		day := pick(16, noon.AddDate(0, 0, -1).Format(dayFormat))
+		want := []string{}
+		for n, r := range slices.Backward(rows) {
+			s := strings.ToLower(search)
+			if (person == "" || "id-"+r.person == person) && (device == "" || r.device == device) && (tool == "" || r.tool == tool) &&
+				(decision == "" || r.decision == decision) && (day == "" || r.day == 1) &&
+				(strings.Contains(strings.ToLower(r.tool), s) || strings.Contains(strings.ToLower(r.device), s)) {
+				want = append(want, fmt.Sprint(n+1))
+			}
+		}
+		q := url.Values{"person": {person}, "device": {device}, "tool": {tool}, "decision": {decision}, "day": {day}, "q": {search}}.Encode()
+		code, page := p.get(t, &p.alice, "/audit?"+q)
+		if code != 200 || !slices.Equal(calls(page), want) || (len(want) == 0) != strings.Contains(page, "No calls match") {
+			t.Fatalf("%s = %d %v, want %v", q, code, calls(page), want)
+		}
+	}
+	// The form shows what is filtered.
+	_, page := p.get(t, &p.alice, "/audit?person=id-ann&q=fw&decision=denied&device=gone")
+	for _, want := range []string{`value="id-ann" selected>ann<`, `name="q" value="fw"`, `value="denied" selected`, `value="gone" selected>gone (no calls)<`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the form lacks %s", want)
+		}
+	}
+	// Wrong values: the page works and says what it left out.
+	for query, note := range map[string]string{
+		"day=yesterday": "not a valid date", "day=2026-02-31": "not a valid date", "day=0001-01-01": "not a valid date", "decision=maybe": "unknown decision", "before=x": "unknown page",
+		"before=-5": "unknown page", "before=99999999999999999999": "unknown page", "q=" + strings.Repeat("x", 500): "too long",
+		"q=%00": "not valid", "q=%ff": "not valid", "person=%00%ff": "not valid", "person=%zz": "could not be read", "%zz": "could not be read", "a;b": "could not be read",
+	} {
+		if code, page := p.get(t, &p.alice, "/audit?"+query); code != 200 || !strings.Contains(page, note) || len(calls(page)) != 48 {
+			t.Errorf("%.30s = %d with %d calls, or no note %q", query, code, len(calls(page)), note)
+		}
+	}
+	for _, query := range []string{"unknown=1", "day=&day=x", "before="} {
+		if code, page := p.get(t, &p.alice, "/audit?"+query); code != 200 || len(calls(page)) != 48 {
+			t.Errorf("%s = %d with %d calls", query, code, len(calls(page)))
+		}
+	}
+	if code, page := p.get(t, &p.alice, "/audit?day=1999-01-01"); code != 200 || len(calls(page)) != 0 {
+		t.Errorf("a day long ago = %d %v", code, calls(page))
+	}
+}
+
+func TestAuditPagesKeepTheFilter(t *testing.T) {
+	p := newPortal(t)
+	for i := range 130 {
+		p.add(t, p.alice, audit.Call{UserID: "u", User: "u", Tool: []string{"a", "b"}[i%2]})
+	}
+	older := regexp.MustCompile(`href="(/audit\?[^"]*before=[^"]*)"`)
+	path, seen := "/audit?tool=a", []string{}
+	for range 5 {
+		_, page := p.get(t, &p.alice, path)
+		if n := len(calls(page)); n > 50 {
+			t.Fatalf("%d calls on one page", n)
+		}
+		seen = append(seen, calls(page)...)
+		if strings.Contains(path, "before") != strings.Contains(page, `href="/audit?tool=a"`) {
+			t.Errorf("%s: wrong link to the newest calls", path)
+		}
+		m := older.FindStringSubmatch(page)
+		if m == nil {
+			break
+		}
+		path = strings.ReplaceAll(m[1], "&amp;", "&")
+	}
+	if len(seen) != 65 || seen[0] != "129" || seen[64] != "1" {
+		t.Errorf("saw %d calls: %v", len(seen), seen)
+	}
+}
+
+func TestAuditShowsSevenDays(t *testing.T) {
+	p := newPortal(t)
+	for _, path := range []string{"/audit", "/audit?tool=x&day=2026-01-01"} {
+		if _, page := p.get(t, &p.alice, path); !strings.Contains(page, "No calls yet") || !strings.Contains(page, "reads a device with an AI client") {
+			t.Errorf("%s: an empty list must say what has to happen", path)
+		}
+	}
+	p.add(t, p.alice, audit.Call{UserID: "u", Tool: "older"})
+	p.add(t, p.alice, audit.Call{UserID: "u", Tool: "younger"})
+	p.past(t, p.alice, `UPDATE audit_records SET time = now() - interval '7 days 1 minute' WHERE seq = 1;
+		UPDATE audit_records SET time = now() - interval '7 days' + interval '1 minute' WHERE seq = 2`)
+	_, page := p.get(t, &p.alice, "/audit")
+	if !slices.Equal(calls(page), []string{"2"}) || strings.Contains(page, "older") {
+		t.Errorf("calls %v, or an old one in the filters", calls(page))
+	}
+}
+
+// failingTrail stands for a database that is away.
+type failingTrail struct{ AuditLog }
+
+func (failingTrail) List(context.Context, string, audit.Filter) ([]audit.Record, bool, error) {
+	return nil, false, io.ErrUnexpectedEOF
+}
+
+func TestAuditWithoutDatabaseSaysSo(t *testing.T) {
+	st := newMem()
+	u, _ := st.UpsertUser(context.Background(), store.Identity{Subject: "a"})
+	token, _, _ := st.CreateSession(context.Background(), u)
+	local, _ := url.Parse("http://localhost:8080")
+	srv, err := New(config.Config{Stage: config.StageLocal, PublicURL: local}, st, failingTrail{}, slog.New(slog.NewTextHandler(io.Discard, nil)), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("GET", "/audit", nil)
+	req.AddCookie(&http.Cookie{Name: "besfort_session", Value: token})
+	w := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(w, req)
+	if w.Code != 503 || !strings.Contains(w.Body.String(), "could not be read") {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+}
+
+func TestAuditIsFastWithManyRecords(t *testing.T) {
+	p := newPortal(t)
+	p.past(t, p.alice, `INSERT INTO audit_chains (tenant_id) VALUES (current_setting('besfort.tenant_id')::uuid);
+		INSERT INTO audit_records SELECT current_setting('besfort.tenant_id')::uuid, n, now() - (100001 - n) * interval '6 s', 'id-' || n % 60, 'Person ' || n % 60,
+		       'claude-ai 1.0', 'office', 'fw' || n % 40, 'fortigate_tool_' || n % 30, '{"limit":50}', CASE n % 9 WHEN 0 THEN 'denied' ELSE 'allowed' END,
+		       '', 'ok', 12, 2, repeat('b', 64), repeat('a', 64), repeat('a', 64) FROM generate_series(1, 100000) n`)
+	const limit = 300 * time.Millisecond
+	for _, path := range []string{"/audit", "/audit?before=200", "/audit?person=id-7&device=fw7&decision=denied", "/audit?q=nothing-has-this-name", "/audit?day=" + time.Now().UTC().AddDate(0, 0, -5).Format(dayFormat)} {
+		best := time.Hour
+		for range 5 {
+			start := time.Now()
+			if code, _ := p.get(t, &p.alice, path); code != 200 {
+				t.Fatalf("%s = %d", path, code)
+			}
+			best = min(best, time.Since(start))
+		}
+		t.Logf("%s took %s", path, best)
+		if best > limit {
+			t.Errorf("%s took %s, the limit is %s", path, best, limit)
+		}
+	}
+}
