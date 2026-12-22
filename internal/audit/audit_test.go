@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -315,7 +316,30 @@ func TestCleanUpKeepsTheRestCheckable(t *testing.T) {
 	f.intact(t, f.b, 1)
 }
 
-// A gap stays visible, and does not keep old records from being cut.
+// Two servers may clean up at the same time.
+func TestCleanUpsAtTheSameTime(t *testing.T) {
+	f := setup(t)
+	f.add(t, f.log.Aged(8*24*time.Hour), f.a, 20)
+	f.add(t, f.log, f.a, 2)
+	var total atomic.Int64
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			n, err := f.log.Batch(3).Cut(context.Background(), f.a)
+			if err != nil {
+				t.Error(err)
+			}
+			total.Add(n)
+		})
+	}
+	wg.Wait()
+	if total.Load() != 20 {
+		t.Errorf("deleted %d records, want 20", total.Load())
+	}
+	f.intact(t, f.a, 2)
+}
+
+// A gap does not keep old records from being cut, and shows until the ones after it are cut too.
 func TestCleanUpOfABrokenChain(t *testing.T) {
 	f := setup(t)
 	f.add(t, f.log.Aged(8*24*time.Hour), f.a, 3)
