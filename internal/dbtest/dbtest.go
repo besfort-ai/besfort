@@ -17,6 +17,7 @@ import (
 )
 
 // Pool connects to BESFORT_TEST_DATABASE_URL in a fresh schema with all migrations.
+// The schema is named after the test, so test names must differ between packages.
 // The role must be a normal role: superusers and BYPASSRLS roles skip Row-Level Security,
 // which would make the isolation tests pass for the wrong reason.
 func Pool(t *testing.T) *pgxpool.Pool {

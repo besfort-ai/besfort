@@ -41,6 +41,21 @@ func (s *Store) InTenant(ctx context.Context, tenantID string, fn func(tx pgx.Tx
 	})
 }
 
+// Tenant is one organization.
+type Tenant struct {
+	ID   string
+	Name string
+}
+
+// Tenants returns every organization, oldest first.
+func (s *Store) Tenants(ctx context.Context) ([]Tenant, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id, name FROM tenants ORDER BY created_at, id`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[Tenant])
+}
+
 // Identity is a person as their identity provider describes them.
 type Identity struct {
 	IdP         string // entra, google or dev
