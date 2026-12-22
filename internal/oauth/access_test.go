@@ -329,7 +329,7 @@ func TestTokensThatAreRefused(t *testing.T) {
 		t.Error("signing out did nothing for an organization that may not sign in")
 	}
 	other, _ := url.Parse("https://other.example")
-	elsewhere, err := oauth.NewServer(t.Context(), other, store.New(w.pool), slog.New(slog.DiscardHandler), everybody, oauth2.NewSpecialUseAddressGuardedHTTPClient())
+	elsewhere, err := oauth.New(t.Context(), other, store.New(w.pool), slog.New(slog.DiscardHandler), everybody, oauth2.NewSpecialUseAddressGuardedHTTPClient())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -368,7 +368,7 @@ func TestDatabaseAway(t *testing.T) {
 	first := w.signIn("pat@example.com").connect("")
 	here, _ := url.Parse(w.app)
 	for _, db := range []noDatabase{{}, {silent: true}} {
-		s, err := oauth.NewServer(t.Context(), here, db, slog.New(slog.DiscardHandler), everybody, oauth2.NewSpecialUseAddressGuardedHTTPClient())
+		s, err := oauth.New(t.Context(), here, db, slog.New(slog.DiscardHandler), everybody, oauth2.NewSpecialUseAddressGuardedHTTPClient())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -406,7 +406,7 @@ func TestDatabaseAway(t *testing.T) {
 		t.Errorf("the refresh token did not survive: %d %s", first.Status, first.Error)
 	}
 	// A server that never read the client's website, and can't, still lets the client sign out.
-	s, err := oauth.NewServer(t.Context(), here, store.New(w.pool), slog.New(slog.DiscardHandler), everybody, oauth2.NewSpecialUseAddressGuardedHTTPClient())
+	s, err := oauth.New(t.Context(), here, store.New(w.pool), slog.New(slog.DiscardHandler), everybody, oauth2.NewSpecialUseAddressGuardedHTTPClient())
 	if err != nil {
 		t.Fatal(err)
 	}

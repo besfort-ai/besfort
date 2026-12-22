@@ -77,13 +77,15 @@ type Server struct {
 }
 
 // New returns the server for the address people and clients reach it at.
-func New(ctx context.Context, public *url.URL, db Database, log *slog.Logger, allowed Allowed) (*Server, error) {
-	// This HTTP client refuses every address that isn't public, after the name was looked up and
-	// for each connection. It follows no redirect and ignores proxies.
-	return newServer(ctx, public, db, log, allowed, oauth2.NewSpecialUseAddressGuardedHTTPClient())
-}
-
-func newServer(ctx context.Context, public *url.URL, db Database, log *slog.Logger, allowed Allowed, documents *retryablehttp.Client) (*Server, error) {
+//
+// documents reads the descriptions of AI clients. The program passes nil. Tests pass one that
+// reaches their own website.
+func New(ctx context.Context, public *url.URL, db Database, log *slog.Logger, allowed Allowed, documents *retryablehttp.Client) (*Server, error) {
+	if documents == nil {
+		// It refuses every address that isn't public, after the name was looked up and for each
+		// connection. It follows no redirect and ignores proxies.
+		documents = oauth2.NewSpecialUseAddressGuardedHTTPClient()
+	}
 	if t, ok := documents.HTTPClient.Transport.(*http.Transport); ok && t.TLSClientConfig == nil {
 		t.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 	}
