@@ -1,0 +1,148 @@
+package oauth_test
+
+import (
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	xoauth2 "golang.org/x/oauth2"
+)
+
+// open gets a page as the person sees it.
+func (p *person) open(path string) string {
+	p.t.Helper()
+	res, err := p.http.Get(p.app + path)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	if res.StatusCode != http.StatusOK {
+		p.t.Fatalf("%s: %d", path, res.StatusCode)
+	}
+	return string(b)
+}
+
+// change renames or removes a connection by its address, whether or not the page shows a button.
+func (p *person) change(id, what, name string) int {
+	p.t.Helper()
+	res, err := p.http.PostForm(p.app+"/clients/"+id+"/"+what, url.Values{"name": {name}})
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	res.Body.Close()
+	return res.StatusCode
+}
+
+// offers reports whether the page has the form for it.
+func (p *person) offers(id, what string) bool {
+	p.t.Helper()
+	return strings.Contains(p.open("/clients"), `method="post" action="/clients/`+id+"/"+what+`"`)
+}
+
+func TestConnectedClients(t *testing.T) {
+	w := newWorld(t, nil)
+	// The first person of an organization is its owner, the others are viewers.
+	owner, ann, bob, stranger := w.signIn("owner@example.com"), w.signIn("ann@example.com"), w.signIn("bob@example.com"), w.signIn("sam@other.example")
+	id := func(got tokens) string {
+		c, err := w.oauth.Check(t.Context(), got.Access)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.ID
+	}
+	const minute = "2 January 2006, 15:04"
+	before := time.Now().UTC().Format(minute)
+	laptop, desk := ann.connect("Ann laptop"), ann.connect("Ann desk")
+	bobs, others := bob.connect("Bob laptop"), stranger.connect("Sam laptop")
+	bob.answer(bob.ask(xoauth2.GenerateVerifier()), "allow", "Not finished") // this client never comes back
+
+	for who, c := range map[*person]struct{ sees, not []string }{
+		owner:    {[]string{"Ann laptop", "Ann desk", "Bob laptop", "ann@example.com"}, []string{"Sam laptop", "Not finished"}},
+		ann:      {[]string{"Ann laptop", "Ann desk", w.app + "/mcp"}, []string{"Bob laptop", "Sam laptop"}},
+		stranger: {[]string{"Sam laptop"}, []string{"Ann laptop", "Ann desk", "Bob laptop"}},
+	} {
+		page := who.open("/clients")
+		site, _ := url.Parse(w.clientID)
+		c.sees = append(c.sees, "Test Client ("+site.Host+")")
+		if !strings.Contains(page, before) && !strings.Contains(page, time.Now().UTC().Format(minute)) {
+			t.Error("a list does not show since when")
+		}
+		for _, s := range c.sees {
+			if !strings.Contains(page, s) {
+				t.Errorf("a list does not show %q", s)
+			}
+		}
+		for _, s := range c.not {
+			if strings.Contains(page, s) {
+				t.Errorf("a list shows %q", s)
+			}
+		}
+	}
+
+	if n := strings.Count(ann.open("/clients"), "Never"); n != 2 {
+		t.Errorf("%d of two connections were never used", n)
+	}
+	if !w.works(laptop.Access) || strings.Count(ann.open("/clients"), "Never") != 1 {
+		t.Error("the time of the last use is missing")
+	}
+
+	// Everybody finds the buttons for what they may do, and no other.
+	for what, wrong := range map[string]bool{
+		"Ann can't rename her own":          !ann.offers(id(laptop), "rename"),
+		"Ann can't remove her own":          !ann.offers(id(laptop), "remove"),
+		"the owner can't remove Ann's":      !owner.offers(id(laptop), "remove"),
+		"the owner sees a rename for Ann's": owner.offers(id(laptop), "rename"),
+		"the owner sees Ann's as their own": strings.Contains(owner.open("/clients"), ">You<"),
+		"Ann does not see hers as her own":  strings.Count(ann.open("/clients"), ">You<") != 2,
+	} {
+		if wrong {
+			t.Error("on the page: " + what)
+		}
+	}
+
+	// Nobody changes what isn't theirs, also not without the page. The owner may remove, not rename.
+	for what, got := range map[string]int{
+		"a viewer removes":                          bob.change(id(laptop), "remove", ""),
+		"a viewer renames":                          bob.change(id(laptop), "rename", "x"),
+		"the owner renames":                         owner.change(id(laptop), "rename", "x"),
+		"the owner of another organization removes": stranger.change(id(laptop), "remove", ""),
+	} {
+		if got != http.StatusNotFound {
+			t.Errorf("%s the connection of somebody else: %d", what, got)
+		}
+	}
+	nobody := &person{world: ann.world, http: &http.Client{Transport: ann.http.Transport}} // without the cookie
+	if got := nobody.change(id(laptop), "remove", ""); got != http.StatusUnauthorized {
+		t.Errorf("somebody who is signed out removes a connection: %d", got)
+	}
+	if !w.works(laptop.Access) || !strings.Contains(ann.open("/clients"), "Ann laptop") {
+		t.Error("the connection was changed all the same")
+	}
+
+	if got := ann.change(id(laptop), "rename", " "); got != http.StatusBadRequest {
+		t.Errorf("an empty name: %d", got)
+	}
+	if got := ann.change("urn:uuid:"+id(laptop), "remove", ""); got != http.StatusNotFound {
+		t.Errorf("an id in another form: %d", got)
+	}
+	ann.change(id(laptop), "rename", "Ann <b>train</b>")
+	if page := ann.open("/clients"); !strings.Contains(page, "Ann &lt;b&gt;train") || strings.Contains(page, "<b>train") || strings.Contains(page, "Ann laptop") {
+		t.Error("the new name is missing, or it is not shown as plain text")
+	}
+	ann.change(id(laptop), "remove", "")
+	owner.change(id(bobs), "remove", "")
+	if w.works(laptop.Access) || w.works(bobs.Access) || w.refresh(bobs.Refresh).Error != "invalid_grant" {
+		t.Error("a removed connection still has access")
+	}
+	if !w.works(desk.Access) || !w.works(others.Access) || strings.Contains(owner.open("/clients"), "Bob laptop") {
+		t.Error("removing a connection must end that one and no other")
+	}
+	w.oauth.SetNow(func() time.Time { return time.Now().AddDate(0, 0, 31) })
+	if strings.Contains(ann.open("/clients"), "Ann desk") {
+		t.Error("a connection that has expired is listed")
+	}
+}
