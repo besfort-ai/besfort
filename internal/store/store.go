@@ -157,6 +157,7 @@ type LoginState struct {
 	Provider string
 	Nonce    string
 	Verifier string
+	Next     string // where to go after signing in
 }
 
 // LoginTTL is how long a person has to finish signing in at the identity provider.
@@ -167,8 +168,8 @@ func (s *Store) SaveLoginState(ctx context.Context, ls LoginState) (string, erro
 	state := randomToken()
 	_, err := s.pool.Exec(ctx, `
 		WITH gone AS (DELETE FROM login_states WHERE expires_at < now())
-		INSERT INTO login_states (state_hash, provider, nonce, verifier, expires_at) VALUES ($1, $2, $3, $4, $5)`,
-		hash(state), ls.Provider, ls.Nonce, ls.Verifier, s.now().Add(LoginTTL))
+		INSERT INTO login_states (state_hash, provider, nonce, verifier, next, expires_at) VALUES ($1, $2, $3, $4, $5, $6)`,
+		hash(state), ls.Provider, ls.Nonce, ls.Verifier, ls.Next, s.now().Add(LoginTTL))
 	return state, err
 }
 
@@ -177,7 +178,7 @@ func (s *Store) TakeLoginState(ctx context.Context, state string) (LoginState, e
 	var ls LoginState
 	err := s.pool.QueryRow(ctx, `
 		DELETE FROM login_states WHERE state_hash = $1 AND expires_at > $2
-		RETURNING provider, nonce, verifier`, hash(state), s.now()).Scan(&ls.Provider, &ls.Nonce, &ls.Verifier)
+		RETURNING provider, nonce, verifier, next`, hash(state), s.now()).Scan(&ls.Provider, &ls.Nonce, &ls.Verifier, &ls.Next)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return LoginState{}, ErrNotFound
 	}
