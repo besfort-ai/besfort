@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"html"
 	"io"
 	"log/slog"
 	"net/http"
@@ -218,6 +219,9 @@ func TestSessionLookup(t *testing.T) {
 				t.Fatal(err)
 			}
 			page, code, to := body(t, r), http.StatusSeeOther, "/signin"
+			if path != "/" {
+				to += "?" + url.Values{"next": {path}}.Encode()
+			}
 			if c.away {
 				code, to = http.StatusServiceUnavailable, ""
 			} else if path == "/signin" {
@@ -226,6 +230,103 @@ func TestSessionLookup(t *testing.T) {
 			if r.StatusCode != code || r.Header.Get("Location") != to || strings.Contains(page, "Not available right now") != c.away {
 				t.Errorf("%+v: %s = %d to %q, want %d to %q", c, path, r.StatusCode, r.Header.Get("Location"), code, to)
 			}
+		}
+	}
+}
+
+func TestSignInLeadsBackToTheOpenedPage(t *testing.T) {
+	const opened = "/audit?device=fw+1&q=%C3%BC%26x"
+	ts, st := newTestServer(t, &auth.Dev{})
+	c := client(t, true)
+	r, err := c.Get(ts.URL + opened)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Request.URL.Path != "/signin" || r.Request.URL.Query().Get("next") != opened {
+		t.Fatalf("sent to %s", r.Request.URL)
+	}
+	next := html.UnescapeString(between(body(t, r), `name="next" value="`, `"`))
+	if r, err = c.PostForm(ts.URL+"/signin/dev", url.Values{"next": {next}}); err != nil {
+		t.Fatal(err)
+	}
+	form := body(t, r)
+	c.CheckRedirect = func(r *http.Request, _ []*http.Request) error {
+		if strings.HasPrefix(r.URL.Path, "/auth/") {
+			return nil
+		}
+		return http.ErrUseLastResponse
+	}
+	r, err = c.PostForm(ts.URL+"/dev/signin", url.Values{"state": {between(form, `name="state" value="`, `"`)}, "nonce": {between(form, `name="nonce" value="`, `"`)}, "email": {"a@example.com"}, "name": {"A"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := r.Header.Get("Location"); got != opened {
+		t.Errorf("after signing in: %q, want %q", got, opened)
+	}
+	// The form and the start of the sign-in both refuse another server.
+	c = client(t, true)
+	if r, err = c.Get(ts.URL + "/signin?next=//evil.example"); err != nil {
+		t.Fatal(err)
+	}
+	if page := body(t, r); !strings.Contains(page, `name="next" value="/"`) || strings.Contains(page, "evil") {
+		t.Error("the form carries another server")
+	}
+	if _, err = c.PostForm(ts.URL+"/signin/dev", url.Values{"next": {"//evil.example"}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, ls := range st.states {
+		if ls.Next != "/" {
+			t.Errorf("the sign-in keeps %q", ls.Next)
+		}
+	}
+}
+
+// The way back survives a refused sign-in, and is checked again when it comes out of the store.
+func TestSignInKeepsThePageAfterARefusal(t *testing.T) {
+	ts, st := newTestServer(t, refusingProvider{}, &auth.Dev{})
+	callback := func(provider, code, next string) (*http.Response, string) {
+		state, _ := st.SaveLoginState(context.Background(), store.LoginState{Provider: provider, Nonce: "n", Next: next})
+		req, _ := http.NewRequest("GET", ts.URL+"/auth/callback/"+provider+"?"+url.Values{"state": {state}, "code": {code}}.Encode(), nil)
+		req.AddCookie(&http.Cookie{Name: "besfort_signin", Value: state})
+		r, err := client(t, false).Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r, body(t, r)
+	}
+	for next, want := range map[string]string{"/audit?q=x": "/audit?q=x", "//evil.example": "/", "": "/"} {
+		if r, page := callback("microsoft", "c", next); r.StatusCode != http.StatusForbidden || !strings.Contains(page, `name="next" value="`+want+`"`) {
+			t.Errorf("%q after a refusal = %d with next %q, want %q", next, r.StatusCode, between(page, `name="next" value="`, `"`), want)
+		}
+		if r, _ := callback("dev", auth.DevCode("a@example.com", "A", "n"), next); r.StatusCode != http.StatusSeeOther || r.Header.Get("Location") != want {
+			t.Errorf("%q after signing in = %d to %q, want %q", next, r.StatusCode, r.Header.Get("Location"), want)
+		}
+	}
+}
+
+func TestSignInNeverLeadsToAnotherServer(t *testing.T) {
+	for _, next := range []string{
+		"", "audit", "https://evil.example", "https:/evil.example", "https:evil.example", "HTTPS://evil.example/audit", "javascript:alert(1)", "data:text/html,x",
+		"//evil.example", "///evil.example", "////evil.example", "/\\evil.example", "\\\\evil.example", "\\/evil.example", "/\\/evil.example", "/audit\\..\\..\\evil",
+		"/\t/evil.example", "/\n/evil.example", "/\r/evil.example", "\t//evil.example", " //evil.example", " /audit", "/\x00/evil.example", "/\x7f/evil.example",
+		"@evil.example", "user@evil.example/", "?x", "#x", "/%", "/" + strings.Repeat("x", 4000),
+		"/signin", "/signin?next=/audit", "/signin/dev", "/signout", "/auth/callback/dev?error=x", "/dev/signin", "/./signin", "/audit/../signin", "/%73ignin",
+	} {
+		if got := ownPage(next); got != "/" {
+			t.Errorf("%.40q leads to %.60q", next, got)
+		}
+	}
+	for _, next := range []string{"/", "/audit", "/audit/12", "/audit/12/chain", "/audit?q=//x&day=2026-12-22", "/audit?q=https://x", "/audit?q=%5C%09", "/audit#call-3", "/%2F/evil.example", "/x@evil.example"} {
+		if got := ownPage(next); got != next {
+			t.Errorf("%q became %q", next, got)
+		}
+	}
+	// What the redirect sends stays on this server for everything that is let through.
+	for _, next := range []string{"/.//evil.example", "/x/..//evil.example", "/%2F/evil.example", "/%09/evil.example", "/%5Cevil.example", "/;//evil.example"} {
+		w := httptest.NewRecorder()
+		http.Redirect(w, httptest.NewRequest("GET", "/auth/callback/dev", nil), ownPage(next), http.StatusSeeOther)
+		if to := w.Header().Get("Location"); !strings.HasPrefix(to, "/") || strings.HasPrefix(to, "//") || strings.Contains(to, "\\") {
+			t.Errorf("%q leads to %q", next, to)
 		}
 	}
 }

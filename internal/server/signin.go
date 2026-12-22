@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"path"
+	"strings"
 	"time"
 
 	"golang.org/x/oauth2"
@@ -70,16 +72,36 @@ func (s *Server) currentUser(r *http.Request) (*store.User, error) {
 // needUser returns the signed-in user. For everybody else it answers the request and returns nil.
 func (s *Server) needUser(w http.ResponseWriter, r *http.Request) *store.User {
 	u, err := s.currentUser(r)
+	signIn := "/signin"
+	if next := ownPage(r.URL.RequestURI()); next != "/" {
+		signIn += "?" + url.Values{"next": {next}}.Encode()
+	}
 	switch {
 	case err != nil:
 		s.sessionFailed(w, r, err)
 	case u == nil && r.Header.Get("HX-Request") == "true":
-		w.Header().Set("HX-Redirect", "/signin") // the whole page goes there, not only a part of it
+		w.Header().Set("HX-Redirect", signIn) // the whole page goes there, not only a part of it
 		w.WriteHeader(http.StatusUnauthorized)
 	case u == nil:
-		http.Redirect(w, r, "/signin", http.StatusSeeOther)
+		http.Redirect(w, r, signIn, http.StatusSeeOther)
 	}
 	return u
+}
+
+// ownPage returns next if it is a page of this server that can follow the sign-in, and "/" for
+// everything else. next comes from an address anybody can write, so it must never lead to
+// another server. Browsers read "//x", "/\x" and "/<tab>/x" as the server x.
+func ownPage(next string) string {
+	u, err := url.Parse(next) // refuses control characters
+	if err != nil || len(next) > 4000 || u.Scheme != "" || u.Host != "" || u.User != nil || strings.Contains(next, "\\") ||
+		!strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") {
+		return "/"
+	}
+	switch first, _, _ := strings.Cut(path.Clean(u.Path)[1:], "/"); first {
+	case "signin", "signout", "auth", "dev": // steps of the sign-in itself
+		return "/"
+	}
+	return next
 }
 
 func (s *Server) sessionFailed(w http.ResponseWriter, r *http.Request, err error) {
@@ -111,15 +133,15 @@ func (s *Server) signInPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	s.renderSignIn(w, r, http.StatusOK, "")
+	s.renderSignIn(w, r, http.StatusOK, ownPage(r.URL.Query().Get("next")), "")
 }
 
-func (s *Server) renderSignIn(w http.ResponseWriter, r *http.Request, status int, problem string) {
+func (s *Server) renderSignIn(w http.ResponseWriter, r *http.Request, status int, next, problem string) {
 	var opts []views.SignInOption
 	for _, id := range s.order {
 		opts = append(opts, views.SignInOption{ID: id, Label: s.providers[id].Label()})
 	}
-	s.render(w, r, status, views.SignIn(s.page("Sign in"), opts, problem))
+	s.render(w, r, status, views.SignIn(s.page("Sign in"), opts, next, problem))
 }
 
 // startSignIn stores state, nonce and PKCE verifier, binds the state to this browser with
@@ -130,11 +152,11 @@ func (s *Server) startSignIn(w http.ResponseWriter, r *http.Request) {
 		s.problem(w, r, http.StatusNotFound, "Not found", "This sign-in method does not exist.")
 		return
 	}
-	ls := store.LoginState{Provider: p.ID(), Nonce: oauth2.GenerateVerifier(), Verifier: oauth2.GenerateVerifier()}
+	ls := store.LoginState{Provider: p.ID(), Nonce: oauth2.GenerateVerifier(), Verifier: oauth2.GenerateVerifier(), Next: ownPage(r.PostFormValue("next"))}
 	state, err := s.store.SaveLoginState(r.Context(), ls)
 	if err != nil {
 		s.log.ErrorContext(r.Context(), "save login state failed", "err", err)
-		s.renderSignIn(w, r, http.StatusServiceUnavailable, "Sign-in is not available right now. Try again in a minute.")
+		s.renderSignIn(w, r, http.StatusServiceUnavailable, ls.Next, "Sign-in is not available right now. Try again in a minute.")
 		return
 	}
 	s.setCookie(w, s.stateCookie(), state, time.Now().Add(store.LoginTTL))
@@ -150,47 +172,47 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if e := q.Get("error"); e != "" {
 		s.log.WarnContext(r.Context(), "identity provider returned an error", "provider", p.ID(), "error", e)
-		s.renderSignIn(w, r, http.StatusUnauthorized, "Sign-in was stopped or refused. Try again.")
+		s.renderSignIn(w, r, http.StatusUnauthorized, "/", "Sign-in was stopped or refused. Try again.")
 		return
 	}
 	state := q.Get("state")
 	c, err := r.Cookie(s.stateCookie())
 	s.setCookie(w, s.stateCookie(), "", time.Time{})
 	if err != nil || state == "" || c.Value != state {
-		s.renderSignIn(w, r, http.StatusBadRequest, "This sign-in link is not from this browser or has expired. Try again.")
+		s.renderSignIn(w, r, http.StatusBadRequest, "/", "This sign-in link is not from this browser or has expired. Try again.")
 		return
 	}
 	ls, err := s.store.TakeLoginState(r.Context(), state)
 	if err != nil || ls.Provider != p.ID() {
-		s.renderSignIn(w, r, http.StatusBadRequest, "This sign-in has expired. Try again.")
+		s.renderSignIn(w, r, http.StatusBadRequest, ownPage(ls.Next), "This sign-in has expired. Try again.")
 		return
 	}
 	id, err := p.Exchange(r.Context(), q.Get("code"), ls.Verifier, ls.Nonce)
 	if err != nil {
 		if msg, refused := isRefusal(err); refused {
 			s.log.WarnContext(r.Context(), "sign-in refused", "provider", p.ID(), "err", err)
-			s.renderSignIn(w, r, http.StatusForbidden, msg)
+			s.renderSignIn(w, r, http.StatusForbidden, ownPage(ls.Next), msg)
 			return
 		}
 		s.log.ErrorContext(r.Context(), "sign-in failed", "provider", p.ID(), "err", err)
-		s.renderSignIn(w, r, http.StatusUnauthorized, "Sign-in failed. Try again.")
+		s.renderSignIn(w, r, http.StatusUnauthorized, ownPage(ls.Next), "Sign-in failed. Try again.")
 		return
 	}
 	u, err := s.store.UpsertUser(r.Context(), id)
 	if err != nil {
 		s.log.ErrorContext(r.Context(), "save user failed", "err", err)
-		s.renderSignIn(w, r, http.StatusServiceUnavailable, "Sign-in is not available right now. Try again in a minute.")
+		s.renderSignIn(w, r, http.StatusServiceUnavailable, ownPage(ls.Next), "Sign-in is not available right now. Try again in a minute.")
 		return
 	}
 	token, exp, err := s.store.CreateSession(r.Context(), u)
 	if err != nil {
 		s.log.ErrorContext(r.Context(), "create session failed", "err", err)
-		s.renderSignIn(w, r, http.StatusServiceUnavailable, "Sign-in is not available right now. Try again in a minute.")
+		s.renderSignIn(w, r, http.StatusServiceUnavailable, ownPage(ls.Next), "Sign-in is not available right now. Try again in a minute.")
 		return
 	}
 	s.log.InfoContext(r.Context(), "signed in", "provider", p.ID(), "tenant", u.TenantID, "user", u.ID, "role", u.Role)
 	s.setCookie(w, s.sessionCookie(), token, exp)
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, ownPage(ls.Next), http.StatusSeeOther)
 }
 
 func (s *Server) signOut(w http.ResponseWriter, r *http.Request) {

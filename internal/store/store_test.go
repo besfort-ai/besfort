@@ -145,12 +145,12 @@ func TestSessions(t *testing.T) {
 func TestLoginStateWorksOnce(t *testing.T) {
 	s := store.New(testPool(t))
 	ctx := context.Background()
-	state, err := s.SaveLoginState(ctx, store.LoginState{Provider: "microsoft", Nonce: "n", Verifier: "v"})
+	state, err := s.SaveLoginState(ctx, store.LoginState{Provider: "microsoft", Nonce: "n", Verifier: "v", Next: "/audit?q=x"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	ls, err := s.TakeLoginState(ctx, state)
-	if err != nil || ls.Nonce != "n" || ls.Verifier != "v" {
+	if err != nil || ls.Nonce != "n" || ls.Verifier != "v" || ls.Next != "/audit?q=x" {
 		t.Fatalf("got %+v, %v", ls, err)
 	}
 	if _, err := s.TakeLoginState(ctx, state); !errors.Is(err, store.ErrNotFound) {

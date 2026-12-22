@@ -147,7 +147,7 @@ func TestAuditNeedsSignInAndStaysInTheOrganization(t *testing.T) {
 		p.add(t, p.alice, audit.Call{UserID: "u", User: "acme-person", Tool: "acme-tool", Device: "acme-device"})
 	}
 	p.add(t, p.carol, audit.Call{UserID: "u", User: "globex-person", Tool: "globex-tool"})
-	for _, path := range []string{"/audit", "/audit?tool=acme-tool", "/audit/1", "/audit/1/chain"} {
+	for _, path := range []string{"/audit", "/audit?q=tool", "/audit/1", "/audit/1/chain"} {
 		if code, page := p.get(t, nil, path); code != http.StatusSeeOther || strings.Contains(page, "acme") {
 			t.Errorf("%s without sign-in = %d %s", path, code, page)
 		}
@@ -156,7 +156,7 @@ func TestAuditNeedsSignInAndStaysInTheOrganization(t *testing.T) {
 	req.Header.Set("HX-Request", "true")
 	w := httptest.NewRecorder()
 	p.srv.Handler().ServeHTTP(w, req)
-	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 || w.Header().Get("HX-Redirect") != "/signin" {
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 || w.Header().Get("HX-Redirect") != "/signin?next=%2Faudit%2F1%2Fchain" {
 		t.Errorf("the check without sign-in = %d %q to %q", w.Code, w.Body, w.Header().Get("HX-Redirect"))
 	}
 	if code, page := p.get(t, &p.alice, "/audit"); code != 200 || !slices.Equal(calls(page), []string{"3", "2", "1"}) {
