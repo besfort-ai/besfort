@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -47,26 +48,48 @@ func (s *Server) setCookie(w http.ResponseWriter, name, value string, expires ti
 	http.SetCookie(w, c)
 }
 
-// currentUser returns the signed-in user, or nil.
-func (s *Server) currentUser(r *http.Request) *store.User {
+// currentUser returns the signed-in user, or nil. An error means that nobody can say now.
+func (s *Server) currentUser(r *http.Request) (*store.User, error) {
 	c, err := r.Cookie(s.sessionCookie())
 	if err != nil || c.Value == "" {
-		return nil
+		return nil, nil
 	}
-	u, err := s.store.UserBySession(r.Context(), c.Value)
+	// A database that went silent does not answer at all, and the page must still say something.
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	u, err := s.store.UserBySession(ctx, c.Value)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil
+	}
 	if err != nil {
-		if !errors.Is(err, store.ErrNotFound) {
-			s.log.ErrorContext(r.Context(), "session lookup failed", "err", err)
-		}
-		return nil
+		return nil, err
 	}
-	return &u
+	return &u, nil
+}
+
+// needUser returns the signed-in user. For everybody else it answers the request and returns nil.
+func (s *Server) needUser(w http.ResponseWriter, r *http.Request) *store.User {
+	u, err := s.currentUser(r)
+	switch {
+	case err != nil:
+		s.sessionFailed(w, r, err)
+	case u == nil && r.Header.Get("HX-Request") == "true":
+		w.Header().Set("HX-Redirect", "/signin") // the whole page goes there, not only a part of it
+		w.WriteHeader(http.StatusUnauthorized)
+	case u == nil:
+		http.Redirect(w, r, "/signin", http.StatusSeeOther)
+	}
+	return u
+}
+
+func (s *Server) sessionFailed(w http.ResponseWriter, r *http.Request, err error) {
+	s.log.ErrorContext(r.Context(), "session lookup failed", "err", err)
+	s.problem(w, r, http.StatusServiceUnavailable, "Not available right now", "Besfort cannot check your sign-in at the moment. Try again in a minute.")
 }
 
 func (s *Server) home(w http.ResponseWriter, r *http.Request) {
-	u := s.currentUser(r)
+	u := s.needUser(w, r)
 	if u == nil {
-		http.Redirect(w, r, "/signin", http.StatusSeeOther)
 		return
 	}
 	home := s.page("Home")
@@ -79,7 +102,12 @@ func viewUser(u store.User) views.User {
 }
 
 func (s *Server) signInPage(w http.ResponseWriter, r *http.Request) {
-	if s.currentUser(r) != nil {
+	u, err := s.currentUser(r)
+	if err != nil {
+		s.sessionFailed(w, r, err)
+		return
+	}
+	if u != nil {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}

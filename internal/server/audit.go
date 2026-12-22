@@ -96,9 +96,8 @@ func (s *Server) auditFailed(w http.ResponseWriter, r *http.Request, err error) 
 }
 
 func (s *Server) auditList(w http.ResponseWriter, r *http.Request) {
-	u := s.currentUser(r)
+	u := s.needUser(w, r)
 	if u == nil {
-		http.Redirect(w, r, "/signin", http.StatusSeeOther)
 		return
 	}
 	f, notes := auditFilter(r.URL.RawQuery)
@@ -177,14 +176,8 @@ func viewCall(r audit.Record) views.AuditCall {
 // auditRecord shows one record. The check of the whole chain takes longer, so the page asks
 // for it on its own at .../chain. Without scripts that address is a page as well.
 func (s *Server) auditRecord(w http.ResponseWriter, r *http.Request) {
-	u := s.currentUser(r)
+	u := s.needUser(w, r)
 	if u == nil {
-		if r.Header.Get("HX-Request") == "true" {
-			w.Header().Set("HX-Redirect", "/signin") // the whole page goes there, not only the part
-			w.WriteHeader(http.StatusUnauthorized)
-			return
-		}
-		http.Redirect(w, r, "/signin", http.StatusSeeOther)
 		return
 	}
 	wantChain := strings.HasSuffix(r.URL.Path, "/chain")

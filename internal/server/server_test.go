@@ -66,9 +66,15 @@ func (m *memStore) CreateSession(_ context.Context, u store.User) (string, time.
 	return tok, time.Now().Add(time.Hour), nil
 }
 
-func (m *memStore) UserBySession(_ context.Context, tok string) (store.User, error) {
+func (m *memStore) UserBySession(ctx context.Context, tok string) (store.User, error) {
+	if end, ok := ctx.Deadline(); !ok || time.Until(end) > 10*time.Second {
+		return store.User{}, errors.New("the lookup needs a time limit")
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.down {
+		return store.User{}, errors.New("down")
+	}
 	sub, ok := m.sessions[tok]
 	if !ok {
 		return store.User{}, store.ErrNotFound
@@ -186,6 +192,41 @@ func TestHomeNeedsSignIn(t *testing.T) {
 	r, _ = http.Get(ts.URL + "/nope")
 	if r.StatusCode != 404 {
 		t.Fatalf("unknown page = %d", r.StatusCode)
+	}
+}
+
+// With the database away nobody can say who is signed in. That is an error, and not a reason to
+// send people to the sign-in page. Who has no session, or one that has ended, does go there.
+func TestSessionLookup(t *testing.T) {
+	ts, st := newTestServer(t, &auth.Dev{})
+	for _, c := range []struct {
+		cookie string
+		down   bool
+		away   bool // the answer is the error page
+	}{
+		{"besfort_session=ended", false, false},
+		{"besfort_session=ended", true, true},
+		{"", false, false},
+		{"", true, false}, // without a cookie the database is not asked
+	} {
+		st.down = c.down
+		for _, path := range []string{"/", "/audit", "/audit/1", "/audit/1/chain", "/signin"} {
+			req, _ := http.NewRequest("GET", ts.URL+path, nil)
+			req.Header.Set("Cookie", c.cookie)
+			r, err := client(t, false).Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			page, code, to := body(t, r), http.StatusSeeOther, "/signin"
+			if c.away {
+				code, to = http.StatusServiceUnavailable, ""
+			} else if path == "/signin" {
+				code, to = http.StatusOK, ""
+			}
+			if r.StatusCode != code || r.Header.Get("Location") != to || strings.Contains(page, "Not available right now") != c.away {
+				t.Errorf("%+v: %s = %d to %q, want %d to %q", c, path, r.StatusCode, r.Header.Get("Location"), code, to)
+			}
+		}
 	}
 }
 
