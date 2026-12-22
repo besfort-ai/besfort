@@ -274,6 +274,22 @@ func switchTo(t *testing.T, target string, up *atomic.Bool) string {
 	return ln.Addr().String()
 }
 
+func TestInactiveMenuOnProdIsIgnoredWithALine(t *testing.T) {
+	for _, ignored := range []bool{true, false} {
+		cfg := testConfig("postgres://u@127.0.0.1:1/d")
+		cfg.InactiveMenuIgnored = ignored
+		var out strings.Builder
+		a, err := newApp(context.Background(), cfg, slog.New(slog.NewTextHandler(&out, nil)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.pool.Close()
+		if strings.Contains(out.String(), "BESFORT_INACTIVE_MENU is ignored on the prod stage") != ignored {
+			t.Errorf("ignored = %v, log: %s", ignored, out.String())
+		}
+	}
+}
+
 func TestWrongSettingsStopAtOnce(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	if _, err := newApp(context.Background(), testConfig("postgres://u@h:notaport/d"), log); err == nil {

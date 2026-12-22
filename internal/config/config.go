@@ -4,12 +4,15 @@
 package config
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // Stage names. "local" is a developer machine and is the only stage that allows the
@@ -56,6 +59,17 @@ type Config struct {
 
 	// DevSignIn turns on a fake identity provider for local runs. Refused on any other stage.
 	DevSignIn bool
+
+	// InactiveMenu are greyed-out entries of the menu that lead nowhere. Never on prod: there
+	// the setting is not read, and InactiveMenuIgnored says that it was there.
+	InactiveMenu        []MenuEntry
+	InactiveMenuIgnored bool
+}
+
+// MenuEntry is an inactive entry of the menu, with one sentence below its name.
+type MenuEntry struct {
+	Name string `json:"name"`
+	Text string `json:"text"`
 }
 
 // FromEnv reads the settings and checks them.
@@ -143,7 +157,41 @@ func parse(get func(string) string) (Config, error) {
 			errs = append(errs, errors.New("BESFORT_ALLOWED_TENANT_IDS must be * or a list of ids, not both"))
 		}
 	}
+	if list := strings.TrimSpace(get("BESFORT_INACTIVE_MENU")); list != "" && c.Stage == StageProd {
+		c.InactiveMenuIgnored = true
+	} else if list != "" {
+		if c.InactiveMenu, err = inactiveMenu(list); err != nil {
+			errs = append(errs, fmt.Errorf(`BESFORT_INACTIVE_MENU must look like [{"name":"Example","text":"One sentence."}]: %w`, err))
+		}
+	}
 	return c, errors.Join(errs...)
+}
+
+func inactiveMenu(list string) ([]MenuEntry, error) {
+	const most, longestName, longestText = 8, 40, 120
+	var menu []MenuEntry
+	d := json.NewDecoder(strings.NewReader(list))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&menu); err != nil {
+		return nil, err
+	}
+	if _, err := d.Token(); !errors.Is(err, io.EOF) {
+		return nil, errors.New("there is something after the list")
+	}
+	if len(menu) > most {
+		return nil, fmt.Errorf("%d entries, at most %d are allowed", len(menu), most)
+	}
+	for i, e := range menu {
+		e.Name, e.Text = strings.TrimSpace(e.Name), strings.TrimSpace(e.Text)
+		if e.Name == "" || e.Text == "" {
+			return nil, fmt.Errorf("entry %d needs a name and a text", i+1)
+		}
+		if utf8.RuneCountInString(e.Name) > longestName || utf8.RuneCountInString(e.Text) > longestText {
+			return nil, fmt.Errorf("entry %d is too long: at most %d characters for the name and %d for the text", i+1, longestName, longestText)
+		}
+		menu[i] = e
+	}
+	return menu, nil
 }
 
 // TenantAllowed reports whether an Entra directory may sign in. An empty list allows none.

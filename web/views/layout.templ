@@ -7,6 +7,14 @@ type Page struct {
 	Assets Assets
 
 	Section string // the entry of the menu this page belongs to: home, audit
+
+	Inactive []MenuEntry // greyed-out entries below the menu
+}
+
+// MenuEntry is an entry of the menu that leads nowhere.
+type MenuEntry struct {
+	Name string
+	Text string
 }
 
 // Assets holds the cache-busted paths of the static files.
@@ -63,6 +71,16 @@ templ layout(p Page, user *User) {
 						@menuLink("/", "Home", p.Section == "home")
 						@menuLink("/audit", "Audit trail", p.Section == "audit")
 					</nav>
+					if len(p.Inactive) > 0 {
+						<ul aria-label="Inactive menu entries" class="mx-auto flex max-w-6xl flex-wrap gap-2 px-6 pb-3">
+							for _, e := range p.Inactive {
+								<li class="cursor-not-allowed rounded-lg border border-line px-3 py-1.5 text-mute/80">
+									<span class="block text-sm font-medium">{ e.Name }<span class="sr-only">{ " (inactive)" }</span></span>
+									<span class="block text-xs">{ e.Text }</span>
+								</li>
+							}
+						</ul>
+					}
 				}
 			</header>
 			<main class="mx-auto max-w-6xl px-6 py-8">
