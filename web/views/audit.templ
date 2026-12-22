@@ -70,7 +70,7 @@ templ Audit(p Page, u User, v AuditList) {
 										<time datetime={ c.Time.Format(time.RFC3339) }><span class="block md:inline">{ c.Time.Format("2 Jan") }</span> { c.Time.Format("15:04:05") }</time>
 									</td>
 									<td class="px-4 py-3">
-										<span class="font-medium break-words">{ c.Tool }</span>
+										<a href={ templ.SafeURL(c.URL()) } class="font-medium break-words underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">{ c.Tool }</a>
 										<span class="mt-1 block break-words text-mute md:hidden">{ orDash(c.Device) }, { c.Person }, { orDash(c.Client) }</span>
 									</td>
 									<td class="hidden px-4 py-3 break-words md:table-cell">{ orDash(c.Device) }</td>
@@ -128,5 +128,60 @@ templ decision(c AuditCall) {
 		<span class="inline-block rounded-full bg-lime px-2.5 py-0.5 text-xs font-semibold text-ink">Allowed</span>
 	} else {
 		<span class="inline-block rounded-full border border-red bg-white px-2.5 py-0.5 text-xs font-semibold text-red">Refused</span>
+	}
+}
+
+// AuditRecord shows one call. chain is nil until the chain has been checked.
+templ AuditRecord(p Page, u User, c AuditCall, chain *AuditChain) {
+	@layout(p, &u) {
+		<p class="text-sm"><a href="/audit" class="underline underline-offset-4">Audit trail</a></p>
+		<div class="mt-2 flex flex-wrap items-center gap-3">
+			<h1 class="min-w-0 font-display text-3xl font-semibold break-words">{ c.Tool }</h1>
+			@decision(c)
+		</div>
+		if chain != nil {
+			<div id="chain" class="mt-5">
+				@ChainResult(*chain)
+			</div>
+		} else {
+			<div id="chain" class="mt-5" hx-get={ c.URL() + "/chain" } hx-trigger="load" aria-live="polite">
+				<p class="rounded-2xl border border-line bg-white p-4 text-sm"><a href={ templ.SafeURL(c.URL() + "/chain") } class="underline underline-offset-4">Check that no record was changed</a></p>
+			</div>
+		}
+		<section class="mt-5 rounded-2xl border border-line bg-white p-6">
+			<h2 class="font-display text-lg font-semibold">Call { strconv.FormatInt(c.Number, 10) }</h2>
+			<dl class="mt-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[12rem_1fr]">
+				for _, f := range c.Fields() {
+					<dt class="text-mute">{ f.Name }</dt>
+					<dd class={ "min-w-0", templ.KV("break-words", !f.Code), templ.KV("font-mono text-xs break-all sm:pt-0.5", f.Code) }>{ orDash(f.Value) }</dd>
+				}
+				<dt class="text-mute">Arguments, without secrets</dt>
+				<dd class="min-w-0">
+					if c.Args == "" {
+						None
+					} else {
+						<pre tabindex="0" aria-label="Arguments" class="overflow-x-auto rounded-lg bg-paper p-3 font-mono text-xs">{ c.Args }</pre>
+					}
+				</dd>
+			</dl>
+			<p class="mt-5 text-sm text-mute">Besfort does not keep the result itself.</p>
+		</section>
+	}
+}
+
+// ChainResult says whether the records of the organization check out.
+templ ChainResult(c AuditChain) {
+	if c.Failed {
+		<p class="rounded-2xl border border-amber bg-amber/10 p-4 text-sm">The records could not be checked right now. Open this page again in a minute.</p>
+	} else if c.Broken {
+		<p class="rounded-2xl border border-red bg-white p-4 text-sm">
+			<strong class="text-red">The chain is broken at record { strconv.FormatInt(c.BrokenAt, 10) }:</strong>
+			{ c.Reason }. Records from there on cannot be trusted. Tell the person who runs Besfort for you.
+		</p>
+	} else {
+		<p class="rounded-2xl border border-line bg-white p-4 text-sm">
+			<strong>The chain checks out.</strong>
+			The { strconv.FormatInt(c.Records, 10) } records of your organization fit together without a gap. Checked at { c.Checked.Format("15:04:05") } UTC.
+		</p>
 	}
 }

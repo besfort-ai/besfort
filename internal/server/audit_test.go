@@ -3,16 +3,20 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,17 +31,38 @@ import (
 // portal is a server on a real database with two people from two organizations.
 type portal struct {
 	url          string
+	srv          *Server
 	st           *store.Store
-	trail        *audit.Log
+	trail        *countingTrail
 	alice, carol store.User // acme and globex
 	cookies      map[string]*http.Cookie
+}
+
+// countingTrail counts the checks of a chain. Each takes a moment, so requests at the same time
+// really meet. While down is set, a check fails.
+type countingTrail struct {
+	*audit.Log
+	checks atomic.Int64
+	down   atomic.Bool
+}
+
+func (c *countingTrail) Verify(ctx context.Context, tenantID string) (int64, error) {
+	c.checks.Add(1)
+	time.Sleep(50 * time.Millisecond)
+	if c.down.Load() {
+		return 0, io.ErrUnexpectedEOF
+	}
+	if end, ok := ctx.Deadline(); !ok || time.Until(end) > 25*time.Second {
+		return 0, errors.New("the check must end before the server stops writing the answer")
+	}
+	return c.Log.Verify(ctx, tenantID)
 }
 
 func newPortal(t *testing.T) *portal {
 	t.Helper()
 	ctx := context.Background()
 	st := store.New(dbtest.Pool(t))
-	p := &portal{st: st, trail: audit.New(st), cookies: map[string]*http.Cookie{}}
+	p := &portal{st: st, trail: &countingTrail{Log: audit.New(st)}, cookies: map[string]*http.Cookie{}}
 	for name, u := range map[string]*store.User{"acme": &p.alice, "globex": &p.carol} {
 		var err error
 		if *u, err = st.UpsertUser(ctx, store.Identity{IdP: "dev", IdPTenantID: name, Subject: name, Email: "x@" + name, Name: "Person " + name, TenantName: name}); err != nil {
@@ -56,11 +81,11 @@ func newPortal(t *testing.T) *portal {
 	}
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)
-	p.url = ts.URL
+	p.url, p.srv = ts.URL, srv
 	return p
 }
 
-func (p *portal) get(t *testing.T, u *store.User, path string) (int, string) {
+func (p *portal) get(t *testing.T, u *store.User, path string, header ...string) (int, string) {
 	t.Helper()
 	req, err := http.NewRequest("GET", p.url+path, nil)
 	if err != nil {
@@ -68,6 +93,9 @@ func (p *portal) get(t *testing.T, u *store.User, path string) (int, string) {
 	}
 	if u != nil {
 		req.AddCookie(p.cookies[u.ID])
+	}
+	for _, h := range header {
+		req.Header.Set(h, "true")
 	}
 	r, err := client(t, false).Do(req)
 	if err != nil {
@@ -119,10 +147,17 @@ func TestAuditNeedsSignInAndStaysInTheOrganization(t *testing.T) {
 		p.add(t, p.alice, audit.Call{UserID: "u", User: "acme-person", Tool: "acme-tool", Device: "acme-device"})
 	}
 	p.add(t, p.carol, audit.Call{UserID: "u", User: "globex-person", Tool: "globex-tool"})
-	for _, path := range []string{"/audit", "/audit?tool=acme-tool"} {
+	for _, path := range []string{"/audit", "/audit?tool=acme-tool", "/audit/1", "/audit/1/chain"} {
 		if code, page := p.get(t, nil, path); code != http.StatusSeeOther || strings.Contains(page, "acme") {
 			t.Errorf("%s without sign-in = %d %s", path, code, page)
 		}
+	}
+	req := httptest.NewRequest("GET", "/audit/1/chain", nil)
+	req.Header.Set("HX-Request", "true")
+	w := httptest.NewRecorder()
+	p.srv.Handler().ServeHTTP(w, req)
+	if w.Code != http.StatusUnauthorized || w.Body.Len() != 0 || w.Header().Get("HX-Redirect") != "/signin" {
+		t.Errorf("the check without sign-in = %d %q to %q", w.Code, w.Body, w.Header().Get("HX-Redirect"))
 	}
 	if code, page := p.get(t, &p.alice, "/audit"); code != 200 || !slices.Equal(calls(page), []string{"3", "2", "1"}) {
 		t.Errorf("alice sees %d %v", code, calls(page))
@@ -132,6 +167,22 @@ func TestAuditNeedsSignInAndStaysInTheOrganization(t *testing.T) {
 			t.Errorf("carol, %s = %d %v, or shows something of acme", path, code, calls(page))
 		}
 	}
+	// Numbers start at 1 in each organization, so record 1 is Carol's own and 2 is nobody's.
+	for _, path := range []string{"/audit/1", "/audit/1/chain"} {
+		if code, page := p.get(t, &p.carol, path); code != 200 || fields(page)["Tool"] != "globex-tool" || strings.Contains(page, "acme") {
+			t.Errorf("carol, %s = %d %q, or shows something of acme", path, code, fields(page))
+		}
+	}
+	for _, path := range []string{"/audit/2", "/audit/2/chain"} {
+		if code, page := p.get(t, &p.carol, path); code != 404 || strings.Contains(page, "acme") {
+			t.Errorf("carol, %s = %d, or shows something of acme", path, code)
+		}
+	}
+	for _, path := range []string{"/audit/0", "/audit/-1", "/audit/x", "/audit/99999999999999999999", "/audit/1%00", "/audit/1/x"} {
+		if code, _ := p.get(t, &p.alice, path); code != 404 {
+			t.Errorf("%s = %d, want 404", path, code)
+		}
+	}
 }
 
 func TestAuditShowsMarkupAsText(t *testing.T) {
@@ -139,7 +190,7 @@ func TestAuditShowsMarkupAsText(t *testing.T) {
 	const bad = `"><script>alert(1)</script><img src=x onerror=alert(2)>`
 	args, _ := json.Marshal(map[string]string{"q": bad})
 	p.add(t, p.alice, audit.Call{UserID: bad, User: bad, Client: bad, Relay: bad, Device: bad, Tool: bad, Args: args, Decision: audit.Denied, Outcome: audit.Failed, Reason: bad})
-	for _, path := range []string{"/audit", "/audit?" + url.Values{"q": {bad}, "person": {bad + "2"}, "device": {bad + "2"}, "tool": {bad + "2"}, "day": {bad}, "decision": {bad}, "before": {bad}}.Encode()} {
+	for _, path := range []string{"/audit", "/audit/1", "/audit/1/chain", "/audit?" + url.Values{"q": {bad}, "person": {bad + "2"}, "device": {bad + "2"}, "tool": {bad + "2"}, "day": {bad}, "decision": {bad}, "before": {bad}}.Encode()} {
 		code, page := p.get(t, &p.alice, path)
 		if code != 200 || strings.Contains(page, "<script>alert") || strings.Contains(page, "<img src=x") || !strings.Contains(page, "&lt;script&gt;alert(1)") {
 			t.Errorf("%.40s = %d, or markup got through", path, code)
@@ -215,6 +266,21 @@ func TestAuditSaysWhenAFilterListIsCut(t *testing.T) {
 	}
 	if _, page := p.get(t, &p.alice, "/audit?device=fw200"); !slices.Equal(calls(page), []string{"201"}) || !strings.Contains(page, `value="fw200" selected>fw200<`) {
 		t.Error("a device that is not in the cut list has its calls, and the filter must not deny it")
+	}
+}
+
+func TestMenuMarksThePage(t *testing.T) {
+	p := newPortal(t)
+	p.add(t, p.alice, audit.Call{UserID: "u", Tool: "x"})
+	current := regexp.MustCompile(`<a href="([^"]*)" aria-current="page"`)
+	for path, want := range map[string]string{"/": "/", "/audit": "/audit", "/audit/1": "/audit", "/audit/1/chain": "/audit"} {
+		_, page := p.get(t, &p.alice, path)
+		if m := current.FindAllStringSubmatch(page, -1); len(m) != 1 || m[0][1] != want {
+			t.Errorf("%s marks %v in the menu, want %s", path, m, want)
+		}
+	}
+	if _, page := p.get(t, nil, "/signin"); strings.Contains(page, `href="/audit"`) {
+		t.Error("the menu is for signed-in people")
 	}
 }
 
@@ -329,30 +395,142 @@ func TestAuditShowsSevenDays(t *testing.T) {
 	if !slices.Equal(calls(page), []string{"2"}) || strings.Contains(page, "older") {
 		t.Errorf("calls %v, or an old one in the filters", calls(page))
 	}
+	if code, _ := p.get(t, &p.alice, "/audit/1"); code != 404 {
+		t.Errorf("a record older than 7 days = %d", code)
+	}
+}
+
+// fields returns the names and values on the page of a call.
+func fields(page string) map[string]string {
+	f := map[string]string{}
+	for _, m := range regexp.MustCompile(`(?s)<dt[^>]*>(.*?)</dt>\s*<dd[^>]*>(.*?)</dd>`).FindAllStringSubmatch(page, -1) {
+		f[m[1]] = strings.Join(strings.Fields(html.UnescapeString(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(m[2], ""))), " ")
+	}
+	return f
+}
+
+func TestAuditRecordShowsAllFieldsAndTheChain(t *testing.T) {
+	p := newPortal(t)
+	p.add(t, p.alice, audit.Call{UserID: "u", Tool: "first"})
+	r := p.add(t, p.alice, audit.Call{UserID: "id-ann", User: "Ann", Client: "claude-ai 1.0", Relay: "office", Device: "fw1", Tool: "list_policies",
+		Args: json.RawMessage(`{"limit":50}`), Decision: audit.Denied, Outcome: audit.Failed, Reason: "rate limit", Duration: 1234 * time.Millisecond, Result: []byte("four")})
+	p.add(t, p.alice, audit.Call{UserID: "u", Tool: "third", Outcome: audit.Failed})
+	if _, page := p.get(t, &p.alice, "/audit"); !strings.Contains(page, `href="/audit/2"`) {
+		t.Error("the list does not link to the record")
+	}
+	code, page := p.get(t, &p.alice, "/audit/2")
+	want := map[string]string{"Time (UTC)": r.Time.Format("2 January 2006, 15:04:05.000"), "Person": "Ann", "Person id": "id-ann", "AI client": "claude-ai 1.0", "Relay": "office", "Device": "fw1",
+		"Tool": "list_policies", "Decision": "Refused", "Reason": "rate limit", "Outcome": "The call did not run", "Duration": "1.234s", "Size of the result": "4 bytes", "SHA-256 of the result": r.ResultSHA256,
+		"Organization id": r.Organization, "Hash of the record before": r.PrevHash, "Hash of this record": r.Hash, "Arguments, without secrets": `{ "limit": 50 }`}
+	if got := fields(page); !maps.Equal(got, want) || !strings.Contains(page, `hx-get="/audit/2/chain"`) {
+		t.Errorf("record 2 = %q, want %q and its check", got, want)
+	}
+	for number, want := range map[string][4]string{"1": {"u", "Allowed", "The call worked", "None"}, "3": {"u", "Allowed", "The call failed", "None"}} {
+		_, page := p.get(t, &p.alice, "/audit/"+number)
+		if f := fields(page); [4]string{f["Person"], f["Decision"], f["Outcome"], f["Arguments, without secrets"]} != want || f["Device"] != "–" {
+			t.Errorf("record %s = %q, want %q", number, f, want)
+		}
+	}
+	if code != 200 || p.trail.checks.Load() != 0 {
+		t.Errorf("record = %d after %d checks; the check has its own request", code, p.trail.checks.Load())
+	}
+	// A check that did not work is not kept.
+	p.trail.down.Store(true)
+	if _, part := p.get(t, &p.alice, "/audit/2/chain", "HX-Request"); !strings.Contains(part, "could not be checked") || strings.Contains(part, "checks out") {
+		t.Errorf("failed check: %s", part)
+	}
+	p.trail.down.Store(false)
+	p.trail.checks.Store(0)
+	// Many people open records at once: one check for all of them.
+	var wg sync.WaitGroup
+	for range 10 {
+		wg.Go(func() {
+			if _, part := p.get(t, &p.alice, "/audit/2/chain", "HX-Request"); !strings.Contains(part, "The chain checks out") || !strings.Contains(part, " 3 records") || strings.Contains(part, "<html") {
+				t.Errorf("chain: %s", part)
+			}
+		})
+	}
+	wg.Wait()
+	if n := p.trail.checks.Load(); n != 1 {
+		t.Errorf("%d checks", n)
+	}
+	if _, page := p.get(t, &p.alice, "/audit/2/chain"); !strings.Contains(page, "<html") || !strings.Contains(page, "The chain checks out") || !strings.Contains(page, "id-ann") {
+		t.Error("without scripts the address of the check is a full page")
+	}
+	// A minute later it is checked again.
+	p.past(t, p.alice, `UPDATE audit_records SET tool = 'y' WHERE seq = 1`)
+	last, _ := p.srv.chains.Load(p.alice.TenantID)
+	last.(*chainCheck).result.Checked = time.Now().Add(-chainAge)
+	if _, part := p.get(t, &p.alice, "/audit/2/chain", "HX-Request"); !strings.Contains(part, "The chain is broken at record 1:") {
+		t.Errorf("an old result is shown again: %s", part)
+	}
+
+	p.add(t, p.carol, audit.Call{UserID: "u", Tool: "x"})
+	p.past(t, p.carol, `UPDATE audit_records SET tool = 'y' WHERE seq = 1`)
+	if _, part := p.get(t, &p.carol, "/audit/1/chain", "HX-Request"); !strings.Contains(part, "The chain is broken at record 1:") || !strings.Contains(part, "its content was changed") || strings.Contains(part, "checks out") {
+		t.Errorf("broken chain: %s", part)
+	}
+	// A forged number does not hide the break.
+	for _, seq := range []int{0, -1} {
+		p.past(t, p.carol, fmt.Sprintf(`UPDATE audit_records SET seq = %d`, seq))
+		p.srv.chains.Clear()
+		if _, part := p.get(t, &p.carol, "/audit/1/chain", "HX-Request"); !strings.Contains(part, fmt.Sprintf("The chain is broken at record %d:", seq)) || strings.Contains(part, "checks out") {
+			t.Errorf("record number %d: %s", seq, part)
+		}
+	}
+	p.past(t, p.carol, `UPDATE audit_records SET seq = 1`)
+	// A time without end, written past the triggers, does not break the page.
+	p.past(t, p.carol, `UPDATE audit_records SET time = 'infinity' WHERE seq = 1`)
+	if code, page := p.get(t, &p.carol, "/audit/1"); code != 200 || fields(page)["Time (UTC)"] != "Not a valid time" {
+		t.Errorf("a record without a valid time = %d %q", code, fields(page)["Time (UTC)"])
+	}
 }
 
 // failingTrail stands for a database that is away.
-type failingTrail struct{ AuditLog }
+type failingTrail struct{ onlyChoices bool }
 
-func (failingTrail) List(context.Context, string, audit.Filter) ([]audit.Record, bool, error) {
+func (f failingTrail) List(context.Context, string, audit.Filter) ([]audit.Record, bool, error) {
+	if f.onlyChoices {
+		return nil, false, nil
+	}
 	return nil, false, io.ErrUnexpectedEOF
 }
+func (failingTrail) Choices(context.Context, string) (audit.Choices, error) {
+	return audit.Choices{}, io.ErrUnexpectedEOF
+}
+func (failingTrail) Get(context.Context, string, int64) (audit.Record, error) {
+	return audit.Record{}, io.ErrUnexpectedEOF
+}
+func (failingTrail) Verify(context.Context, string) (int64, error) { return 0, io.ErrUnexpectedEOF }
 
 func TestAuditWithoutDatabaseSaysSo(t *testing.T) {
 	st := newMem()
 	u, _ := st.UpsertUser(context.Background(), store.Identity{Subject: "a"})
 	token, _, _ := st.CreateSession(context.Background(), u)
 	local, _ := url.Parse("http://localhost:8080")
-	srv, err := New(config.Config{Stage: config.StageLocal, PublicURL: local}, st, failingTrail{}, slog.New(slog.NewTextHandler(io.Discard, nil)), "test")
-	if err != nil {
-		t.Fatal(err)
-	}
-	req := httptest.NewRequest("GET", "/audit", nil)
-	req.AddCookie(&http.Cookie{Name: "besfort_session", Value: token})
-	w := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(w, req)
-	if w.Code != 503 || !strings.Contains(w.Body.String(), "could not be read") {
-		t.Errorf("%d %s", w.Code, w.Body)
+	for _, c := range []struct {
+		trail failingTrail
+		path  string
+		code  int
+		text  string
+	}{
+		{failingTrail{}, "/audit", 503, "could not be read"},
+		{failingTrail{onlyChoices: true}, "/audit", 503, "could not be read"},
+		{failingTrail{}, "/audit/1", 503, "could not be read"},
+		{failingTrail{}, "/audit/1/chain", 200, "could not be checked"},
+	} {
+		srv, err := New(config.Config{Stage: config.StageLocal, PublicURL: local}, st, c.trail, slog.New(slog.NewTextHandler(io.Discard, nil)), "test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest("GET", c.path, nil)
+		req.AddCookie(&http.Cookie{Name: "besfort_session", Value: token})
+		req.Header.Set("HX-Request", "true")
+		w := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(w, req)
+		if w.Code != c.code || !strings.Contains(w.Body.String(), c.text) {
+			t.Errorf("%+v = %d %s", c, w.Code, w.Body)
+		}
 	}
 }
 
@@ -363,7 +541,7 @@ func TestAuditIsFastWithManyRecords(t *testing.T) {
 		       'claude-ai 1.0', 'office', 'fw' || n % 40, 'fortigate_tool_' || n % 30, '{"limit":50}', CASE n % 9 WHEN 0 THEN 'denied' ELSE 'allowed' END,
 		       '', 'ok', 12, 2, repeat('b', 64), repeat('a', 64), repeat('a', 64) FROM generate_series(1, 100000) n`)
 	const limit = 300 * time.Millisecond
-	for _, path := range []string{"/audit", "/audit?before=200", "/audit?person=id-7&device=fw7&decision=denied", "/audit?q=nothing-has-this-name", "/audit?day=" + time.Now().UTC().AddDate(0, 0, -5).Format(dayFormat)} {
+	for _, path := range []string{"/audit", "/audit?before=200", "/audit?person=id-7&device=fw7&decision=denied", "/audit?q=nothing-has-this-name", "/audit?day=" + time.Now().UTC().AddDate(0, 0, -5).Format(dayFormat), "/audit/77777"} {
 		best := time.Hour
 		for range 5 {
 			start := time.Now()

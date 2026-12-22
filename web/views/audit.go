@@ -1,6 +1,9 @@
 package views
 
-import "time"
+import (
+	"strconv"
+	"time"
+)
 
 // AuditList is the page with the calls of the last 7 days.
 type AuditList struct {
@@ -24,8 +27,73 @@ type Option struct {
 type AuditCall struct {
 	Number                       int64
 	Time                         time.Time // UTC
-	Person, Client, Device, Tool string
+	Person, PersonID, Client     string
+	Relay, Device, Tool          string
 	Allowed, Failed              bool
+	Reason, Duration, Args       string
+	ResultBytes                  int64
+	ResultSHA256, PrevHash, Hash string
+	Organization                 string
+}
+
+// URL is the page of this call.
+func (c AuditCall) URL() string { return "/audit/" + strconv.FormatInt(c.Number, 10) }
+
+// Field is one line of a record.
+type Field struct {
+	Name, Value string
+	Code        bool // an id or a hash
+}
+
+// Fields are the parts of the record, without the arguments.
+func (c AuditCall) Fields() []Field {
+	decision := "Allowed"
+	if !c.Allowed {
+		decision = "Refused"
+	}
+	at := c.Time.Format("2 January 2006, 15:04:05.000")
+	if c.Time.Unix() == 0 {
+		at = "Not a valid time"
+	}
+	return []Field{
+		{Name: "Time (UTC)", Value: at},
+		{Name: "Person", Value: c.Person},
+		{Name: "Person id", Value: c.PersonID, Code: true},
+		{Name: "AI client", Value: c.Client},
+		{Name: "Relay", Value: c.Relay},
+		{Name: "Device", Value: c.Device},
+		{Name: "Tool", Value: c.Tool},
+		{Name: "Decision", Value: decision},
+		{Name: "Reason", Value: c.Reason},
+		{Name: "Outcome", Value: c.Outcome()},
+		{Name: "Duration", Value: c.Duration},
+		{Name: "Size of the result", Value: strconv.FormatInt(c.ResultBytes, 10) + " bytes"},
+		{Name: "SHA-256 of the result", Value: c.ResultSHA256, Code: true},
+		{Name: "Organization id", Value: c.Organization, Code: true},
+		{Name: "Hash of the record before", Value: c.PrevHash, Code: true},
+		{Name: "Hash of this record", Value: c.Hash, Code: true},
+	}
+}
+
+// Outcome says in a few words how the call ended.
+func (c AuditCall) Outcome() string {
+	switch {
+	case !c.Allowed:
+		return "The call did not run"
+	case c.Failed:
+		return "The call failed"
+	}
+	return "The call worked"
+}
+
+// AuditChain is the result of checking an organization's records.
+type AuditChain struct {
+	Checked  time.Time
+	Records  int64
+	Broken   bool
+	BrokenAt int64 // the first broken record; a forged one can have any number
+	Reason   string
+	Failed   bool // the check itself did not work
 }
 
 func orDash(s string) string {
