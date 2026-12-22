@@ -13,6 +13,7 @@ import (
 	"github.com/besfort-ai/besfort/internal/auth"
 	"github.com/besfort-ai/besfort/internal/config"
 	"github.com/besfort-ai/besfort/internal/db"
+	"github.com/besfort-ai/besfort/internal/relays"
 	"github.com/besfort-ai/besfort/internal/server"
 	"github.com/besfort-ai/besfort/internal/store"
 	"github.com/besfort-ai/besfort/migrations"
@@ -37,6 +38,7 @@ type app struct {
 	pool  *pgxpool.Pool
 	store server.Store
 	entra *auth.EntraConfig // nil when Microsoft sign-in is off
+	hub   *relays.Hub       // set by prepare
 
 	migrate              func(context.Context) error // tests replace it
 	firstPause, maxPause time.Duration
@@ -156,6 +158,12 @@ func (a *app) run(ctx context.Context, ln net.Listener) error {
 	err = hs.Shutdown(sctx)
 	select {
 	case <-prepared:
+		if a.hub != nil {
+			if err := a.hub.Wait(sctx); err != nil {
+				a.log.Warn("a relay's connection did not end in time", "err", err)
+				break // the pool would wait too
+			}
+		}
 		if err == nil {
 			a.pool.Close()
 		}
@@ -197,7 +205,13 @@ func (a *app) prepare(ctx context.Context) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	return srv.Handler(), nil
+	// ctx ends first when the process stops, so every relay connects to its successor soon.
+	hub, err := relays.New(ctx, store.New(a.pool), a.cfg.PublicURL.String(), a.log)
+	if err != nil {
+		return nil, err
+	}
+	a.hub = hub
+	return srv.WithRelays(hub).Handler(), nil
 }
 
 // retry calls try until it works. It returns an error only when ctx ends.

@@ -64,3 +64,21 @@ Sign in yourself first: the first person becomes Owner, everyone after that View
 ready too. Until then every page answers "starting".
 
 `besfort-server audit verify` checks the [records of AI calls](audit.md).
+
+## 4. Connect a relay
+
+**The published relay does not have the command `besfort connect`, so this step does not work with
+it.** The server's side is there and works as follows.
+
+The [relay](https://github.com/besfort-ai/relay) runs on your own network and reads your devices.
+An Owner opens the page "Relay", clicks "Connect a relay" and gets one line to run there. The
+code in that line works once and for 10 minutes.
+
+The relay opens an HTTPS connection to `BESFORT_PUBLIC_URL` and keeps it open. It needs no open
+port on your network. Two things on the server's side matter:
+
+- A web server in front of Besfort has to let WebSockets through on `/relay/link`.
+- Run one copy of Besfort. A relay is connected to one copy, and the others cannot reach it.
+
+An organization has one relay. A new one takes the place of the one before. "Disconnect" ends the
+connection at once, and that relay needs a new code to come back.

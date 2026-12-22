@@ -1,0 +1,106 @@
+package views
+
+import "time"
+
+// RelayStatus is what the page about the relay shows.
+type RelayStatus struct {
+	MayChange bool // for owners
+
+	Exists    bool
+	Name      string
+	Version   string
+	Connected bool
+	LastSeen  time.Time // zero when it was never connected
+
+	Command   string    // with the code, only right after it was made
+	CodeUntil time.Time // zero without an open code
+}
+
+// Waiting says that something is about to change without a click.
+func (v RelayStatus) Waiting() bool {
+	return !v.CodeUntil.IsZero() || v.Exists && v.LastSeen.IsZero()
+}
+
+templ Relay(p Page, u User, v RelayStatus) {
+	@layout(p, &u) {
+		<h1 class="font-display text-3xl font-semibold">Relay</h1>
+		<p class="mt-2 max-w-2xl text-sm text-mute">The relay is a small program on your own network. It reads your devices for the AI clients of { u.TenantName } and cannot change them. It connects to Besfort from the inside, so you don't open a port.</p>
+		if !v.Exists {
+			<p class="mt-3 max-w-2xl text-sm"><strong>The published relay cannot connect to Besfort.</strong> It does not have the command <code>besfort connect</code>. You can use it on its own: see the <a href="https://github.com/besfort-ai/relay" class="underline underline-offset-4">page of the relay</a>.</p>
+		}
+		@relayState(v)
+		if v.Command != "" {
+			<section class="mt-5 rounded-2xl border border-line bg-white p-6">
+				<h2 class="font-display text-lg font-semibold">Run this line where the relay is installed</h2>
+				<pre class="mt-3 rounded-lg bg-paper p-3 text-sm break-all whitespace-pre-wrap"><code id="connect-line">{ v.Command }</code></pre>
+				<button type="button" data-copy="connect-line" hidden class="mt-3 rounded-xl border border-ink px-4 py-2 text-sm font-medium hover:bg-ink hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Copy</button>
+				<p class="mt-3 text-sm text-mute">The code in it works once, until { v.CodeUntil.Format("15:04") } UTC. Besfort shows it only now. Don't share it: whoever has it can connect a relay to { u.TenantName }.</p>
+			</section>
+		}
+		if !v.MayChange {
+			<p class="mt-5 text-sm text-mute">Only an owner can connect or disconnect the relay.</p>
+		} else if v.Exists {
+			<section class="mt-5 grid gap-6 rounded-2xl border border-line bg-white p-6 md:grid-cols-2">
+				<div>
+					<h2 class="font-display text-lg font-semibold">Replace it</h2>
+					<p class="mt-2 text-sm text-mute">{ u.TenantName } has one relay. When a new one connects, it takes the place of { v.Name }, which stops working.</p>
+					@relayButton("/relay/code", "Get a code for a new relay")
+				</div>
+				<div>
+					<h2 class="font-display text-lg font-semibold">Disconnect it</h2>
+					<p class="mt-2 text-sm text-mute">The connection ends at once and { v.Name } cannot come back by itself. To use it again, connect it with a new code.</p>
+					@relayButton("/relay/disconnect", "Disconnect "+v.Name)
+				</div>
+			</section>
+		} else if v.Command == "" {
+			@relayButton("/relay/code", "Connect a relay")
+		}
+	}
+}
+
+// relayState asks for itself again while something is about to change.
+templ relayState(v RelayStatus) {
+	<section
+		id="relay-state"
+		aria-live="polite"
+		if v.Waiting() {
+			hx-get="/relay"
+			hx-select="#relay-state"
+			hx-swap="outerHTML"
+			hx-trigger="every 3s"
+		}
+		class="mt-6 rounded-2xl border border-line bg-white p-6"
+	>
+		if v.Exists {
+			<div class="flex flex-wrap items-center gap-3">
+				<h2 class="min-w-0 font-display text-lg font-semibold break-words">{ v.Name }</h2>
+				if v.Connected {
+					<span class="rounded-full bg-lime px-2.5 py-0.5 text-xs font-semibold text-ink">Connected</span>
+				} else {
+					<span class="rounded-full border border-line px-2.5 py-0.5 text-xs font-semibold text-mute">Not connected</span>
+				}
+			</div>
+			<p class="mt-2 text-sm text-mute">
+				if v.LastSeen.IsZero() {
+					It has the code and is connecting.
+				} else {
+					Version { v.Version }.
+					if !v.Connected {
+						Last seen on <time datetime={ v.LastSeen.Format(time.RFC3339) }>{ v.LastSeen.Format("2 January at 15:04") }</time> UTC. It connects again by itself when it runs and reaches Besfort.
+					}
+				}
+			</p>
+		} else {
+			<h2 class="font-display text-lg font-semibold">No relay is connected</h2>
+		}
+		if !v.CodeUntil.IsZero() {
+			<p class="mt-2 text-sm">Waiting for a relay with the code. It works until { v.CodeUntil.Format("15:04") } UTC.</p>
+		}
+	</section>
+}
+
+templ relayButton(url, label string) {
+	<form method="post" action={ templ.SafeURL(url) } class="mt-4">
+		<button type="submit" class="max-w-full rounded-xl border border-ink px-4 py-2 text-sm font-medium break-words hover:bg-ink hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">{ label }</button>
+	</form>
+}

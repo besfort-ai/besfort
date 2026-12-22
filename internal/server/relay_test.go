@@ -1,0 +1,302 @@
+package server
+
+import (
+	"context"
+	"crypto/ed25519"
+	"errors"
+	"html"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"regexp"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/besfort-ai/relay/pkg/link"
+
+	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/relays"
+	"github.com/besfort-ai/besfort/internal/store"
+)
+
+// startRelays runs p's server with relays, at the same address every time. stop ends it.
+func (p *portal) startRelays(t *testing.T) (hub *relays.Hub, stop func()) {
+	t.Helper()
+	address := "127.0.0.1:0"
+	if strings.HasPrefix(p.url, "http://127.0.0.1:") && p.srv.relays != nil {
+		address = strings.TrimPrefix(p.url, "http://")
+	}
+	ln, err := net.Listen("tcp", address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.url = "http://" + ln.Addr().String()
+	public, _ := url.Parse(p.url)
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	ctx, cancel := context.WithCancel(context.Background())
+	if hub, err = relays.New(ctx, p.st, p.url, log); err != nil {
+		t.Fatal(err)
+	}
+	if p.srv, err = New(config.Config{Stage: config.StageLocal, PublicURL: public}, p.st, p.trail, log, "test"); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewUnstartedServer(p.srv.WithRelays(hub).Handler())
+	_ = ts.Listener.Close()
+	ts.Listener = ln
+	ts.Start()
+	var stopped atomic.Bool
+	stop = func() {
+		if !stopped.Swap(true) {
+			cancel()
+			ts.Close()
+		}
+	}
+	t.Cleanup(stop)
+	return hub, stop
+}
+
+func (p *portal) post(t *testing.T, u store.User, path string) (int, string) {
+	t.Helper()
+	req, _ := http.NewRequest("POST", p.url+path, nil)
+	req.AddCookie(p.cookies[u.ID])
+	r, err := client(t, false).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r.StatusCode, body(t, r)
+}
+
+var connectLine = regexp.MustCompile(`<code id="connect-line">besfort connect (\S+) (\S+)</code>`)
+
+// code clicks "Connect a relay" and returns the code from the line on the page.
+func (p *portal) code(t *testing.T, u store.User) string {
+	t.Helper()
+	status, page := p.post(t, u, "/relay/code")
+	m := connectLine.FindStringSubmatch(html.UnescapeString(page))
+	if status != 200 || m == nil || m[1] != p.url {
+		t.Fatalf("no line to run: %d %s", status, page)
+	}
+	return m[2]
+}
+
+// relay connects a relay with a code. ended gets the reason when it gives up.
+func (p *portal) relay(t *testing.T, code, name string) (ended chan error) {
+	t.Helper()
+	id, key, err := link.Enroll(t.Context(), p.url, link.Network{}, code, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p.connect(t, id, key)
+}
+
+func (p *portal) connect(t *testing.T, id string, key ed25519.PrivateKey) (ended chan error) {
+	ended = make(chan error, 1)
+	r := &link.Relay{Server: p.url, ID: id, Key: key, Version: "v1.2.3", Tools: []link.Tool{{Name: "list", Access: link.ReadOnly}}}
+	go func() { ended <- r.Connect(t.Context()) }()
+	return ended
+}
+
+// shows waits until the page of u shows want.
+func (p *portal) shows(t *testing.T, u store.User, want string) {
+	t.Helper()
+	var page string
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		if _, page = p.get(t, &u, "/relay"); strings.Contains(page, want) {
+			return
+		}
+	}
+	t.Fatalf("the page does not show %q: %s", want, page)
+}
+
+func wantEnd(t *testing.T, ended chan error, want error) {
+	t.Helper()
+	select {
+	case err := <-ended:
+		if !errors.Is(err, want) {
+			t.Fatalf("the relay stopped with %v, want %v", err, want)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatalf("the relay still runs, want %v", want)
+	}
+}
+
+const connected, notConnected, noRelay = ">Connected<", ">Not connected<", "No relay is connected"
+
+func TestConnectReplaceAndDisconnectARelay(t *testing.T) {
+	p := newPortal(t)
+	p.startRelays(t)
+	p.shows(t, p.alice, noRelay)
+	p.shows(t, p.alice, "The published relay cannot connect to Besfort.")
+	code := p.code(t, p.alice)
+	// The open page asks again and again, and loads anew when the code was used.
+	asks := func() (int, string) {
+		req, _ := http.NewRequest("GET", p.url+"/relay", nil)
+		req.AddCookie(p.cookies[p.alice.ID])
+		req.Header.Set("HX-Request", "true")
+		r, err := client(t, false).Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if page := body(t, r); r.StatusCode == http.StatusOK && !strings.Contains(page, `hx-trigger="every 3s"`) {
+			t.Errorf("the page stops asking: %s", page)
+		}
+		return r.StatusCode, r.Header.Get("HX-Redirect")
+	}
+	if status, to := asks(); status != http.StatusOK || to != "" {
+		t.Errorf("while the code waits: %d %q", status, to)
+	}
+	first := p.relay(t, code, "office")
+	p.shows(t, p.alice, connected)
+	if status, to := asks(); status != http.StatusNoContent || to != "/relay" {
+		t.Errorf("after the relay connected: %d %q", status, to)
+	}
+	if _, page := p.get(t, &p.alice, "/relay"); !strings.Contains(page, "office") || !strings.Contains(page, "v1.2.3") {
+		t.Errorf("name or version is missing: %s", page)
+	}
+	// Another organization sees nothing of it, and disconnecting there changes nothing here.
+	if _, page := p.get(t, &p.carol, "/relay"); !strings.Contains(page, noRelay) || strings.Contains(page, "office") {
+		t.Errorf("globex sees acme's relay: %s", page)
+	}
+	if status, _ := p.post(t, p.carol, "/relay/disconnect"); status != http.StatusSeeOther {
+		t.Errorf("disconnecting nothing: %d", status)
+	}
+	p.shows(t, p.alice, connected)
+
+	// The old one goes as soon as the code is used, even if the new one never connects.
+	id, key, err := link.Enroll(t.Context(), p.url, link.Network{}, p.code(t, p.alice), "data center")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantEnd(t, first, link.ErrUnknownRelay)
+	second := p.connect(t, id, key)
+	p.shows(t, p.alice, "data center")
+	p.shows(t, p.alice, connected)
+
+	if status, _ := p.post(t, p.alice, "/relay/disconnect"); status != http.StatusSeeOther {
+		t.Errorf("disconnect: %d", status)
+	}
+	wantEnd(t, second, link.ErrUnknownRelay)
+	p.shows(t, p.alice, noRelay)
+}
+
+func TestACodeWorksOnceForOneOrganization(t *testing.T) {
+	p := newPortal(t)
+	hub, _ := p.startRelays(t)
+	enroll := func(code string) error {
+		_, _, err := link.Enroll(t.Context(), p.url, link.Network{}, code, "office")
+		return err
+	}
+	refused := func(what, code string) {
+		t.Helper()
+		start := time.Now()
+		if err := enroll(code); !errors.Is(err, link.ErrBadCode) {
+			t.Errorf("%s: %v", what, err)
+		}
+		if took := time.Since(start); took < time.Second {
+			t.Errorf("%s was refused after only %s", what, took)
+		}
+	}
+	code := p.code(t, p.alice)
+	if s, err := hub.Status(t.Context(), p.alice.TenantID); err != nil || time.Until(s.CodeUntil).Round(time.Minute) != 10*time.Minute {
+		t.Errorf("the code works until %s: %v", s.CodeUntil, err)
+	}
+	results := make(chan error, 5)
+	for range cap(results) {
+		go func() { results <- enroll(code) }()
+	}
+	worked := 0
+	for range cap(results) {
+		if err := <-results; err == nil {
+			worked++
+		} else if !errors.Is(err, link.ErrBadCode) {
+			t.Error(err)
+		}
+	}
+	if worked != 1 {
+		t.Errorf("%d relays connected with one code", worked)
+	}
+	refused("a used code", code)
+
+	old := p.code(t, p.alice)
+	code = p.code(t, p.alice)
+	refused("a code with a newer one after it", old)
+	refused("a code for another organization", p.carol.TenantID+strings.TrimPrefix(code, p.alice.TenantID))
+	refused("something else", "' OR 1=1 --")
+	p.past(t, p.alice, `UPDATE relay_codes SET expires_at = now()`)
+	refused("an expired code", code)
+
+	// A code that was not used yet must not bring a relay back after "Disconnect".
+	code = p.code(t, p.alice)
+	if err := hub.Disconnect(t.Context(), p.alice.TenantID); err != nil {
+		t.Fatal(err)
+	}
+	refused("a code from before the disconnect", code)
+}
+
+func TestARelayComesBackAfterARestart(t *testing.T) {
+	p := newPortal(t)
+	hub, stop := p.startRelays(t)
+	p.relay(t, p.code(t, p.alice), "office")
+	p.shows(t, p.alice, connected)
+	stop()
+	// Wait until the first server has written the end down, so what follows is a new connection.
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if s, err := hub.Status(t.Context(), p.alice.TenantID); err != nil || time.Now().After(end) {
+			t.Fatalf("the relay is still connected to a stopped server: %+v %v", s.Relay, err)
+		} else if !s.Relay.Connected {
+			break
+		}
+	}
+	p.startRelays(t)
+	p.shows(t, p.alice, connected)
+	// A server that crashed writes nothing. Without news the page stops calling a relay connected.
+	p.past(t, p.alice, `UPDATE relays SET last_seen_at = now() - interval '2 minutes'`)
+	p.shows(t, p.alice, notConnected)
+}
+
+func TestOnlyAnOwnerConnectsARelay(t *testing.T) {
+	p := newPortal(t)
+	hub, _ := p.startRelays(t)
+	p.relay(t, p.code(t, p.alice), "office")
+	p.shows(t, p.alice, connected)
+	bob, err := p.st.UpsertUser(t.Context(), store.Identity{IdP: "dev", IdPTenantID: "acme", Subject: "bob", Email: "b@acme", Name: "Bob", TenantName: "acme"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, _, err := p.st.CreateSession(t.Context(), bob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.cookies[bob.ID] = &http.Cookie{Name: "besfort_session", Value: token}
+	p.shows(t, bob, connected)
+	if _, page := p.get(t, &bob, "/relay"); strings.Contains(page, `action="/relay/`) {
+		t.Error("a viewer sees buttons that do not work for them")
+	}
+	for _, path := range []string{"/relay/code", "/relay/disconnect"} {
+		if status, _ := p.post(t, bob, path); status != http.StatusForbidden {
+			t.Errorf("%s for a viewer: %d", path, status)
+		}
+	}
+	if s, err := hub.Status(t.Context(), bob.TenantID); err != nil || s.Relay == nil || !s.CodeUntil.IsZero() {
+		t.Errorf("a viewer changed something: %+v %v", s, err)
+	}
+	if status, _ := p.get(t, nil, "/relay"); status != http.StatusSeeOther {
+		t.Errorf("without a sign-in: %d", status)
+	}
+	// Whoever clicks after the session ended comes back to the page, not to the button's address.
+	for _, path := range []string{"/relay/code", "/relay/disconnect"} {
+		r, err := client(t, false).Post(p.url+path, "", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = r.Body.Close()
+		if to := r.Header.Get("Location"); r.StatusCode != http.StatusSeeOther || to != "/signin?next=%2Frelay" {
+			t.Errorf("%s without a sign-in: %d %s", path, r.StatusCode, to)
+		}
+	}
+}

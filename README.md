@@ -4,13 +4,16 @@ Connect AI assistants to your IT, with you in control. The
 [relay](https://github.com/besfort-ai/relay) talks to your devices and keeps their
 credentials on your network.
 
-**Early version.** It has the portal and the sign-in. You cannot connect a relay or an AI
-client to it. To let an AI assistant read a device, use the relay on its own.
+**Early version.** It has the portal, the sign-in and the server's side of the connection to a
+relay. The published relay has no command to connect to it, and you cannot connect an AI client.
+To let an AI assistant read a device, use the relay on its own.
 
 Supported devices, through the relay: FortiGate (read-only).
 
 - Sign in with Microsoft, multi-factor authentication required
 - No passwords stored; sessions end after 8 hours
+- A page to connect one [relay](docs/setup.md#4-connect-a-relay) per organization, from the inside, so no port has to be opened.
+  The published relay does not have the command for it
 - Each organization's data kept apart in the database
 - One small container and PostgreSQL
 - An audit trail page and [records of AI calls](docs/audit.md) that show later changes,

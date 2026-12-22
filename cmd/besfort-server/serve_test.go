@@ -17,11 +17,16 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/besfort-ai/relay/pkg/link"
 
 	"github.com/besfort-ai/besfort/internal/auth"
 	"github.com/besfort-ai/besfort/internal/config"
 	"github.com/besfort-ai/besfort/internal/dbtest"
+	"github.com/besfort-ai/besfort/internal/relays"
 	"github.com/besfort-ai/besfort/internal/server"
+	"github.com/besfort-ai/besfort/internal/store"
 )
 
 func testConfig(dsn string) config.Config {
@@ -47,6 +52,11 @@ func start(t *testing.T, a *app) (base string, stop func()) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return startOn(t, a, ln)
+}
+
+func startOn(t *testing.T, a *app, ln net.Listener) (base string, stop func()) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- a.run(ctx, ln) }()
@@ -312,5 +322,73 @@ func TestWrongSettingsStopAtOnce(t *testing.T) {
 	t.Setenv("BESFORT_ADDR", taken.Addr().String())
 	if err := serve(context.Background(), log); err == nil {
 		t.Error("a taken address must stop the start")
+	}
+}
+
+// The end of a relay's connection is written down before the database is closed, also when the
+// database is slow. Otherwise the pages call a relay connected that is not.
+func TestStopWritesDownThatRelaysAreGone(t *testing.T) {
+	dsn, _ := dbtest.Schema(t)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := testConfig(dsn)
+	cfg.PublicURL, _ = url.Parse("http://" + ln.Addr().String())
+	q, _ := url.Parse(dsn)
+	one := q.Query()
+	one.Set("pool_max_conns", "1")
+	q.RawQuery = one.Encode()
+	cfg.DatabaseURL = q.String()
+	a := testApp(t, cfg)
+	base, stop := startOn(t, a, ln)
+	waitReady(t, base, 20*time.Second)
+
+	pool, err := pgxpool.New(t.Context(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	st := store.New(pool)
+	hub, err := relays.New(t.Context(), st, base, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := st.UpsertUser(t.Context(), store.Identity{IdP: "dev", IdPTenantID: "acme", Subject: "a", Name: "a", TenantName: "acme"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, err := hub.NewCode(t.Context(), u.TenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, key, err := link.Enroll(t.Context(), base, link.Network{}, code, "office")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		_ = (&link.Relay{Server: base, ID: id, Key: key, Version: "1"}).Connect(t.Context())
+	}()
+	connected := func() bool {
+		s, err := hub.Status(t.Context(), u.TenantID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.Relay != nil && s.Relay.Connected
+	}
+	for end := time.Now().Add(10 * time.Second); !connected(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the relay did not connect")
+		}
+	}
+
+	busy, err := a.pool.Acquire(t.Context()) // the only connection of the app
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(300*time.Millisecond, busy.Release)
+	stop()
+	if connected() {
+		t.Error("the relay is still connected to a stopped server")
 	}
 }

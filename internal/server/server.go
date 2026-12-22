@@ -15,6 +15,8 @@ import (
 
 	"github.com/a-h/templ"
 
+	"github.com/besfort-ai/relay/pkg/link"
+
 	"github.com/besfort-ai/besfort/internal/auth"
 	"github.com/besfort-ai/besfort/internal/config"
 	"github.com/besfort-ai/besfort/internal/oauth"
@@ -39,6 +41,7 @@ type Server struct {
 	cfg       config.Config
 	store     Store
 	audit     AuditLog
+	relays    Relays   // nil until WithRelays
 	chains    sync.Map // organization id to *chainCheck
 	providers map[string]auth.Provider
 	order     []string
@@ -109,6 +112,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /signout", limited(s.pageLimit, s.signOut))
 	if s.oauth != nil {
 		s.clientRoutes(mux)
+	}
+	if s.relays != nil {
+		mux.Handle(link.EnrollPath, s.relays)
+		mux.Handle(link.LinkPath, s.relays)
+		mux.HandleFunc("GET /relay", limited(s.pageLimit, s.relayPage))
+		mux.HandleFunc("POST /relay/code", limited(s.pageLimit, s.relayCode))
+		mux.HandleFunc("POST /relay/disconnect", limited(s.pageLimit, s.relayDisconnect))
 	}
 	if _, ok := s.providers["dev"]; ok {
 		mux.HandleFunc("GET /dev/signin", s.devSignInPage)
