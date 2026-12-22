@@ -181,7 +181,12 @@ templ ChainResult(c AuditChain) {
 	} else {
 		<p class="rounded-2xl border border-line bg-white p-4 text-sm">
 			<strong>The chain checks out.</strong>
-			The { strconv.FormatInt(c.Records, 10) } records of your organization fit together without a gap. Checked at { c.Checked.Format("15:04:05") } UTC.
+			if c.Records == 1 {
+				Your organization has one record, and it is unchanged.
+			} else {
+				The { strconv.FormatInt(c.Records, 10) } records of your organization fit together without a gap.
+			}
+			Checked at { c.Checked.Format("15:04:05") } UTC.
 		</p>
 	}
 }

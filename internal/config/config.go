@@ -116,7 +116,8 @@ func parse(get func(string) string) (Config, error) {
 	case pub == "":
 		errs = append(errs, errors.New("BESFORT_PUBLIC_URL is required"))
 	case err != nil || u.Host == "" || u.Path != "" && u.Path != "/" || u.RawQuery != "" || u.User != nil || u.Fragment != "":
-		errs = append(errs, fmt.Errorf("BESFORT_PUBLIC_URL must be a plain origin like https://app.example.com, got %q", pub))
+		// Not the value: somebody may have written a password into it.
+		errs = append(errs, errors.New("BESFORT_PUBLIC_URL must be a plain origin like https://app.example.com, with no name, path, ? or # part"))
 	case u.Scheme != "https" && (c.Stage != StageLocal || u.Scheme != "http"):
 		errs = append(errs, errors.New("BESFORT_PUBLIC_URL must use https outside local runs"))
 	case !relayCanUse(pub):

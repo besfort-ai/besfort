@@ -29,6 +29,7 @@ const (
 	firstPause       = time.Second
 	maxPause         = 30 * time.Second
 	shutdownTimeout  = 20 * time.Second
+	closeTimeout     = 3 * time.Second
 )
 
 // app is the service between reading the settings and the end of the process.
@@ -165,7 +166,7 @@ func (a *app) run(ctx context.Context, ln net.Listener) error {
 			}
 		}
 		if err == nil {
-			a.pool.Close()
+			a.closePool()
 		}
 	case <-sctx.Done():
 		// Closing the pool would wait for the stuck connection. The process ends anyway.
@@ -175,6 +176,21 @@ func (a *app) run(ctx context.Context, ln net.Listener) error {
 		return cause
 	}
 	return err
+}
+
+// closePool closes the connections to the database. A database that does not answer any more
+// must not keep the process: all requests are finished, and the process ends anyway.
+func (a *app) closePool() {
+	closed := make(chan struct{})
+	go func() {
+		a.pool.Close()
+		close(closed)
+	}()
+	select {
+	case <-closed:
+	case <-time.After(closeTimeout):
+		a.log.Warn("the database did not answer while closing its connections")
+	}
 }
 
 // prepare waits for the database, applies the migrations (they also set up Row-Level
