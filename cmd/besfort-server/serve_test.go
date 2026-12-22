@@ -11,7 +11,6 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -21,6 +20,7 @@ import (
 
 	"github.com/besfort-ai/besfort/internal/auth"
 	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/dbtest"
 	"github.com/besfort-ai/besfort/internal/server"
 )
 
@@ -205,28 +205,17 @@ func TestOpensAfterMigrationsAndDiscovery(t *testing.T) {
 
 // The same with a real Postgres that becomes reachable only after the app has started.
 func TestRealDatabaseComesUpLater(t *testing.T) {
-	dsn := os.Getenv("BESFORT_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("BESFORT_TEST_DATABASE_URL not set; database tests skipped")
-	}
+	dsn, schema := dbtest.Schema(t)
 	ctx := context.Background()
 	admin, err := pgx.Connect(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer admin.Close(ctx)
-	const schema = "t_start_late"
-	if _, err := admin.Exec(ctx, "DROP SCHEMA IF EXISTS "+schema+" CASCADE; CREATE SCHEMA "+schema); err != nil {
-		t.Fatal(err)
-	}
 	u, err := url.Parse(dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
-	q := u.Query()
-	q.Set("search_path", schema)
-	u.RawQuery = q.Encode()
-
 	var up atomic.Bool
 	u.Host = switchTo(t, u.Host, &up)
 
