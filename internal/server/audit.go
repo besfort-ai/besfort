@@ -1,22 +1,30 @@
 package server
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
 	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/store"
 	"github.com/besfort-ai/besfort/web/views"
 )
 
-// AuditLog is what the audit page needs. *audit.Log implements it.
+// AuditLog is what the audit pages need. *audit.Log implements it.
 type AuditLog interface {
 	List(ctx context.Context, tenantID string, f audit.Filter) ([]audit.Record, bool, error)
+	Get(ctx context.Context, tenantID string, seq int64) (audit.Record, error)
 	Choices(ctx context.Context, tenantID string) (audit.Choices, error)
+	Verify(ctx context.Context, tenantID string) (int64, error)
 }
 
 const dayFormat = "2006-01-02"
@@ -76,6 +84,12 @@ func auditQuery(f audit.Filter) url.Values {
 	return q
 }
 
+func (s *Server) auditPage(title string) views.Page {
+	p := s.page(title)
+	p.Section = "audit"
+	return p
+}
+
 func (s *Server) auditFailed(w http.ResponseWriter, r *http.Request, err error) {
 	s.log.ErrorContext(r.Context(), "reading the audit trail failed", "err", err)
 	s.problem(w, r, http.StatusServiceUnavailable, "Not available right now", "The audit trail could not be read. Try again in a minute.")
@@ -121,7 +135,7 @@ func (s *Server) auditList(w http.ResponseWriter, r *http.Request) {
 		q.Set("before", strconv.FormatInt(records[len(records)-1].Seq, 10))
 		v.OlderURL = "/audit?" + q.Encode()
 	}
-	s.render(w, r, http.StatusOK, views.Audit(s.page("Audit trail"), viewUser(*u), v))
+	s.render(w, r, http.StatusOK, views.Audit(s.auditPage("Audit trail"), viewUser(*u), v))
 }
 
 // options marks the chosen value. It stays in the list when no record has it. cut means that
@@ -145,11 +159,92 @@ func options(choices []audit.Choice, chosen string, cut bool) []views.Option {
 
 func viewCall(r audit.Record) views.AuditCall {
 	c := views.AuditCall{
-		Number: r.Seq, Time: r.Time, Person: r.User, Client: r.Client, Device: r.Device, Tool: r.Tool,
-		Allowed: r.Decision == audit.Allowed, Failed: r.Outcome != audit.OK,
+		Number: r.Seq, Time: r.Time, Person: r.User, PersonID: r.UserID, Client: r.Client, Relay: r.Relay, Device: r.Device,
+		Tool: r.Tool, Allowed: r.Decision == audit.Allowed, Reason: r.Reason, Failed: r.Outcome != audit.OK,
+		Duration: (time.Duration(r.DurationMS) * time.Millisecond).String(), ResultBytes: r.ResultBytes, ResultSHA256: r.ResultSHA256,
+		Organization: r.Organization, PrevHash: r.PrevHash, Hash: r.Hash,
 	}
 	if c.Person == "" {
 		c.Person = r.UserID
 	}
+	var args bytes.Buffer
+	if len(r.Args) > 0 && json.Indent(&args, r.Args, "", "  ") == nil {
+		c.Args = args.String()
+	}
 	return c
+}
+
+// auditRecord shows one record. The check of the whole chain takes longer, so the page asks
+// for it on its own at .../chain. Without scripts that address is a page as well.
+func (s *Server) auditRecord(w http.ResponseWriter, r *http.Request) {
+	u := s.currentUser(r)
+	if u == nil {
+		if r.Header.Get("HX-Request") == "true" {
+			w.Header().Set("HX-Redirect", "/signin") // the whole page goes there, not only the part
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		http.Redirect(w, r, "/signin", http.StatusSeeOther)
+		return
+	}
+	wantChain := strings.HasSuffix(r.URL.Path, "/chain")
+	var chain *views.AuditChain
+	if wantChain {
+		// Less than the server has for writing an answer, so a slow check still gets one.
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		c, err := s.checkChain(ctx, u.TenantID)
+		if err != nil {
+			s.log.ErrorContext(r.Context(), "checking the audit trail failed", "err", err)
+			c = views.AuditChain{Failed: true}
+		}
+		chain = &c
+		if r.Header.Get("HX-Request") == "true" {
+			s.render(w, r, http.StatusOK, views.ChainResult(c))
+			return
+		}
+	}
+	seq, err := strconv.ParseInt(r.PathValue("number"), 10, 64)
+	var rec audit.Record
+	if err == nil {
+		rec, err = s.audit.Get(r.Context(), u.TenantID, seq)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			s.auditFailed(w, r, err)
+			return
+		}
+	}
+	if err != nil {
+		s.problem(w, r, http.StatusNotFound, "Not found", "There is no call with this number in the last 7 days.")
+		return
+	}
+	s.render(w, r, http.StatusOK, views.AuditRecord(s.auditPage(fmt.Sprintf("Call %d", seq)), viewUser(*u), viewCall(rec), chain))
+}
+
+// chainAge is how long one check of a chain is shown again.
+const chainAge = time.Minute
+
+// chainCheck is the last check of one organization's chain. The lock makes others wait for
+// a check that is running, so opening many records costs one check.
+type chainCheck struct {
+	mu     sync.Mutex
+	result views.AuditChain
+}
+
+func (s *Server) checkChain(ctx context.Context, tenantID string) (views.AuditChain, error) {
+	v, _ := s.chains.LoadOrStore(tenantID, &chainCheck{})
+	c := v.(*chainCheck)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if time.Since(c.result.Checked) < chainAge {
+		return c.result, nil
+	}
+	n, err := s.audit.Verify(ctx, tenantID)
+	result := views.AuditChain{Checked: time.Now().UTC(), Records: n}
+	if b := (*audit.BrokenError)(nil); errors.As(err, &b) {
+		result.Broken, result.BrokenAt, result.Reason = true, b.Seq, b.Reason
+	} else if err != nil {
+		return views.AuditChain{}, err
+	}
+	c.result = result
+	return result, nil
 }

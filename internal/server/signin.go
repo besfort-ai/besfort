@@ -69,7 +69,9 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/signin", http.StatusSeeOther)
 		return
 	}
-	s.render(w, r, http.StatusOK, views.Home(s.page("Home"), viewUser(*u)))
+	home := s.page("Home")
+	home.Section = "home"
+	s.render(w, r, http.StatusOK, views.Home(home, viewUser(*u)))
 }
 
 func viewUser(u store.User) views.User {

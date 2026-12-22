@@ -24,10 +24,13 @@ If a record cannot be written, the call gets an error instead of its result.
 
 ## See the calls
 
-The page `/audit` lists the calls of the last 7 days, newest first. Everyone who is signed
+The page "Audit trail" lists the calls of the last 7 days, newest first. Everyone who is signed
 in can read the calls of their own organization. Filter by person, device, tool, decision and
 day, or search for a part of a tool or device name. The filters are in the address of the page,
 so a link shows the same view. Days and times are in UTC.
+
+A click on a tool opens the call with everything its record holds, and says whether the chain
+of your organization checks out. That check can be up to a minute old.
 
 ## How a change shows
 

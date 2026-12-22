@@ -2,9 +2,12 @@ package audit
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/besfort-ai/besfort/internal/store"
 )
 
 // PageSize is how many records List returns at most.
@@ -75,6 +78,22 @@ func (l *Log) List(ctx context.Context, tenantID string, f Filter) (records []Re
 		return records[:PageSize], true, err
 	}
 	return records, false, err
+}
+
+// Get returns one record of the last 7 days, or store.ErrNotFound.
+func (l *Log) Get(ctx context.Context, tenantID string, seq int64) (r Record, err error) {
+	err = l.store.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT `+readColumns+` FROM audit_records WHERE `+recent+` AND seq = $2`, tenantID, seq)
+		if err != nil {
+			return err
+		}
+		r, err = pgx.CollectExactlyOneRow(rows, scanRecord)
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = store.ErrNotFound
+	}
+	return r, err
 }
 
 // Choices returns the people, devices and tools in the records of the last 7 days.

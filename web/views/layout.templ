@@ -5,6 +5,8 @@ type Page struct {
 	Title  string
 	Stage  string // local, dev, test, prod
 	Assets Assets
+
+	Section string // the entry of the menu this page belongs to: home, audit
 }
 
 // Assets holds the cache-busted paths of the static files.
@@ -56,10 +58,26 @@ templ layout(p Page, user *User) {
 						}
 					</div>
 				</div>
+				if user != nil {
+					<nav aria-label="Main" class="mx-auto flex max-w-6xl gap-1 px-4 pb-2">
+						@menuLink("/", "Home", p.Section == "home")
+						@menuLink("/audit", "Audit trail", p.Section == "audit")
+					</nav>
+				}
 			</header>
 			<main class="mx-auto max-w-6xl px-6 py-8">
 				{ children... }
 			</main>
 		</body>
 	</html>
+}
+
+templ menuLink(url, label string, current bool) {
+	<a
+		href={ templ.SafeURL(url) }
+		if current {
+			aria-current="page"
+		}
+		class="rounded-lg px-3 py-1.5 text-sm font-medium text-mute hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line aria-[current=page]:bg-paper aria-[current=page]:text-ink"
+	>{ label }</a>
 }

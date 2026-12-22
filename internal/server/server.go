@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/a-h/templ"
@@ -37,6 +38,7 @@ type Server struct {
 	cfg       config.Config
 	store     Store
 	audit     AuditLog
+	chains    sync.Map // organization id to *chainCheck
 	providers map[string]auth.Provider
 	order     []string
 	log       *slog.Logger
@@ -81,6 +83,8 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /{$}", s.home)
 	mux.HandleFunc("GET /audit", s.auditList)
+	mux.HandleFunc("GET /audit/{number}", s.auditRecord)
+	mux.HandleFunc("GET /audit/{number}/chain", s.auditRecord)
 	mux.HandleFunc("GET /signin", s.signInPage)
 	mux.HandleFunc("POST /signin/{provider}", s.startSignIn)
 	mux.HandleFunc("GET /auth/callback/{provider}", s.callback)
