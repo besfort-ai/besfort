@@ -91,7 +91,7 @@ func Clients(p Page, u User, address string, all bool, list []Connection) templ.
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "</code><p class=\"mt-3 text-sm text-mute\">In this version a connected client finds no tools, so it cannot read a device through Besfort.</p></section>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "</code><p class=\"mt-3 text-sm text-mute\">It can only read your devices. It finds tools only while a relay is connected.</p></section>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

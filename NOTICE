@@ -2,7 +2,7 @@ Besfort
 Copyright 2026 The Besfort Authors
 
 The folder cx is licensed under the Besfort Commercial License (cx/LICENSE).
-The folder internal/mcpserver is licensed under Apache-2.0 (internal/mcpserver/LICENSE).
+The folder internal/gateway is licensed under Apache-2.0 (internal/gateway/LICENSE).
 Everything else is licensed under MIT.
 
 This product includes software developed by other open-source projects.

@@ -49,6 +49,7 @@ func call() audit.Call {
 		UserID: "u1", User: "alice@acme.example", Client: "claude-ai 1.0", Relay: "office", Device: "fw1",
 		Tool: "fortigate_list_policies", Args: json.RawMessage(`{"limit": 1.50e1, "name": "Zürich <b>"}`),
 		Decision: audit.Allowed, Outcome: audit.OK, Duration: 12 * time.Millisecond, Result: []byte(`{}`),
+		Role: "viewer", ConnectionID: "connection-7", RelayVersion: "v0.9.1", Access: "read",
 	}
 }
 
@@ -110,7 +111,7 @@ func TestRecordHoldsTheCallButNotTheResult(t *testing.T) {
 		t.Fatalf("record %+v", r)
 	}
 	row := f.row(t, f.a)
-	for _, want := range []string{"u1", "alice@acme.example", "claude-ai 1.0", "office", "fw1", "fortigate_list_policies", `limit"":15`, "allowed", "ok", r.ResultSHA256} {
+	for _, want := range []string{"u1", "alice@acme.example", "claude-ai 1.0", "office", "fw1", "fortigate_list_policies", `limit"":15`, "allowed", "ok", r.ResultSHA256, "viewer", "connection-7", "v0.9.1", "read"} {
 		if !strings.Contains(row, want) {
 			t.Errorf("%q is not in the row %s", want, row)
 		}
@@ -119,6 +120,43 @@ func TestRecordHoldsTheCallButNotTheResult(t *testing.T) {
 		t.Error("the result itself was stored")
 	}
 	f.intact(t, f.a, 1)
+}
+
+// testdata/earlier.json was written by a version whose records had no connection, role, access
+// and version of the relay.
+func TestRecordsOfAnEarlierVersionStillCheckOut(t *testing.T) {
+	f := setup(t)
+	data, err := os.ReadFile("testdata/earlier.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r audit.Record
+	if err := json.Unmarshal(data, &r); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(t.Context(), `INSERT INTO tenants (id, name, idp, idp_tenant_id) VALUES ($1, 'old', 'dev', 'old')`, r.Organization); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.exec(r.Organization, `
+		WITH chain AS (INSERT INTO audit_chains (tenant_id) VALUES ($1) RETURNING tenant_id)
+		INSERT INTO audit_records (tenant_id, seq, time, user_id, user_name, client, relay, device, tool, args, decision, reason, outcome,
+			duration_ms, result_bytes, result_sha256, prev_hash, hash)
+		SELECT tenant_id, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18 FROM chain`,
+		r.Organization, r.Seq, r.Time, r.UserID, r.User, r.Client, r.Relay, r.Device, r.Tool, r.Args, r.Decision, r.Reason, r.Outcome,
+		r.DurationMS, r.ResultBytes, r.ResultSHA256, r.PrevHash, r.Hash); err != nil {
+		t.Fatal(err)
+	}
+	f.intact(t, r.Organization, 1)
+	f.add(t, f.log, r.Organization, 1)
+	f.intact(t, r.Organization, 2)
+	// Nor can one of the new fields be filled in later.
+	if err := f.exec(r.Organization, `ALTER TABLE audit_records DISABLE TRIGGER USER`); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.exec(r.Organization, `UPDATE audit_records SET role = 'owner' WHERE seq = 1`); err != nil {
+		t.Fatal(err)
+	}
+	f.brokenAt(t, r.Organization, 1)
 }
 
 func TestManyWritersMakeOneChain(t *testing.T) {

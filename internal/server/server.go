@@ -18,6 +18,7 @@ import (
 
 	"github.com/besfort-ai/besfort/internal/auth"
 	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/gateway"
 	"github.com/besfort-ai/besfort/internal/oauth"
 	"github.com/besfort-ai/besfort/internal/store"
 	"github.com/besfort-ai/besfort/web"
@@ -49,7 +50,8 @@ type Server struct {
 	assets    views.Assets
 	static    http.Handler
 	version   string
-	oauth     *oauth.Server // nil when AI clients can't connect
+	oauth     *oauth.Server    // nil when AI clients can't connect
+	gateway   *gateway.Gateway // set with oauth
 
 	// How long a page may wait for the database and the identity provider, and how long the check
 	// of a whole chain may take. Both end before the server stops writing an answer, so a database

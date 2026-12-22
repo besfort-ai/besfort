@@ -45,6 +45,14 @@ func (u User) RoleLabel() string {
 	}
 }
 
+// recordedRole is the role in a record. Older records have none.
+func (u User) recordedRole() string {
+	if u.Role == "" {
+		return ""
+	}
+	return u.RoleLabel()
+}
+
 // SignInOption is one button on the sign-in page.
 type SignInOption struct {
 	ID    string

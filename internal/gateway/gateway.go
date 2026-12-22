@@ -1,0 +1,279 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Package gateway lets AI clients use the tools of their organization's relay over MCP.
+//
+// Every call becomes a record in the audit trail, also a refused or a failed one. The record is
+// written before the answer goes out. Without a record there is no answer.
+package gateway
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"regexp"
+	"sync"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/besfort-ai/relay/pkg/link"
+
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/relays"
+)
+
+// Limits. The first two are for each person.
+const (
+	callsPerMinute = 60
+	callsAtOnce    = 8
+	callLimit      = time.Minute
+	maxAnswer      = 640 << 10 // bytes; a relay sends 512 KB and a list of what it removed
+	maxRequest     = 128 << 10 // bytes
+)
+
+// Caller is who asks: a person, through the connection of an AI client.
+type Caller struct {
+	TenantID     string
+	PersonID     string
+	Person       string
+	Role         string
+	ConnectionID string
+	Connection   string // its name
+}
+
+// Relays finds the relay of an organization. *relays.Hub implements it.
+type Relays interface {
+	Open(tenantID string) *relays.Open
+	Status(ctx context.Context, tenantID string) (relays.Status, error)
+}
+
+// Trail keeps the records. *audit.Log implements it.
+type Trail interface {
+	Append(ctx context.Context, tenantID string, c audit.Call) (audit.Record, error)
+}
+
+// Gateway passes calls on.
+type Gateway struct {
+	relays  Relays
+	trail   Trail
+	log     *slog.Logger
+	version string
+	limit   time.Duration // for one call
+
+	mu     sync.Mutex
+	people map[string]*use
+}
+
+// use is what a person did in the last minute.
+type use struct {
+	calls   []time.Time
+	running int
+}
+
+// New returns a Gateway.
+func New(r Relays, trail Trail, log *slog.Logger, version string) *Gateway {
+	return &Gateway{relays: r, trail: trail, log: log, version: version, limit: callLimit, people: map[string]*use{}}
+}
+
+// Handler answers MCP clients. who returns the caller of a request that was already let in, and
+// false when there is none.
+func (g *Gateway) Handler(who func(ctx context.Context) (Caller, bool)) http.Handler {
+	h := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
+		c, ok := who(r.Context())
+		if !ok || c.TenantID == "" || c.PersonID == "" || c.ConnectionID == "" {
+			return nil // refused
+		}
+		return g.server(r.Context(), c)
+		// Without sessions every request stands alone, so its access is checked each time.
+		// The library's own protection refuses every address but localhost when a proxy on the
+		// same computer passes requests on. It is made for servers without a sign-in; here each
+		// request needs an access token, which a foreign website doesn't have.
+	}, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, DisableLocalhostProtection: true, Logger: g.log})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// A call can take longer than a page.
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(g.limit + 30*time.Second))
+		r.Body = http.MaxBytesReader(w, r.Body, maxRequest)
+		h.ServeHTTP(w, r)
+	})
+}
+
+// server is the MCP server for one request. It asks for the tools each time, because the relay
+// can come, go or change. A call ends with the request, so when the AI client gives up.
+func (g *Gateway) server(request context.Context, who Caller) *mcp.Server {
+	s := mcp.NewServer(&mcp.Implementation{Name: "besfort", Title: "Besfort", Version: g.version},
+		&mcp.ServerOptions{Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}}, Logger: g.log})
+	s.AddReceivingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler {
+		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+			switch p := req.GetParams().(type) {
+			case *mcp.ListToolsParams:
+				return g.list(who), nil
+			case *mcp.CallToolParamsRaw:
+				ctx, stop := context.WithCancel(ctx)
+				defer stop()
+				defer context.AfterFunc(request, stop)()
+				answer := g.call(ctx, who, p.Name, p.Arguments)
+				res := &mcp.CallToolResult{IsError: answer.Failed, Content: []mcp.Content{}}
+				for _, t := range answer.Texts {
+					res.Content = append(res.Content, &mcp.TextContent{Text: t})
+				}
+				return res, nil
+			}
+			return next(ctx, method, req)
+		}
+	})
+	return s
+}
+
+func (g *Gateway) list(who Caller) *mcp.ListToolsResult {
+	res := &mcp.ListToolsResult{Tools: []*mcp.Tool{}}
+	relay := g.relays.Open(who.TenantID)
+	if relay == nil {
+		return res
+	}
+	for _, t := range relay.Tools {
+		schema := t.InputSchema
+		if len(schema) == 0 {
+			schema = json.RawMessage(`{"type":"object"}`)
+		}
+		res.Tools = append(res.Tools, &mcp.Tool{Name: t.Name, Title: t.Title, Description: t.Description, InputSchema: schema,
+			Annotations: &mcp.ToolAnnotations{Title: t.Title, ReadOnlyHint: true}})
+	}
+	return res
+}
+
+var toolName = regexp.MustCompile(`^[a-z][a-z0-9_]{1,62}$`)
+
+// call runs one tool and writes the record.
+func (g *Gateway) call(ctx context.Context, who Caller, name string, args json.RawMessage) link.Result {
+	start := time.Now()
+	rec := audit.Call{
+		UserID: who.PersonID, User: who.Person, Role: who.Role, Client: who.Connection, ConnectionID: who.ConnectionID,
+		Tool: name, Decision: audit.Denied, Outcome: audit.Failed,
+	}
+	if !toolName.MatchString(name) {
+		rec.Tool = "(not a valid name)" // anything can stand there
+	}
+	res, err := g.run(ctx, who, name, args, &rec)
+	rec.Duration = time.Since(start)
+	if err != nil {
+		rec.Reason = err.Error()
+		if errors.Is(err, errStopped) {
+			rec.Outcome = audit.Canceled
+		}
+		res = link.Result{Texts: []string{err.Error()}, Failed: true}
+	}
+	if _, err := g.trail.Append(ctx, who.TenantID, rec); err != nil {
+		g.log.ErrorContext(ctx, "a call was not recorded, so its answer is held back", "tenant", who.TenantID, "tool", rec.Tool, "err", err)
+		return link.Result{Texts: []string{"Besfort could not write this call into the audit trail, so it holds the answer back. Try again in a minute."}, Failed: true}
+	}
+	return res
+}
+
+var errStopped = errors.New("the call was stopped before it was done")
+
+// run does the call and fills in the record. Its errors are for the people who ask.
+func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.RawMessage, rec *audit.Call) (link.Result, error) {
+	relay := g.relays.Open(who.TenantID)
+	if relay == nil {
+		s, err := g.relays.Status(ctx, who.TenantID)
+		switch {
+		case err != nil:
+			g.log.ErrorContext(ctx, "looking for a relay failed", "tenant", who.TenantID, "err", err)
+			return link.Result{}, errors.New("Besfort cannot find out which relay to ask: try again in a minute") //nolint:staticcheck // a name
+		case s.Relay == nil:
+			return link.Result{}, errors.New("no relay is connected: an owner can connect one on the page \"Relay\" in Besfort")
+		}
+		rec.Relay, rec.RelayVersion = s.Relay.Name, s.Relay.Version
+		return link.Result{}, fmt.Errorf("the relay %q is not reachable: check that it runs and reaches Besfort", s.Relay.Name)
+	}
+	rec.Relay, rec.RelayVersion = relay.Name, relay.Version
+	var tool *link.Tool
+	for i := range relay.Tools {
+		if relay.Tools[i].Name == name && relay.Tools[i].Access == link.ReadOnly {
+			tool = &relay.Tools[i]
+		}
+	}
+	if tool == nil {
+		return link.Result{}, errors.New("the relay has no such tool")
+	}
+	rec.Access = tool.Access
+	rec.Args = audit.KnownArgs(tool.InputSchema, args)
+	rec.Device = audit.DeviceIn(rec.Args)
+	leave, err := g.enter(who.TenantID + who.PersonID)
+	if err != nil {
+		return link.Result{}, err
+	}
+	defer leave()
+
+	rec.Decision = audit.Allowed
+	limited, cancel := context.WithTimeout(ctx, g.limit)
+	defer cancel()
+	res, err := relay.Call(limited, link.Call{Tool: name, Args: args,
+		Person: link.Party{ID: who.PersonID, Name: short(who.Person)}, Connection: link.Party{ID: who.ConnectionID, Name: short(who.Connection)}})
+	switch {
+	case errors.Is(err, link.ErrCanceled):
+		return link.Result{}, errStopped
+	case errors.Is(err, link.ErrTimeLimit):
+		return link.Result{}, fmt.Errorf("the call took longer than %d seconds and was stopped", int(g.limit.Seconds()))
+	case err != nil:
+		return link.Result{}, err // written for people
+	}
+	size := 0
+	for _, t := range res.Texts {
+		size += len(t) // as the relay counts, so before quotes get a second character
+	}
+	if size > maxAnswer {
+		return link.Result{}, fmt.Errorf("the answer is larger than %d KB: ask for less", maxAnswer>>10)
+	}
+	b, err := json.Marshal(res.Texts)
+	if err != nil {
+		return link.Result{}, err
+	}
+	rec.Result = b
+	if !res.Failed {
+		rec.Outcome = audit.OK
+	}
+	return res, nil
+}
+
+// short cuts a name to what a relay takes.
+func short(name string) string {
+	r := []rune(name)
+	return string(r[:min(len(r), 200)])
+}
+
+// enter counts a call. Call leave when it is over.
+func (g *Gateway) enter(person string) (leave func(), err error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	old := time.Now().Add(-time.Minute)
+	for id, u := range g.people {
+		for len(u.calls) > 0 && u.calls[0].Before(old) {
+			u.calls = u.calls[1:]
+		}
+		if len(u.calls) == 0 && u.running == 0 {
+			delete(g.people, id)
+		}
+	}
+	u := g.people[person]
+	if u == nil {
+		u = &use{}
+		g.people[person] = u
+	}
+	if len(u.calls) >= callsPerMinute {
+		return nil, fmt.Errorf("too many calls: at most %d in a minute for each person", callsPerMinute)
+	}
+	if u.running >= callsAtOnce {
+		return nil, fmt.Errorf("too many calls: at most %d at the same time for each person", callsAtOnce)
+	}
+	u.calls = append(u.calls, time.Now())
+	u.running++
+	return func() {
+		g.mu.Lock()
+		u.running--
+		g.mu.Unlock()
+	}, nil
+}

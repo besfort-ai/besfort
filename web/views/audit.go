@@ -34,6 +34,9 @@ type AuditCall struct {
 	ResultBytes                  int64
 	ResultSHA256, PrevHash, Hash string
 	Organization                 string
+	Role, ConnectionID           string // empty in records from before these were kept
+	RelayVersion                 string
+	ReadOnly, Canceled           bool
 }
 
 // URL is the page of this call.
@@ -55,14 +58,22 @@ func (c AuditCall) Fields() []Field {
 	if c.Time.Unix() == 0 {
 		at = "Not a valid time"
 	}
+	access := ""
+	if c.ReadOnly {
+		access = "Only reads"
+	}
 	return []Field{
 		{Name: "Time (UTC)", Value: at},
 		{Name: "Person", Value: c.Person},
 		{Name: "Person id", Value: c.PersonID, Code: true},
+		{Name: "Role", Value: User{Role: c.Role}.recordedRole()},
 		{Name: "AI client", Value: c.Client},
+		{Name: "Connection id", Value: c.ConnectionID, Code: true},
 		{Name: "Relay", Value: c.Relay},
+		{Name: "Version of the relay", Value: c.RelayVersion},
 		{Name: "Device", Value: c.Device},
 		{Name: "Tool", Value: c.Tool},
+		{Name: "Access", Value: access},
 		{Name: "Decision", Value: decision},
 		{Name: "Reason", Value: c.Reason},
 		{Name: "Outcome", Value: c.Outcome()},
@@ -80,6 +91,8 @@ func (c AuditCall) Outcome() string {
 	switch {
 	case !c.Allowed:
 		return "The call did not run"
+	case c.Canceled:
+		return "The call was stopped before it was done"
 	case c.Failed:
 		return "The call failed"
 	}

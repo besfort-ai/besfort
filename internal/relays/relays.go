@@ -50,6 +50,12 @@ type Status struct {
 	CodeUntil time.Time // zero without an open code
 }
 
+// Open is a relay that is connected to this server right now.
+type Open struct {
+	Name string
+	*link.Conn
+}
+
 // Hub holds the open connections of this server.
 type Hub struct {
 	store *store.Store
@@ -59,13 +65,13 @@ type Hub struct {
 	every time.Duration // seenEvery, shorter in a test
 
 	mu      sync.Mutex
-	open    map[string]*link.Conn // by organization
-	running sync.WaitGroup        // the calls of connected; grows only under mu and before done
+	open    map[string]*Open // by organization
+	running sync.WaitGroup   // the calls of connected; grows only under mu and before done
 }
 
 // New returns a Hub for the server at address. Every connection ends with done.
 func New(done context.Context, s *store.Store, address string, log *slog.Logger) (*Hub, error) {
-	h := &Hub{store: s, log: log, done: done, every: seenEvery, open: map[string]*link.Conn{}}
+	h := &Hub{store: s, log: log, done: done, every: seenEvery, open: map[string]*Open{}}
 	var err error
 	h.link, err = (&link.Server{Address: address, Directory: h, Connected: h.connected, Log: log}).Handler()
 	return h, err
@@ -214,14 +220,14 @@ func (h *Hub) connected(ctx context.Context, c *link.Conn) {
 	h.running.Add(1)
 	defer h.running.Done()
 	before := h.open[tenantID]
-	h.open[tenantID] = c
+	h.open[tenantID] = &Open{Conn: c}
 	h.mu.Unlock()
 	if before != nil {
 		before.Close()
 	}
 	defer func() {
 		h.mu.Lock()
-		if h.open[tenantID] == c {
+		if o := h.open[tenantID]; o != nil && o.Conn == c {
 			delete(h.open, tenantID)
 		}
 		h.mu.Unlock()
@@ -242,6 +248,16 @@ func (h *Hub) connected(ctx context.Context, c *link.Conn) {
 		h.log.WarnContext(ctx, "a relay could not stay connected", "tenant", tenantID, "err", err)
 		return
 	}
+	var name string
+	if err := h.write(tenantID, `SELECT name FROM relays WHERE id = $1 AND connection = $2`, &name, id, connection); err != nil {
+		h.log.WarnContext(ctx, "a relay could not stay connected", "tenant", tenantID, "err", err)
+		return
+	}
+	h.mu.Lock()
+	if o := h.open[tenantID]; o != nil && o.Conn == c {
+		h.open[tenantID] = &Open{Name: name, Conn: c}
+	}
+	h.mu.Unlock()
 	h.log.InfoContext(ctx, "a relay is connected", "tenant", tenantID, "relay", id, "version", c.Version, "tools", len(c.Tools))
 	tick := time.NewTicker(h.every)
 	defer tick.Stop()
@@ -271,6 +287,16 @@ func (h *Hub) write(tenantID, sql string, out *string, args ...any) error {
 	return h.store.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, sql, args...).Scan(out)
 	})
+}
+
+// Open returns the relay of an organization, or nil when none is connected to this server.
+func (h *Hub) Open(tenantID string) *Open {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if o := h.open[tenantID]; o != nil && o.Name != "" {
+		return o
+	}
+	return nil // or it is still being looked up
 }
 
 // end closes the open connection of an organization, if there is one.

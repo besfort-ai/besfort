@@ -4,9 +4,9 @@ Connect AI assistants to your IT, with you in control. The
 [relay](https://github.com/besfort-ai/relay) talks to your devices and keeps their
 credentials on your network.
 
-**Early version.** It has the portal, the sign-in and the server's side of the connection to a
-relay. [AI clients can connect](docs/ai-clients.md), but they find no tools.
-To let an AI assistant read a device, use the relay on its own.
+**Early version.** It has the portal, the sign-in and the server's side: an
+[AI client](docs/ai-clients.md) reads your devices through the [relay](docs/setup.md#5-connect-a-relay)
+that is connected to it.
 
 Supported devices, through the relay: FortiGate (read-only).
 
@@ -17,8 +17,8 @@ Supported devices, through the relay: FortiGate (read-only).
 - Each organization's data kept apart in the database
 - One small container and PostgreSQL
 - An audit trail page and [records of AI calls](docs/audit.md) that show later changes,
-  [within limits](docs/audit.md#what-it-does-not-protect-against). They stay empty as
-  long as AI clients find no tools
+  [within limits](docs/audit.md#what-it-does-not-protect-against). Answers from
+  devices are passed on and not stored
 
 ## Try it
 
@@ -46,8 +46,8 @@ make check   # everything
 ## Licence
 
 MIT, see [LICENSE](LICENSE). Paid features in [`cx/`](cx/README.md) are under the
-[Besfort Commercial License](cx/LICENSE). [`internal/mcpserver`](internal/mcpserver) is under
-[Apache-2.0](internal/mcpserver/LICENSE).
+[Besfort Commercial License](cx/LICENSE). [`internal/gateway`](internal/gateway) is under
+[Apache-2.0](internal/gateway/LICENSE).
 The [Besfort name and logo](TRADEMARKS.md) are not included.
 [Contributing](CONTRIBUTING.md), [security reports](SECURITY.md), [third-party licences](THIRD_PARTY_NOTICES).
 
