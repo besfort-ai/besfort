@@ -1,0 +1,15 @@
+# The web server: it gets the certificate, renews it and passes everything on to the app.
+{
+	admin off
+	# An address can hold a sign-in code after the question mark. It never goes into the log.
+	log {
+		format filter {
+			request>uri regexp \?.* ?...
+			request>headers delete
+		}
+	}
+}
+
+{$BESFORT_ADDRESS} {
+	reverse_proxy app:8080
+}

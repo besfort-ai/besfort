@@ -1,7 +1,8 @@
 .git
 .github
 .cache
-.env
+**/.env
+deploy
 cx
 docs
 compose.yaml

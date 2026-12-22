@@ -1,12 +1,22 @@
-# Set up Besfort on a server
+# Set up Besfort on your own server
 
-You need a server with Docker, a PostgreSQL 16 (or newer) database, a web address with
-HTTPS (your reverse proxy ends TLS and passes on to port 8080), and an admin of your
-Microsoft Entra directory.
+From an empty Linux server to a signed-in portal with HTTPS. Besfort runs in three containers:
+the app, PostgreSQL and a small web server ([Caddy](https://caddyserver.com)) that gets the
+certificate by itself.
+
+## What you need
+
+- A Linux server with a public address, 2 GB of memory and 10 GB of free disk space. Ports 80 and
+  443 have to be reachable from the internet, because the certificate comes from Let's Encrypt.
+- A name for it, like `besfort.example.com`, with a DNS record that points to the server.
+- [Docker](https://docs.docker.com/engine/install/) with Compose, and Git.
+- An admin of your Microsoft Entra directory.
 
 ## 1. Register the app in Microsoft Entra
 
-1. Entra admin center > App registrations > New registration. Accounts: this directory only.
+1. Entra admin center > App registrations > New registration. Accounts: any Entra ID directory
+   (multitenant). Besfort signs people in at Microsoft's address for all directories, and that does not
+   work with "this directory only". It still lets in only the directory that you enter in step 2.
 2. Redirect URI, type Web: `https://<your address>/auth/callback/microsoft`
 3. API permissions: `openid`, `profile`, `email` (Microsoft Graph, delegated). Grant consent.
 4. Manifest: ask for the `amr` claim. It tells Besfort that MFA was used. Without it
@@ -18,12 +28,134 @@ Microsoft Entra directory.
    }
    ```
 
-5. Certificates & secrets: create a client secret.
+5. Certificates & secrets: create a client secret. Copy its **Value**, not its ID. Microsoft
+   shows it only once.
+
+You should have three things now: the directory (tenant) ID and the application (client) ID from
+the overview page, and the value of the secret.
 
 Besfort asks Microsoft for MFA at every sign-in and refuses a sign-in without it. So your
 people need a passkey or the Microsoft Authenticator app before they start.
 
-## 2. Settings
+## 2. Prepare the server
+
+```sh
+git clone https://github.com/besfort-ai/besfort
+cd besfort/deploy
+./setup.sh
+```
+
+It asks for the address and the three things from step 1. Then it makes the passwords for the
+database, writes everything to `.env`, which only you can read, and checks the server.
+
+You should see `Everything is ready`. Otherwise it says what is wrong. Correct that and run it
+again: it keeps `.env` and only checks. Most cloud servers have a private address behind a public
+one. Then it asks you to compare the address yourself and to run `./setup.sh --address-is-right`.
+
+Keep a copy of `.env` in a safe place.
+
+All commands below run in this folder, `besfort/deploy`. The `compose.yaml` one folder up is for
+trying Besfort on your own computer.
+
+## 3. Start
+
+```sh
+docker compose up -d --build
+```
+
+The first time this builds the app from the source and takes a few minutes. Then open
+`https://<your address>/readyz`.
+
+You should see `ready`. A page that says "starting" is fine in the first minute. If it stays, or if
+the browser shows an error, look here:
+
+```sh
+docker compose logs --tail 50 app web
+```
+
+Run only one copy of the app for a database. The compose file starts one. A relay is connected to
+one copy, and another one could not reach it.
+
+## 4. Sign in
+
+Open `https://<your address>` and choose "Sign in with Microsoft".
+
+**Sign in yourself first.** The first person becomes Owner, everyone after that Viewer. You should
+see "You are Owner".
+
+## 5. Connect a relay
+
+**The published relay does not have the command `besfort connect`, so this step does not work with
+it.** The server's side is there and works as follows.
+
+The [relay](https://github.com/besfort-ai/relay) runs on your own network and reads your devices.
+An Owner opens the page "Relay", clicks "Connect a relay" and gets one line to run there. The
+code in that line works once and for 10 minutes.
+
+The relay opens an HTTPS connection to the address of this server and keeps it open. It needs no
+open port on your network.
+
+An organization has one relay. A new one takes the place of the one before. "Disconnect" ends the
+connection at once, and that relay needs a new code to come back.
+
+## Back up
+
+```sh
+(umask 077; docker compose exec -T db pg_dump -U postgres -Fc besfort > besfort-$(date +%F).dump)
+```
+
+You should get a file like `besfort-2027-01-15.dump` that is not empty. It holds the names and email addresses of
+your people and the records of AI calls, so store it like other personal data, and not only on
+this server. Keep your copy of `.env` with it.
+
+## Restore
+
+On a new server do step 2 first. This **deletes** what Besfort has on this server now. Run it in the
+folder `besfort/deploy`, with the name of your backup:
+
+```sh
+docker compose down
+docker volume rm -f besfort-server_database
+docker compose up -d --wait db
+docker compose exec -T db pg_restore -U postgres -d besfort --exit-on-error < besfort-2027-01-15.dump
+docker compose up -d --build
+```
+
+You should see `ready` at `/readyz` again, and your audit trail after signing in. To check that
+nobody changed the [records of AI calls](audit.md):
+
+```sh
+docker compose exec app /besfort-server audit verify
+```
+
+## Update
+
+Make a backup first. A newer version can change the database, and an older one does not run with
+it. To go back, check out the old version and restore the backup. In the folder `besfort/deploy`:
+
+```sh
+git pull
+docker compose up -d --build
+```
+
+You should see `ready` at `/readyz`. Everything is still there, and nobody has to do anything.
+
+## Remove
+
+This **deletes** the database, the certificate and the settings. In the folder `besfort/deploy`:
+
+```sh
+docker compose down --volumes --rmi all
+rm .env
+```
+
+Delete the app registration in Microsoft Entra as well.
+
+## All settings of the app
+
+`deploy/compose.yaml` sets these. You need them only if you run the app in another way, for example
+with your own PostgreSQL (16 or newer) and a web server that ends HTTPS and passes on to port 8080.
+That web server has to let WebSockets through on `/relay/link`, or no relay can connect.
 
 | Variable | Value |
 |---|---|
@@ -51,34 +183,5 @@ managed identity. For the database, set `BESFORT_DB_AUTH=azure`, `PGHOST`, `PGDA
 and `PGUSER`. For the sign-in, trust the identity with a federated credential on the app
 registration and leave `BESFORT_ENTRA_CLIENT_SECRET` empty.
 
-## 3. Start
-
-```sh
-docker build -t besfort .
-docker run -d --name besfort --restart unless-stopped --env-file .env -p 127.0.0.1:8080:8080 besfort
-```
-
-Sign in yourself first: the first person becomes Owner, everyone after that Viewer.
-
 `/healthz` says that the process runs. `/readyz` says that the database and the sign-in are
 ready too. Until then every page answers "starting".
-
-`besfort-server audit verify` checks the [records of AI calls](audit.md).
-
-## 4. Connect a relay
-
-**The published relay does not have the command `besfort connect`, so this step does not work with
-it.** The server's side is there and works as follows.
-
-The [relay](https://github.com/besfort-ai/relay) runs on your own network and reads your devices.
-An Owner opens the page "Relay", clicks "Connect a relay" and gets one line to run there. The
-code in that line works once and for 10 minutes.
-
-The relay opens an HTTPS connection to `BESFORT_PUBLIC_URL` and keeps it open. It needs no open
-port on your network. Two things on the server's side matter:
-
-- A web server in front of Besfort has to let WebSockets through on `/relay/link`.
-- Run one copy of Besfort. A relay is connected to one copy, and the others cannot reach it.
-
-An organization has one relay. A new one takes the place of the one before. "Disconnect" ends the
-connection at once, and that relay needs a new code to come back.

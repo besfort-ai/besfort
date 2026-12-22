@@ -12,7 +12,7 @@ Supported devices, through the relay: FortiGate (read-only).
 
 - Sign in with Microsoft, multi-factor authentication required
 - No passwords stored; sessions end after 8 hours
-- A page to connect one [relay](docs/setup.md#4-connect-a-relay) per organization, from the inside, so no port has to be opened.
+- A page to connect one [relay](docs/setup.md#5-connect-a-relay) per organization, from the inside, so no port has to be opened.
   The published relay does not have the command for it
 - Each organization's data kept apart in the database
 - One small container and PostgreSQL
