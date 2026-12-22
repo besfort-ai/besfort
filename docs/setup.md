@@ -86,7 +86,7 @@ see "You are Admin".
 | | Admin | Viewer |
 |---|---|---|
 | Read devices with an AI client | yes | yes |
-| See the audit trail | yes | yes |
+| See the devices and the audit trail | yes | yes |
 | Connect or disconnect the relay | yes | no |
 | Pause and resume all AI access | yes | no |
 | Change roles, remove people, let them in again | yes | no |
@@ -112,6 +112,10 @@ You should see "Connected" on the page "Relay".
 
 The relay opens an HTTPS connection to the address of this server and keeps it open. It needs no
 open port on your network.
+
+The page "Devices" shows what the relay says about its devices, about once a minute: name, type, address,
+software version, and since when each one answers or not. When the relay starts again, these times start
+again too. Besfort does not store the list and never gets the credentials or settings of a device.
 
 An organization has one relay. A new one takes the place of the one before. "Disconnect" ends the
 connection at once, and that relay needs a new code to come back.

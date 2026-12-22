@@ -8,7 +8,7 @@ type Page struct {
 	Stage  string // local, dev, test, prod
 	Assets Assets
 
-	Section string // the entry of the menu this page belongs to: home, relay, clients, audit, users
+	Section string // the entry of the menu this page belongs to: home, devices, relay, clients, audit, users
 
 	Inactive []MenuEntry // greyed-out entries below the menu
 
@@ -86,6 +86,7 @@ templ layout(p Page, user *User) {
 				if user != nil {
 					<nav aria-label="Main" class="mx-auto flex max-w-6xl flex-wrap gap-1 px-4 pb-2">
 						@menuLink("/", "Home", p.Section == "home")
+						@menuLink("/devices", "Devices", p.Section == "devices")
 						@menuLink("/relay", "Relay", p.Section == "relay")
 						@menuLink("/clients", "AI clients", p.Section == "clients")
 						@menuLink("/audit", "Audit trail", p.Section == "audit")
@@ -133,6 +134,6 @@ templ menuLink(url, label string, current bool) {
 		if current {
 			aria-current="page"
 		}
-		class="rounded-lg px-3 py-1.5 text-sm font-medium text-mute hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line aria-[current=page]:bg-paper aria-[current=page]:text-ink"
+		class="rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap text-mute hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line aria-[current=page]:bg-paper aria-[current=page]:text-ink"
 	>{ label }</a>
 }
