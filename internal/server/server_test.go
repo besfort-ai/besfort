@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/besfort-ai/besfort/internal/audit"
 	"github.com/besfort-ai/besfort/internal/auth"
 	"github.com/besfort-ai/besfort/internal/config"
 	"github.com/besfort-ai/besfort/internal/store"
@@ -86,6 +87,9 @@ func (m *memStore) UserBySession(ctx context.Context, tok string) (store.User, e
 func (m *memStore) RevokeSession(_ context.Context, tok string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.down {
+		return errors.New("down")
+	}
 	delete(m.sessions, tok)
 	return nil
 }
@@ -102,6 +106,9 @@ func (m *memStore) SaveLoginState(_ context.Context, ls store.LoginState) (strin
 func (m *memStore) TakeLoginState(_ context.Context, st string) (store.LoginState, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.down {
+		return store.LoginState{}, errors.New("down")
+	}
 	ls, ok := m.states[st]
 	if !ok {
 		return store.LoginState{}, store.ErrNotFound
@@ -327,6 +334,140 @@ func TestSignInNeverLeadsToAnotherServer(t *testing.T) {
 		http.Redirect(w, httptest.NewRequest("GET", "/auth/callback/dev", nil), ownPage(next), http.StatusSeeOther)
 		if to := w.Header().Get("Location"); !strings.HasPrefix(to, "/") || strings.HasPrefix(to, "//") || strings.Contains(to, "\\") {
 			t.Errorf("%q leads to %q", next, to)
+		}
+	}
+}
+
+// Who cannot be signed out must know it, and must be able to try again.
+func TestSignOutWithoutDatabaseSaysSo(t *testing.T) {
+	ts, st := newTestServer(t, &auth.Dev{})
+	u, _ := st.UpsertUser(context.Background(), store.Identity{Subject: "a"})
+	token, _, _ := st.CreateSession(context.Background(), u)
+	for _, down := range []bool{true, false} {
+		st.down = down
+		req, _ := http.NewRequest("POST", ts.URL+"/signout", nil)
+		req.AddCookie(&http.Cookie{Name: "besfort_session", Value: token})
+		r, err := client(t, false).Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page, cookie := body(t, r), r.Header.Get("Set-Cookie")
+		if down && (r.StatusCode != http.StatusServiceUnavailable || !strings.Contains(page, "You are still signed in") || cookie != "" || len(st.sessions) != 1) {
+			t.Errorf("without the database: %d, cookie %q, %d sessions: %s", r.StatusCode, cookie, len(st.sessions), page)
+		}
+		if !down && (r.StatusCode != http.StatusSeeOther || !strings.Contains(cookie, "besfort_session=;") || len(st.sessions) != 0) {
+			t.Errorf("with the database: %d, cookie %q, %d sessions", r.StatusCode, cookie, len(st.sessions))
+		}
+	}
+}
+
+func TestCallbackTellsAnExpiredSignInFromAMissingDatabase(t *testing.T) {
+	st := newMem()
+	local, _ := url.Parse("http://localhost:8080")
+	for _, c := range []struct {
+		down bool
+		code int
+		text string
+	}{{false, http.StatusBadRequest, "has expired"}, {true, http.StatusServiceUnavailable, "not available right now"}} {
+		st.down = c.down
+		var out strings.Builder
+		srv, err := New(config.Config{Stage: config.StageLocal, PublicURL: local, DevSignIn: true}, st, nil, slog.New(slog.NewTextHandler(&out, nil)), "test", &auth.Dev{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest("GET", "/auth/callback/dev?state=unknown&code=c", nil)
+		req.AddCookie(&http.Cookie{Name: "besfort_signin", Value: "unknown"})
+		w := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(w, req)
+		if w.Code != c.code || !strings.Contains(w.Body.String(), c.text) {
+			t.Errorf("down = %v: %d %s", c.down, w.Code, w.Body)
+		}
+		// The reason goes to the log, without the state from the address.
+		if log := out.String(); strings.Contains(log, "level=ERROR") != c.down || strings.Contains(log, "err=down") != c.down || strings.Contains(log, "unknown") {
+			t.Errorf("down = %v, log: %s", c.down, log)
+		}
+	}
+}
+
+// silentDB never answers, like a database behind a firewall that drops everything. It still
+// knows who is signed in, so that the calls after that are reached.
+type silentDB struct {
+	failingTrail
+	*memStore
+	asked map[string]bool
+}
+
+func (s silentDB) wait(ctx context.Context, what string) error {
+	s.asked[what] = true
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(3 * time.Second):
+		return errors.New("nothing ended the wait")
+	}
+}
+
+func (s silentDB) UpsertUser(ctx context.Context, _ store.Identity) (store.User, error) {
+	return store.User{}, s.wait(ctx, "UpsertUser")
+}
+func (s silentDB) RevokeSession(ctx context.Context, _ string) error {
+	return s.wait(ctx, "RevokeSession")
+}
+func (s silentDB) SaveLoginState(ctx context.Context, _ store.LoginState) (string, error) {
+	return "", s.wait(ctx, "SaveLoginState")
+}
+func (s silentDB) TakeLoginState(ctx context.Context, state string) (store.LoginState, error) {
+	if state == "silent" {
+		return store.LoginState{}, s.wait(ctx, "TakeLoginState")
+	}
+	return s.memStore.TakeLoginState(ctx, state)
+}
+func (s silentDB) List(ctx context.Context, _ string, _ audit.Filter) ([]audit.Record, bool, error) {
+	return nil, false, s.wait(ctx, "List")
+}
+func (s silentDB) Get(ctx context.Context, _ string, _ int64) (audit.Record, error) {
+	return audit.Record{}, s.wait(ctx, "Get")
+}
+func (s silentDB) Verify(ctx context.Context, _ string) (int64, error) {
+	return 0, s.wait(ctx, "Verify")
+}
+
+func TestPagesDoNotWaitForeverForTheDatabase(t *testing.T) {
+	db := silentDB{memStore: newMem(), asked: map[string]bool{}}
+	u, _ := db.memStore.UpsertUser(context.Background(), store.Identity{Subject: "a"})
+	token, _, _ := db.CreateSession(context.Background(), u)
+	state, _ := db.memStore.SaveLoginState(context.Background(), store.LoginState{Provider: "dev", Nonce: "n"})
+	local, _ := url.Parse("http://localhost:8080")
+	srv, err := New(config.Config{Stage: config.StageLocal, PublicURL: local, DevSignIn: true}, db, db, slog.New(slog.NewTextHandler(io.Discard, nil)), "test", &auth.Dev{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if longest := max(srv.pageLimit, srv.chainLimit*5/4); longest > 25*time.Second {
+		t.Errorf("a page waits up to %s, and the server stops writing after 30 s", longest)
+	}
+	srv.pageLimit, srv.chainLimit = 40*time.Millisecond, 40*time.Millisecond
+	callback := func(state string) string {
+		return "/auth/callback/dev?" + url.Values{"state": {state}, "code": {auth.DevCode("a@example.com", "A", "n")}}.Encode()
+	}
+	for _, c := range []struct{ method, path, state, asks, text string }{
+		{"GET", "/audit", "", "List", "The audit trail could not be read"},
+		{"GET", "/audit/1", "", "Get", "The audit trail could not be read"},
+		{"GET", "/audit/1/chain", "", "Verify", "The audit trail could not be read"},
+		{"POST", "/signin/dev", "", "SaveLoginState", "Sign-in is not available right now"},
+		{"GET", callback("silent"), "silent", "TakeLoginState", "Sign-in is not available right now"},
+		{"GET", callback(state), state, "UpsertUser", "Sign-in is not available right now"},
+		{"POST", "/signout", "", "RevokeSession", "You are still signed in"},
+	} {
+		req := httptest.NewRequest(c.method, c.path, nil)
+		req.AddCookie(&http.Cookie{Name: "besfort_session", Value: token})
+		req.AddCookie(&http.Cookie{Name: "besfort_signin", Value: c.state})
+		w := httptest.NewRecorder()
+		start := time.Now()
+		srv.Handler().ServeHTTP(w, req)
+		page := w.Body.String()
+		if took := time.Since(start); w.Code != http.StatusServiceUnavailable || !db.asked[c.asks] || took > 2*time.Second ||
+			!strings.Contains(page, c.text) || !strings.Contains(page, "</html>") {
+			t.Errorf("%s %s = %d after %s (%s asked: %v): %s", c.method, c.path, w.Code, took, c.asks, db.asked[c.asks], page)
 		}
 	}
 }

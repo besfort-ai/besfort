@@ -183,6 +183,11 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ls, err := s.store.TakeLoginState(r.Context(), state)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		s.log.ErrorContext(r.Context(), "read login state failed", "err", err)
+		s.renderSignIn(w, r, http.StatusServiceUnavailable, "/", "Sign-in is not available right now. Try again in a minute.")
+		return
+	}
 	if err != nil || ls.Provider != p.ID() {
 		s.renderSignIn(w, r, http.StatusBadRequest, ownPage(ls.Next), "This sign-in has expired. Try again.")
 		return
@@ -218,7 +223,10 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 func (s *Server) signOut(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(s.sessionCookie()); err == nil && c.Value != "" {
 		if err := s.store.RevokeSession(r.Context(), c.Value); err != nil {
+			// The session is still valid, so the cookie stays and signing out can be tried again.
 			s.log.ErrorContext(r.Context(), "revoke session failed", "err", err)
+			s.problem(w, r, http.StatusServiceUnavailable, "You are still signed in", "Signing out did not work. Go back and try again in a minute.")
+			return
 		}
 	}
 	s.setCookie(w, s.sessionCookie(), "", time.Time{})
