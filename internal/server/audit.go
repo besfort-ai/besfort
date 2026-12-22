@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -101,13 +102,25 @@ func (s *Server) auditList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f, notes := auditFilter(r.URL.RawQuery)
+	// Both read many records, so they run at the same time.
+	var choices audit.Choices
+	var choicesErr, crash error
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		// A panic here would stop the whole server, because recoverer only sees the request.
+		defer func() {
+			if v := recover(); v != nil {
+				crash = fmt.Errorf("%v\n%s", v, debug.Stack())
+			}
+		}()
+		choices, choicesErr = s.audit.Choices(r.Context(), u.TenantID)
+	})
 	records, more, err := s.audit.List(r.Context(), u.TenantID, f)
-	if err != nil {
-		s.auditFailed(w, r, err)
-		return
+	wg.Wait()
+	if crash != nil {
+		panic(crash)
 	}
-	choices, err := s.audit.Choices(r.Context(), u.TenantID)
-	if err != nil {
+	if err := errors.Join(err, choicesErr); err != nil {
 		s.auditFailed(w, r, err)
 		return
 	}
