@@ -3,11 +3,14 @@
 //	besfort-server serve     serve, and run migrations as soon as the database answers
 //	                         (the default)
 //	besfort-server migrate   run migrations and exit
+//	besfort-server audit verify
+//	                         check the records of AI calls and name the first broken one
 //	besfort-server version   print the version
 package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -40,10 +43,16 @@ func main() {
 		err = serve(ctx, log)
 	case "migrate":
 		err = migrateOnly(ctx, log)
+	case "audit":
+		if len(os.Args) != 3 || os.Args[2] != "verify" {
+			err = errors.New("usage: besfort-server audit verify")
+			break
+		}
+		err = auditVerify(ctx, os.Stdout)
 	case "version":
 		fmt.Println(buildVersion())
 	default:
-		err = fmt.Errorf("unknown command %q (serve, migrate, version)", cmd)
+		err = fmt.Errorf("unknown command %q (serve, migrate, audit verify, version)", cmd)
 	}
 	if err != nil {
 		log.Error("stopped", "err", err)

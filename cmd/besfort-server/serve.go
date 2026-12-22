@@ -23,6 +23,7 @@ const (
 	pingTimeout      = 25 * time.Second // longer than the token and connect limits in internal/db
 	migrateTimeout   = 10 * time.Minute // longer than goose waits for another replica's lock
 	discoveryTimeout = 15 * time.Second
+	cleanUpEvery     = time.Hour
 	firstPause       = time.Second
 	maxPause         = 30 * time.Second
 	shutdownTimeout  = 20 * time.Second
@@ -38,6 +39,7 @@ type app struct {
 
 	migrate              func(context.Context) error // tests replace it
 	firstPause, maxPause time.Duration
+	cleanUpEvery         time.Duration
 }
 
 func serve(ctx context.Context, log *slog.Logger) error {
@@ -60,7 +62,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 // newApp does everything that needs no network. An error here is a wrong setting that
 // waiting cannot heal, so the process stops at once.
 func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, error) {
-	a := &app{cfg: cfg, log: log, firstPause: firstPause, maxPause: maxPause}
+	a := &app{cfg: cfg, log: log, firstPause: firstPause, maxPause: maxPause, cleanUpEvery: cleanUpEvery}
 	if cfg.EntraClientID != "" {
 		ecfg := auth.EntraConfig{
 			ClientID:     cfg.EntraClientID,
@@ -132,6 +134,7 @@ func (a *app) run(ctx context.Context, ln net.Listener) error {
 		case err == nil:
 			gate.Open(h)
 			a.log.Info("ready")
+			a.cleanUpAudit(pctx)
 		case pctx.Err() == nil:
 			failed <- err
 		}

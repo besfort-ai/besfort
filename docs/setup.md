@@ -58,3 +58,5 @@ Sign in yourself first: the first person becomes Owner, everyone after that View
 
 `/healthz` says that the process runs. `/readyz` says that the database and the sign-in are
 ready too. Until then every page answers "starting".
+
+`besfort-server audit verify` checks the [records of AI calls](audit.md).
