@@ -1,0 +1,41 @@
+# Lets a Dependabot pull request merge itself when nothing in it should break: patch updates, and
+# minor updates of packages at version 1 or later. GitHub merges only after every required check is
+# green. Everything else stays open for a person.
+name: dependabot-automerge
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  dependabot-automerge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Read which packages change
+        id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+      - name: Turn on auto-merge when nothing should break
+        env:
+          DEPS: ${{ steps.meta.outputs.updated-dependencies-json }}
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          held=$(jq -r '
+            if length == 0 then "no package listed" else .[] | select(
+              (.updateType == "version-update:semver-patch"
+                or (.updateType == "version-update:semver-minor"
+                    and ((.prevVersion // "") | test("^v?[1-9]")))) | not
+            ) | "\(.dependencyName) \(.prevVersion // "?") to \(.newVersion // "?")" end' <<<"${DEPS:-[]}")
+          if [ -n "$held" ]; then
+            gh pr merge --disable-auto "$PR_URL" || true
+            echo "::notice::Waits for a person: ${held//$'\n'/, }"
+            exit 0
+          fi
+          gh pr merge --auto --squash --match-head-commit "$HEAD_SHA" "$PR_URL"
