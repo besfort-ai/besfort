@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
-	"io"
 	"log/slog"
 	"net/url"
 	"os"
@@ -19,19 +18,48 @@ import (
 	"github.com/besfort-ai/besfort/migrations"
 )
 
-// Pool connects to BESFORT_TEST_DATABASE_URL in a fresh schema with all migrations.
+// AppRole is the role that the code under test works with. It is part of every PostgreSQL. The
+// owner of a database may take it on, and it has no rights to what the owner made. So it stands
+// in for the app's own role, and tests need no administrator who creates one.
+const AppRole = "pg_database_owner"
+
+// Pool connects to BESFORT_TEST_DATABASE_URL in a fresh schema with all migrations. It has only
+// the rights that the app has on a server with two roles.
 func Pool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	app, _ := Pools(t)
+	return app
+}
+
+// Pools also returns a pool for the role that owns the tables.
+func Pools(t *testing.T) (app, owner *pgxpool.Pool) {
 	t.Helper()
 	dsn, _ := Schema(t)
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, dsn)
+	owner = open(t, dsn, "")
+	if err := db.Migrate(ctx, owner, migrations.FS, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Grant(ctx, owner, AppRole); err != nil {
+		t.Fatal(err)
+	}
+	return open(t, dsn, AppRole), owner
+}
+
+func open(t *testing.T, dsn, role string) *pgxpool.Pool {
+	t.Helper()
+	c, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if role != "" {
+		c.ConnConfig.RuntimeParams["role"] = role
+	}
+	pool, err := pgxpool.NewWithConfig(context.Background(), c)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	if err := db.Migrate(ctx, pool, migrations.FS, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
-		t.Fatal(err)
-	}
 	return pool
 }
 

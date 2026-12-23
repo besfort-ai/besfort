@@ -32,6 +32,7 @@ type site struct {
 	hub          *relays.Hub
 	gate         *Gateway
 	st           *store.Store
+	own          *store.Store // with the role that owns the tables
 	trail        *audit.Log
 	acme, globex string
 	started      chan struct{} // a slow call runs on the relay
@@ -41,8 +42,9 @@ type site struct {
 
 func newSite(t *testing.T) *site {
 	t.Helper()
-	st := store.New(dbtest.Pool(t))
-	s := &site{st: st, trail: audit.New(st), started: make(chan struct{}, 10), stopped: make(chan error, 10)}
+	pool, owner := dbtest.Pools(t)
+	st := store.New(pool)
+	s := &site{st: st, own: store.New(owner), trail: audit.New(st), started: make(chan struct{}, 10), stopped: make(chan error, 10)}
 	for name, id := range map[string]*string{"acme": &s.acme, "globex": &s.globex} {
 		u, err := st.UpsertUser(t.Context(), store.Identity{IdP: "dev", IdPTenantID: name, Subject: name, Name: name, TenantName: name})
 		if err != nil {
@@ -281,7 +283,7 @@ func TestNoAnswerWithoutARecord(t *testing.T) {
 	s := newSite(t)
 	s.relay(t, s.acme)
 	c := s.client(t, "acme/ann")
-	if err := s.st.InTenant(t.Context(), s.acme, func(tx pgx.Tx) error {
+	if err := s.own.InTenant(t.Context(), s.acme, func(tx pgx.Tx) error {
 		_, err := tx.Exec(t.Context(), `ALTER TABLE audit_records RENAME TO away`)
 		return err
 	}); err != nil {

@@ -71,6 +71,11 @@ if [ -f .env ]; then
     [ -n "$(setting $name)" ] || problem "$name is missing. Put it back from your copy of .env. The database knows only the old one."
   done
   stop_on_problems "Correct this in $PWD/.env and run ./setup.sh again. Every value stands in single quotes."
+  if [ -z "$(setting BESFORT_DB_APP_PASSWORD)" ]; then # an older version did not have it
+    [ -z "$(tail -c 1 .env)" ] || echo >> .env
+    echo "BESFORT_DB_APP_PASSWORD='$(password)'" >> .env
+    echo "Added the password of a new database role to $PWD/.env. Keep a new copy of the file."
+  fi
 else
   read -rp "Address of this server, like besfort.example.com: " address
   read -rp "Directory (tenant) ID: " tenants
@@ -86,6 +91,7 @@ BESFORT_ALLOWED_TENANT_IDS='$tenants'
 BESFORT_ENTRA_CLIENT_ID='$client'
 BESFORT_ENTRA_CLIENT_SECRET='$secret'
 BESFORT_DB_PASSWORD='$(password)'
+BESFORT_DB_APP_PASSWORD='$(password)'
 BESFORT_DB_ADMIN_PASSWORD='$(password)'
 SETTINGS
   mv .env.new .env

@@ -2,7 +2,7 @@
 
 From an empty Linux server to a signed-in portal with HTTPS. Besfort runs in three containers:
 the app, PostgreSQL and a small web server ([Caddy](https://caddyserver.com)) that gets the
-certificate by itself.
+certificate by itself. Two more prepare the database at every start, and end.
 
 ## What you need
 
@@ -70,7 +70,7 @@ You should see `ready`. A page that says "starting" is fine in the first minute.
 the browser shows an error, look here:
 
 ```sh
-docker compose logs --tail 50 app web
+docker compose logs --tail 50 app web roles migrate
 ```
 
 Run only one copy of the app for a database. The compose file starts one. A relay is connected to
@@ -128,7 +128,7 @@ folder `besfort/deploy`, with the name of your backup:
 ```sh
 docker compose down
 docker volume rm -f besfort-server_database
-docker compose up -d --wait db
+docker compose run --rm roles
 docker compose exec -T db pg_restore -U postgres -d besfort --exit-on-error < besfort-2027-01-15-1830.dump
 docker compose up -d --build
 ```
@@ -146,7 +146,7 @@ AI clients that somebody removed after the backup was made are back too. Look th
 ## Update
 
 Make a backup first. A newer version can change the database, and an older one does not run with
-it. To go back, check out the old version and restore the backup. In the folder `besfort/deploy`:
+it. To go back, check out the old version and restore the backup as its own guide says. In the folder `besfort/deploy`:
 
 ```sh
 git pull
@@ -155,7 +155,9 @@ docker compose up -d --build
 docker compose restart web # it reads its settings only at the start
 ```
 
-If you needed `--address-is-right` in step 2, add it here too. You should see `ready` at `/readyz`. Everything is still there, and nobody has to do anything.
+`setup.sh` adds a setting that the new version needs. If it says so, keep a new copy of `.env`. If you
+needed `--address-is-right` in step 2, add it here too. You should see `ready` at `/readyz`. Everything
+is still there, and nobody has to do anything.
 
 ## Remove
 
@@ -183,6 +185,7 @@ in the log. A network may hold only web servers, because the app believes everyb
 | `BESFORT_STAGE` | `prod` |
 | `BESFORT_PUBLIC_URL` | `https://<your address>` |
 | `BESFORT_DATABASE_URL` | `postgres://user:password@host:5432/besfort?sslmode=verify-full` |
+| `BESFORT_MIGRATE_DATABASE_URL` | The same database with the role that owns the tables, see [below](#two-database-roles) |
 | `BESFORT_ENTRA_CLIENT_ID` | Application (client) id |
 | `BESFORT_ENTRA_CLIENT_SECRET` | The client secret |
 | `BESFORT_ALLOWED_TENANT_IDS` | Your directory (tenant) id. Several: separate with commas |
@@ -193,8 +196,8 @@ in the log. A network may hold only web servers, because the app believes everyb
 `[{"name":"Example","text":"One sentence."}]`. At most 8, with 40 characters for a name and 120
 for a text. It is off by default, and ignored when `BESFORT_STAGE` is `prod`.
 
-Use a normal database role that owns the database. A superuser, or a role with
-`BYPASSRLS`, skips the rules that keep organizations apart.
+Use normal database roles. A superuser, or a role with `BYPASSRLS`, skips the rules that keep
+organizations apart.
 
 `BESFORT_ALLOWED_TENANT_IDS=*` lets every Entra directory in, each with its own workspace.
 Only for a service that is open to everyone. The app registration then has to accept
@@ -204,6 +207,42 @@ On Azure you can leave out both secrets: set `AZURE_CLIENT_ID` to the client id 
 managed identity. For the database, set `BESFORT_DB_AUTH=azure`, `PGHOST`, `PGDATABASE`
 and `PGUSER`. For the sign-in, trust the identity with a federated credential on the app
 registration and leave `BESFORT_ENTRA_CLIENT_SECRET` empty.
+
+### Two database roles
+
+One role owns the tables and changes them when a new version needs it. The app works with another
+one, which can read and write what the app needs, but cannot switch off the protection of the
+[records of AI calls](audit.md). The compose file sets this up, also when you
+[update](#update) an installation that had one role. With only `BESFORT_DATABASE_URL`, one
+role does both, and the log says so at every start.
+
+To change over an app that runs in another way, keep the role that you have. It stays the owner.
+The example calls it `besfort`:
+
+1. Make a backup.
+2. Create a role for the app, as an administrator of the database:
+
+   ```sql
+   CREATE ROLE besfort_app LOGIN PASSWORD '<a new password>';
+   REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+   GRANT CREATE ON SCHEMA public TO besfort;
+   ```
+
+   The last two lines are for a database that comes from PostgreSQL 14 or older. There everybody may
+   create things. They change nothing in a newer one. Don't add the new role to another role.
+
+3. Stop the app. Put the old address into `BESFORT_MIGRATE_DATABASE_URL`, and the address with the new
+   role into `BESFORT_DATABASE_URL`. Run `besfort-server migrate` once with both. It gives the new role
+   its rights.
+4. Remove `BESFORT_MIGRATE_DATABASE_URL` from the settings of the app and start it. The line about
+   one role is gone from the log.
+
+Run the command from step 3 again before you start a newer version. If you forget it, `/readyz` does
+not say "ready" and the log names the command. You can also leave `BESFORT_MIGRATE_DATABASE_URL`
+in the settings of the app. Then it does this by itself at every start, but whoever takes over the app
+finds the owner's password there.
+
+This does not work with `BESFORT_DB_AUTH=azure`.
 
 `/healthz` says that the process runs. `/readyz` says that the database and the sign-in are
 ready too. Until then every page answers "starting".

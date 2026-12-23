@@ -19,7 +19,6 @@ import (
 	"github.com/besfort-ai/besfort/internal/relays"
 	"github.com/besfort-ai/besfort/internal/server"
 	"github.com/besfort-ai/besfort/internal/store"
-	"github.com/besfort-ai/besfort/migrations"
 )
 
 // Every try during start has a time limit, so a database or sign-in host that swallows
@@ -102,6 +101,14 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, err
 	if err != nil {
 		return nil, err
 	}
+	if cfg.MigrateDatabaseURL != "" {
+		owner, err := db.OpenOwner(ctx, cfg) // only to find a wrong address now
+		if err != nil {
+			pool.Close()
+			return nil, err
+		}
+		owner.Close()
+	}
 	a.pool = pool
 	a.store = store.New(pool)
 	a.migrate = func(ctx context.Context) error {
@@ -112,7 +119,7 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, err
 		}
 		mctx, cancel := context.WithTimeout(ctx, migrateTimeout)
 		defer cancel()
-		return db.Migrate(mctx, pool, migrations.FS, log)
+		return db.Prepare(mctx, cfg, pool, log)
 	}
 	return a, nil
 }

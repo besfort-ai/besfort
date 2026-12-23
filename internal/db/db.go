@@ -59,6 +59,10 @@ func Open(ctx context.Context, cfg config.Config, tokens TokenSource) (*pgxpool.
 			return nil, fmt.Errorf("db: parse BESFORT_DATABASE_URL: %w", err)
 		}
 	}
+	return open(ctx, pc)
+}
+
+func open(ctx context.Context, pc *pgxpool.Config) (*pgxpool.Pool, error) {
 	if pc.ConnConfig.ConnectTimeout == 0 {
 		pc.ConnConfig.ConnectTimeout = connectTimeout
 	}
