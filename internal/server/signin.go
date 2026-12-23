@@ -209,6 +209,11 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, err := s.store.UpsertUser(r.Context(), id)
+	if errors.Is(err, store.ErrRemoved) {
+		s.log.WarnContext(r.Context(), "sign-in refused: this person was removed", "provider", p.ID())
+		s.problem(w, r, http.StatusForbidden, "You have no access", "An admin of your organization removed your access to Besfort. Ask them to let you in again.")
+		return
+	}
 	if err != nil {
 		s.log.ErrorContext(r.Context(), "save user failed", "err", err)
 		s.renderSignIn(w, r, http.StatusServiceUnavailable, ownPage(ls.Next), "Sign-in is not available right now. Try again in a minute.")

@@ -16,6 +16,7 @@ import (
 	"github.com/besfort-ai/besfort/internal/db"
 	"github.com/besfort-ai/besfort/internal/gateway"
 	"github.com/besfort-ai/besfort/internal/oauth"
+	"github.com/besfort-ai/besfort/internal/people"
 	"github.com/besfort-ai/besfort/internal/relays"
 	"github.com/besfort-ai/besfort/internal/server"
 	"github.com/besfort-ai/besfort/internal/store"
@@ -270,7 +271,7 @@ func (a *app) prepare(ctx context.Context) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	srv.WithRelays(hub).WithAIAccess(a.gateway).ConnectClients(clients)
+	srv.WithRelays(hub).WithAIAccess(a.gateway).WithPeople(people.New(store.New(a.pool), trail)).ConnectClients(clients)
 	return srv.Handler(), nil
 }
 

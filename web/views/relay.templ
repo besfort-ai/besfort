@@ -4,8 +4,8 @@ import "time"
 
 // RelayStatus is what the page about the relay shows.
 type RelayStatus struct {
-	MayChange bool // for owners
-	MayPause  bool // for owners, when AI clients can connect
+	MayChange bool // for admins
+	MayPause  bool // for admins, when AI clients can connect
 
 	Exists    bool
 	Name      string
@@ -40,7 +40,7 @@ templ Relay(p Page, u User, v RelayStatus) {
 			</section>
 		}
 		if !v.MayChange {
-			<p class="mt-5 text-sm text-mute">Only an owner can connect or disconnect the relay.</p>
+			<p class="mt-5 text-sm text-mute">Only an admin can connect or disconnect the relay.</p>
 		} else if v.Exists {
 			<section class="mt-5 grid gap-6 rounded-2xl border border-line bg-white p-6 md:grid-cols-2">
 				<div>
@@ -60,7 +60,7 @@ templ Relay(p Page, u User, v RelayStatus) {
 		if v.MayPause && p.Pause == nil {
 			<section class="mt-5 rounded-2xl border border-line bg-white p-6">
 				<h2 class="font-display text-lg font-semibold">Pause all AI access</h2>
-				<p class="mt-2 max-w-2xl text-sm text-mute">Running calls stop at once, and no AI client of { u.TenantName } gets an answer until an owner resumes it. The relay stays connected, and nobody has to sign in again.</p>
+				<p class="mt-2 max-w-2xl text-sm text-mute">Running calls stop at once, and no AI client of { u.TenantName } gets an answer until an admin resumes it. The relay stays connected, and nobody has to sign in again.</p>
 				@relayButton("/relay/pause", "Pause all AI access")
 			</section>
 		}

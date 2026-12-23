@@ -36,7 +36,9 @@ func (u User) Initials() string {
 // RoleLabel is the role as a word.
 func (u User) RoleLabel() string {
 	switch u.Role {
-	case "owner":
+	case "admin":
+		return "Admin"
+	case "owner": // this and the next one only stand in older records
 		return "Owner"
 	case "approver":
 		return "Approver"

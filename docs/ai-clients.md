@@ -31,7 +31,7 @@ ask your devices. Without a connected relay it finds no tools.
 
 ## Pause all AI access
 
-An Owner can stop all AI clients of the organization with one button on the page "Relay". Running calls
+An admin can stop all AI clients of the organization with one button on the page "Relay". Running calls
 end, and every new call is refused. Every page with the menu says so while it
 lasts, also after a restart of the server. A client that connects during the pause finds no tools, and
 Besfort tells it why. After "Resume" the clients work again, without a new sign-in. One that connected
@@ -50,7 +50,8 @@ signs out, or when a code or refresh token is used a second time, because then s
 have it.
 
 The page "AI clients" lists your connections. Rename or remove them there. Removing one ends its
-access at once. The owner sees and can remove the connections of everybody in the organization.
+access at once. An admin sees and can remove the connections of everybody in the organization, and ends
+all connections of a person with "Remove" on the page "Users".
 
 Blocking somebody in Microsoft Entra stops new sign-ins, but does not end the connections they
 already have. Remove those on the page. Taking a whole directory out of `BESFORT_ALLOWED_TENANT_IDS`

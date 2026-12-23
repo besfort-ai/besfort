@@ -2,7 +2,7 @@
 
 **Connect AI assistants to your IT, with you in control.**
 
-![An AI assistant asks what to fix on a FortiGate and gets an answer. When it should change something, Besfort refuses. An owner pauses all AI access. The audit trail lists every call.](docs/how-it-works.svg)
+![An AI assistant asks what to fix on a FortiGate and gets an answer. When it should change something, Besfort refuses. An admin pauses all AI access. The audit trail lists every call.](docs/how-it-works.svg)
 
 Somewhere in your firewall is a rule that was meant to be temporary. An AI assistant is good at
 finding it. But it shouldn't get your password, and it shouldn't touch anything.
@@ -24,7 +24,7 @@ assistant read, refuses everything else, and writes it down.
 | **Read, and nothing else** | The server and the relay both refuse a tool that changes something |
 | **Credentials that stay home** | A small program on your network, the [relay](https://github.com/besfort-ai/relay), reads the devices and keeps their credentials there. It connects from the inside, so you open no port |
 | **A list of every call** | Who asked what in the last 7 days, and whether it was allowed. The [records](docs/audit.md) show later changes, [within limits](docs/audit.md#what-it-does-not-protect-against). Answers are passed on and not stored |
-| **A stop button** | An owner can [pause all AI access](docs/ai-clients.md#pause-all-ai-access). Running calls stop at once |
+| **A stop button** | An admin can [pause all AI access](docs/ai-clients.md#pause-all-ai-access). Running calls stop at once |
 
 ## What works today
 

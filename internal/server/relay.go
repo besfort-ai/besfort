@@ -36,7 +36,7 @@ func (s *Server) showRelay(w http.ResponseWriter, r *http.Request, u *store.User
 		s.relayFailed(w, r, err)
 		return
 	}
-	v := views.RelayStatus{MayChange: u.Role == "owner", MayPause: u.Role == "owner" && s.ai != nil, CodeUntil: st.CodeUntil.UTC()}
+	v := views.RelayStatus{MayChange: u.Role == store.Admin, MayPause: u.Role == store.Admin && s.ai != nil, CodeUntil: st.CodeUntil.UTC()}
 	if code != "" {
 		v.Command = "besfort connect " + s.cfg.PublicURL.String() + " " + code
 	}
@@ -61,21 +61,21 @@ func (s *Server) relayFailed(w http.ResponseWriter, r *http.Request, err error) 
 	s.problem(w, r, http.StatusServiceUnavailable, "Not available right now", "Besfort cannot reach the list of relays at the moment. Try again in a minute.")
 }
 
-const askForRelay = "Ask the owner of your organization to connect or disconnect the relay."
+const askForRelay = "Ask an admin of your organization to connect or disconnect the relay."
 
-// owner returns the signed-in owner. For everybody else it answers the request, with what they
+// admin returns the signed-in admin. For everybody else it answers the request, with what they
 // can do instead.
-func (s *Server) owner(w http.ResponseWriter, r *http.Request, instead string) *store.User {
+func (s *Server) admin(w http.ResponseWriter, r *http.Request, instead string) *store.User {
 	u := s.needUser(w, r)
-	if u != nil && u.Role != "owner" {
-		s.problem(w, r, http.StatusForbidden, "Only an owner can do this", instead)
+	if u != nil && u.Role != store.Admin {
+		s.problem(w, r, http.StatusForbidden, "Only an admin can do this", instead)
 		return nil
 	}
 	return u
 }
 
 func (s *Server) relayCode(w http.ResponseWriter, r *http.Request) {
-	u := s.owner(w, r, askForRelay)
+	u := s.admin(w, r, askForRelay)
 	if u == nil {
 		return
 	}
@@ -89,7 +89,7 @@ func (s *Server) relayCode(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) relayDisconnect(w http.ResponseWriter, r *http.Request) {
-	u := s.owner(w, r, askForRelay)
+	u := s.admin(w, r, askForRelay)
 	if u == nil {
 		return
 	}

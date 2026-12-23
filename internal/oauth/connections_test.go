@@ -48,8 +48,8 @@ func (p *person) offers(id, what string) bool {
 
 func TestConnectedClients(t *testing.T) {
 	w := newWorld(t, nil)
-	// The first person of an organization is its owner, the others are viewers.
-	owner, ann, bob, stranger := w.signIn("owner@example.com"), w.signIn("ann@example.com"), w.signIn("bob@example.com"), w.signIn("sam@other.example")
+	// The first person of an organization is its admin, the others are viewers.
+	admin, ann, bob, stranger := w.signIn("admin@example.com"), w.signIn("ann@example.com"), w.signIn("bob@example.com"), w.signIn("sam@other.example")
 	id := func(got tokens) string {
 		c, err := w.oauth.Check(t.Context(), got.Access)
 		if err != nil {
@@ -64,7 +64,7 @@ func TestConnectedClients(t *testing.T) {
 	bob.answer(bob.ask(xoauth2.GenerateVerifier()), "allow", "Not finished") // this client never comes back
 
 	for who, c := range map[*person]struct{ sees, not []string }{
-		owner:    {[]string{"Ann laptop", "Ann desk", "Bob laptop", "ann@example.com"}, []string{"Sam laptop", "Not finished"}},
+		admin:    {[]string{"Ann laptop", "Ann desk", "Bob laptop", "ann@example.com"}, []string{"Sam laptop", "Not finished"}},
 		ann:      {[]string{"Ann laptop", "Ann desk", w.app + "/mcp"}, []string{"Bob laptop", "Sam laptop"}},
 		stranger: {[]string{"Sam laptop"}, []string{"Ann laptop", "Ann desk", "Bob laptop"}},
 	} {
@@ -97,9 +97,9 @@ func TestConnectedClients(t *testing.T) {
 	for what, wrong := range map[string]bool{
 		"Ann can't rename her own":          !ann.offers(id(laptop), "rename"),
 		"Ann can't remove her own":          !ann.offers(id(laptop), "remove"),
-		"the owner can't remove Ann's":      !owner.offers(id(laptop), "remove"),
-		"the owner sees a rename for Ann's": owner.offers(id(laptop), "rename"),
-		"the owner sees Ann's as their own": strings.Contains(owner.open("/clients"), ">You<"),
+		"the admin can't remove Ann's":      !admin.offers(id(laptop), "remove"),
+		"the admin sees a rename for Ann's": admin.offers(id(laptop), "rename"),
+		"the admin sees Ann's as their own": strings.Contains(admin.open("/clients"), ">You<"),
 		"Ann does not see hers as her own":  strings.Count(ann.open("/clients"), ">You<") != 2,
 	} {
 		if wrong {
@@ -107,12 +107,12 @@ func TestConnectedClients(t *testing.T) {
 		}
 	}
 
-	// Nobody changes what isn't theirs, also not without the page. The owner may remove, not rename.
+	// Nobody changes what isn't theirs, also not without the page. The admin may remove, not rename.
 	for what, got := range map[string]int{
 		"a viewer removes":                          bob.change(id(laptop), "remove", ""),
 		"a viewer renames":                          bob.change(id(laptop), "rename", "x"),
-		"the owner renames":                         owner.change(id(laptop), "rename", "x"),
-		"the owner of another organization removes": stranger.change(id(laptop), "remove", ""),
+		"the admin renames":                         admin.change(id(laptop), "rename", "x"),
+		"the admin of another organization removes": stranger.change(id(laptop), "remove", ""),
 	} {
 		if got != http.StatusNotFound {
 			t.Errorf("%s the connection of somebody else: %d", what, got)
@@ -151,22 +151,22 @@ func TestConnectedClients(t *testing.T) {
 	}
 	bobsID := id(bobs)
 	ann.change(id(laptop), "remove", "")
-	owner.change(bobsID, "remove", "")
-	if page := owner.open("/audit?kind=changes"); strings.Count(page, "AI client removed") != 2 || !strings.Contains(page, "Ann &lt;b&gt;train&lt;/b&gt; of ann, by ann<") || !strings.Contains(page, "Bob laptop of bob, by owner<") {
+	admin.change(bobsID, "remove", "")
+	if page := admin.open("/audit?kind=changes"); strings.Count(page, "AI client removed") != 2 || !strings.Contains(page, "Ann &lt;b&gt;train&lt;/b&gt; of ann, by ann<") || !strings.Contains(page, "Bob laptop of bob, by admin<") {
 		t.Errorf("the records of the removals: %s", page)
 	}
 	if page := stranger.open("/audit?kind=changes"); strings.Contains(page, "AI client removed") {
 		t.Error("another organization sees a removal")
 	}
-	_, page, _ := strings.Cut(owner.open("/audit/2"), "<main") // the top of the page shows a role too
-	by, err := w.oauth.Check(t.Context(), owner.connect("Desk").Access)
-	if err != nil || !strings.Contains(page, bobsID) || !strings.Contains(page, by.User.ID) || !strings.Contains(page, ">Owner<") {
-		t.Errorf("the record of the owner: %v %s", err, page)
+	_, page, _ := strings.Cut(admin.open("/audit/2"), "<main") // the top of the page shows a role too
+	by, err := w.oauth.Check(t.Context(), admin.connect("Desk").Access)
+	if err != nil || !strings.Contains(page, bobsID) || !strings.Contains(page, by.User.ID) || !strings.Contains(page, ">Admin<") {
+		t.Errorf("the record of the admin: %v %s", err, page)
 	}
 	if w.works(laptop.Access) || w.works(bobs.Access) || w.refresh(bobs.Refresh).Error != "invalid_grant" {
 		t.Error("a removed connection still has access")
 	}
-	if !w.works(desk.Access) || !w.works(others.Access) || strings.Contains(owner.open("/clients"), "Bob laptop") {
+	if !w.works(desk.Access) || !w.works(others.Access) || strings.Contains(admin.open("/clients"), "Bob laptop") {
 		t.Error("removing a connection must end that one and no other")
 	}
 	w.oauth.SetNow(func() time.Time { return time.Now().AddDate(0, 0, 31) })

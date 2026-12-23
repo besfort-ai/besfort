@@ -447,4 +447,15 @@ func TestConnectionsAreSeparate(t *testing.T) {
 	if w.works(laptop.Access) || !w.works(desk.Access) || !w.works(others.Access) {
 		t.Error("removing one connection must end that one and no other")
 	}
+
+	// Whoever was removed is out, even if a connection of theirs is left.
+	if err := store.New(w.pool).InTenant(t.Context(), a, func(tx pgx.Tx) error {
+		_, err := tx.Exec(t.Context(), `UPDATE users SET removed_at = now()`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if w.works(desk.Access) || w.refresh(desk.Refresh).Error != "invalid_grant" || !w.works(others.Access) {
+		t.Error("the client of a removed person still gets in, or another organization's is out")
+	}
 }

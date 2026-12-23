@@ -279,7 +279,7 @@ func TestVerifyFindsChangesMadeWithTheTriggersOff(t *testing.T) {
 	for column, value := range map[string]string{
 		"time": "time - interval '1 ms'", "user_id": "'u2'", "user_name": "'mallory'", "client": "''", "relay": "'x'",
 		"device": "'x'", "tool": "'x'", "args": `'{"limit":16}'`, "decision": "'denied'", "reason": "'x'", "outcome": "'error'",
-		"change": "'ai_paused'", "target": "'x'", "target_id": "'x'",
+		"change": "'ai_paused'", "target": "'x'", "target_id": "'x'", "changed_from": "'x'", "changed_to": "'x'",
 		"duration_ms": "1", "result_bytes": "1", "result_sha256": "''", "prev_hash": "repeat('a', 64)", "hash": "repeat('a', 64)",
 	} {
 		changes[column] = change{`UPDATE audit_records SET ` + column + ` = ` + value + ` WHERE seq = 3`, 3}

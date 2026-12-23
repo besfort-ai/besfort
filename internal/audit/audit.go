@@ -62,12 +62,16 @@ type Call struct {
 type Change struct {
 	UserID, User, Role string // who did it
 	What               string // one of the changes below
-	TargetID, Target   string // what it was done to
-	Of                 string // the person it belongs to, if any
+	TargetID, Target   string // the thing it was done to
+	Of                 string // the person that thing belongs to, or the person it was done to
+	From, To           string // for a role
 }
 
 // Changes by people.
 const (
+	RoleChanged       = "role_changed"
+	PersonRemoved     = "person_removed"
+	PersonRestored    = "person_restored"
 	ClientRemoved     = "client_removed"
 	RelayConnected    = "relay_connected"
 	RelayDisconnected = "relay_disconnected"
@@ -93,6 +97,8 @@ type Record struct {
 	Change       string          `json:"change,omitempty"` // empty for a call
 	TargetID     string          `json:"target_id,omitempty"`
 	Target       string          `json:"target,omitempty"`
+	From         string          `json:"from,omitempty"`
+	To           string          `json:"to,omitempty"`
 	Args         json.RawMessage `json:"args,omitempty"`
 	Decision     string          `json:"decision"`
 	Reason       string          `json:"reason,omitempty"`
@@ -107,7 +113,7 @@ type Record struct {
 // columns are in the order that fields returns.
 const columns = `tenant_id, seq, time, user_id, user_name, client, relay, device, tool, args,
 	decision, reason, outcome, duration_ms, result_bytes, result_sha256, prev_hash, hash,
-	connection_id, role, access, relay_version, change, target_id, target`
+	connection_id, role, access, relay_version, change, target_id, target, changed_from, changed_to`
 
 // Log writes and checks records.
 type Log struct {
@@ -166,12 +172,13 @@ func (l *Log) AppendChange(ctx context.Context, tx pgx.Tx, tenantID string, c Ch
 		return errors.New("audit: a record needs a person and a change")
 	}
 	target := hideSecrets(c.Target)
-	if c.Of != "" {
-		target += " of " + c.Of
+	if target != "" && c.Of != "" {
+		target += " of "
 	}
+	target += c.Of
 	r := Record{
 		UserID: clean(c.UserID), User: clean(c.User), Role: clean(c.Role), Change: c.What, TargetID: clean(c.TargetID),
-		Target: clean(target), Decision: Allowed, Outcome: OK,
+		Target: clean(target), From: clean(c.From), To: clean(c.To), Decision: Allowed, Outcome: OK,
 	}
 	if err := l.append(ctx, tx, tenantID, &r); err != nil {
 		return fmt.Errorf("audit: record not written: %w", err)
@@ -200,10 +207,10 @@ func (l *Log) append(ctx context.Context, tx pgx.Tx, tenantID string, r *Record)
 		return err
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO audit_records (`+columns+`)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)`,
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27)`,
 		r.Organization, r.Seq, r.Time, r.UserID, r.User, r.Client, r.Relay, r.Device, r.Tool, r.Args,
 		r.Decision, r.Reason, r.Outcome, r.DurationMS, r.ResultBytes, r.ResultSHA256, r.PrevHash, r.Hash,
-		r.ConnectionID, r.Role, r.Access, r.RelayVersion, r.Change, r.TargetID, r.Target)
+		r.ConnectionID, r.Role, r.Access, r.RelayVersion, r.Change, r.TargetID, r.Target, r.From, r.To)
 	return err
 }
 
@@ -260,7 +267,8 @@ func (l *Log) Verify(ctx context.Context, tenantID string) (int64, error) {
 			       coalesce(r.duration_ms, 0), coalesce(r.result_bytes, 0),
 			       coalesce(r.result_sha256, ''), coalesce(r.prev_hash, ''), coalesce(r.hash, ''),
 			       coalesce(r.connection_id, ''), coalesce(r.role, ''), coalesce(r.access, ''), coalesce(r.relay_version, ''),
-			       coalesce(r.change, ''), coalesce(r.target_id, ''), coalesce(r.target, '')
+			       coalesce(r.change, ''), coalesce(r.target_id, ''), coalesce(r.target, ''),
+			       coalesce(r.changed_from, ''), coalesce(r.changed_to, '')
 			  FROM audit_chains c FULL JOIN audit_records r ON r.tenant_id = c.tenant_id
 			 WHERE coalesce(c.tenant_id, r.tenant_id) = $1
 			 ORDER BY r.seq`, tenantID)
@@ -279,7 +287,7 @@ func (l *Log) Verify(ctx context.Context, tenantID string) (int64, error) {
 				&r.Organization, &r.Seq, &r.Time, &r.UserID, &r.User, &r.Client, &r.Relay, &r.Device,
 				&r.Tool, &r.Args, &r.Decision, &r.Reason, &r.Outcome, &r.DurationMS, &r.ResultBytes,
 				&r.ResultSHA256, &r.PrevHash, &r.Hash, &r.ConnectionID, &r.Role, &r.Access, &r.RelayVersion,
-				&r.Change, &r.TargetID, &r.Target); err != nil {
+				&r.Change, &r.TargetID, &r.Target, &r.From, &r.To); err != nil {
 				return err
 			}
 			if !entry {

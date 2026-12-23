@@ -16,6 +16,7 @@ type AIAccess interface {
 	Pause(ctx context.Context, by store.User) error
 	Resume(ctx context.Context, by store.User) error
 	StopRelay(tenantID string)
+	StopPerson(tenantID, personID string)
 	StopConnection(tenantID, connectionID string)
 	Handler(who func(ctx context.Context) (gateway.Caller, bool), connected func(ctx context.Context, c gateway.Caller) (bool, error)) http.Handler
 }
@@ -39,7 +40,7 @@ func (s *Server) userPage(w http.ResponseWriter, r *http.Request, u *store.User,
 		return p, false
 	}
 	if pause != nil {
-		p.Pause = &views.Pause{By: pause.By, At: pause.At.UTC(), MayResume: u.Role == "owner"}
+		p.Pause = &views.Pause{By: pause.By, At: pause.At.UTC(), MayResume: u.Role == store.Admin}
 	}
 	return p, true
 }
@@ -58,7 +59,7 @@ func (s *Server) resumeAI(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) switchAI(w http.ResponseWriter, r *http.Request, done string, do func(u *store.User) error) {
-	u := s.owner(w, r, "Ask the owner of your organization to pause or resume AI access.")
+	u := s.admin(w, r, "Ask an admin of your organization to pause or resume AI access.")
 	if u == nil {
 		return
 	}

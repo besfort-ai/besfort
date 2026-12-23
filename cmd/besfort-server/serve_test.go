@@ -286,7 +286,7 @@ func TestRealDatabaseComesUpLater(t *testing.T) {
 			}{
 				{`SELECT set_config('search_path', $1, true), set_config('besfort.tenant_id', $2, true)`, []any{schema, tenant}},
 				{`INSERT INTO tenants (id, name, idp, idp_tenant_id) VALUES ($1, 'Example', $2, 'example')`, []any{tenant, idp}},
-				{`INSERT INTO users (id, tenant_id, subject, email, display_name, role) VALUES ($1, $2, 's', 'pat@example.com', 'Pat', 'owner')`, []any{user, tenant}},
+				{`INSERT INTO users (id, tenant_id, subject, email, display_name, role) VALUES ($1, $2, 's', 'pat@example.com', 'Pat', 'admin')`, []any{user, tenant}},
 				{`INSERT INTO ai_connections (id, tenant_id, user_id, name, client_id, client_name, resource) VALUES ($1, $2, $3, 'laptop', 'c', 'C', $4)`, []any{connection, tenant, user, a.cfg.PublicURL.String() + "/mcp"}},
 				{`INSERT INTO ai_tokens (token_hash, tenant_id, connection_id, kind, request, expires_at) VALUES ($1, $2, $3, 'access', '{}', now() + interval '1 hour')`, []any{hash[:], tenant, connection}},
 			} {

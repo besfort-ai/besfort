@@ -168,11 +168,14 @@ func (h *Hub) Enroll(ctx context.Context, code string, key ed25519.PublicKey, na
 	if ok {
 		err = h.store.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
 			// Of two calls with the same code, the second waits here and then finds nothing.
+			// A code works only as long as the person who asked for it may ask for one. It can be
+			// written at the moment in which they are removed, so its row alone says nothing.
 			c := audit.Change{What: audit.RelayConnected, Target: name}
 			err := tx.QueryRow(ctx, `
 				WITH used AS (DELETE FROM relay_codes WHERE code_hash = $1 AND expires_at > now() RETURNING user_id)
-				SELECT u.id::text, u.display_name, u.role FROM used JOIN users u ON u.id = used.user_id`,
-				hash(code)).Scan(&c.UserID, &c.User, &c.Role)
+				SELECT u.id::text, u.display_name, u.role FROM used
+				  JOIN users u ON u.id = used.user_id AND u.role = $2 AND u.removed_at IS NULL`,
+				hash(code), store.Admin).Scan(&c.UserID, &c.User, &c.Role)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return link.ErrBadCode
 			}

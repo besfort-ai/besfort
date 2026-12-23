@@ -39,11 +39,12 @@ type AuditCall struct {
 	RelayVersion                 string
 	ReadOnly, Canceled           bool
 	Change                       string // empty for a call
-	Target, TargetID             string // what it was done to
+	Target, TargetID, From, To   string // whom or what it was done to, and the roles
 }
 
 // changes says in words what was changed.
 var changes = map[string]string{
+	"role_changed": "Role changed", "person_removed": "Person removed", "person_restored": "Person let in again",
 	"client_removed": "AI client removed", "relay_connected": "Relay connected", "relay_disconnected": "Relay disconnected",
 	"ai_paused": "AI access paused", "ai_resumed": "AI access resumed",
 }
@@ -59,10 +60,13 @@ func (c AuditCall) Title() string {
 	return c.Change
 }
 
-// Subject is the device, or what a change was made to.
+// Subject is the device, or whom or what a change was made to.
 func (c AuditCall) Subject() string {
 	if c.Change == "" {
 		return c.Device
+	}
+	if c.To != "" {
+		return c.Target + ": " + User{Role: c.From}.RoleLabel() + " to " + User{Role: c.To}.RoleLabel()
 	}
 	return c.Target
 }
@@ -93,8 +97,10 @@ func (c AuditCall) Fields() []Field {
 			{Name: "Person id", Value: c.PersonID, Code: true},
 			{Name: "Role", Value: User{Role: c.Role}.recordedRole()},
 			{Name: "Change", Value: c.Title()},
-			{Name: "To what", Value: c.Target},
+			{Name: "To whom or what", Value: c.Target},
 			{Name: "Its id", Value: c.TargetID, Code: true},
+			{Name: "Role before", Value: User{Role: c.From}.recordedRole()},
+			{Name: "Role after", Value: User{Role: c.To}.recordedRole()},
 			{Name: "Organization id", Value: c.Organization, Code: true},
 			{Name: "Hash of the record before", Value: c.PrevHash, Code: true},
 			{Name: "Hash of this record", Value: c.Hash, Code: true},

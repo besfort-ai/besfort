@@ -13,8 +13,8 @@ import "time"
 
 // RelayStatus is what the page about the relay shows.
 type RelayStatus struct {
-	MayChange bool // for owners
-	MayPause  bool // for owners, when AI clients can connect
+	MayChange bool // for admins
+	MayPause  bool // for admins, when AI clients can connect
 
 	Exists    bool
 	Name      string
@@ -141,7 +141,7 @@ func Relay(p Page, u User, v RelayStatus) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			if !v.MayChange {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<p class=\"mt-5 text-sm text-mute\">Only an owner can connect or disconnect the relay.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<p class=\"mt-5 text-sm text-mute\">Only an admin can connect or disconnect the relay.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -229,7 +229,7 @@ func Relay(p Page, u User, v RelayStatus) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, " gets an answer until an owner resumes it. The relay stays connected, and nobody has to sign in again.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, " gets an answer until an admin resumes it. The relay stays connected, and nobody has to sign in again.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
