@@ -180,6 +180,19 @@ If you set `BESFORT_PROXIES`, that web server has to write the address of the vi
 `X-Forwarded-For`, or add it at the end. If it only passes the header on, visitors choose the address
 in the log. A network may hold only web servers, because the app believes everybody in it.
 
+From one address on the internet the app takes at most 100 open requests at the same time and 60
+started sign-ins in a minute. An IPv6 network of the size /64 counts as one address, and the calls of AI
+clients that were let in do not count. Private addresses, such as `10.0.0.7`, have no limit. So name
+**every** web server in front of the app in `BESFORT_PROXIES`. For one that is missing there:
+
+- With a private address, the limits do not work at all.
+- With an address on the internet, everybody who comes through it counts as one visitor. Then one
+  person can use up the sign-ins of all.
+
+The containers of this guide have no IPv6 among themselves. Docker then may hand on everybody who
+comes over IPv6 with a private address of its own. The limits don't work for them, and the log has the
+address of Docker. We have not tried it. Without IPv6 on your server it cannot happen.
+
 | Variable | Value |
 |---|---|
 | `BESFORT_STAGE` | `prod` |
@@ -190,7 +203,7 @@ in the log. A network may hold only web servers, because the app believes everyb
 | `BESFORT_ENTRA_CLIENT_SECRET` | The client secret |
 | `BESFORT_ALLOWED_TENANT_IDS` | Your directory (tenant) id. Several: separate with commas |
 | `BESFORT_ADDR` | Listen address, default `:8080` |
-| `BESFORT_PROXIES` | Your web server, as an address, a network like `10.0.0.0/24` or a name, so that the log has the address of the visitor. Several: separate with commas. Without it the log has the address of the web server |
+| `BESFORT_PROXIES` | Your web server, as an address, a network like `10.0.0.0/24` or a name, so that the log and the limits use the address of the visitor. Several: separate with commas. Without it the log has the address of the web server |
 
 `BESFORT_INACTIVE_MENU` adds greyed-out entries that lead nowhere, behind "Not active" below the menu, for example
 `[{"name":"Example","text":"One sentence."}]`. At most 8, with 40 characters for a name and 120
@@ -246,3 +259,14 @@ This does not work with `BESFORT_DB_AUTH=azure`.
 
 `/healthz` says that the process runs. `/readyz` says that the database and the sign-in are
 ready too. Until then every page answers "starting".
+
+## What was tried
+
+Nobody has followed this guide from start to end on an empty server yet. Not tried: building and
+starting the containers together, a certificate from Let's Encrypt, and a sign-in with Microsoft on
+such a server.
+
+Tried without Docker, one part after the other: PostgreSQL 18 with the start script, the app behind
+Caddy with a test certificate, an update from an older version, a backup and its restore, and the two
+database roles. If a step doesn't work, please
+[open an issue](https://github.com/besfort-ai/besfort/issues).

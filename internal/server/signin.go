@@ -157,6 +157,10 @@ func (s *Server) startSignIn(w http.ResponseWriter, r *http.Request) {
 		s.problem(w, r, http.StatusNotFound, "Not found", "This sign-in method does not exist.")
 		return
 	}
+	if address := s.crowdAddress(r); address != "" && !s.crowd.signIn(address) {
+		s.tooMany(w, r)
+		return
+	}
 	ls := store.LoginState{Provider: p.ID(), Nonce: oauth2.GenerateVerifier(), Verifier: oauth2.GenerateVerifier(), Next: ownPage(r.PostFormValue("next"))}
 	state, err := s.store.SaveLoginState(r.Context(), ls)
 	if err != nil {

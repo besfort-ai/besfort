@@ -29,9 +29,9 @@ func (s *Server) clientRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+clientsPath, limited(s.pageLimit, s.clientList))
 	mux.HandleFunc("POST "+clientsPath+"/{id}/rename", limited(s.pageLimit, s.clientRename))
 	mux.HandleFunc("POST "+clientsPath+"/{id}/remove", limited(s.pageLimit, s.clientRemove))
-	mux.Handle(oauth.MCPPath, s.oauth.Protect(s.ai.Handler(caller, func(ctx context.Context, c gateway.Caller) (bool, error) {
+	mux.Handle(oauth.MCPPath, s.oauth.Protect(letIn(s.ai.Handler(caller, func(ctx context.Context, c gateway.Caller) (bool, error) {
 		return s.oauth.Connected(ctx, c.TenantID, c.ConnectionID)
-	})))
+	}))))
 }
 
 // caller is who asks through an AI client that was let in.

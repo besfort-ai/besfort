@@ -47,6 +47,7 @@ type Server struct {
 	order     []string
 	log       *slog.Logger
 	visitors  *visitors
+	crowd     *crowd
 	assets    views.Assets
 	static    http.Handler
 	version   string
@@ -71,6 +72,7 @@ func New(cfg config.Config, st Store, trail AuditLog, log *slog.Logger, version 
 		providers: map[string]auth.Provider{},
 		log:       log,
 		visitors:  newVisitors(cfg.Proxies),
+		crowd:     newCrowd(),
 		static:    http.StripPrefix("/static/", http.FileServerFS(sub)),
 		version:   version,
 
@@ -138,6 +140,7 @@ func (s *Server) Handler() http.Handler {
 	// and any cross-site form post, without tokens in every form.
 	cop := http.NewCrossOriginProtection()
 	h := s.smallForms(cop.Handler(mux))
+	h = s.fewAtOnce(h)
 	h = s.securityHeaders(h)
 	h = s.recoverer(h)
 	h = s.accessLog(h)

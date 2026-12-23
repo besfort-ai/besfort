@@ -1,12 +1,14 @@
 package oauth_test
 
 import (
+	"bufio"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"html"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -207,6 +209,24 @@ func TestThePagesOfAIClientsShowThePause(t *testing.T) {
 			if page := pat.page(path, nil); strings.Contains(page, "All AI access is paused.") != paused || !strings.Contains(page, "AI client") {
 				t.Errorf("paused %v: %s", paused, page)
 			}
+		}
+	}
+}
+
+// AI clients on the web ask for many people from few addresses, so what is let in does not count.
+func TestManyCallsFromOneAddress(t *testing.T) {
+	w := newWorld(t, nil)
+	token := w.signIn("pat@example.com").connect("Claude").Access
+	for i := range 101 {
+		c, err := net.Dial("tcp", strings.TrimPrefix(w.app, "http://"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = c.Close() })
+		fmt.Fprintf(c, "POST /mcp HTTP/1.1\r\nHost: x\r\nX-Forwarded-For: 192.0.2.1\r\nAuthorization: Bearer %s\r\nContent-Length: 9\r\nExpect: 100-continue\r\n\r\n", token)
+		// The server says so when it waits for the rest.
+		if line, err := bufio.NewReader(c).ReadString('\n'); err != nil || !strings.Contains(line, "100 Continue") {
+			t.Fatalf("request %d: %q %v", i+1, line, err)
 		}
 	}
 }

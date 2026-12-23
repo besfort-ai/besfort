@@ -119,7 +119,8 @@ func newWorld(t *testing.T, start starter) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv, err := server.New(config.Config{Stage: config.StageLocal, PublicURL: public, DevSignIn: true}, st, trail, log, "test", &auth.Dev{})
+	front := config.Proxies{Networks: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}} // so a test can say who the visitor is
+	srv, err := server.New(config.Config{Stage: config.StageLocal, PublicURL: public, DevSignIn: true, Proxies: front}, st, trail, log, "test", &auth.Dev{})
 	if err != nil {
 		t.Fatal(err)
 	}
