@@ -29,9 +29,12 @@ A connection lasts at most 30 days, then you sign in again. It ends earlier when
 signs out, or when a code or refresh token is used a second time, because then somebody else may
 have it.
 
+The page "AI clients" lists your connections. Rename or remove them there. Removing one ends its
+access at once. The owner sees and can remove the connections of everybody in the organization.
+
 Blocking somebody in Microsoft Entra stops new sign-ins, but does not end the connections they
-already have. Taking a whole directory out of `BESFORT_ALLOWED_TENANT_IDS` does: its clients are
-out as soon as the server runs with the new list.
+already have. Remove those on the page. Taking a whole directory out of `BESFORT_ALLOWED_TENANT_IDS`
+ends the access of all its clients, as soon as the server runs with the new list.
 
 Every sign-in is a connection of its own. Signing out in one client leaves the others alone.
 

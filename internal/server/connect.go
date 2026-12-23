@@ -21,6 +21,9 @@ func (s *Server) clientRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+oauth.AuthorizePath, limited(s.pageLimit, s.connectAnswer))
 	mux.HandleFunc("POST "+oauth.TokenPath, limited(s.pageLimit, s.oauth.Token))
 	mux.HandleFunc("POST "+oauth.RevokePath, limited(s.pageLimit, s.oauth.Revoke))
+	mux.HandleFunc("GET "+clientsPath, limited(s.pageLimit, s.clientList))
+	mux.HandleFunc("POST "+clientsPath+"/{id}/rename", limited(s.pageLimit, s.clientRename))
+	mux.HandleFunc("POST "+clientsPath+"/{id}/remove", limited(s.pageLimit, s.clientRemove))
 	mux.Handle(oauth.MCPPath, s.oauth.Protect(mcpserver.New(s.version)))
 }
 

@@ -149,7 +149,7 @@ func Connect(p Page, u User, c Client) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, " on my laptop\".</p><div class=\"mt-6 flex flex-col gap-3 sm:flex-row\"><button type=\"submit\" name=\"answer\" value=\"allow\" class=\"flex-1 rounded-xl bg-lime px-4 py-3 font-semibold text-ink hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line\">Allow</button> <button type=\"submit\" name=\"answer\" value=\"refuse\" class=\"flex-1 rounded-xl border border-line px-4 py-3 font-medium hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line\">Refuse</button></div></form></section>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, " on my laptop\". You can remove it at any time under \"AI clients\".</p><div class=\"mt-6 flex flex-col gap-3 sm:flex-row\"><button type=\"submit\" name=\"answer\" value=\"allow\" class=\"flex-1 rounded-xl bg-lime px-4 py-3 font-semibold text-ink hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line\">Allow</button> <button type=\"submit\" name=\"answer\" value=\"refuse\" class=\"flex-1 rounded-xl border border-line px-4 py-3 font-medium hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line\">Refuse</button></div></form></section>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

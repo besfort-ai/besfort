@@ -6,7 +6,7 @@ type Page struct {
 	Stage  string // local, dev, test, prod
 	Assets Assets
 
-	Section string // the entry of the menu this page belongs to: home, relay, audit
+	Section string // the entry of the menu this page belongs to: home, relay, clients, audit
 
 	Inactive []MenuEntry // greyed-out entries below the menu
 }
@@ -70,6 +70,7 @@ templ layout(p Page, user *User) {
 					<nav aria-label="Main" class="mx-auto flex max-w-6xl gap-1 px-4 pb-2">
 						@menuLink("/", "Home", p.Section == "home")
 						@menuLink("/relay", "Relay", p.Section == "relay")
+						@menuLink("/clients", "AI clients", p.Section == "clients")
 						@menuLink("/audit", "Audit trail", p.Section == "audit")
 					</nav>
 					if len(p.Inactive) > 0 {
