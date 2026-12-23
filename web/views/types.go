@@ -14,6 +14,7 @@ type User struct {
 	Role       string
 	TenantName string
 	NoAdmin    bool // the organization never had one
+	MayConnect bool // a relay; for admins
 }
 
 // Initials returns up to two letters for the avatar.

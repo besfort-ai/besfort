@@ -79,7 +79,7 @@ const (
 	Resumed           = "ai_resumed"
 )
 
-// Record is one stored call or change. The JSON names match the relay's audit file.
+// Record is one stored call or change. The relay's own audit file has other names for some of these.
 type Record struct {
 	Organization string          `json:"organization"`
 	Seq          int64           `json:"seq"`

@@ -30,6 +30,12 @@ func TestUsersPage(t *testing.T) {
 	bob := p.viewer(t)
 
 	// A viewer has no menu entry, no page and no way around it. Nor has another organization.
+	if _, page := p.get(t, &bob, "/"); strings.Contains(page, ">Connect a relay<") || !strings.Contains(page, "Only an admin can connect a relay.") {
+		t.Error("the start page offers a viewer to connect a relay")
+	}
+	if _, page := p.get(t, &p.alice, "/"); !strings.Contains(page, ">Connect a relay<") {
+		t.Error("the start page doesn't offer an admin to connect a relay")
+	}
 	if _, page := p.get(t, &bob, "/"); strings.Contains(page, `href="/users"`) {
 		t.Error("a viewer sees the menu entry")
 	}

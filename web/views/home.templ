@@ -18,7 +18,11 @@ templ Home(p Page, u User) {
 		<section class="mt-8 rounded-2xl border border-line bg-white p-6">
 			<h2 class="font-display text-lg font-semibold">Connect your IT</h2>
 			<p class="mt-2 max-w-2xl text-sm text-mute">The Besfort relay runs on your own network. It lets Claude or another AI assistant read your devices, and it cannot change them. Supported devices: FortiGate, with a review that points out risky rules.</p>
-			<a href="/relay" class="mt-4 inline-block rounded-xl border border-ink px-4 py-2 text-sm font-medium hover:bg-ink hover:text-white">Connect a relay</a>
+			if u.MayConnect {
+				<a href="/relay" class="mt-4 inline-block rounded-xl border border-ink px-4 py-2 text-sm font-medium hover:bg-ink hover:text-white">Connect a relay</a>
+			} else {
+				<p class="mt-4 text-sm text-mute">Only an admin can connect a relay.</p>
+			}
 		</section>
 		<section class="mt-5 rounded-2xl border border-line bg-white p-6">
 			<h2 class="font-display text-lg font-semibold">Your sign-in</h2>

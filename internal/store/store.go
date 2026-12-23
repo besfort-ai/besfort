@@ -110,9 +110,11 @@ func (s *Store) UpsertUser(ctx context.Context, id Identity) (User, error) {
 		name = NoName
 	}
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		// The update only returns the row. It must not touch a column of a key: that would lock out
+		// everybody who writes a record for this organization, and one of them can have the lock below.
 		err := tx.QueryRow(ctx, `
 			INSERT INTO tenants (name, idp, idp_tenant_id) VALUES ($1, $2, $3)
-			ON CONFLICT (idp, idp_tenant_id) DO UPDATE SET idp = EXCLUDED.idp
+			ON CONFLICT (idp, idp_tenant_id) DO UPDATE SET name = tenants.name
 			RETURNING id, name`, name, id.IdP, id.IdPTenantID).Scan(&u.TenantID, &u.TenantName)
 		if err != nil {
 			return fmt.Errorf("tenant: %w", err)

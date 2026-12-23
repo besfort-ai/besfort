@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -138,6 +139,38 @@ func TestWhoBecomesTheFirstAdmin(t *testing.T) {
 	all.Wait()
 	if n := admins.Load(); n != 1 {
 		t.Errorf("%d of 20 people who signed in at the same moment are admins", n)
+	}
+}
+
+// Somebody signs in while an admin changes a role. Neither may block the other for good.
+func TestSignInDuringAChangeOfPeople(t *testing.T) {
+	s := store.New(testPool(t))
+	u, err := s.UpsertUser(t.Context(), ident("acme", "ann"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	signedIn := make(chan error, 1)
+	err = s.InTenant(ctx, u.TenantID, func(tx pgx.Tx) error {
+		if err := store.LockPeople(ctx, tx, u.TenantID); err != nil {
+			return err
+		}
+		go func() { _, err := s.UpsertUser(ctx, ident("acme", "bob")); signedIn <- err }()
+		for waits := false; !waits; time.Sleep(10 * time.Millisecond) {
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks a JOIN pg_locks b USING (locktype, database, classid, objid, objsubid)
+				WHERE a.locktype = 'advisory' AND a.pid = pg_backend_pid() AND a.granted AND NOT b.granted)`).Scan(&waits); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(ctx, `SELECT 1 FROM tenants WHERE id = $1 FOR KEY SHARE`, u.TenantID) // as every new record does
+		return err
+	})
+	if err != nil {
+		t.Errorf("the change: %v", err)
+	}
+	if err := <-signedIn; err != nil {
+		t.Errorf("the sign-in: %v", err)
 	}
 }
 
