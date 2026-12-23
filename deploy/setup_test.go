@@ -150,11 +150,13 @@ func TestSetupSaysWhatIsWrong(t *testing.T) {
 		"secret with a quote": {answers("besfort.example.com", tenant, client, "it's"), nil, "a quote", !wrote},
 		"no Docker":           {good, func(s *server) { s.docker = "exit 1" }, "Docker with Compose is missing", wrote},
 		"Docker is off":       {good, func(s *server) { s.docker = `[ "$1" = compose ]` }, "does not answer", wrote},
+		"no right to Docker":  {good, func(s *server) { s.docker = `echo "permission denied" >&2; [ "$1" = compose ]` }, "may not use Docker yet", wrote},
 		"name in /etc/hosts":  {good, func(s *server) { s.hosts, s.dns = "203.0.113.7 STREAM x", "203.0.113.7 STREAM x" }, "leads to 203.0.113.7 because of its own settings", wrote},
 		"name of the server":  {good, func(s *server) { s.dns = "127.0.1.1 STREAM x" }, "leads to 127.0.1.1 because of its own settings", wrote},
 		"port 80 taken":       {good, func(s *server) { s.ports = "80" }, "Port 80 is in use", wrote},
 		"port 443 taken":      {good, func(s *server) { s.ports = "443" }, "Port 443 is in use", wrote},
 		"not in DNS":          {good, func(s *server) { s.dns = "" }, "has no address in DNS", wrote},
+		"Docker's address":    {good, func(s *server) { s.dns = "203.0.113.9 STREAM"; s.addresses += "\n3: docker0 inet 172.17.0.1/16" }, "this server has 203.0.113.7. Correct", wrote},
 		"a second record":     {good, func(s *server) { s.dns += "\n203.0.113.9 STREAM" }, "points to 203.0.113.9, and this server has 203.0.113.7", wrote},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -198,7 +200,7 @@ func TestSetupSaysWhatIsWrong(t *testing.T) {
 	t.Run("behind NAT", func(t *testing.T) {
 		s := newServer(t)
 		s.addresses = "2: eth0 inet 10.0.0.4/24 scope global eth0"
-		if ok, out := s.setup(t, good); ok || !strings.Contains(out, "--address-is-right") {
+		if ok, out := s.setup(t, good); ok || !strings.Contains(out, "If that is 203.0.113.7, run ./setup.sh --address-is-right") {
 			t.Error(out)
 		}
 		if ok, out := s.setup(t, "", "--address-is-right"); !ok {
@@ -304,11 +306,21 @@ func TestOnlyTheWebServerCanBeReached(t *testing.T) {
 			CapDrop     []string `json:"cap_drop"`
 			SecurityOpt []string `json:"security_opt"`
 			Networks    map[string]any
+			Logging     struct{ Options map[string]string }
+			Tmpfs       []string
 		}
 		Networks map[string]struct{ Internal bool }
 	}
 	if err := json.Unmarshal(out, &config); err != nil {
 		t.Fatal(err)
+	}
+	for name, service := range config.Services {
+		if service.Logging.Options["max-size"] == "" {
+			t.Errorf("the log of %s grows until the disk is full", name)
+		}
+		if name == "roles" && !slices.Contains(service.Tmpfs, "/var/lib/postgresql") {
+			t.Error("each start leaves an empty volume behind")
+		}
 	}
 	for service, before := range map[string]string{"app": "migrate", "migrate": "roles"} {
 		if config.Services[service].DependsOn[before].Condition != "service_completed_successfully" {

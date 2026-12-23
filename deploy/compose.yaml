@@ -2,9 +2,15 @@
 # ./setup.sh writes the settings into .env next to this file.
 name: besfort-server # not the name of the setup for your own computer
 
+# The logs hold the addresses of visitors, and without a limit they grow until the disk is full.
+x-log: &log
+  driver: json-file
+  options: {max-size: 10m, max-file: "3"}
+
 services:
   # Gets the certificate by itself and renews it. The only part that can be reached from outside.
   web:
+    logging: *log
     image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     environment:
       BESFORT_ADDRESS: ${BESFORT_ADDRESS:?run ./setup.sh first}
@@ -20,6 +26,7 @@ services:
     restart: unless-stopped
 
   app:
+    logging: *log
     build: ..
     environment: &settings
       # Fixed here, so nothing in .env can turn on the sign-in for local runs.
@@ -43,6 +50,7 @@ services:
   # Brings the tables up to date before the app starts, and ends. Only this part knows the password
   # of the role that owns them, so the app cannot take the protection off the audit trail.
   migrate:
+    logging: *log
     build: ..
     command: ["migrate"]
     environment:
@@ -59,6 +67,7 @@ services:
 
   # Makes the roles of the database if they are missing, and ends.
   roles:
+    logging: *log
     image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     entrypoint: ["sh", "/database.sh"]
     environment:
@@ -67,6 +76,7 @@ services:
       BESFORT_DB_PASSWORD: ${BESFORT_DB_PASSWORD}
       BESFORT_DB_APP_PASSWORD: ${BESFORT_DB_APP_PASSWORD}
     volumes: ["./database.sh:/database.sh:ro"]
+    tmpfs: [/var/lib/postgresql] # otherwise the image leaves an empty volume behind each time
     user: postgres
     read_only: true
     cap_drop: [ALL]
@@ -78,6 +88,7 @@ services:
     restart: "no"
 
   db:
+    logging: *log
     image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     environment:
       POSTGRES_PASSWORD: ${BESFORT_DB_ADMIN_PASSWORD}

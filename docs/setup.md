@@ -2,25 +2,41 @@
 
 From an empty Linux server to a signed-in portal with HTTPS. Besfort runs in three containers:
 the app, PostgreSQL and a small web server ([Caddy](https://caddyserver.com)) that gets the
-certificate by itself. Two more prepare the database at every start, and end.
+certificate by itself. Two more prepare the database at every `docker compose up`, and end. When the
+server restarts, Besfort comes back by itself.
 
 ## What you need
 
 - A Linux server with a public address, 2 GB of memory and 10 GB of free disk space. Ports 80 and
   443 have to be reachable from the internet, because the certificate comes from Let's Encrypt.
+  Cloud providers often have a firewall of their own, where you open them.
 - A name for it, like `besfort.example.com`, with a DNS record that points to the server.
-- [Docker](https://docs.docker.com/engine/install/) with Compose, and Git.
+- [Docker Engine](https://docs.docker.com/engine/install/) with Compose, and Git. On Ubuntu and Debian
+  take the way "Install using the `apt` repository". You don't need Docker Desktop. Then let your
+  account use Docker, sign out of the server and in again. All commands here work without `sudo` then:
+
+  ```sh
+  sudo usermod -aG docker $USER
+  ```
+
+  Whoever is in this group can do everything on the server, like an administrator.
 - An admin of your Microsoft Entra directory.
 
 ## 1. Register the app in Microsoft Entra
 
-1. Entra admin center > App registrations > New registration. Accounts: any Entra ID directory
-   (multitenant). Besfort signs people in at Microsoft's address for all directories, and that does not
-   work with "this directory only". It still lets in only the directory that you enter in step 2.
-2. Redirect URI, type Web: `https://<your address>/auth/callback/microsoft`
-3. API permissions: `openid`, `profile`, `email` (Microsoft Graph, delegated). Grant consent.
-4. Manifest: ask for the `amr` claim. It tells Besfort that MFA was used. Without it
-   nobody can sign in.
+1. Entra admin center > App registrations > New registration. Your people see the name when they sign
+   in, so choose one they know, like "Besfort". Accounts: any Entra ID directory (multitenant). Besfort
+   signs people in at Microsoft's address for all directories, and that does not work with "this
+   directory only". It still lets in only the directory whose ID you give to `setup.sh` later.
+2. Redirect URI, type Web: `https://<your address>/auth/callback/microsoft`. Leave the boxes for
+   access tokens and ID tokens off.
+3. API permissions: `openid`, `profile`, `email` (Microsoft Graph, delegated). Then click "Grant admin
+   consent". You need the role Cloud Application Administrator or a higher one for it. `User.Read` can be
+   there already. Besfort does not use it.
+4. Manage > Manifest: ask for the `amr` claim. It tells Besfort that MFA was used. Without it
+   nobody can sign in. If the text has a line with `optionalClaims` already, put this in its place, and
+   keep other entries that stand in it. If not, put it directly behind the first `{` of the text. Behind the
+   last `}` of this block there has to be a comma when another entry follows. Then save.
 
    ```json
    "optionalClaims": {
@@ -29,13 +45,18 @@ certificate by itself. Two more prepare the database at every start, and end.
    ```
 
 5. Certificates & secrets: create a client secret. Copy its **Value**, not its ID. Microsoft
-   shows it only once.
+   shows it only once. Microsoft lets it run out after the time you choose there, two years at most. Put
+   the day into your calendar: from then on nobody can sign in, until you [renew it](#renew-the-secret).
 
 You should have three things now: the directory (tenant) ID and the application (client) ID from
 the overview page, and the value of the secret.
 
 Besfort asks Microsoft for MFA at every sign-in and refuses a sign-in without it. So your
-people need a passkey or the Microsoft Authenticator app before they start.
+people need a passkey or the Microsoft Authenticator app before they start. They set it up at
+[aka.ms/mysecurityinfo](https://aka.ms/mysecurityinfo).
+
+Everybody in your directory can sign in to Besfort, as Viewer. To choose who may, switch on "Assignment
+required" for the app under Enterprise applications > Properties, and add the people there.
 
 ## 2. Prepare the server
 
@@ -49,10 +70,12 @@ It asks for the address and the three things from step 1. Then it makes the pass
 database, writes everything to `.env`, which only you can read, and checks the server.
 
 You should see `Everything is ready`. Otherwise it says what is wrong. Correct that and run it
-again: it keeps `.env` and only checks. Most cloud servers have a private address behind a public
-one. Then it asks you to compare the address yourself and to run `./setup.sh --address-is-right`.
+again: it keeps `.env` and only checks. Most cloud servers know only their private address. Then it
+asks you to compare: look up the public address of the server at your provider. When it is the one that
+`setup.sh` shows, run `./setup.sh --address-is-right`.
 
-Keep a copy of `.env` in a safe place.
+Keep a copy of `.env` in a safe place, for example your password manager. It holds the client secret and
+the passwords of the database, and everybody who has the file can read them.
 
 All commands below run in this folder, `besfort/deploy`. The `compose.yaml` one folder up is for
 trying Besfort on your own computer.
@@ -63,15 +86,22 @@ trying Besfort on your own computer.
 docker compose up -d --build
 ```
 
-The first time this builds the app from the source and takes a few minutes. Then open
-`https://<your address>/readyz`.
+The first time this builds the app from the source and takes a few minutes. Wait until the command
+ends. Before that the browser shows an error. Then open `https://<your address>/readyz`.
 
-You should see `ready`. A page that says "starting" is fine in the first minute. If it stays, or if
-the browser shows an error, look here:
+You should see `ready`, or "starting" for a moment. If it does not come within a minute, look here:
 
 ```sh
 docker compose logs --tail 50 app web roles migrate
 ```
+
+Some lines are normal: `lookup app` and `not ready yet` are from the first seconds, before every part was
+there. Soon you also see strangers who ask for addresses like `/.env`. Every server on the internet gets
+those, and Besfort has nothing there.
+
+The log says which address on the internet asked for which page and when, so it is personal data. Docker keeps
+at most 30 MB for each part and removes the oldest lines first. When an update or a restore replaces a
+part, its log is gone.
 
 Run only one copy of the app for a database. The compose file starts one. A relay is connected to
 one copy, and another one could not reach it.
@@ -81,7 +111,7 @@ one copy, and another one could not reach it.
 Open `https://<your address>` and choose "Sign in with Microsoft".
 
 **Sign in yourself first.** The first person becomes Admin, everyone after that Viewer. You should
-see "You are Admin".
+see "You are Admin". If somebody was faster, they can make you an admin on the page "Users".
 
 | | Admin | Viewer |
 |---|---|---|
@@ -131,51 +161,105 @@ The page "AI clients" shows the address to add to your AI client.
 (umask 077; docker compose exec -T db pg_dump -U postgres -Fc besfort > besfort-$(date +%F-%H%M).dump)
 ```
 
-You should get a file like `besfort-2027-01-15-1830.dump` that is not empty. It holds the names and
-email addresses of your people, which AI clients they connected, and the records of AI calls, so store it like
-other personal data, and not only on this server. Keep your copy of `.env` with it.
+You should get a file like `besfort-2027-01-15-1830.dump`. Check that it can be read to the end:
+
+```sh
+backup=besfort-2027-01-15-1830.dump # the name of your file
+docker compose exec -T db pg_restore -f /dev/null < "$backup" && echo "The backup can be read"
+```
+
+The file holds the names and email addresses of your people, which AI clients they connected, and the
+records of AI calls, so store it like other personal data, and not only on this server. To fetch it, run
+`scp <server>:besfort/deploy/<file> .` on your computer. Keep your copy of `.env` with it, and note how many
+records the [check below](#restore) counts.
+
+Do this before every update, and as often as you need: a restore loses everything after the last backup.
 
 ## Restore
 
-On a new server do step 2 first. This **deletes** what Besfort has on this server now. Run it in the
-folder `besfort/deploy`, with the name of your backup:
+On a new server, get everything from "What you need" and clone Besfort as in step 2. Put your copy of `.env`
+and the backup into the folder `besfort/deploy`, and then run `./setup.sh`. It keeps the settings in `.env`.
+
+This **deletes** what Besfort has on this server now. Is there anything in it that you need? Then make a new
+backup first. Besfort is away until the block ends. In the folder `besfort/deploy`:
 
 ```sh
-docker compose down
-docker volume rm -f besfort-server_database
-docker compose run --rm roles
-docker compose exec -T db pg_restore -U postgres -d besfort --exit-on-error < besfort-2027-01-15-1830.dump
-docker compose up -d --build
+backup=besfort-2027-01-15-1830.dump # the name of the file you want back
+docker compose run --rm -T --no-deps --entrypoint pg_restore roles -f /dev/null < "$backup" &&
+  docker compose down &&
+  docker volume rm -f besfort-server_database &&
+  docker compose run --rm -T roles &&
+  docker compose exec -T db pg_restore -U postgres -d besfort --exit-on-error < "$backup" &&
+  docker compose up -d --build
 ```
 
-You should see `ready` at `/readyz` again, and your audit trail after signing in. To check that
-nobody changed the [records of AI calls](audit.md):
+The first command reads the backup to the end. If it cannot, nothing is deleted. If a later step fails, the
+block stops there and Besfort stays off. Don't start it then: the database can be empty, and the first person
+who signs in would become Admin. Correct the reason and run the whole block again.
+
+You should see `ready` at `/readyz` again. Then check the [records of AI calls](audit.md):
 
 ```sh
 docker compose exec app /besfort-server audit verify
 ```
 
-People and AI clients that somebody removed after the backup was made are back too, and roles are as
-they were then. Look through the pages "Users" and "AI clients" and remove what should not have access.
+It should say `ok` and as many records as at the time of the backup. Besfort deletes records older than 7
+days right after the start, so with an old backup there are fewer. The guide about records says
+[what the check cannot notice](audit.md#what-it-does-not-protect-against).
+
+Everything is as it was at the time of the backup. People and AI clients that somebody removed later are
+back, roles are the old ones, and whoever was signed in then still is, for up to 8 hours after they signed in.
+Look through the pages "Users" and "AI clients" and remove what should not have access.
 
 ## Update
 
-Make a backup first. A newer version can change the database. An older one then does not start: `docker
-compose up` ends with an error, no page opens, and `docker compose logs migrate` says why. To go back,
-check out the old version and restore the backup as its own guide says. **Never start a version from
-before 24 December 2026 with a newer database.** It does not notice, and it can let people in again who
-were removed. In the folder `besfort/deploy`:
+[Make a backup](#back-up) first. Then write down the version you have now, in case you want to go back:
 
 ```sh
-git pull
-./setup.sh
-docker compose up -d --build
-docker compose restart web # it reads its settings only at the start
+git log -1 --format='%h from %cs'
 ```
 
-`setup.sh` adds a setting that the new version needs. If it says so, keep a new copy of `.env`. If you
-needed `--address-is-right` in step 2, add it here too. You should see `ready` at `/readyz`. Everything
-is still there, and nobody has to do anything.
+In the folder `besfort/deploy`, with `--address-is-right` behind `./setup.sh` if you needed it in step 2:
+
+```sh
+git pull &&
+  ./setup.sh &&
+  docker compose up -d --build &&
+  docker compose restart web # it reads its settings only at the start
+```
+
+This takes a few minutes. Besfort stays there while the new version is built, and is away for some seconds at
+the end. You should see `ready` at `/readyz`. Everything is still there, and nobody has to sign in again. The
+role that was called "Owner" is now "Admin".
+
+`setup.sh` adds a setting that the new version needs. If it says so, keep a new copy of `.env`.
+
+Each update leaves files of the build behind. When the disk gets full, `docker builder prune` deletes them.
+
+**To go back**, run `git checkout` with the version you wrote down, and restore the backup from before the
+update as the guide of that version says. Before the next update, run `git switch main`. A newer version can
+change the database, and an older one then does not start: `docker compose up` ends with an error, no page
+opens, and `docker compose logs migrate` says why. **Never start a version from before 24 December 2026 with
+a newer database.** It does not notice, and it can let people in again who were removed.
+
+## Renew the secret
+
+The client secret from step 1 runs out. Then nobody can sign in: the page says "Sign-in failed. Try
+again.", and `docker compose logs app` shows `invalid_client`. `/readyz` still says `ready`. Whoever is signed
+in stays so for the rest of their 8 hours. You can renew it before that day. Besfort is away for a few seconds:
+
+1. In the app registration, Certificates & secrets: create a new secret and copy its **Value**.
+2. In the folder `besfort/deploy`, open `.env` in an editor and put the value between the quotes behind
+   `BESFORT_ENTRA_CLIENT_SECRET=`. Keep a new copy of the file.
+3. Check it and start the app with it:
+
+   ```sh
+   ./setup.sh
+   docker compose up -d
+   ```
+
+Sign in once yourself. Then delete the old secret in the app registration. If you needed
+`--address-is-right` in step 2, add it here too.
 
 ## Remove
 
@@ -186,7 +270,9 @@ docker compose down --volumes --rmi all
 rm .env
 ```
 
-Delete the app registration in Microsoft Entra as well.
+Your backups in this folder stay, and they hold names and email addresses. Delete them and your copies of
+`.env` too when you no longer need them. `docker builder prune` deletes what is left of the build. Delete
+the app registration in Microsoft Entra as well.
 
 ## All settings of the app
 
@@ -280,11 +366,11 @@ ready too. Until then every page answers "starting".
 
 ## What was tried
 
-Nobody has followed this guide from start to end on an empty server yet. Not tried: building and
-starting the containers together, a certificate from Let's Encrypt, and a sign-in with Microsoft on
-such a server.
+On 23 December 2026 an AI assistant that knew only this guide followed it on an empty server in the cloud,
+with Ubuntu 26.04 and 2 GB of memory. The app registration was there already. Tried: Docker, setup,
+certificate, sign-in with Microsoft, a relay with a simulated FortiGate, a question from Claude Code,
+backup, restore, a restart of the server, an update from an older version, the removal, and a change of the
+client secret. Installing Docker and starting Besfort took about 5 minutes. What it found is corrected here.
 
-Tried without Docker, one part after the other: PostgreSQL 18 with the start script, the app behind
-Caddy with a test certificate, an update from an older version, a backup and its restore, and the two
-database roles. If a step doesn't work, please
-[open an issue](https://github.com/besfort-ai/besfort/issues).
+Not tried: a restore on another server, going back to an older version, and a server with IPv6. If a step
+doesn't work, please [open an issue](https://github.com/besfort-ai/besfort/issues).
