@@ -4,6 +4,9 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/jackc/pgx/v5"
+
+	"github.com/besfort-ai/besfort/internal/audit"
 	"github.com/besfort-ai/besfort/internal/oauth"
 	"github.com/besfort-ai/besfort/internal/store"
 	"github.com/besfort-ai/besfort/web/views"
@@ -47,7 +50,11 @@ func (s *Server) clientRename(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) clientRemove(w http.ResponseWriter, r *http.Request) {
 	s.clientChange(w, r, "removed", func(u store.User, id string) error {
-		return s.oauth.Remove(r.Context(), u, id)
+		return s.oauth.Remove(r.Context(), u, id, func(tx pgx.Tx, name, person string) error {
+			return s.audit.AppendChange(r.Context(), tx, u.TenantID, audit.Change{
+				UserID: u.ID, User: u.DisplayName, Role: u.Role, What: audit.ClientRemoved, TargetID: id, Target: name, Of: person,
+			})
+		})
 	})
 }
 

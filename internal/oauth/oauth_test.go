@@ -45,7 +45,8 @@ import (
 type world struct {
 	t        *testing.T
 	pool     *pgxpool.Pool
-	app      string // address of the server
+	owner    *pgxpool.Pool // with the role that owns the tables
+	app      string        // address of the server
 	oauth    *oauth.Server
 	clientID string
 	site     *http.ServeMux // the website of the client
@@ -76,7 +77,8 @@ type starter func(context.Context, *url.URL, oauth.Database, *slog.Logger) (*oau
 // newWorld builds it. start is nil for a server that may reach the test's own website.
 func newWorld(t *testing.T, start starter) *world {
 	t.Helper()
-	w := &world{t: t, pool: dbtest.Pool(t), site: http.NewServeMux(), log: &lockedBuffer{}}
+	pool, owner := dbtest.Pools(t)
+	w := &world{t: t, pool: pool, owner: owner, site: http.NewServeMux(), log: &lockedBuffer{}}
 
 	site := httptest.NewUnstartedServer(w.site)
 	site.Config.ErrorLog = slog.NewLogLogger(slog.DiscardHandler, 0)
@@ -113,7 +115,7 @@ func newWorld(t *testing.T, start starter) *world {
 		t.Fatal(err)
 	}
 	trail := audit.New(st)
-	hub, err := relays.New(t.Context(), st, w.app, log)
+	hub, err := relays.New(t.Context(), st, trail, w.app, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +178,8 @@ func (w *world) finishSignIn(p *person, address, email string) string {
 	}
 	res.Body.Close()
 	q := res.Request.URL.Query()
-	res, err = p.http.PostForm(w.app+"/dev/signin", url.Values{"state": q["state"], "nonce": q["nonce"], "email": {email}, "name": {"Pat"}})
+	name, _, _ := strings.Cut(email, "@")
+	res, err = p.http.PostForm(w.app+"/dev/signin", url.Values{"state": q["state"], "nonce": q["nonce"], "email": {email}, "name": {name}})
 	if err != nil {
 		w.t.Fatal(err)
 	}

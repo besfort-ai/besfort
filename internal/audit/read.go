@@ -21,7 +21,8 @@ type Filter struct {
 	UserID   string
 	Device   string
 	Tool     string
-	Decision string
+	Decision string    // of a call, so changes are left out
+	Kind     string    // "calls" or "changes"
 	Search   string    // part of a tool or device name, upper and lower case are the same
 	Day      time.Time // the start of a day in UTC
 	Before   int64     // only records with a smaller number, for the next page
@@ -43,12 +44,12 @@ const recent = `tenant_id = $1 AND time >= now() - interval '7 days'`
 // A time without end only gets there past the triggers. The check of the chain reports it.
 const readColumns = `tenant_id::text, seq, CASE WHEN isfinite(time) THEN time ELSE 'epoch' END, user_id, user_name,
 	client, relay, device, tool, args, decision, reason, outcome, duration_ms, result_bytes, result_sha256, prev_hash, hash,
-	connection_id, role, access, relay_version`
+	connection_id, role, access, relay_version, change, target_id, target`
 
 func scanRecord(row pgx.CollectableRow) (r Record, err error) {
 	err = row.Scan(&r.Organization, &r.Seq, &r.Time, &r.UserID, &r.User, &r.Client, &r.Relay, &r.Device, &r.Tool, &r.Args,
 		&r.Decision, &r.Reason, &r.Outcome, &r.DurationMS, &r.ResultBytes, &r.ResultSHA256, &r.PrevHash, &r.Hash,
-		&r.ConnectionID, &r.Role, &r.Access, &r.RelayVersion)
+		&r.ConnectionID, &r.Role, &r.Access, &r.RelayVersion, &r.Change, &r.TargetID, &r.Target)
 	r.Time = r.Time.UTC()
 	return r, err
 }
@@ -64,12 +65,13 @@ func (l *Log) List(ctx context.Context, tenantID string, f Filter) (records []Re
 		rows, err := tx.Query(ctx, `SELECT `+readColumns+` FROM audit_records
 			 WHERE `+recent+`
 			   AND ($2 = '' OR user_id = $2) AND ($3 = '' OR device = $3) AND ($4 = '' OR tool = $4)
-			   AND ($5 = '' OR decision = $5)
+			   AND ($5 = '' OR decision = $5 AND change = '')
 			   AND ($6 = '' OR strpos(lower(tool), lower($6)) > 0 OR strpos(lower(device), lower($6)) > 0)
+			   AND ($11 = '' OR (change = '') = ($11 = 'calls'))
 			   AND ($7::timestamptz IS NULL OR time >= $7 AND time < $8)
 			   AND ($9::bigint = 0 OR seq < $9)
 			 ORDER BY seq DESC LIMIT $10`,
-			tenantID, f.UserID, f.Device, f.Tool, f.Decision, f.Search, from, to, f.Before, PageSize+1)
+			tenantID, f.UserID, f.Device, f.Tool, f.Decision, f.Search, from, to, f.Before, PageSize+1, f.Kind)
 		if err != nil {
 			return err
 		}

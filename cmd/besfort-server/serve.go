@@ -256,7 +256,7 @@ func (a *app) prepare(ctx context.Context) (http.Handler, error) {
 		return nil, err
 	}
 	// ctx ends first when the process stops, so every relay connects to its successor soon.
-	hub, err := relays.New(ctx, store.New(a.pool), a.cfg.PublicURL.String(), a.log)
+	hub, err := relays.New(ctx, store.New(a.pool), trail, a.cfg.PublicURL.String(), a.log)
 	if err != nil {
 		return nil, err
 	}

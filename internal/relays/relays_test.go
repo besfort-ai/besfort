@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,18 +14,21 @@ import (
 
 	"github.com/besfort-ai/relay/pkg/link"
 
+	"github.com/besfort-ai/besfort/internal/audit"
 	"github.com/besfort-ai/besfort/internal/dbtest"
 	"github.com/besfort-ai/besfort/internal/store"
 )
 
 // tooLate disconnects a relay right after its key was looked up.
-type tooLate struct{ *Hub }
+type tooLate struct {
+	*Hub
+	by store.User
+}
 
 func (d tooLate) Key(ctx context.Context, relay string) (ed25519.PublicKey, error) {
 	key, err := d.Hub.Key(ctx, relay)
-	tenantID, _, _ := split(relay)
 	if err == nil {
-		err = d.Disconnect(ctx, tenantID)
+		err = d.Disconnect(ctx, d.by)
 	}
 	return key, err
 }
@@ -38,16 +42,23 @@ func TestDisconnectWhileARelayConnects(t *testing.T) {
 	}
 	ts := httptest.NewUnstartedServer(nil)
 	address := "http://" + ts.Listener.Addr().String()
-	hub, err := New(t.Context(), s, address, slog.New(slog.DiscardHandler))
+	hub, err := New(t.Context(), s, audit.New(s), address, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ts.Config.Handler, err = (&link.Server{Address: address, Directory: tooLate{hub}, Connected: hub.connected}).Handler(); err != nil {
+	if ts.Config.Handler, err = (&link.Server{Address: address, Directory: tooLate{hub, u}, Connected: hub.connected}).Handler(); err != nil {
 		t.Fatal(err)
 	}
 	ts.Start()
 	defer ts.Close()
-	code, err := hub.NewCode(t.Context(), u.TenantID)
+	b, err := s.UpsertUser(t.Context(), store.Identity{IdP: "dev", IdPTenantID: "acme", Subject: "b", Name: "b", TenantName: "acme"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := hub.NewCode(t.Context(), b); err != nil {
+		t.Fatal(err)
+	}
+	code, err := hub.NewCode(t.Context(), u) // takes the place of the first, so the record names a
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,6 +72,11 @@ func TestDisconnectWhileARelayConnects(t *testing.T) {
 	if err := r.Connect(ctx); !errors.Is(err, link.ErrUnknownRelay) {
 		t.Errorf("the relay stayed: %v", err)
 	}
+	changes, _, err := hub.trail.List(ctx, u.TenantID, audit.Filter{Kind: "changes"})
+	if err != nil || len(changes) != 2 || changes[0].Change != audit.RelayDisconnected || changes[0].Target != "office" || changes[0].User != "a" || changes[1].Change != audit.RelayConnected || changes[1].Target != "office" || changes[0].UserID != u.ID || changes[1].UserID != u.ID || changes[1].User != "a" ||
+		changes[0].Role != u.Role || changes[1].Role != u.Role || !strings.Contains(id, changes[1].TargetID) || changes[0].TargetID != changes[1].TargetID || changes[1].TargetID == "" {
+		t.Errorf("the records: %+v %v", changes, err)
+	}
 }
 
 // A healthy connection stays "connected", because it is written down again and again.
@@ -72,7 +88,7 @@ func TestSignOfLife(t *testing.T) {
 	}
 	ts := httptest.NewUnstartedServer(nil)
 	address := "http://" + ts.Listener.Addr().String()
-	hub, err := New(t.Context(), s, address, slog.New(slog.DiscardHandler))
+	hub, err := New(t.Context(), s, audit.New(s), address, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +96,7 @@ func TestSignOfLife(t *testing.T) {
 	ts.Config.Handler = hub
 	ts.Start()
 	defer ts.Close()
-	code, err := hub.NewCode(t.Context(), u.TenantID)
+	code, err := hub.NewCode(t.Context(), u)
 	if err != nil {
 		t.Fatal(err)
 	}

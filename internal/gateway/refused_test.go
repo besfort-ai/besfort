@@ -49,6 +49,7 @@ func TestManyRefusedCalls(t *testing.T) {
 
 // brokenTrail stands for the audit trail. It keeps the reasons, unless the database is away.
 type brokenTrail struct {
+	Trail
 	mu      sync.Mutex
 	slow    time.Duration
 	away    bool

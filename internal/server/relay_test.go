@@ -40,7 +40,7 @@ func (p *portal) startRelays(t *testing.T) (hub *relays.Hub, stop func()) {
 	public, _ := url.Parse(p.url)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ctx, cancel := context.WithCancel(context.Background())
-	if hub, err = relays.New(ctx, p.st, p.url, log); err != nil {
+	if hub, err = relays.New(ctx, p.st, p.trail.Log, p.url, log); err != nil {
 		t.Fatal(err)
 	}
 	if p.srv, err = New(config.Config{Stage: config.StageLocal, PublicURL: public}, p.st, p.trail, log, "test"); err != nil {
@@ -234,7 +234,7 @@ func TestACodeWorksOnceForOneOrganization(t *testing.T) {
 
 	// A code that was not used yet must not bring a relay back after "Disconnect".
 	code = p.code(t, p.alice)
-	if err := hub.Disconnect(t.Context(), p.alice.TenantID); err != nil {
+	if err := hub.Disconnect(t.Context(), p.alice); err != nil {
 		t.Fatal(err)
 	}
 	refused("a code from before the disconnect", code)

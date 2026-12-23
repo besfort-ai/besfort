@@ -58,7 +58,24 @@ type Call struct {
 	Result       []byte // only its size and SHA-256 are stored; nil when there is none
 }
 
-// Record is one stored call. The JSON names match the relay's audit file.
+// Change is what a person changed in Besfort. AppendChange turns it into a record.
+type Change struct {
+	UserID, User, Role string // who did it
+	What               string // one of the changes below
+	TargetID, Target   string // what it was done to
+	Of                 string // the person it belongs to, if any
+}
+
+// Changes by people.
+const (
+	ClientRemoved     = "client_removed"
+	RelayConnected    = "relay_connected"
+	RelayDisconnected = "relay_disconnected"
+	Paused            = "ai_paused"
+	Resumed           = "ai_resumed"
+)
+
+// Record is one stored call or change. The JSON names match the relay's audit file.
 type Record struct {
 	Organization string          `json:"organization"`
 	Seq          int64           `json:"seq"`
@@ -73,6 +90,9 @@ type Record struct {
 	Device       string          `json:"device,omitempty"`
 	Tool         string          `json:"tool"`
 	Access       string          `json:"access,omitempty"`
+	Change       string          `json:"change,omitempty"` // empty for a call
+	TargetID     string          `json:"target_id,omitempty"`
+	Target       string          `json:"target,omitempty"`
 	Args         json.RawMessage `json:"args,omitempty"`
 	Decision     string          `json:"decision"`
 	Reason       string          `json:"reason,omitempty"`
@@ -87,7 +107,7 @@ type Record struct {
 // columns are in the order that fields returns.
 const columns = `tenant_id, seq, time, user_id, user_name, client, relay, device, tool, args,
 	decision, reason, outcome, duration_ms, result_bytes, result_sha256, prev_hash, hash,
-	connection_id, role, access, relay_version`
+	connection_id, role, access, relay_version, change, target_id, target`
 
 // Log writes and checks records.
 type Log struct {
@@ -131,36 +151,60 @@ func (l *Log) Append(ctx context.Context, tenantID string, c Call) (Record, erro
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), writeTimeout)
 	defer cancel()
-	err := l.store.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO audit_chains (tenant_id) VALUES ($1) ON CONFLICT DO NOTHING`, tenantID); err != nil {
-			return err
-		}
-		// The lock queues writers of one organization until this record is stored.
-		// The id comes back as the database writes it, because the hash covers it.
-		err := tx.QueryRow(ctx, `SELECT tenant_id, last_seq + 1, last_hash FROM audit_chains WHERE tenant_id = $1 FOR UPDATE`,
-			tenantID).Scan(&r.Organization, &r.Seq, &r.PrevHash)
-		if err != nil {
-			return err
-		}
-		// The database's clock, because the clean-up goes by it too.
-		if err := tx.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&r.Time); err != nil {
-			return err
-		}
-		r.Time = r.Time.Add(-l.age).UTC().Truncate(time.Millisecond)
-		if r.Hash, err = r.sum(); err != nil {
-			return err
-		}
-		_, err = tx.Exec(ctx, `INSERT INTO audit_records (`+columns+`)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)`,
-			r.Organization, r.Seq, r.Time, r.UserID, r.User, r.Client, r.Relay, r.Device, r.Tool, r.Args,
-			r.Decision, r.Reason, r.Outcome, r.DurationMS, r.ResultBytes, r.ResultSHA256, r.PrevHash, r.Hash,
-			r.ConnectionID, r.Role, r.Access, r.RelayVersion)
-		return err
-	})
+	err := l.store.InTenant(ctx, tenantID, func(tx pgx.Tx) error { return l.append(ctx, tx, tenantID, &r) })
 	if err != nil {
 		return Record{}, fmt.Errorf("audit: record not written: %w", err)
 	}
 	return r, nil
+}
+
+// AppendChange stores one change by a person. tx is the transaction that makes the change and
+// comes from Store.InTenant, so there is never one without the other. Call it last: other
+// writers of this organization wait until tx ends.
+func (l *Log) AppendChange(ctx context.Context, tx pgx.Tx, tenantID string, c Change) error {
+	if c.UserID == "" || c.What == "" {
+		return errors.New("audit: a record needs a person and a change")
+	}
+	target := hideSecrets(c.Target)
+	if c.Of != "" {
+		target += " of " + c.Of
+	}
+	r := Record{
+		UserID: clean(c.UserID), User: clean(c.User), Role: clean(c.Role), Change: c.What, TargetID: clean(c.TargetID),
+		Target: clean(target), Decision: Allowed, Outcome: OK,
+	}
+	if err := l.append(ctx, tx, tenantID, &r); err != nil {
+		return fmt.Errorf("audit: record not written: %w", err)
+	}
+	return nil
+}
+
+// append puts r at the end of the chain.
+func (l *Log) append(ctx context.Context, tx pgx.Tx, tenantID string, r *Record) error {
+	if _, err := tx.Exec(ctx, `INSERT INTO audit_chains (tenant_id) VALUES ($1) ON CONFLICT DO NOTHING`, tenantID); err != nil {
+		return err
+	}
+	// The lock queues writers of one organization until this record is stored.
+	// The id comes back as the database writes it, because the hash covers it.
+	err := tx.QueryRow(ctx, `SELECT tenant_id, last_seq + 1, last_hash FROM audit_chains WHERE tenant_id = $1 FOR UPDATE`,
+		tenantID).Scan(&r.Organization, &r.Seq, &r.PrevHash)
+	if err != nil {
+		return err
+	}
+	// The database's clock, because the clean-up goes by it too.
+	if err := tx.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&r.Time); err != nil {
+		return err
+	}
+	r.Time = r.Time.Add(-l.age).UTC().Truncate(time.Millisecond)
+	if r.Hash, err = r.sum(); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO audit_records (`+columns+`)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)`,
+		r.Organization, r.Seq, r.Time, r.UserID, r.User, r.Client, r.Relay, r.Device, r.Tool, r.Args,
+		r.Decision, r.Reason, r.Outcome, r.DurationMS, r.ResultBytes, r.ResultSHA256, r.PrevHash, r.Hash,
+		r.ConnectionID, r.Role, r.Access, r.RelayVersion, r.Change, r.TargetID, r.Target)
+	return err
 }
 
 func (r Record) sum() (string, error) {
@@ -215,7 +259,8 @@ func (l *Log) Verify(ctx context.Context, tenantID string) (int64, error) {
 			       coalesce(r.decision, ''), coalesce(r.reason, ''), coalesce(r.outcome, ''),
 			       coalesce(r.duration_ms, 0), coalesce(r.result_bytes, 0),
 			       coalesce(r.result_sha256, ''), coalesce(r.prev_hash, ''), coalesce(r.hash, ''),
-			       coalesce(r.connection_id, ''), coalesce(r.role, ''), coalesce(r.access, ''), coalesce(r.relay_version, '')
+			       coalesce(r.connection_id, ''), coalesce(r.role, ''), coalesce(r.access, ''), coalesce(r.relay_version, ''),
+			       coalesce(r.change, ''), coalesce(r.target_id, ''), coalesce(r.target, '')
 			  FROM audit_chains c FULL JOIN audit_records r ON r.tenant_id = c.tenant_id
 			 WHERE coalesce(c.tenant_id, r.tenant_id) = $1
 			 ORDER BY r.seq`, tenantID)
@@ -233,7 +278,8 @@ func (l *Log) Verify(ctx context.Context, tenantID string) (int64, error) {
 			if err := rows.Scan(&entry, &end, &endHash, &cutSeq, &cutHash, &found,
 				&r.Organization, &r.Seq, &r.Time, &r.UserID, &r.User, &r.Client, &r.Relay, &r.Device,
 				&r.Tool, &r.Args, &r.Decision, &r.Reason, &r.Outcome, &r.DurationMS, &r.ResultBytes,
-				&r.ResultSHA256, &r.PrevHash, &r.Hash, &r.ConnectionID, &r.Role, &r.Access, &r.RelayVersion); err != nil {
+				&r.ResultSHA256, &r.PrevHash, &r.Hash, &r.ConnectionID, &r.Role, &r.Access, &r.RelayVersion,
+				&r.Change, &r.TargetID, &r.Target); err != nil {
 				return err
 			}
 			if !entry {

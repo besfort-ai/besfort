@@ -23,6 +23,7 @@ import (
 
 	"github.com/besfort-ai/relay/pkg/link"
 
+	"github.com/besfort-ai/besfort/internal/audit"
 	"github.com/besfort-ai/besfort/internal/auth"
 	"github.com/besfort-ai/besfort/internal/config"
 	"github.com/besfort-ai/besfort/internal/dbtest"
@@ -430,7 +431,7 @@ func TestStopWritesDownThatRelaysAreGone(t *testing.T) {
 	}
 	defer pool.Close()
 	st := store.New(pool)
-	hub, err := relays.New(t.Context(), st, base, slog.New(slog.DiscardHandler))
+	hub, err := relays.New(t.Context(), st, audit.New(st), base, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -438,7 +439,7 @@ func TestStopWritesDownThatRelaysAreGone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	code, err := hub.NewCode(t.Context(), u.TenantID)
+	code, err := hub.NewCode(t.Context(), u)
 	if err != nil {
 		t.Fatal(err)
 	}

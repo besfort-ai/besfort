@@ -8,23 +8,27 @@ import (
 templ Audit(p Page, u User, v AuditList) {
 	@layout(p, &u) {
 		<h1 class="font-display text-3xl font-semibold">Audit trail</h1>
-		<p class="mt-2 max-w-2xl text-sm text-mute">Every call an AI client made in the last 7 days: who read what and when, and whether it was allowed. Many refused calls in one minute share a record. Times are in UTC.</p>
+		<p class="mt-2 max-w-2xl text-sm text-mute">The last 7 days: every call an AI client made, and who removed an AI client, connected or disconnected the relay, or paused or resumed all AI access. Many refused calls in one minute share a record. Times are in UTC.</p>
 		for _, n := range v.Notes {
 			<p role="alert" class="mt-4 rounded-lg border border-amber bg-amber/10 px-3 py-2 text-sm">{ n }</p>
 		}
 		if v.Empty {
 			<section class="mt-6 rounded-2xl border border-line bg-white p-6">
-				<h2 class="font-display text-lg font-semibold">No calls yet</h2>
-				<p class="mt-2 max-w-2xl text-sm text-mute">A call shows up here as soon as someone in { u.TenantName } reads a device with an AI client through Besfort.</p>
+				<h2 class="font-display text-lg font-semibold">Nothing yet</h2>
+				<p class="mt-2 max-w-2xl text-sm text-mute">A call shows up here as soon as someone in { u.TenantName } reads a device with an AI client through Besfort. The changes named above show up too.</p>
 			</section>
 		} else {
-			<form method="get" action="/audit" role="search" aria-label="Filter the calls" class="mt-6 grid gap-3 rounded-2xl border border-line bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
+			<form method="get" action="/audit" role="search" aria-label="Filter the records" class="mt-6 grid gap-3 rounded-2xl border border-line bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
 				@choose("person", "Person", "Everyone", v.People)
 				@choose("device", "Device", "All devices", v.Devices)
 				@choose("tool", "Tool", "All tools", v.Tools)
 				@choose("decision", "Allowed or refused", "Both", []Option{
 					{Value: "allowed", Label: "Allowed", Selected: v.Decision == "allowed"},
 					{Value: "denied", Label: "Refused", Selected: v.Decision == "denied"},
+				})
+				@choose("kind", "Calls or changes", "Both", []Option{
+					{Value: "calls", Label: "Calls", Selected: v.Kind == "calls"},
+					{Value: "changes", Label: "Changes", Selected: v.Kind == "changes"},
 				})
 				<label class="block text-sm font-medium">
 					Day (UTC)
@@ -46,18 +50,18 @@ templ Audit(p Page, u User, v AuditList) {
 			</form>
 			if len(v.Calls) == 0 {
 				<section class="mt-5 rounded-2xl border border-line bg-white p-6">
-					<h2 class="font-display text-lg font-semibold">No calls match</h2>
-					<p class="mt-2 text-sm text-mute">Change the filters or <a href="/audit" class="text-ink underline underline-offset-4">show all calls</a>.</p>
+					<h2 class="font-display text-lg font-semibold">Nothing matches</h2>
+					<p class="mt-2 text-sm text-mute">Change the filters or <a href="/audit" class="text-ink underline underline-offset-4">show everything</a>.</p>
 				</section>
 			} else {
 				<div class="mt-5 overflow-hidden rounded-2xl border border-line bg-white">
 					<table class="w-full table-fixed text-left text-sm">
-						<caption class="sr-only">Calls, newest first</caption>
+						<caption class="sr-only">Calls and changes, newest first</caption>
 						<thead class="border-b border-line text-xs text-mute">
 							<tr>
 								<th scope="col" class="w-24 px-4 py-3 font-medium md:w-36">Time</th>
-								<th scope="col" class="px-4 py-3 font-medium">Tool</th>
-								<th scope="col" class="hidden px-4 py-3 font-medium md:table-cell">Device</th>
+								<th scope="col" class="px-4 py-3 font-medium">Tool or change</th>
+								<th scope="col" class="hidden px-4 py-3 font-medium md:table-cell">Device, relay or AI client</th>
 								<th scope="col" class="hidden px-4 py-3 font-medium md:table-cell">Person</th>
 								<th scope="col" class="hidden px-4 py-3 font-medium lg:table-cell">AI client</th>
 								<th scope="col" class="w-28 px-4 py-3 font-medium">Decision</th>
@@ -70,10 +74,10 @@ templ Audit(p Page, u User, v AuditList) {
 										<time datetime={ c.Time.Format(time.RFC3339) }><span class="block md:inline">{ c.Time.Format("2 Jan") }</span> { c.Time.Format("15:04:05") }</time>
 									</td>
 									<td class="px-4 py-3">
-										<a href={ templ.SafeURL(c.URL()) } class="font-medium break-words underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">{ c.Tool }</a>
-										<span class="mt-1 block break-words text-mute md:hidden">{ orDash(c.Device) }, { c.Person }, { orDash(c.Client) }</span>
+										<a href={ templ.SafeURL(c.URL()) } class="font-medium break-words underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">{ c.Title() }</a>
+										<span class="mt-1 block break-words text-mute md:hidden">{ c.inShort() }</span>
 									</td>
-									<td class="hidden px-4 py-3 break-words md:table-cell">{ orDash(c.Device) }</td>
+									<td class="hidden px-4 py-3 break-words md:table-cell">{ orDash(c.Subject()) }</td>
 									<td class="hidden px-4 py-3 break-words md:table-cell">
 										{ c.Person }
 										<span class="mt-1 block text-mute lg:hidden">{ orDash(c.Client) }</span>
@@ -81,7 +85,8 @@ templ Audit(p Page, u User, v AuditList) {
 									<td class="hidden px-4 py-3 break-words lg:table-cell">{ orDash(c.Client) }</td>
 									<td class="px-4 py-3">
 										@decision(c)
-										if c.Canceled {
+										if c.Change != "" {
+										} else if c.Canceled {
 											<span class="mt-1 block text-xs text-mute">Stopped</span>
 										} else if c.Allowed && c.Failed {
 											<span class="mt-1 block text-xs text-mute">Failed</span>
@@ -101,7 +106,7 @@ templ Audit(p Page, u User, v AuditList) {
 						}
 					</span>
 					if v.OlderURL != "" {
-						@pageLink(v.OlderURL, "Older calls")
+						@pageLink(v.OlderURL, "Older")
 					}
 				</nav>
 			}
@@ -126,19 +131,21 @@ templ pageLink(url, label string) {
 }
 
 templ decision(c AuditCall) {
-	if c.Allowed {
+	if c.Change != "" {
+		<span class="inline-block rounded-full border border-line bg-white px-2.5 py-0.5 text-xs font-semibold">Change</span>
+	} else if c.Allowed {
 		<span class="inline-block rounded-full bg-lime px-2.5 py-0.5 text-xs font-semibold text-ink">Allowed</span>
 	} else {
 		<span class="inline-block rounded-full border border-red bg-white px-2.5 py-0.5 text-xs font-semibold text-red">Refused</span>
 	}
 }
 
-// AuditRecord shows one call. chain is nil until the chain has been checked.
+// AuditRecord shows one call or change. chain is nil until the chain has been checked.
 templ AuditRecord(p Page, u User, c AuditCall, chain *AuditChain) {
 	@layout(p, &u) {
 		<p class="text-sm"><a href="/audit" class="underline underline-offset-4">Audit trail</a></p>
 		<div class="mt-2 flex flex-wrap items-center gap-3">
-			<h1 class="min-w-0 font-display text-3xl font-semibold break-words">{ c.Tool }</h1>
+			<h1 class="min-w-0 font-display text-3xl font-semibold break-words">{ c.Title() }</h1>
 			@decision(c)
 		</div>
 		if chain != nil {
@@ -151,12 +158,13 @@ templ AuditRecord(p Page, u User, c AuditCall, chain *AuditChain) {
 			</div>
 		}
 		<section class="mt-5 rounded-2xl border border-line bg-white p-6">
-			<h2 class="font-display text-lg font-semibold">Call { strconv.FormatInt(c.Number, 10) }</h2>
+			<h2 class="font-display text-lg font-semibold">Record { strconv.FormatInt(c.Number, 10) }</h2>
 			<dl class="mt-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[12rem_1fr]">
 				for _, f := range c.Fields() {
 					<dt class="text-mute">{ f.Name }</dt>
 					<dd class={ "min-w-0", templ.KV("break-words", !f.Code), templ.KV("font-mono text-xs break-all sm:pt-0.5", f.Code) }>{ orDash(f.Value) }</dd>
 				}
+				if c.Change == "" {
 				<dt class="text-mute">Arguments, without secrets</dt>
 				<dd class="min-w-0">
 					if c.Args == "" {
@@ -165,8 +173,11 @@ templ AuditRecord(p Page, u User, c AuditCall, chain *AuditChain) {
 						<pre tabindex="0" aria-label="Arguments" class="overflow-x-auto rounded-lg bg-paper p-3 font-mono text-xs">{ c.Args }</pre>
 					}
 				</dd>
+				}
 			</dl>
-			<p class="mt-5 text-sm text-mute">Besfort does not keep the result itself.</p>
+			if c.Change == "" {
+				<p class="mt-5 text-sm text-mute">Besfort does not keep the result itself.</p>
+			}
 		</section>
 	}
 }

@@ -13,8 +13,8 @@ import (
 type Relays interface {
 	http.Handler // for the relays themselves
 	Status(ctx context.Context, tenantID string) (relays.Status, error)
-	NewCode(ctx context.Context, tenantID string) (string, error)
-	Disconnect(ctx context.Context, tenantID string) error
+	NewCode(ctx context.Context, by store.User) (string, error)
+	Disconnect(ctx context.Context, by store.User) error
 }
 
 // WithRelays lets relays connect and adds the page about them. Call it before Handler.
@@ -79,7 +79,7 @@ func (s *Server) relayCode(w http.ResponseWriter, r *http.Request) {
 	if u == nil {
 		return
 	}
-	code, err := s.relays.NewCode(r.Context(), u.TenantID)
+	code, err := s.relays.NewCode(r.Context(), *u)
 	if err != nil {
 		s.relayFailed(w, r, err)
 		return
@@ -96,7 +96,7 @@ func (s *Server) relayDisconnect(w http.ResponseWriter, r *http.Request) {
 	if s.ai != nil {
 		s.ai.StopRelay(u.TenantID)
 	}
-	if err := s.relays.Disconnect(r.Context(), u.TenantID); err != nil {
+	if err := s.relays.Disconnect(r.Context(), *u); err != nil {
 		s.relayFailed(w, r, err)
 		return
 	}

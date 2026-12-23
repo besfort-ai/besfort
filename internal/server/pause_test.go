@@ -52,6 +52,28 @@ func TestPausingAIAccess(t *testing.T) {
 	if _, page := p.get(t, &p.alice, "/relay"); strings.Contains(page, paused) || !strings.Contains(page, pauseButton) {
 		t.Errorf("after the pause: %s", page)
 	}
+
+	// The trail shows who did it, apart from the call.
+	for query, want := range map[string]int{"": 3, "kind=calls": 1, "kind=changes": 2, "decision=allowed": 1, "decision=denied": 0} {
+		if _, page := p.get(t, &bob, "/audit?"+query); len(calls(page)) != want || strings.Contains(page, "AI access paused") != (query == "" || query == "kind=changes") {
+			t.Errorf("%q shows %d records, want %d: %s", query, len(calls(page)), want, page)
+		}
+	}
+	if _, page := p.get(t, &bob, "/audit?kind=changes"); strings.Count(page, ">By "+p.alice.DisplayName+"<") != 2 {
+		t.Errorf("on a phone nobody sees who did it: %s", page)
+	}
+	for _, kind := range []string{"calls", "changes"} {
+		if _, page := p.get(t, &bob, "/audit?kind="+kind+"&before=99"); !strings.Contains(page, `href="/audit?kind=`+kind+`"`) || !strings.Contains(page, `value="`+kind+`" selected`) {
+			t.Errorf("the page loses the filter: %s", page)
+		}
+	}
+	if _, page := p.get(t, &bob, "/audit?kind=other"); len(calls(page)) != 3 || !strings.Contains(page, "something else than calls or changes") {
+		t.Errorf("an unknown kind: %s", page)
+	}
+	_, page := p.get(t, &bob, "/audit/2")
+	if _, page, _ = strings.Cut(page, "<main"); !strings.Contains(page, "AI access paused") || !strings.Contains(page, p.alice.ID) || !strings.Contains(page, ">Owner<") || strings.Contains(page, "Arguments") {
+		t.Errorf("the record of the pause: %s", page)
+	}
 }
 
 // Whoever disconnects the relay on the page also stops the calls that run on it.

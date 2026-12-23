@@ -131,7 +131,7 @@ func TestAnAIClientReadsAFirewall(t *testing.T) {
 	if err != nil || res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "LAN to Internet") {
 		t.Fatalf("the firewall's rules: %+v %v", res, err)
 	}
-	_, page, _ := strings.Cut(pat.page("/audit/1", nil), "<main") // the top of the page shows a role too
+	_, page, _ := strings.Cut(pat.page("/audit/2", nil), "<main") // the top of the page shows a role too
 	for _, want := range []string{tool, "Claude on my laptop", "office", "lab", "Owner"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the record does not show %q", want)

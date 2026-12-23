@@ -23,6 +23,7 @@ import (
 
 	"github.com/besfort-ai/relay/pkg/link"
 
+	"github.com/besfort-ai/besfort/internal/audit"
 	"github.com/besfort-ai/besfort/internal/store"
 )
 
@@ -59,6 +60,7 @@ type Open struct {
 // Hub holds the open connections of this server.
 type Hub struct {
 	store *store.Store
+	trail *audit.Log
 	log   *slog.Logger
 	done  context.Context
 	link  http.Handler
@@ -70,8 +72,8 @@ type Hub struct {
 }
 
 // New returns a Hub for the server at address. Every connection ends with done.
-func New(done context.Context, s *store.Store, address string, log *slog.Logger) (*Hub, error) {
-	h := &Hub{store: s, log: log, done: done, every: seenEvery, open: map[string]*Open{}}
+func New(done context.Context, s *store.Store, trail *audit.Log, address string, log *slog.Logger) (*Hub, error) {
+	h := &Hub{store: s, trail: trail, log: log, done: done, every: seenEvery, open: map[string]*Open{}}
 	var err error
 	h.link, err = (&link.Server{Address: address, Directory: h, Connected: h.connected, Log: log}).Handler()
 	return h, err
@@ -97,13 +99,13 @@ func (h *Hub) Wait(ctx context.Context) error {
 func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) { h.link.ServeHTTP(w, r) }
 
 // NewCode returns a one-time code for an organization. The one before stops working.
-func (h *Hub) NewCode(ctx context.Context, tenantID string) (string, error) {
-	code := tenantID + "." + rand.Text()
-	return code, h.store.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
+func (h *Hub) NewCode(ctx context.Context, by store.User) (string, error) {
+	code := by.TenantID + "." + rand.Text()
+	return code, h.store.InTenant(ctx, by.TenantID, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `
-			INSERT INTO relay_codes (tenant_id, code_hash, expires_at) VALUES ($1, $2, now() + $3)
-			ON CONFLICT (tenant_id) DO UPDATE SET code_hash = EXCLUDED.code_hash, expires_at = EXCLUDED.expires_at`,
-			tenantID, hash(code), CodeTTL)
+			INSERT INTO relay_codes (tenant_id, code_hash, expires_at, user_id) VALUES ($1, $2, now() + $3, $4)
+			ON CONFLICT (tenant_id) DO UPDATE SET code_hash = EXCLUDED.code_hash, expires_at = EXCLUDED.expires_at, user_id = EXCLUDED.user_id`,
+			by.TenantID, hash(code), CodeTTL, by.ID)
 		return err
 	})
 }
@@ -135,16 +137,23 @@ func (h *Hub) Status(ctx context.Context, tenantID string) (Status, error) {
 }
 
 // Disconnect forgets the relay of an organization and its open code, and ends the connection.
-func (h *Hub) Disconnect(ctx context.Context, tenantID string) error {
-	err := h.store.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
+func (h *Hub) Disconnect(ctx context.Context, by store.User) error {
+	err := h.store.InTenant(ctx, by.TenantID, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM relay_codes`); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `DELETE FROM relays`)
-		return err
+		c := audit.Change{UserID: by.ID, User: by.DisplayName, Role: by.Role, What: audit.RelayDisconnected}
+		err := tx.QueryRow(ctx, `DELETE FROM relays RETURNING id::text, name`).Scan(&c.TargetID, &c.Target)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		return h.trail.AppendChange(ctx, tx, by.TenantID, c)
 	})
 	if err == nil {
-		h.end(tenantID)
+		h.end(by.TenantID)
 	}
 	return err
 }
@@ -159,19 +168,28 @@ func (h *Hub) Enroll(ctx context.Context, code string, key ed25519.PublicKey, na
 	if ok {
 		err = h.store.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
 			// Of two calls with the same code, the second waits here and then finds nothing.
-			used, err := tx.Exec(ctx, `DELETE FROM relay_codes WHERE code_hash = $1 AND expires_at > now()`, hash(code))
+			c := audit.Change{What: audit.RelayConnected, Target: name}
+			err := tx.QueryRow(ctx, `
+				WITH used AS (DELETE FROM relay_codes WHERE code_hash = $1 AND expires_at > now() RETURNING user_id)
+				SELECT u.id::text, u.display_name, u.role FROM used JOIN users u ON u.id = used.user_id`,
+				hash(code)).Scan(&c.UserID, &c.User, &c.Role)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return link.ErrBadCode
+			}
 			if err != nil {
 				return err
 			}
-			if used.RowsAffected() == 0 {
-				return link.ErrBadCode
-			}
-			return tx.QueryRow(ctx, `
+			err = tx.QueryRow(ctx, `
 				INSERT INTO relays (tenant_id, public_key, name) VALUES ($1, $2, $3)
 				ON CONFLICT (tenant_id) DO UPDATE
 				   SET id = EXCLUDED.id, public_key = EXCLUDED.public_key, name = EXCLUDED.name, version = '',
 				       created_at = now(), last_seen_at = NULL, connection = NULL
 				RETURNING id`, tenantID, []byte(key), name).Scan(&id)
+			if err != nil {
+				return err
+			}
+			c.TargetID = id
+			return h.trail.AppendChange(ctx, tx, tenantID, c)
 		})
 	}
 	if errors.Is(err, link.ErrBadCode) {
