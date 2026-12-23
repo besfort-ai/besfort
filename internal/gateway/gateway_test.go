@@ -188,6 +188,9 @@ func TestACallAndItsRecord(t *testing.T) {
 	if err != nil || len(tools.Tools) != 5 || tools.Tools[0].Name != "echo" || tools.Tools[0].Description != "Says what it got" || !tools.Tools[0].Annotations.ReadOnlyHint {
 		t.Fatalf("tools %+v, %v", tools, err)
 	}
+	if tools.CacheScope != "private" {
+		t.Errorf("the list says %q may keep it", tools.CacheScope)
+	}
 	text, failed, err := call(t.Context(), c, "echo", map[string]string{"device": "fw1", "unlock": "canary-1", "other": "canary-2"})
 	if err != nil || failed || !strings.Contains(text, "canary-1") || !strings.HasSuffix(text, "ann Name of ann connection-of-ann Claude") {
 		t.Errorf("the relay got %q, %v %v", text, failed, err)

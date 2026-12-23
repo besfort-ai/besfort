@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"html"
 	"io"
 	"net/http"
@@ -46,7 +47,7 @@ func (p *person) relay(ctx context.Context) {
 	ts := httptest.NewTLSServer(device)
 	p.t.Cleanup(ts.Close)
 	pin := sha256.Sum256(ts.Certificate().Raw)
-	client, err := fortigate.NewClient(fortigate.DeviceConfig{Name: "lab", URL: ts.URL, Token: "token", PinSHA256: fortigate.FormatPin(pin[:])})
+	client, err := fortigate.NewClient(fortigate.DeviceConfig{Name: "lab", URL: ts.URL, Token: "token", PinSHA256: fmt.Sprintf("%x", pin)})
 	if err != nil {
 		p.t.Fatal(err)
 	}
