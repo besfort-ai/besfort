@@ -92,6 +92,9 @@ SETTINGS
   echo "Wrote $PWD/.env. Only you can read it. Keep a copy in a safe place."
 fi
 
+# The containers read these files as other users. They hold no secrets.
+chmod a+r Caddyfile database.sh
+
 echo "Checking this server"
 if ! docker compose version >/dev/null 2>&1; then
   problem "Docker with Compose is missing. Install it from https://docs.docker.com/engine/install/"
@@ -105,11 +108,13 @@ elif [ -z "$(docker compose ps -q web 2>/dev/null)" ]; then # otherwise Besfort 
 fi
 if [ "$address_is_right" = no ]; then
   found=$(getent ahosts "$address" | awk '{print $1}' | sort -u || true)
+  # An answer from this server's own files says nothing about DNS.
+  local_only=$(getent -s files ahosts "$address" | awk '{print $1}' | sort -u || true)
   own=$(ip -o addr show scope global | awk '{sub("/.*", "", $4); print $4}')
   [ -n "$found" ] || problem "$address has no address in DNS. Add an A record that points to this server. A new record can take a few minutes."
   for ip in $found; do
-    if [[ $ip == 127.* || $ip == ::1 ]]; then
-      problem "The file /etc/hosts on this server gives $address the address $ip, so its DNS record cannot be checked here. Take the name out of that file. Or compare the DNS record with the public address of this server yourself and run ./setup.sh --address-is-right"
+    if [[ $ip == 127.* || $ip == ::1 ]] || grep -qxF "$ip" <<<"$local_only"; then
+      problem "On this server, $address leads to $ip because of its own settings, usually a line in the file /etc/hosts. So its DNS record cannot be checked here. Take the name out of that file. Or compare the DNS record with the public address of this server yourself and run ./setup.sh --address-is-right"
       continue
     fi
     grep -qxF "$ip" <<<"$own" ||
