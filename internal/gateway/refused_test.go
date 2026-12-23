@@ -120,5 +120,10 @@ func TestTheNumberOfRefusedCalls(t *testing.T) {
 		if got := strings.Join(trail.reasons, "|"); !strings.HasPrefix(got, "3 more refused calls") || len(trail.reasons) != 1 {
 			t.Errorf("after the stop: %q", got)
 		}
+		refuse(ownRecords + 3)
+		trail.goAway(true, 0)
+		if g.Close(t.Context()) == nil {
+			t.Error("nobody hears that the number is lost")
+		}
 	})
 }

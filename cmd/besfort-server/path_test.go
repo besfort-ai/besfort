@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -332,7 +333,8 @@ func TestPath(t *testing.T) {
 // Calls that are only counted are in the audit trail also when the server stops within the minute,
 // and somebody else's request uses up the time for the others.
 func TestStopWritesDownTheNumberOfRefusedCalls(t *testing.T) {
-	r := startRunWith(t, io.Discard, func(a *app, onThisComputer *retryablehttp.Client) {
+	var log bytes.Buffer // read when the server has ended
+	r := startRunWith(t, &log, func(a *app, onThisComputer *retryablehttp.Client) {
 		a.documents, a.shutdownTimeout = onThisComputer, 200*time.Millisecond
 	})
 	browser, _ := r.signIn(t, r.Owner, r.Owner.OneTimeCode(time.Now()))
@@ -353,6 +355,9 @@ func TestStopWritesDownTheNumberOfRefusedCalls(t *testing.T) {
 	time.Sleep(100 * time.Millisecond) // the server waits for the rest now
 	r.stuck = true
 	r.stop()
+	if strings.Contains(log.String(), "not recorded") {
+		t.Error("the number was too late: " + log.String()) // another moment and the program would have ended
+	}
 	pool, err := pgxpool.New(t.Context(), os.Getenv("BESFORT_DATABASE_URL"))
 	if err != nil {
 		t.Fatal(err)
