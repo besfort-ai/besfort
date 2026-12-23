@@ -14,6 +14,7 @@ type RelayStatus struct {
 	Name      string
 	Version   string
 	Connected bool
+	Comes     bool      // it was connected to the copy of the app before this one
 	LastSeen  time.Time // zero when it was never connected
 	Devices   int       // that it told Besfort about while it is connected
 	Silent    int       // those that do not answer it
@@ -24,7 +25,7 @@ type RelayStatus struct {
 
 // Waiting says that something is about to change without a click.
 func (v RelayStatus) Waiting() bool {
-	return !v.CodeUntil.IsZero() || v.Exists && v.LastSeen.IsZero()
+	return !v.CodeUntil.IsZero() || v.Exists && (v.LastSeen.IsZero() || v.Comes)
 }
 
 // silent says how many devices do not answer the relay.
@@ -103,6 +104,8 @@ templ relayState(v RelayStatus) {
 				<h2 class="min-w-0 font-display text-lg font-semibold break-words">{ v.Name }</h2>
 				if v.Connected {
 					<span class="rounded-full bg-lime px-2.5 py-0.5 text-xs font-semibold text-ink">Connected</span>
+				} else if v.Comes {
+					<span class="rounded-full border border-line px-2.5 py-0.5 text-xs font-semibold text-mute">Connecting</span>
 				} else {
 					<span class="rounded-full border border-line px-2.5 py-0.5 text-xs font-semibold text-mute">Not connected</span>
 				}
@@ -112,7 +115,9 @@ templ relayState(v RelayStatus) {
 					It has the code and is connecting.
 				} else {
 					Version { v.Version }.
-					if !v.Connected {
+					if v.Comes {
+						Besfort was just updated or started again, and the relay is connecting to it. This usually takes less than a minute.
+					} else if !v.Connected {
 						Last seen on <time datetime={ v.LastSeen.Format(time.RFC3339) }>{ v.LastSeen.Format("2 January at 15:04") }</time> UTC. It connects again by itself when it runs and reaches Besfort.
 					}
 				}

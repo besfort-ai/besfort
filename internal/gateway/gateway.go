@@ -167,6 +167,10 @@ const private = "private" // of the protocol
 const noRelay = "No relay of this organization is connected right now, so Besfort has no tools and cannot read any device. " +
 	"Tell the person: check that the relay runs and reaches Besfort. An admin sees it, and can connect one, on the page \"Relay\" in Besfort."
 
+// relayComes is the same for a relay that was connected to the copy of the app before this one.
+const relayComes = "Besfort was just updated or started again, and the relay is connecting to it, so there are no tools right now. " +
+	"Tell the person: reconnect Besfort in the AI client in a minute."
+
 // pausedForNow is the same for a pause. Some clients guess at the sign-in when they find no tools.
 const pausedForNow = "All AI access of this organization is paused, so Besfort has no tools right now and cannot read any device. " +
 	"The sign-in of this AI client is fine. Tell the person: an admin can resume it in Besfort. After that, reconnect Besfort in the AI client."
@@ -177,6 +181,9 @@ func (g *Gateway) whyNoTools(ctx context.Context, tenantID string) string {
 	case errors.Is(g.notPaused(ctx, tenantID), stoppedByPause):
 		return pausedForNow
 	case g.relays.Open(tenantID) == nil:
+		if s, err := g.relays.Status(ctx, tenantID); err == nil && s.Relay != nil && s.Relay.Connected {
+			return relayComes
+		}
 		return noRelay
 	}
 	return ""
@@ -278,6 +285,9 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 			return link.Result{}, errors.New("no relay is connected: an admin can connect one on the page \"Relay\" in Besfort")
 		}
 		rec.Relay, rec.RelayVersion = s.Relay.Name, s.Relay.Version
+		if s.Relay.Connected {
+			return link.Result{}, fmt.Errorf("Besfort was just updated or started again, and the relay %q is connecting to it: try again in a minute", s.Relay.Name) //nolint:staticcheck // a name
+		}
 		return link.Result{}, fmt.Errorf("the relay %q is not reachable: check that it runs and reaches Besfort", s.Relay.Name)
 	}
 	rec.Relay, rec.RelayVersion = relay.Name, relay.Version
@@ -307,6 +317,8 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 	switch {
 	case errors.Is(err, link.ErrTimeLimit):
 		return link.Result{}, fmt.Errorf("the call took longer than %d seconds and was stopped", int(g.limit.Seconds()))
+	case errors.Is(err, link.ErrDisconnected):
+		return link.Result{}, errors.New("the connection to the relay ended before it answered: try again in a minute")
 	case err != nil:
 		return link.Result{}, err // written for people
 	}

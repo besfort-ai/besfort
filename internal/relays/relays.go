@@ -41,7 +41,7 @@ const (
 type Relay struct {
 	Name      string
 	Version   string
-	Connected bool
+	Connected bool      // to any copy of the app, or it was until a moment ago
 	LastSeen  time.Time // zero when it was never connected
 }
 
@@ -65,15 +65,17 @@ type Hub struct {
 	done  context.Context
 	link  http.Handler
 	every time.Duration // seenEvery, shorter in a test
+	look  time.Duration // lookEvery, shorter in a test
 
-	mu      sync.Mutex
-	open    map[string]*Open // by organization
-	running sync.WaitGroup   // the calls of connected; grows only under mu and before done
+	mu       sync.Mutex
+	open     map[string]*Open // by organization
+	replaced bool             // a newer copy of the app has the relays, see Ready
+	running  sync.WaitGroup   // the calls of connected and giveWay; grows only under mu and before done
 }
 
 // New returns a Hub for the server at address. Every connection ends with done.
 func New(done context.Context, s *store.Store, trail *audit.Log, address string, log *slog.Logger) (*Hub, error) {
-	h := &Hub{store: s, trail: trail, log: log, done: done, every: seenEvery, open: map[string]*Open{}}
+	h := &Hub{store: s, trail: trail, log: log, done: done, every: seenEvery, look: lookEvery, open: map[string]*Open{}}
 	var err error
 	h.link, err = (&link.Server{Address: address, Directory: h, Connected: h.connected, Log: log}).Handler()
 	return h, err
@@ -96,7 +98,13 @@ func (h *Hub) Wait(ctx context.Context) error {
 }
 
 // ServeHTTP answers relays at link.EnrollPath and link.LinkPath.
-func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) { h.link.ServeHTTP(w, r) }
+func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == link.LinkPath && h.isReplaced() {
+		http.Error(w, "a newer copy of Besfort takes the relays: try again", http.StatusServiceUnavailable)
+		return
+	}
+	h.link.ServeHTTP(w, r)
+}
 
 // NewCode returns a one-time code for an organization. The one before stops working.
 func (h *Hub) NewCode(ctx context.Context, by store.User) (string, error) {
@@ -234,9 +242,9 @@ func (h *Hub) connected(ctx context.Context, c *link.Conn) {
 	tenantID, id, _ := split(c.Relay)
 	var connection string // a relay that connects again must not be marked as gone by its old connection
 	h.mu.Lock()
-	if h.done.Err() != nil {
+	if h.done.Err() != nil || h.replaced {
 		h.mu.Unlock()
-		return // the server stops
+		return // the server stops, or a newer one has the relays
 	}
 	h.running.Add(1)
 	defer h.running.Done()
@@ -254,6 +262,9 @@ func (h *Hub) connected(ctx context.Context, c *link.Conn) {
 		h.mu.Unlock()
 		if connection == "" {
 			return // it was never written down as connected
+		}
+		if h.isReplaced() {
+			return // it stays written down as connected for a moment, so the newer copy can say that it comes
 		}
 		if err := h.write(tenantID, `UPDATE relays SET connection = NULL, last_seen_at = now()
 			WHERE id = $1 AND connection = $2 RETURNING ''`, &connection, id, connection); err != nil && !errors.Is(err, pgx.ErrNoRows) {

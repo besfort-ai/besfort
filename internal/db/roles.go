@@ -34,6 +34,7 @@ var rights = map[string]string{ //nolint:gosec // names of tables, no secrets
 	"ai_pauses":        "SELECT, INSERT, DELETE",
 	"relays":           "SELECT, INSERT, UPDATE, DELETE",
 	"relay_codes":      "SELECT, INSERT, UPDATE, DELETE",
+	"app_copies":       "SELECT, INSERT, UPDATE, DELETE",
 }
 
 // Prepare brings the database up to date. With cfg.MigrateDatabaseURL the role in that address

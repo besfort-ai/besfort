@@ -372,7 +372,7 @@ func TestARelayThatIsAway(t *testing.T) {
 	// It connects again by itself. Until then the answer says what is wrong.
 	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); {
 		if text, failed, err := call(t.Context(), c, "echo", nil); failed {
-			if err != nil || !strings.Contains(text, "not reachable") && !strings.Contains(text, "not connected") {
+			if err != nil || !strings.Contains(text, "not reachable") && !strings.Contains(text, "ended before it answered") {
 				t.Errorf("%q %v", text, err)
 			}
 			return
@@ -395,7 +395,7 @@ func TestAServerThatStops(t *testing.T) {
 	s.stop()
 	select {
 	case got := <-answer:
-		if !strings.Contains(got, "not connected") || !strings.HasSuffix(got, "true <nil>\n") {
+		if !strings.Contains(got, "ended before it answered: try again") || !strings.HasSuffix(got, "true <nil>\n") {
 			t.Errorf("the answer: %s", got)
 		}
 	case <-time.After(5 * time.Second):
