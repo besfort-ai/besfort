@@ -2,8 +2,9 @@
 
 // Package gateway lets AI clients use the tools of their organization's relay over MCP.
 //
-// Every call becomes a record in the audit trail, also a refused or a failed one. The record is
-// written before the answer goes out. Without a record there is no answer.
+// Every call becomes a record in the audit trail, also a failed one. The record is written before the
+// answer goes out. Without a record there is no answer. Refused calls get a record too, but above a
+// number in each minute they are only counted, and one record says how many they were.
 package gateway
 
 import (
@@ -63,8 +64,11 @@ type Gateway struct {
 	version string
 	limit   time.Duration // for one call
 
-	mu     sync.Mutex
-	people map[string]*use
+	mu      sync.Mutex
+	people  map[string]*use
+	minutes map[string]*refusals // refused calls, by person
+	closing bool                 // Close writes the numbers from now on
+	numbers sync.WaitGroup       // numbers that are being written; grows only under mu and before closing
 }
 
 // use is what a person did in the last minute.
@@ -75,7 +79,8 @@ type use struct {
 
 // New returns a Gateway.
 func New(r Relays, trail Trail, log *slog.Logger, version string) *Gateway {
-	return &Gateway{relays: r, trail: trail, log: log, version: version, limit: callLimit, people: map[string]*use{}}
+	return &Gateway{relays: r, trail: trail, log: log, version: version, limit: callLimit,
+		people: map[string]*use{}, minutes: map[string]*refusals{}}
 }
 
 // Handler answers MCP clients. who returns the caller of a request that was already let in, and
@@ -165,7 +170,12 @@ func (g *Gateway) call(ctx context.Context, who Caller, name string, args json.R
 		}
 		res = link.Result{Texts: []string{err.Error()}, Failed: true}
 	}
-	if _, err := g.trail.Append(ctx, who.TenantID, rec); err != nil {
+	if rec.Decision == audit.Denied {
+		err = g.refused(ctx, who, rec)
+	} else {
+		_, err = g.trail.Append(ctx, who.TenantID, rec)
+	}
+	if err != nil {
 		g.log.ErrorContext(ctx, "a call was not recorded, so its answer is held back", "tenant", who.TenantID, "tool", rec.Tool, "err", err)
 		return link.Result{Texts: []string{"Besfort could not write this call into the audit trail, so it holds the answer back. Try again in a minute."}, Failed: true}
 	}

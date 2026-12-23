@@ -28,6 +28,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -36,13 +37,16 @@ import (
 	"authelia.com/provider/oauth2"
 	"github.com/google/uuid"
 	"github.com/hashicorp/go-retryablehttp"
+	"github.com/jackc/pgx/v5/pgxpool"
 	mcpauth "github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/besfort-ai/besfort/internal/audit"
 	"github.com/besfort-ai/besfort/internal/auth"
 	"github.com/besfort-ai/besfort/internal/auth/entratest"
 	"github.com/besfort-ai/besfort/internal/config"
 	"github.com/besfort-ai/besfort/internal/dbtest"
+	"github.com/besfort-ai/besfort/internal/store"
 )
 
 // run is the whole server with an empty database, HTTPS with a certificate authority of its own,
@@ -60,6 +64,8 @@ type run struct {
 	transport *http.Transport // trusts the authority and nothing else
 	client    string          // address of the description of the test's AI client
 	visits    atomic.Int64    // connections to that address
+	stop      func()          // stops the server, as an update does
+	stuck     bool            // a request is still open then
 }
 
 // startRun starts the server as people run it, but lets it read the description of the test's AI
@@ -112,12 +118,13 @@ func startRunWith(t *testing.T, log io.Writer, change func(*app, *retryablehttp.
 	ctx, stop := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- a.run(ctx, tls.NewListener(ln, certificate)) }()
-	t.Cleanup(func() {
+	r.stop = sync.OnceFunc(func() {
 		stop()
-		if err := <-done; err != nil {
+		if err := <-done; r.stuck != errors.Is(err, context.DeadlineExceeded) || err != nil && !r.stuck {
 			t.Error(err)
 		}
 	})
+	t.Cleanup(r.stop)
 	for range 300 {
 		if res, err := (&http.Client{Transport: r.transport}).Get(r.App + "/readyz"); err == nil {
 			res.Body.Close()
@@ -313,6 +320,46 @@ func TestPath(t *testing.T) {
 	r.open(t, browser, r.App+remove[1], url.Values{})
 	if _, err := client.ListTools(t.Context(), nil); !errors.Is(err, errAskedAgain) {
 		t.Errorf("a removed client: %v", err)
+	}
+}
+
+// Calls that are only counted are in the audit trail also when the server stops within the minute,
+// and somebody else's request uses up the time for the others.
+func TestStopWritesDownTheNumberOfRefusedCalls(t *testing.T) {
+	r := startRunWith(t, io.Discard, func(a *app, onThisComputer *retryablehttp.Client) {
+		a.documents, a.shutdownTimeout = onThisComputer, 200*time.Millisecond
+	})
+	browser, _ := r.signIn(t, r.Owner, r.Owner.OneTimeCode(time.Now()))
+	client := r.connect(t, browser, "my laptop")
+	for range 23 { // 20 get a record of their own
+		if res, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: "fortigate_policies"}); err != nil || !res.IsError {
+			t.Fatalf("a call without a relay: %+v %v", res, err)
+		}
+	}
+	open, err := (&tls.Dialer{Config: r.transport.TLSClientConfig}).DialContext(t.Context(), "tcp", strings.TrimPrefix(r.App, "https://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer open.Close()
+	if _, err := io.WriteString(open, "POST /oauth/token HTTP/1.1\r\nHost: x\r\nContent-Length: 9\r\nContent-Type: application/x-www-form-urlencoded\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond) // the server waits for the rest now
+	r.stuck = true
+	r.stop()
+	pool, err := pgxpool.New(t.Context(), os.Getenv("BESFORT_DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	st := store.New(pool)
+	tenants, err := st.Tenants(t.Context())
+	if err != nil || len(tenants) != 1 {
+		t.Fatalf("%v %v", tenants, err)
+	}
+	records, _, err := audit.New(st).List(t.Context(), tenants[0].ID, audit.Filter{})
+	if err != nil || len(records) != 21 || !strings.HasPrefix(records[0].Reason, "3 more refused calls") {
+		t.Errorf("%d records, the newest: %+v %v", len(records), records[:min(1, len(records))], err)
 	}
 }
 

@@ -1,6 +1,7 @@
 # Records of AI calls
 
-Besfort keeps one record for every call an AI makes. A record cannot be changed or
+Besfort keeps one record for every call an AI makes. Only
+[many refused calls](#many-refused-calls) share one. A record cannot be changed or
 removed without it showing, except by someone with
 [full rights on the database](#what-it-does-not-protect-against).
 
@@ -26,8 +27,18 @@ word, part of a name (`password-x1`), or in a text or field that does not say it
 Arguments over 4 KB are not stored; the record says so.
 
 If a record cannot be written, the call gets an error instead of its result. A call that was
-refused, for example because there were too many in a minute, has a record too. Only a request
-that is over 128 KB, or that Besfort cannot read, has none. It reaches no relay.
+refused, for example because there were too many in a minute, has a record too, or is
+[counted in one](#many-refused-calls). Only a request that is over 128 KB, or that Besfort cannot
+read, has none. It reaches no relay.
+
+### Many refused calls
+
+A client that asks again and again must not fill the audit trail. So at most 20 refused calls of a
+person get their own record in one minute. The last of these says that more are only counted. At the
+end of the minute one more record, with "(refused calls)" in place of the tool, gives their number.
+If it cannot be written, Besfort tries again every minute. When the server stops, it writes the number
+at once. If it crashes instead, or cannot reach the database while it stops, the number is lost, and
+only the note in the last record stays.
 
 ## See the calls
 
