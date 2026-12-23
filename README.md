@@ -1,24 +1,23 @@
 # Besfort
 
-Connect AI assistants to your IT, with you in control. The
-[relay](https://github.com/besfort-ai/relay) talks to your devices and keeps their
-credentials on your network.
+Connect AI assistants to your IT, with you in control.
 
-**Early version.** It has the portal, the sign-in and the server's side: an
-[AI client](docs/ai-clients.md) reads your devices through the [relay](docs/setup.md#5-connect-a-relay)
-that is connected to it.
+People sign in, connect their AI client and ask about your devices. The server passes each
+question to the [relay](https://github.com/besfort-ai/relay) on your network. The relay reads the
+device and keeps its credentials there.
 
-Supported devices, through the relay: FortiGate (read-only).
+**Early version.** Supported devices, through the relay: FortiGate (read-only). Tried with Claude
+Code. [Which other AI clients can connect](docs/ai-clients.md#for-the-person-who-runs-the-server).
 
-- Sign in with Microsoft, multi-factor authentication required
-- No passwords stored; sessions end after 8 hours
-- A page to connect one [relay](docs/setup.md#5-connect-a-relay) per organization, from the inside, so no port has to be opened
-- AI clients sign in through your browser: no API keys, and you agree to each one
+- Sign in with Microsoft, multi-factor authentication required. No passwords stored; sessions end after 8 hours
+- Connect one [relay](docs/setup.md#5-connect-a-relay) per organization, from the inside, so no port has to be opened
+- [AI clients](docs/ai-clients.md) sign in through your browser: no API keys. You agree to each one and can remove it at any time
+- Read-only: the server and the relay both refuse a tool that changes something
+- An audit trail of the last 7 days: who asked what, and whether it was allowed. The
+  [records](docs/audit.md) show later changes, [within limits](docs/audit.md#what-it-does-not-protect-against).
+  Answers from devices are passed on and not stored
 - Each organization's data kept apart in the database
-- One small container and PostgreSQL
-- An audit trail page and [records of AI calls](docs/audit.md) that show later changes,
-  [within limits](docs/audit.md#what-it-does-not-protect-against). Answers from
-  devices are passed on and not stored
+- The app is one small container and needs PostgreSQL
 
 ## Try it
 
