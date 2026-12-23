@@ -1,6 +1,7 @@
 package oauth_test
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/url"
@@ -40,7 +41,9 @@ func (p *person) change(id, what, name string) int {
 // offers reports whether the page has the form for it.
 func (p *person) offers(id, what string) bool {
 	p.t.Helper()
-	return strings.Contains(p.open("/clients"), `method="post" action="/clients/`+id+"/"+what+`"`)
+	_, form, found := strings.Cut(p.open("/clients"), `method="post" action="/clients/`+id+"/"+what+`"`)
+	form, _, _ = strings.Cut(form, "</form>")
+	return found && (what != "rename" || strings.Contains(form, `<input name="name"`))
 }
 
 func TestConnectedClients(t *testing.T) {
@@ -67,7 +70,7 @@ func TestConnectedClients(t *testing.T) {
 	} {
 		page := who.open("/clients")
 		site, _ := url.Parse(w.clientID)
-		c.sees = append(c.sees, "Test Client ("+site.Host+")")
+		c.sees = append(c.sees, "Test &lt;i&gt;Client ("+site.Host+")")
 		if !strings.Contains(page, before) && !strings.Contains(page, time.Now().UTC().Format(minute)) {
 			t.Error("a list does not show since when")
 		}
@@ -145,4 +148,45 @@ func TestConnectedClients(t *testing.T) {
 	if strings.Contains(ann.open("/clients"), "Ann desk") {
 		t.Error("a connection that has expired is listed")
 	}
+}
+
+// Removing a connection takes the connection first and then its tokens. A client that refreshes at
+// the same moment has to do it in the same order, or the two block each other.
+func TestRemoveDuringARefresh(t *testing.T) {
+	w := newWorld(t, nil)
+	got := w.signIn("ann@example.com").connect("Laptop")
+	c, err := w.oauth.Check(t.Context(), got.Access)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := w.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }() // otherwise a failed test waits for it
+	if _, err := tx.Exec(t.Context(), `SELECT set_config('besfort.tenant_id', $1, true)`, c.User.TenantID); err != nil {
+		t.Fatal(err)
+	}
+	if tag, err := tx.Exec(t.Context(), `SELECT 1 FROM ai_connections WHERE id = $1 FOR UPDATE`, c.ID); err != nil || tag.RowsAffected() != 1 {
+		t.Fatal(err, tag)
+	}
+	done := make(chan struct{})
+	go func() { defer close(done); w.refresh(got.Refresh) }()
+	for waiting := 0; waiting == 0; {
+		select {
+		case <-done:
+			t.Fatal("the refresh did not wait for the removal")
+		case <-time.After(5 * time.Millisecond):
+		}
+		if err := w.pool.QueryRow(t.Context(), `SELECT count(*) FROM pg_stat_activity WHERE $1 = ANY (pg_blocking_pids(pid))`, tx.Conn().PgConn().PID()).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := tx.Exec(t.Context(), `SELECT 1 FROM ai_tokens WHERE connection_id = $1 FOR UPDATE NOWAIT`, c.ID); err != nil {
+		t.Errorf("the refresh holds a token that the removal needs: %v", err)
+	}
+	if err := tx.Rollback(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	<-done
 }

@@ -138,8 +138,9 @@ func (storage) load(ctx context.Context, kind, sig string, session oauth2.Sessio
 	return request, used, nil
 }
 
-// use marks a code or refresh token as used. It is false if that happened before. Two requests
-// at the same time wait for each other here, so only one of them gets true.
+// use marks a code or refresh token as used. It is false if that happened before. Two requests at
+// the same time already wait for each other at the connection, see withToken. NOT used makes sure
+// of it here too.
 func (storage) use(ctx context.Context, kind, sig string) (bool, error) {
 	tag, err := callFrom(ctx).tx.Exec(ctx,
 		`UPDATE ai_tokens SET used = true WHERE token_hash = $1 AND kind = $2 AND NOT used`, []byte(sig), kind)

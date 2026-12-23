@@ -151,7 +151,7 @@ func TestTheWholeWay(t *testing.T) {
 		t.Fatalf("token: %d %s, lives %d seconds", first.Status, first.Error, first.Expires)
 	}
 	c, err := w.oauth.Check(t.Context(), first.Access)
-	if err != nil || c.Name != "Claude on my laptop" || c.ClientName != "Test Client" || c.User.Email != "pat@example.com" {
+	if err != nil || c.Name != "Claude on my laptop" || c.ClientName != "Test <i>Client" || c.User.Email != "pat@example.com" {
 		t.Fatalf("connection %+v, %v", c, err)
 	}
 	if !w.works(first.Access) {
@@ -179,8 +179,9 @@ func TestTheWholeWay(t *testing.T) {
 	w.noSecretsIn("log", w.log.b.String(), "AI client let in", p.secrets)
 }
 
-// twoAtOnce sends form twice. Both requests have read the token as unused before either can mark
-// it as used, because the test holds the lock on its row until both wait for it.
+// twoAtOnce sends form twice. Neither request can use the token up before the other one is there,
+// because the test holds the lock on its row until both wait: one for the token, and the other one
+// for the connection.
 func (w *world) twoAtOnce(form url.Values) [2]tokens {
 	w.t.Helper()
 	ctx := w.t.Context()
