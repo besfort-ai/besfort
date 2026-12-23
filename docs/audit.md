@@ -12,7 +12,10 @@ removed without it showing, except by someone with
 - which relay and its version, which device and tool, and whether the tool only reads
 - the arguments that the tool describes, without secrets
 - allowed or denied, and why
-- whether it worked, failed or was stopped, and how long it took
+- whether it worked, failed or was stopped, and how long it took. When the relay answered with
+  an error, the record does not have its text. It names the relay's own audit file as the place to look.
+  When the relay refuses many calls in a minute, that file only has their number, and a call that the relay
+  could not write down is missing
 - size and SHA-256 of the result, never the result itself
 
 An argument that the tool does not describe is not stored, not even its name. The record says how
