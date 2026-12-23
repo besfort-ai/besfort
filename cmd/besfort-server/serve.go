@@ -30,10 +30,14 @@ const (
 	cleanUpEvery     = time.Hour
 	firstPause       = time.Second
 	maxPause         = 30 * time.Second
-	shutdownTimeout  = 20 * time.Second
-	numbersTimeout   = 5 * time.Second // together with the others less than stop_grace_period in deploy/compose.yaml
-	closeTimeout     = 3 * time.Second
+	shutdownTimeout  = 13 * time.Second
+	numbersTimeout   = 4 * time.Second
+	closeTimeout     = 2 * time.Second
 )
+
+// A stop takes 20 seconds at most, because many systems end a program soon after 30. This line does
+// not compile when the three limits together are longer.
+const _ = uint64(20*time.Second - shutdownTimeout - numbersTimeout - closeTimeout)
 
 // app is the service between reading the settings and the end of the process.
 type app struct {
@@ -201,7 +205,7 @@ func (a *app) writeNumbers(prepared <-chan struct{}) {
 	select {
 	case <-prepared:
 	case <-ctx.Done():
-		return // no call came in yet
+		return // start-up work or the hourly clean-up hangs, and run says so
 	}
 	if a.gateway == nil {
 		return
