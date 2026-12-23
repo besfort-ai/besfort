@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -61,8 +62,18 @@ func TestDevicesPage(t *testing.T) {
 		{Name: "fw <b>one</b>", Type: "FortiGate", Address: "10.0.0.1", Version: "v8.0.1", Reachable: true, Since: since},
 		{Name: "fw-two", Type: "FortiGate", Address: "10.0.0.2", Since: since},
 	})
+	_, empty := p.get(t, &bob, "/devices")
 	stop = connect()
 	devices("fw &lt;b&gt;one", "FortiGate at 10.0.0.1", "Software version v8.0.1", ">Answers<", "3 December 2026 at 04:05", "fw-two", ">Does not answer<", "Software version not known")
+	// What the open page asks for: nothing new keeps it as it is, a change brings the new list.
+	_, page := p.get(t, &bob, "/devices")
+	again := regexp.MustCompile(`/devices\?state=\w{16}`)
+	if status, part := p.get(t, &bob, again.FindString(page), "HX-Request"); status != http.StatusNoContent || part != "" {
+		t.Errorf("nothing has changed, and the open page gets %d %s", status, part)
+	}
+	if _, part := p.get(t, &bob, again.FindString(empty), "HX-Request"); !strings.Contains(part, "fw-two") {
+		t.Errorf("the open page does not get the new list: %s", part)
+	}
 	if _, page := p.get(t, &p.carol, "/devices"); strings.Contains(page, "fw-two") || !strings.Contains(page, "No relay is connected") {
 		t.Errorf("another organization sees the devices: %s", page)
 	}

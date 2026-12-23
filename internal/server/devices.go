@@ -1,6 +1,8 @@
 package server
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"net/http"
 
 	"github.com/besfort-ai/besfort/internal/store"
@@ -16,6 +18,11 @@ func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
 	v := views.Devices{MayConnect: u.Role == store.Admin, Connected: connected, Told: !told.IsZero()}
 	for _, d := range list {
 		v.List = append(v.List, views.Device{Name: d.Name, Type: d.Type, Address: d.Address, Version: d.Version, Reachable: d.Reachable, Since: d.Since.UTC()})
+	}
+	v.State = fmt.Sprintf("%.8x", sha256.Sum256(fmt.Append(nil, v)))
+	if r.Header.Get("HX-Request") == "true" && r.URL.Query().Get("state") == v.State {
+		w.WriteHeader(http.StatusNoContent) // the open page stays as it is, with what somebody marked in it
+		return
 	}
 	if p, ok := s.userPage(w, r, u, "Devices", "devices"); ok {
 		s.render(w, r, http.StatusOK, views.DevicesPage(p, viewUser(*u), v))
