@@ -57,7 +57,8 @@ func TestDisconnectWhileARelayConnects(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	if err := (&link.Relay{Server: address, ID: id, Key: key, Version: "1"}).Connect(ctx); !errors.Is(err, link.ErrUnknownRelay) {
+	r := &link.Relay{Server: address, ID: id, Key: key, Version: "1", Run: func(context.Context, link.Call) link.Result { return link.Result{} }}
+	if err := r.Connect(ctx); !errors.Is(err, link.ErrUnknownRelay) {
 		t.Errorf("the relay stayed: %v", err)
 	}
 }
@@ -87,7 +88,9 @@ func TestSignOfLife(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	go func() { _ = (&link.Relay{Server: address, ID: id, Key: key, Version: "1"}).Connect(t.Context()) }()
+	go func() {
+		_ = (&link.Relay{Server: address, ID: id, Key: key, Version: "1", Run: func(context.Context, link.Call) link.Result { return link.Result{} }}).Connect(t.Context())
+	}()
 	wait := func(what string) {
 		t.Helper()
 		for end := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {

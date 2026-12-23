@@ -20,6 +20,7 @@ import (
 	"github.com/besfort-ai/besfort/internal/audit"
 	"github.com/besfort-ai/besfort/internal/auth"
 	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/gateway"
 	"github.com/besfort-ai/besfort/internal/oauth"
 	"github.com/besfort-ai/besfort/internal/store"
 )
@@ -494,7 +495,7 @@ func TestAIClientsDoNotWaitForeverForTheDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv.ConnectClients(clients)
+	srv.ConnectClients(clients, gateway.New(nil, nil, log, "test"))
 	srv.pageLimit = 40 * time.Millisecond
 	token := "besfort_refresh_5b0c4a52-3a0e-4b3e-9a55-0f5c5d1f7a10_" + strings.Repeat("A", 52)
 	for _, path := range []string{oauth.TokenPath, oauth.RevokePath} {

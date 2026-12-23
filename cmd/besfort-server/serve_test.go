@@ -434,7 +434,7 @@ func TestStopWritesDownThatRelaysAreGone(t *testing.T) {
 		t.Fatal(err)
 	}
 	go func() {
-		_ = (&link.Relay{Server: base, ID: id, Key: key, Version: "1"}).Connect(t.Context())
+		_ = (&link.Relay{Server: base, ID: id, Key: key, Version: "1", Run: func(context.Context, link.Call) link.Result { return link.Result{} }}).Connect(t.Context())
 	}()
 	connected := func() bool {
 		s, err := hub.Status(t.Context(), u.TenantID)

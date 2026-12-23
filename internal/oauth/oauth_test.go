@@ -30,10 +30,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	xoauth2 "golang.org/x/oauth2"
 
+	"github.com/besfort-ai/besfort/internal/audit"
 	"github.com/besfort-ai/besfort/internal/auth"
 	"github.com/besfort-ai/besfort/internal/config"
 	"github.com/besfort-ai/besfort/internal/dbtest"
+	"github.com/besfort-ai/besfort/internal/gateway"
 	"github.com/besfort-ai/besfort/internal/oauth"
+	"github.com/besfort-ai/besfort/internal/relays"
 	"github.com/besfort-ai/besfort/internal/server"
 	"github.com/besfort-ai/besfort/internal/store"
 )
@@ -108,11 +111,16 @@ func newWorld(t *testing.T, start starter) *world {
 	if w.oauth, err = start(t.Context(), public, st, log); err != nil {
 		t.Fatal(err)
 	}
-	srv, err := server.New(config.Config{Stage: config.StageLocal, PublicURL: public, DevSignIn: true}, st, nil, log, "test", &auth.Dev{})
+	trail := audit.New(st)
+	hub, err := relays.New(t.Context(), st, w.app, log)
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv.ConnectClients(w.oauth)
+	srv, err := server.New(config.Config{Stage: config.StageLocal, PublicURL: public, DevSignIn: true}, st, trail, log, "test", &auth.Dev{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.WithRelays(hub).ConnectClients(w.oauth, gateway.New(hub, trail, log, "test"))
 	app.Config.Handler = srv.Handler()
 	app.Start()
 	w.discover()

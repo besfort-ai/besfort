@@ -27,7 +27,7 @@ templ Clients(p Page, u User, address string, all bool, list []Connection) {
 			<h2 class="font-display text-lg font-semibold">Connect an AI client</h2>
 			<p class="mt-2 text-sm text-mute">Add this address to it as a remote MCP server, then sign in:</p>
 			<code class="mt-3 block rounded-lg bg-paper px-3 py-2 text-sm break-all select-all">{ address }</code>
-			<p class="mt-3 text-sm text-mute">In this version a connected client finds no tools, so it cannot read a device through Besfort.</p>
+			<p class="mt-3 text-sm text-mute">It can only read your devices. It finds tools only while a relay is connected.</p>
 		</section>
 		if len(list) == 0 {
 			<p class="mt-6 text-sm text-mute">No AI client is connected.</p>

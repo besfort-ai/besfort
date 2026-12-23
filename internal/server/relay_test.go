@@ -96,7 +96,8 @@ func (p *portal) relay(t *testing.T, code, name string) (ended chan error) {
 
 func (p *portal) connect(t *testing.T, id string, key ed25519.PrivateKey) (ended chan error) {
 	ended = make(chan error, 1)
-	r := &link.Relay{Server: p.url, ID: id, Key: key, Version: "v1.2.3", Tools: []link.Tool{{Name: "list", Access: link.ReadOnly}}}
+	r := &link.Relay{Server: p.url, ID: id, Key: key, Version: "v1.2.3", Tools: []link.Tool{{Name: "list", Access: link.ReadOnly}},
+		Run: func(context.Context, link.Call) link.Result { return link.Result{} }}
 	go func() { ended <- r.Connect(t.Context()) }()
 	return ended
 }

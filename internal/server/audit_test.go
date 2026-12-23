@@ -414,13 +414,15 @@ func TestAuditRecordShowsAllFieldsAndTheChain(t *testing.T) {
 	p := newPortal(t)
 	p.add(t, p.alice, audit.Call{UserID: "u", Tool: "first"})
 	r := p.add(t, p.alice, audit.Call{UserID: "id-ann", User: "Ann", Client: "claude-ai 1.0", Relay: "office", Device: "fw1", Tool: "list_policies",
-		Args: json.RawMessage(`{"limit":50}`), Decision: audit.Denied, Outcome: audit.Failed, Reason: "rate limit", Duration: 1234 * time.Millisecond, Result: []byte("four")})
+		Args: json.RawMessage(`{"limit":50}`), Decision: audit.Denied, Outcome: audit.Failed, Reason: "rate limit", Duration: 1234 * time.Millisecond, Result: []byte("four"),
+		Role: "approver", ConnectionID: "connection-7", RelayVersion: "v0.9.1", Access: "read"})
 	p.add(t, p.alice, audit.Call{UserID: "u", Tool: "third", Outcome: audit.Failed})
 	if _, page := p.get(t, &p.alice, "/audit"); !strings.Contains(page, `href="/audit/2"`) {
 		t.Error("the list does not link to the record")
 	}
 	code, page := p.get(t, &p.alice, "/audit/2")
 	want := map[string]string{"Time (UTC)": r.Time.Format("2 January 2006, 15:04:05.000"), "Person": "Ann", "Person id": "id-ann", "AI client": "claude-ai 1.0", "Relay": "office", "Device": "fw1",
+		"Role": "Approver", "Connection id": "connection-7", "Version of the relay": "v0.9.1", "Access": "Only reads",
 		"Tool": "list_policies", "Decision": "Refused", "Reason": "rate limit", "Outcome": "The call did not run", "Duration": "1.234s", "Size of the result": "4 bytes", "SHA-256 of the result": r.ResultSHA256,
 		"Organization id": r.Organization, "Hash of the record before": r.PrevHash, "Hash of this record": r.Hash, "Arguments, without secrets": `{ "limit": 50 }`}
 	if got := fields(page); !maps.Equal(got, want) || !strings.Contains(page, `hx-get="/audit/2/chain"`) {

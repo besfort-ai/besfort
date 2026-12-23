@@ -1,27 +1,33 @@
 # Records of AI calls
 
-Besfort can keep one record for every call an AI makes. A record cannot be changed or
+Besfort keeps one record for every call an AI makes. A record cannot be changed or
 removed without it showing, except by someone with
-[full rights on the database](#what-it-does-not-protect-against). In this version a
-connected AI client finds no tools, so there are no records.
+[full rights on the database](#what-it-does-not-protect-against).
 
 ## What a record holds
 
-- who made the call, and with which AI client
-- which relay, device and tool
-- the arguments, without secrets
+- who made the call, their role at that moment, and with which connection of an AI client
+- which relay and its version, which device and tool, and whether the tool only reads
+- the arguments that the tool describes, without secrets
 - allowed or denied, and why
-- whether it worked, and how long it took
+- whether it worked, failed or was stopped, and how long it took
 - size and SHA-256 of the result, never the result itself
 
-Secrets are taken out of the arguments, the reason and the name of the AI client. They are
-found by their name (`password`, `db_pass`, `apiKey`, `psk`) and by their form (`Bearer ...`, a
+An argument that the tool does not describe is not stored, not even its name. The record says how
+many there were. An argument that the tool marks as secret is not stored either. Neither is one
+of another type than the tool describes, or one with a description that Besfort does not
+understand completely.
+
+Other secrets are taken out of the arguments, the device, the reason and the name of the AI client.
+They are found by their name (`password`, `db_pass`, `apiKey`, `psk`) and by their form (`Bearer ...`, a
 private key, a password in a web address). In a text, everything after a word like `password`
 or `token` is removed, so harmless words can go too. Not recognized: a secret before such a
 word, part of a name (`password-x1`), or in a text or field that does not say it is one.
 Arguments over 4 KB are not stored; the record says so.
 
-If a record cannot be written, the call gets an error instead of its result.
+If a record cannot be written, the call gets an error instead of its result. A call that was
+refused, for example because there were too many in a minute, has a record too. Only a request
+that is over 128 KB, or that Besfort cannot read, has none. It reaches no relay.
 
 ## See the calls
 

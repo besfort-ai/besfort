@@ -27,10 +27,11 @@ const Genesis = "000000000000000000000000000000000000000000000000000000000000000
 
 // Decisions and outcomes.
 const (
-	Allowed = "allowed"
-	Denied  = "denied"
-	OK      = "ok"
-	Failed  = "error"
+	Allowed  = "allowed"
+	Denied   = "denied"
+	OK       = "ok"
+	Failed   = "error"
+	Canceled = "canceled" // stopped before it was done
 )
 
 // writeTimeout limits one write. It also runs when the caller is gone, see Append.
@@ -38,18 +39,23 @@ const writeTimeout = 10 * time.Second
 
 // Call is what happened. Append turns it into a record.
 type Call struct {
-	UserID   string
-	User     string // name or email, as shown to people
-	Client   string // the AI client
-	Relay    string
-	Device   string
-	Tool     string
-	Args     json.RawMessage // secrets are taken out before it is stored
-	Decision string          // Allowed or Denied
-	Reason   string          // why it was denied
-	Outcome  string          // OK or Failed
-	Duration time.Duration
-	Result   []byte // only its size and SHA-256 are stored; nil when there is none
+	UserID string
+	User   string // name or email, as shown to people
+	Role   string // the person's role at that moment
+	Client string // the AI client
+	// ConnectionID stays the same for one sign-in of an AI client. Client is its name.
+	ConnectionID string
+	Relay        string
+	RelayVersion string
+	Device       string
+	Tool         string
+	Access       string          // "read" when the tool only reads
+	Args         json.RawMessage // secrets are taken out before it is stored
+	Decision     string          // Allowed or Denied
+	Reason       string          // why it was denied
+	Outcome      string          // OK, Failed or Canceled
+	Duration     time.Duration
+	Result       []byte // only its size and SHA-256 are stored; nil when there is none
 }
 
 // Record is one stored call. The JSON names match the relay's audit file.
@@ -59,10 +65,14 @@ type Record struct {
 	Time         time.Time       `json:"time"`
 	UserID       string          `json:"user_id"`
 	User         string          `json:"user"`
+	Role         string          `json:"role,omitempty"`
 	Client       string          `json:"client,omitempty"`
+	ConnectionID string          `json:"connection_id,omitempty"`
 	Relay        string          `json:"relay,omitempty"`
+	RelayVersion string          `json:"relay_version,omitempty"`
 	Device       string          `json:"device,omitempty"`
 	Tool         string          `json:"tool"`
+	Access       string          `json:"access,omitempty"`
 	Args         json.RawMessage `json:"args,omitempty"`
 	Decision     string          `json:"decision"`
 	Reason       string          `json:"reason,omitempty"`
@@ -76,7 +86,8 @@ type Record struct {
 
 // columns are in the order that fields returns.
 const columns = `tenant_id, seq, time, user_id, user_name, client, relay, device, tool, args,
-	decision, reason, outcome, duration_ms, result_bytes, result_sha256, prev_hash, hash`
+	decision, reason, outcome, duration_ms, result_bytes, result_sha256, prev_hash, hash,
+	connection_id, role, access, relay_version`
 
 // Log writes and checks records.
 type Log struct {
@@ -108,6 +119,11 @@ func (l *Log) Append(ctx context.Context, tenantID string, c Call) (Record, erro
 		Outcome:     c.Outcome,
 		DurationMS:  c.Duration.Milliseconds(),
 		ResultBytes: int64(len(c.Result)),
+
+		ConnectionID: clean(c.ConnectionID),
+		Role:         clean(c.Role),
+		Access:       clean(c.Access),
+		RelayVersion: clean(c.RelayVersion),
 	}
 	if c.Result != nil {
 		sum := sha256.Sum256(c.Result)
@@ -135,9 +151,10 @@ func (l *Log) Append(ctx context.Context, tenantID string, c Call) (Record, erro
 			return err
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO audit_records (`+columns+`)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)`,
 			r.Organization, r.Seq, r.Time, r.UserID, r.User, r.Client, r.Relay, r.Device, r.Tool, r.Args,
-			r.Decision, r.Reason, r.Outcome, r.DurationMS, r.ResultBytes, r.ResultSHA256, r.PrevHash, r.Hash)
+			r.Decision, r.Reason, r.Outcome, r.DurationMS, r.ResultBytes, r.ResultSHA256, r.PrevHash, r.Hash,
+			r.ConnectionID, r.Role, r.Access, r.RelayVersion)
 		return err
 	})
 	if err != nil {
@@ -197,7 +214,8 @@ func (l *Log) Verify(ctx context.Context, tenantID string) (int64, error) {
 			       coalesce(r.relay, ''), coalesce(r.device, ''), coalesce(r.tool, ''), r.args,
 			       coalesce(r.decision, ''), coalesce(r.reason, ''), coalesce(r.outcome, ''),
 			       coalesce(r.duration_ms, 0), coalesce(r.result_bytes, 0),
-			       coalesce(r.result_sha256, ''), coalesce(r.prev_hash, ''), coalesce(r.hash, '')
+			       coalesce(r.result_sha256, ''), coalesce(r.prev_hash, ''), coalesce(r.hash, ''),
+			       coalesce(r.connection_id, ''), coalesce(r.role, ''), coalesce(r.access, ''), coalesce(r.relay_version, '')
 			  FROM audit_chains c FULL JOIN audit_records r ON r.tenant_id = c.tenant_id
 			 WHERE coalesce(c.tenant_id, r.tenant_id) = $1
 			 ORDER BY r.seq`, tenantID)
@@ -215,7 +233,7 @@ func (l *Log) Verify(ctx context.Context, tenantID string) (int64, error) {
 			if err := rows.Scan(&entry, &end, &endHash, &cutSeq, &cutHash, &found,
 				&r.Organization, &r.Seq, &r.Time, &r.UserID, &r.User, &r.Client, &r.Relay, &r.Device,
 				&r.Tool, &r.Args, &r.Decision, &r.Reason, &r.Outcome, &r.DurationMS, &r.ResultBytes,
-				&r.ResultSHA256, &r.PrevHash, &r.Hash); err != nil {
+				&r.ResultSHA256, &r.PrevHash, &r.Hash, &r.ConnectionID, &r.Role, &r.Access, &r.RelayVersion); err != nil {
 				return err
 			}
 			if !entry {

@@ -14,6 +14,7 @@ import (
 	"github.com/besfort-ai/besfort/internal/auth"
 	"github.com/besfort-ai/besfort/internal/config"
 	"github.com/besfort-ai/besfort/internal/db"
+	"github.com/besfort-ai/besfort/internal/gateway"
 	"github.com/besfort-ai/besfort/internal/oauth"
 	"github.com/besfort-ai/besfort/internal/relays"
 	"github.com/besfort-ai/besfort/internal/server"
@@ -220,7 +221,8 @@ func (a *app) prepare(ctx context.Context) (http.Handler, error) {
 		a.log.Warn("dev sign-in is on: anyone who reaches this server can sign in as anyone")
 		providers = append(providers, &auth.Dev{})
 	}
-	srv, err := server.New(a.cfg, a.store, audit.New(store.New(a.pool)), a.log, buildVersion(), providers...)
+	trail := audit.New(store.New(a.pool))
+	srv, err := server.New(a.cfg, a.store, trail, a.log, buildVersion(), providers...)
 	if err != nil {
 		return nil, err
 	}
@@ -235,7 +237,7 @@ func (a *app) prepare(ctx context.Context) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	srv.ConnectClients(clients)
+	srv.ConnectClients(clients, gateway.New(hub, trail, a.log, buildVersion()))
 	return srv.Handler(), nil
 }
 

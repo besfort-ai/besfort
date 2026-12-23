@@ -1,0 +1,402 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package gateway
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/besfort-ai/relay/pkg/link"
+
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/dbtest"
+	"github.com/besfort-ai/besfort/internal/relays"
+	"github.com/besfort-ai/besfort/internal/store"
+)
+
+// site is a server with two organizations. The header X-Caller stands for the sign-in.
+type site struct {
+	url          string
+	hub          *relays.Hub
+	gate         *Gateway
+	st           *store.Store
+	trail        *audit.Log
+	acme, globex string
+	started      chan struct{} // a slow call runs on the relay
+	stop         func()        // the server stops, as in an update
+	stopped      chan error    // why it ended there
+}
+
+func newSite(t *testing.T) *site {
+	t.Helper()
+	st := store.New(dbtest.Pool(t))
+	s := &site{st: st, trail: audit.New(st), started: make(chan struct{}, 10), stopped: make(chan error, 10)}
+	for name, id := range map[string]*string{"acme": &s.acme, "globex": &s.globex} {
+		u, err := st.UpsertUser(t.Context(), store.Identity{IdP: "dev", IdPTenantID: name, Subject: name, Name: name, TenantName: name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		*id = u.TenantID
+	}
+	ts := httptest.NewUnstartedServer(nil)
+	s.url = "http://" + ts.Listener.Addr().String()
+	log := slog.New(slog.DiscardHandler)
+	done, stop := context.WithCancel(t.Context())
+	s.stop = stop
+	hub, err := relays.New(done, st, s.url, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.hub = hub
+	type key struct{}
+	s.gate = New(hub, s.trail, log, "test")
+	mcpHandler := s.gate.Handler(func(ctx context.Context) (Caller, bool) {
+		org, person, ok := strings.Cut(fmt.Sprint(ctx.Value(key{})), "/")
+		return Caller{TenantID: map[string]string{"acme": s.acme, "globex": s.globex}[org], PersonID: person, Person: "Name of " + person + long[person],
+			Role: "viewer", ConnectionID: "connection-of-" + person, Connection: "Claude"}, ok
+	})
+	mux := http.NewServeMux()
+	mux.Handle("/relay/", hub)
+	mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
+		mcpHandler.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), key{}, r.Header.Get("X-Caller"))))
+	})
+	ts.Config.Handler = mux
+	ts.Config.WriteTimeout = 500 * time.Millisecond // like the real server, shorter than a call may take
+	ts.Start()
+	t.Cleanup(ts.Close)
+	return s
+}
+
+// The relay takes no names over 200 characters.
+var long = map[string]string{"long": strings.Repeat("ä", 300)}
+
+const schema = `{"type":"object","properties":{"device":{"type":"string"},"unlock":{"type":"string","writeOnly":true}},"additionalProperties":false}`
+
+// relay connects a relay to an organization. Its tools answer with what they got.
+func (s *site) relay(t *testing.T, tenantID string) {
+	t.Helper()
+	code, err := s.hub.NewCode(t.Context(), tenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, key, err := link.Enroll(t.Context(), s.url, link.Network{}, code, "office")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &link.Relay{Server: s.url, ID: id, Key: key, Version: "v1.2.3", Tools: []link.Tool{
+		{Name: "echo", Title: "Echo", Description: "Says what it got", Access: link.ReadOnly, InputSchema: json.RawMessage(schema)},
+		{Name: "slow", Access: link.ReadOnly}, {Name: "fails", Access: link.ReadOnly}, {Name: "large", Access: link.ReadOnly},
+		{Name: "full", Access: link.ReadOnly},
+	}, Run: func(ctx context.Context, c link.Call) link.Result {
+		switch c.Tool {
+		case "slow":
+			s.started <- struct{}{}
+			<-ctx.Done()
+			s.stopped <- context.Cause(ctx)
+			return link.Result{}
+		case "fails":
+			return link.Result{Texts: []string{"the device said no"}, Failed: true}
+		case "large":
+			return link.Result{Texts: []string{strings.Repeat("x", maxAnswer+1)}}
+		case "full": // the most a relay sends, with characters that JSON writes as two
+			return link.Result{Texts: []string{strings.Repeat(`"`, 512<<10), strings.Repeat("x", 15<<10)}}
+		}
+		return link.Result{Texts: []string{string(c.Args), c.Person.ID + " " + c.Person.Name + " " + c.Connection.ID + " " + c.Connection.Name}}
+	}}
+	go func() { _ = r.Connect(t.Context()) }()
+	for end := time.Now().Add(10 * time.Second); s.hub.Open(tenantID) == nil; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the relay does not connect")
+		}
+	}
+}
+
+type as string
+
+func (a as) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("X-Caller", string(a))
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+// client connects an MCP client for a person, like "acme/ann".
+func (s *site) client(t *testing.T, person string) *mcp.ClientSession {
+	t.Helper()
+	c, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil).Connect(t.Context(),
+		&mcp.StreamableClientTransport{Endpoint: s.url + "/mcp", HTTPClient: &http.Client{Transport: as(person)}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	return c
+}
+
+func call(ctx context.Context, c *mcp.ClientSession, tool string, args any) (text string, failed bool, err error) {
+	res, err := c.CallTool(ctx, &mcp.CallToolParams{Name: tool, Arguments: args})
+	if err != nil {
+		return "", true, err
+	}
+	var texts []string
+	for _, t := range res.Content {
+		texts = append(texts, t.(*mcp.TextContent).Text)
+	}
+	return strings.Join(texts, "\n"), res.IsError, nil
+}
+
+// records returns an organization's records, oldest first, and checks the chain.
+func (s *site) records(t *testing.T, tenantID string, want int) []audit.Record {
+	t.Helper()
+	var r []audit.Record
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		var err error
+		if r, _, err = s.trail.List(t.Context(), tenantID, audit.Filter{}); err != nil {
+			t.Fatal(err)
+		}
+		if len(r) == want {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("%d records, want %d: %+v", len(r), want, r)
+		}
+	}
+	if _, err := s.trail.Verify(t.Context(), tenantID); err != nil {
+		t.Error(err)
+	}
+	for i := range len(r) / 2 {
+		r[i], r[len(r)-1-i] = r[len(r)-1-i], r[i]
+	}
+	return r
+}
+
+func TestACallAndItsRecord(t *testing.T) {
+	s := newSite(t)
+	s.relay(t, s.acme)
+	c := s.client(t, "acme/ann")
+	tools, err := c.ListTools(t.Context(), nil)
+	if err != nil || len(tools.Tools) != 5 || tools.Tools[0].Name != "echo" || tools.Tools[0].Description != "Says what it got" || !tools.Tools[0].Annotations.ReadOnlyHint {
+		t.Fatalf("tools %+v, %v", tools, err)
+	}
+	text, failed, err := call(t.Context(), c, "echo", map[string]string{"device": "fw1", "unlock": "canary-1", "other": "canary-2"})
+	if err != nil || failed || !strings.Contains(text, "canary-1") || !strings.HasSuffix(text, "ann Name of ann connection-of-ann Claude") {
+		t.Errorf("the relay got %q, %v %v", text, failed, err)
+	}
+	if text, failed, _ := call(t.Context(), c, "fails", map[string]string{"device": "canary-5"}); !failed || text != "the device said no" {
+		t.Errorf("a failed call: %q %v", text, failed)
+	}
+	if text, failed, _ := call(t.Context(), c, "large", nil); !failed || !strings.Contains(text, "ask for less") {
+		t.Errorf("a large answer: %.80q %v", text, failed)
+	}
+	if text, failed, _ := call(t.Context(), c, "canary-3 password=x", nil); !failed || !strings.Contains(text, "no such tool") {
+		t.Errorf("an unknown tool: %q %v", text, failed)
+	}
+	_, _, _ = call(t.Context(), c, "echo", map[string]string{"device": "https://admin:canary-4@fw2"})
+	if text, failed, err := call(t.Context(), s.client(t, "acme/long"), "echo", nil); failed || err != nil {
+		t.Errorf("a person with a long name: %q %v", text, err)
+	}
+	_, _, _ = call(t.Context(), c, "echo", `{"unlock": "canary-6"}`) // a text instead of an object
+	if _, _, err := call(t.Context(), s.client(t, "acme/ann"), "echo", map[string]string{"device": strings.Repeat("x", maxRequest)}); err == nil {
+		t.Error("a request over the limit was read")
+	}
+	r := s.records(t, s.acme, 7)
+	first := r[0]
+	if first.UserID != "ann" || first.User != "Name of ann" || first.Role != "viewer" || first.Client != "Claude" || first.ConnectionID != "connection-of-ann" ||
+		first.Relay != "office" || first.RelayVersion != "v1.2.3" || first.Device != "fw1" || first.Tool != "echo" || first.Access != "read" ||
+		first.Decision != audit.Allowed || first.Outcome != audit.OK || first.ResultBytes == 0 {
+		t.Errorf("record %+v", first)
+	}
+	if b, _ := json.Marshal(r); strings.Contains(string(b), "canary") {
+		t.Errorf("a secret or unknown argument is in the records: %s", b)
+	}
+	for i, want := range []string{"allowed ok", "allowed error", "allowed error", "denied error", "allowed ok", "allowed ok", "allowed ok"} {
+		if got := r[i].Decision + " " + r[i].Outcome; got != want {
+			t.Errorf("record %d: %s, want %s", i+1, got, want)
+		}
+	}
+}
+
+func TestOrganizationsStayApart(t *testing.T) {
+	s := newSite(t)
+	s.relay(t, s.acme)
+	c := s.client(t, "globex/gus")
+	if tools, err := c.ListTools(t.Context(), nil); err != nil || len(tools.Tools) != 0 {
+		t.Errorf("globex sees the tools of acme: %+v %v", tools, err)
+	}
+	if text, failed, _ := call(t.Context(), c, "echo", nil); !failed || !strings.Contains(text, "no relay is connected") {
+		t.Errorf("globex called a tool of acme: %q", text)
+	}
+	if r := s.records(t, s.globex, 1); r[0].Decision != audit.Denied || r[0].Relay != "" {
+		t.Errorf("record %+v", r[0])
+	}
+	s.records(t, s.acme, 0)
+	if _, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil).Connect(t.Context(), &mcp.StreamableClientTransport{Endpoint: s.url + "/mcp"}, nil); err == nil {
+		t.Error("somebody without a sign-in got in")
+	}
+}
+
+func TestManyCallsAtTheSameTime(t *testing.T) {
+	s := newSite(t)
+	s.relay(t, s.acme)
+	s.relay(t, s.globex)
+	var wg sync.WaitGroup
+	for person := range 10 {
+		org := []string{"acme", "globex"}[person%2]
+		c := s.client(t, fmt.Sprintf("%s/p%d", org, person))
+		for n := range 5 {
+			wg.Go(func() {
+				device := fmt.Sprintf("d%d-%d", person, n)
+				want := fmt.Sprintf(`{"device":"%s"}`+"\np%d Name of p%d connection-of-p%d Claude", device, person, person, person)
+				for try := 0; ; try++ { // a relay takes 16 calls at a time and says so
+					text, failed, err := call(t.Context(), c, "echo", map[string]string{"device": device})
+					if err == nil && failed && strings.Contains(text, "at the same time") && try < 100 {
+						time.Sleep(10 * time.Millisecond)
+						continue
+					}
+					if err != nil || failed || text != want {
+						t.Errorf("got %q %v %v, want %q", text, failed, err, want)
+					}
+					return
+				}
+			})
+		}
+	}
+	wg.Wait()
+}
+
+func TestNoAnswerWithoutARecord(t *testing.T) {
+	s := newSite(t)
+	s.relay(t, s.acme)
+	c := s.client(t, "acme/ann")
+	if err := s.st.InTenant(t.Context(), s.acme, func(tx pgx.Tx) error {
+		_, err := tx.Exec(t.Context(), `ALTER TABLE audit_records RENAME TO away`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if text, failed, err := call(t.Context(), c, "echo", map[string]string{"device": "canary"}); err != nil || !failed || strings.Contains(text, "canary") || !strings.Contains(text, "audit trail") {
+		t.Errorf("without a record: %q %v %v", text, failed, err)
+	}
+}
+
+func TestACallThatTakesTooLong(t *testing.T) {
+	s := newSite(t)
+	s.gate.limit = time.Second
+	s.relay(t, s.acme)
+	if text, failed, err := call(t.Context(), s.client(t, "acme/ann"), "slow", nil); err != nil || !failed || text != "the call took longer than 1 seconds and was stopped" {
+		t.Errorf("%q %v", text, err)
+	}
+	if r := s.records(t, s.acme, 1)[0]; r.Outcome != audit.Failed || !strings.Contains(r.Reason, "took longer") {
+		t.Errorf("record %+v", r)
+	}
+}
+
+func TestLimitsOfAPerson(t *testing.T) {
+	s := newSite(t)
+	s.relay(t, s.acme)
+	ann, bob := s.client(t, "acme/ann"), s.client(t, "acme/bob")
+	ctx, stop := context.WithCancel(t.Context())
+	var wg sync.WaitGroup
+	for range callsAtOnce {
+		wg.Go(func() { _, _, _ = call(ctx, ann, "slow", nil) })
+	}
+	for range callsAtOnce {
+		select {
+		case <-s.started:
+		case <-time.After(5 * time.Second):
+			t.Fatal("a slow call does not start")
+		}
+	}
+	if text, failed, err := call(t.Context(), ann, "echo", nil); err != nil || !failed || !strings.Contains(text, "at the same time") {
+		t.Errorf("no limit for calls at the same time: %q %v", text, err)
+	}
+	if text, failed, err := call(t.Context(), bob, "echo", nil); failed || err != nil {
+		t.Errorf("one person's calls stop another's: %q %v", text, err)
+	}
+	stop() // the AI client gives up, so the relay stops too
+	wg.Wait()
+	for range callsAtOnce {
+		select {
+		case err := <-s.stopped:
+			if !errors.Is(err, link.ErrCanceled) {
+				t.Errorf("the relay stopped with %v", err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("a call still runs on the relay")
+		}
+	}
+	for n := range callsPerMinute + 1 {
+		if text, failed, _ := call(t.Context(), ann, "echo", nil); failed && strings.Contains(text, "in a minute") {
+			break
+		} else if n == callsPerMinute {
+			t.Error("no limit for calls in a minute")
+		}
+	}
+	r, _, err := s.trail.List(t.Context(), s.acme, audit.Filter{Tool: "slow"})
+	if err != nil || len(r) != callsAtOnce || r[0].Outcome != audit.Canceled {
+		t.Errorf("records of the stopped calls: %+v %v", r, err)
+	}
+}
+
+func TestARelayThatIsAway(t *testing.T) {
+	s := newSite(t)
+	s.relay(t, s.acme)
+	c := s.client(t, "acme/ann")
+	s.hub.Open(s.acme).Close()
+	// It connects again by itself. Until then the answer says what is wrong.
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); {
+		if text, failed, err := call(t.Context(), c, "echo", nil); failed {
+			if err != nil || !strings.Contains(text, "not reachable") && !strings.Contains(text, "not connected") {
+				t.Errorf("%q %v", text, err)
+			}
+			return
+		}
+	}
+	t.Error("the relay was never away")
+}
+
+// An update of the server ends the calls that run. Nobody waits for an answer that never comes.
+func TestAServerThatStops(t *testing.T) {
+	s := newSite(t)
+	s.relay(t, s.acme)
+	c := s.client(t, "acme/ann")
+	answer := make(chan string, 1)
+	go func() {
+		text, failed, err := call(t.Context(), c, "slow", nil)
+		answer <- fmt.Sprintln(text, failed, err)
+	}()
+	<-s.started
+	s.stop()
+	select {
+	case got := <-answer:
+		if !strings.Contains(got, "not connected") || !strings.HasSuffix(got, "true <nil>\n") {
+			t.Errorf("the answer: %s", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the call hangs")
+	}
+	if err := <-s.stopped; !errors.Is(err, link.ErrDisconnected) {
+		t.Errorf("the relay stopped with %v", err)
+	}
+	if r := s.records(t, s.acme, 1); r[0].Outcome != audit.Failed {
+		t.Errorf("record %+v", r[0])
+	}
+}
+
+func TestTheLargestAnswerOfARelay(t *testing.T) {
+	s := newSite(t)
+	s.relay(t, s.acme)
+	if text, failed, err := call(t.Context(), s.client(t, "acme/ann"), "full", nil); err != nil || failed || len(text) < 512<<10 {
+		t.Errorf("%.80q %v %v", text, failed, err)
+	}
+}

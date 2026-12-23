@@ -1,18 +1,20 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
 	"strings"
 
-	"github.com/besfort-ai/besfort/internal/mcpserver"
+	"github.com/besfort-ai/besfort/internal/gateway"
 	"github.com/besfort-ai/besfort/internal/oauth"
 	"github.com/besfort-ai/besfort/web/views"
 )
 
-// ConnectClients lets AI clients in through o. Without it this server has no address for them.
-func (s *Server) ConnectClients(o *oauth.Server) { s.oauth = o }
+// ConnectClients lets AI clients in through o, to the tools of g. Without it this server has no
+// address for them.
+func (s *Server) ConnectClients(o *oauth.Server, g *gateway.Gateway) { s.oauth, s.gateway = o, g }
 
 func (s *Server) clientRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+oauth.ServerMetadataPath, s.oauth.ServerMetadata)
@@ -24,7 +26,16 @@ func (s *Server) clientRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+clientsPath, limited(s.pageLimit, s.clientList))
 	mux.HandleFunc("POST "+clientsPath+"/{id}/rename", limited(s.pageLimit, s.clientRename))
 	mux.HandleFunc("POST "+clientsPath+"/{id}/remove", limited(s.pageLimit, s.clientRemove))
-	mux.Handle(oauth.MCPPath, s.oauth.Protect(mcpserver.New(s.version)))
+	mux.Handle(oauth.MCPPath, s.oauth.Protect(s.gateway.Handler(caller)))
+}
+
+// caller is who asks through an AI client that was let in.
+func caller(ctx context.Context) (gateway.Caller, bool) {
+	c, ok := oauth.ConnectionFrom(ctx)
+	return gateway.Caller{
+		TenantID: c.User.TenantID, PersonID: c.User.ID, Person: c.User.DisplayName, Role: c.User.Role,
+		ConnectionID: c.ID, Connection: c.Name,
+	}, ok
 }
 
 // connectPage asks the signed-in person whether an AI client may connect.
