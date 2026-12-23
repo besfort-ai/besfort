@@ -85,12 +85,19 @@ see "You are Owner".
 
 ## 5. Connect a relay
 
-**The published relay does not have the command `besfort connect`, so this step does not work with
-it.** The server's side is there and works as follows.
-
 The [relay](https://github.com/besfort-ai/relay) runs on your own network and reads your devices.
-An Owner opens the page "Relay", clicks "Connect a relay" and gets one line to run there. The
-code in that line works once and for 10 minutes.
+
+1. [Install it](https://github.com/besfort-ai/relay#install) there. On Linux, copy the program to
+   `/usr/local/bin` and do steps 2, 4 and 5 as root. Otherwise the service in step 5 does not find
+   the settings. On Windows, do them as Administrator, on macOS as yourself.
+2. Run `besfort init`. It writes an example of the settings and says where. Then
+   [set up your FortiGate](https://github.com/besfort-ai/relay/blob/main/docs/fortigate-setup.md).
+3. As an Owner of your organization, open the page "Relay" in Besfort and click "Connect a relay".
+   You get one line with a code that works once and for 10 minutes.
+4. Run that line where the relay is installed.
+5. [Keep the relay running](https://github.com/besfort-ai/relay/blob/main/docs/connect.md#2-keep-it-running).
+
+You should see "Connected" on the page "Relay".
 
 The relay opens an HTTPS connection to the address of this server and keeps it open. It needs no
 open port on your network.
