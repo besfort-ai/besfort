@@ -176,7 +176,7 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	if e := q.Get("error"); e != "" {
-		s.log.WarnContext(r.Context(), "identity provider returned an error", "provider", p.ID(), "error", e)
+		s.log.WarnContext(r.Context(), "identity provider returned an error", "provider", p.ID(), "error", short(e))
 		s.renderSignIn(w, r, http.StatusUnauthorized, "/", "Sign-in was stopped or refused. Try again.")
 		return
 	}
@@ -204,7 +204,7 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 			s.renderSignIn(w, r, http.StatusForbidden, ownPage(ls.Next), msg)
 			return
 		}
-		s.log.ErrorContext(r.Context(), "sign-in failed", "provider", p.ID(), "err", err)
+		s.log.ErrorContext(r.Context(), "sign-in failed", "provider", p.ID(), "err", short(err.Error()))
 		s.renderSignIn(w, r, http.StatusUnauthorized, ownPage(ls.Next), "Sign-in failed. Try again.")
 		return
 	}

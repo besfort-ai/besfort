@@ -76,7 +76,6 @@ func (s *Server) connectAnswer(w http.ResponseWriter, r *http.Request) {
 		s.problem(w, r, http.StatusUnauthorized, "You are signed out", "Sign in and start the connection in your AI client again.")
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 	req, err := s.oauth.Read(r.Context(), r.PostFormValue("request"))
 	if err != nil {
 		s.connectProblem(w, r, err)

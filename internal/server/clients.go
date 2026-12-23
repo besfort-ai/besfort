@@ -61,7 +61,6 @@ func (s *Server) clientChange(w http.ResponseWriter, r *http.Request, what strin
 		s.problem(w, r, http.StatusUnauthorized, "You are signed out", "Nothing was changed. Sign in and try again.")
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
 	id := r.PathValue("id")
 	switch err := change(*u, id); {
 	case errors.Is(err, oauth.ErrNoConnection):

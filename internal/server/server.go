@@ -134,7 +134,7 @@ func (s *Server) Handler() http.Handler {
 	// Go's own cross-origin check on every unsafe method: blocks login CSRF
 	// and any cross-site form post, without tokens in every form.
 	cop := http.NewCrossOriginProtection()
-	h := cop.Handler(mux)
+	h := s.smallForms(cop.Handler(mux))
 	h = s.securityHeaders(h)
 	h = s.recoverer(h)
 	h = s.accessLog(h)
