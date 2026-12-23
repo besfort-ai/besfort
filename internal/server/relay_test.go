@@ -131,7 +131,7 @@ func TestConnectReplaceAndDisconnectARelay(t *testing.T) {
 	p := newPortal(t)
 	p.startRelays(t)
 	p.shows(t, p.alice, noRelay)
-	p.shows(t, p.alice, "The published relay cannot connect to Besfort.")
+	p.shows(t, p.alice, "Install the relay on your network")
 	code := p.code(t, p.alice)
 	// The open page asks again and again, and loads anew when the code was used.
 	asks := func() (int, string) {

@@ -5,16 +5,14 @@ Connect AI assistants to your IT, with you in control. The
 credentials on your network.
 
 **Early version.** It has the portal, the sign-in and the server's side of the connection to a
-relay. [AI clients can connect](docs/ai-clients.md), but they find no tools, and the published
-relay has no command to connect to it. To let an AI assistant read a device, use the relay on
-its own.
+relay. [AI clients can connect](docs/ai-clients.md), but they find no tools.
+To let an AI assistant read a device, use the relay on its own.
 
 Supported devices, through the relay: FortiGate (read-only).
 
 - Sign in with Microsoft, multi-factor authentication required
 - No passwords stored; sessions end after 8 hours
-- A page to connect one [relay](docs/setup.md#5-connect-a-relay) per organization, from the inside, so no port has to be opened.
-  The published relay does not have the command for it
+- A page to connect one [relay](docs/setup.md#5-connect-a-relay) per organization, from the inside, so no port has to be opened
 - AI clients sign in through your browser: no API keys, and you agree to each one
 - Each organization's data kept apart in the database
 - One small container and PostgreSQL
