@@ -2,7 +2,10 @@ package views
 
 import (
 	"strconv"
+	"strings"
 	"time"
+
+	"github.com/a-h/templ"
 )
 
 // AuditList is the page with the calls of the last 7 days.
@@ -58,6 +61,12 @@ func (c AuditCall) Title() string {
 		return t
 	}
 	return c.Change
+}
+
+// title is Title for a page. The name of a tool may go on in the next line after an underscore, not
+// in the middle of a word.
+func title(c AuditCall) templ.Component {
+	return templ.Raw(strings.ReplaceAll(templ.EscapeString(c.Title()), "_", "_<wbr>"))
 }
 
 // Subject is the device, or whom or what a change was made to.

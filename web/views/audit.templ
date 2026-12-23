@@ -59,22 +59,24 @@ templ Audit(p Page, u User, v AuditList) {
 						<caption class="sr-only">Calls and changes, newest first</caption>
 						<thead class="border-b border-line text-xs text-mute">
 							<tr>
-								<th scope="col" class="w-24 px-4 py-3 font-medium md:w-36">Time</th>
-								<th scope="col" class="px-4 py-3 font-medium">Tool or change</th>
+								<th scope="col" class="w-22 px-3 py-3 font-medium md:w-36 md:px-4">Time</th>
+								<th scope="col" class="px-3 py-3 font-medium md:px-4">Tool or change</th>
 								<th scope="col" class="hidden px-4 py-3 font-medium md:table-cell">Device, person or relay</th>
 								<th scope="col" class="hidden px-4 py-3 font-medium md:table-cell">Person</th>
 								<th scope="col" class="hidden px-4 py-3 font-medium lg:table-cell">AI client</th>
-								<th scope="col" class="w-28 px-4 py-3 font-medium">Decision</th>
+								<th scope="col" class="w-24 px-3 py-3 font-medium md:w-28 md:px-4">Decision</th>
 							</tr>
 						</thead>
 						<tbody class="divide-y divide-line">
 							for _, c := range v.Calls {
 								<tr id={ "call-" + strconv.FormatInt(c.Number, 10) } class="align-top hover:bg-paper">
-									<td class="px-4 py-3 tabular-nums">
+									<td class="px-3 py-3 tabular-nums md:px-4">
 										<time datetime={ c.Time.Format(time.RFC3339) }><span class="block md:inline">{ c.Time.Format("2 Jan") }</span> { c.Time.Format("15:04:05") }</time>
 									</td>
-									<td class="px-4 py-3">
-										<a href={ templ.SafeURL(c.URL()) } class="font-medium break-words underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">{ c.Title() }</a>
+									<td class="px-3 py-3 md:px-4">
+										<a href={ templ.SafeURL(c.URL()) } class="font-medium break-words underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">
+											@title(c)
+										</a>
 										<span class="mt-1 block break-words text-mute md:hidden">{ c.inShort() }</span>
 									</td>
 									<td class="hidden px-4 py-3 break-words md:table-cell">{ orDash(c.Subject()) }</td>
@@ -83,7 +85,7 @@ templ Audit(p Page, u User, v AuditList) {
 										<span class="mt-1 block text-mute lg:hidden">{ orDash(c.Client) }</span>
 									</td>
 									<td class="hidden px-4 py-3 break-words lg:table-cell">{ orDash(c.Client) }</td>
-									<td class="px-4 py-3">
+									<td class="px-3 py-3 md:px-4">
 										@decision(c)
 										if c.Change != "" {
 										} else if c.Canceled {
@@ -145,7 +147,9 @@ templ AuditRecord(p Page, u User, c AuditCall, chain *AuditChain) {
 	@layout(p, &u) {
 		<p class="text-sm"><a href="/audit" class="underline underline-offset-4">Audit trail</a></p>
 		<div class="mt-2 flex flex-wrap items-center gap-3">
-			<h1 class="min-w-0 font-display text-3xl font-semibold break-words">{ c.Title() }</h1>
+			<h1 class="min-w-0 font-display text-3xl font-semibold break-words">
+				@title(c)
+			</h1>
 			@decision(c)
 		</div>
 		if chain != nil {
