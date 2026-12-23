@@ -3,6 +3,9 @@ package server
 import (
 	"context"
 	"net/http"
+	"time"
+
+	"github.com/besfort-ai/relay/pkg/link"
 
 	"github.com/besfort-ai/besfort/internal/relays"
 	"github.com/besfort-ai/besfort/internal/store"
@@ -15,6 +18,7 @@ type Relays interface {
 	Status(ctx context.Context, tenantID string) (relays.Status, error)
 	NewCode(ctx context.Context, by store.User) (string, error)
 	Disconnect(ctx context.Context, by store.User) error
+	Devices(tenantID string) (list []link.Device, told time.Time, connected bool)
 }
 
 // WithRelays lets relays connect and adds the page about them. Call it before Handler.

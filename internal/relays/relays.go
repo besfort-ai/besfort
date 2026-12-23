@@ -342,3 +342,14 @@ func hash(code string) []byte {
 	h := sha256.Sum256([]byte(code))
 	return h[:]
 }
+
+// Devices returns what the relay of an organization says about its devices, and when it said
+// so. connected is false without a relay; the time is zero until it told its list.
+func (h *Hub) Devices(tenantID string) (list []link.Device, told time.Time, connected bool) {
+	o := h.Open(tenantID)
+	if o == nil {
+		return nil, time.Time{}, false
+	}
+	list, told = o.Devices()
+	return list, told, true
+}
