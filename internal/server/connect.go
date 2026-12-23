@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/besfort-ai/besfort/internal/mcpserver"
 	"github.com/besfort-ai/besfort/internal/oauth"
 	"github.com/besfort-ai/besfort/web/views"
 )
@@ -14,8 +15,13 @@ import (
 func (s *Server) ConnectClients(o *oauth.Server) { s.oauth = o }
 
 func (s *Server) clientRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET "+oauth.ServerMetadataPath, s.oauth.ServerMetadata)
+	mux.HandleFunc("GET "+oauth.ResourceMetadataPath, s.oauth.ResourceMetadata)
 	mux.HandleFunc("GET "+oauth.AuthorizePath, limited(s.pageLimit, s.connectPage))
 	mux.HandleFunc("POST "+oauth.AuthorizePath, limited(s.pageLimit, s.connectAnswer))
+	mux.HandleFunc("POST "+oauth.TokenPath, limited(s.pageLimit, s.oauth.Token))
+	mux.HandleFunc("POST "+oauth.RevokePath, limited(s.pageLimit, s.oauth.Revoke))
+	mux.Handle(oauth.MCPPath, s.oauth.Protect(mcpserver.New(s.version)))
 }
 
 // connectPage asks the signed-in person whether an AI client may connect.

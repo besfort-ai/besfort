@@ -179,3 +179,13 @@ func TestParse(t *testing.T) {
 		}
 	})
 }
+
+func TestStillAllowed(t *testing.T) {
+	c := Config{AllowedTenantIDs: []string{"ours"}}
+	if !c.StillAllowed("entra", "ours") || c.StillAllowed("entra", "gone") || c.StillAllowed("google", "ours") || c.StillAllowed("dev", "dev") {
+		t.Error("only a directory that may sign in may go on")
+	}
+	if c.DevSignIn = true; !c.StillAllowed("dev", "dev") {
+		t.Error("the sign-in for a local run is on")
+	}
+}

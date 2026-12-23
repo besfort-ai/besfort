@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"io"
@@ -16,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -66,6 +68,7 @@ func startOn(t *testing.T, a *app, ln net.Listener) (base string, stop func()) {
 			return
 		}
 		stopped = true
+		http.DefaultClient.CloseIdleConnections() // Go opens spare ones, and the server waits 5 seconds for them
 		cancel()
 		select {
 		case err := <-done:
@@ -110,7 +113,7 @@ func wantClosed(t *testing.T, base string) {
 	for _, req := range []string{
 		"GET /readyz", "GET /", "GET /signin", "POST /signin/dev", "POST /signin/microsoft",
 		"GET /auth/callback/dev?state=s&code=c", "GET /auth/callback/microsoft?state=s&code=c",
-		"GET /dev/signin", "POST /dev/signin", "POST /signout",
+		"GET /dev/signin", "POST /dev/signin", "POST /signout", "POST /mcp", "POST /oauth/token",
 	} {
 		method, path, _ := strings.Cut(req, " ")
 		if code, _ := fetch(t, noRedirect, method, base+path); code != http.StatusServiceUnavailable {
@@ -251,6 +254,49 @@ func TestRealDatabaseComesUpLater(t *testing.T) {
 	c := &http.Client{Jar: jar, Timeout: 5 * time.Second}
 	if code, body := fetch(t, c, "POST", base+"/signin/dev"); code != 200 || !strings.Contains(body, "Dev sign-in") {
 		t.Fatalf("start of sign-in = %d", code)
+	}
+	// AI clients find the way to the sign-in.
+	if code, _ := fetch(t, c, "POST", base+"/mcp"); code != http.StatusUnauthorized {
+		t.Errorf("the MCP address without a token = %d", code)
+	}
+	// They are out when their organization may no longer sign in. This server lets no Entra one in.
+	for idp, out := range map[string]bool{"dev": false, "entra": true} {
+		tenant, user, connection := uuid.NewString(), uuid.NewString(), uuid.NewString()
+		token := "besfort_access_" + tenant + "_" + strings.Repeat("A", 52)
+		hash := sha256.Sum256([]byte(token))
+		err := pgx.BeginFunc(ctx, admin, func(tx pgx.Tx) error {
+			var errs []error
+			for _, q := range []struct {
+				sql  string
+				args []any
+			}{
+				{`SELECT set_config('search_path', $1, true), set_config('besfort.tenant_id', $2, true)`, []any{schema, tenant}},
+				{`INSERT INTO tenants (id, name, idp, idp_tenant_id) VALUES ($1, 'Example', $2, 'example')`, []any{tenant, idp}},
+				{`INSERT INTO users (id, tenant_id, subject, email, display_name, role) VALUES ($1, $2, 's', 'pat@example.com', 'Pat', 'owner')`, []any{user, tenant}},
+				{`INSERT INTO ai_connections (id, tenant_id, user_id, name, client_id, client_name, resource) VALUES ($1, $2, $3, 'laptop', 'c', 'C', $4)`, []any{connection, tenant, user, a.cfg.PublicURL.String() + "/mcp"}},
+				{`INSERT INTO ai_tokens (token_hash, tenant_id, connection_id, kind, request, expires_at) VALUES ($1, $2, $3, 'access', '{}', now() + interval '1 hour')`, []any{hash[:], tenant, connection}},
+			} {
+				_, err := tx.Exec(ctx, q.sql, q.args...)
+				errs = append(errs, err)
+			}
+			return errors.Join(errs...)
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, _ := http.NewRequest(http.MethodPost, base+"/mcp", strings.NewReader("{}"))
+		req.Header.Set("Authorization", "Bearer "+token)
+		res, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if (res.StatusCode == http.StatusUnauthorized) != out {
+			t.Errorf("a client of an organization from %s = %d", idp, res.StatusCode)
+		}
+		if out && !strings.Contains(res.Header.Get("WWW-Authenticate"), "invalid_token") {
+			t.Error("a client whose access has ended does not learn that it has to sign in again")
+		}
 	}
 
 	// A database that does not answer any more does not hold up the stop.
