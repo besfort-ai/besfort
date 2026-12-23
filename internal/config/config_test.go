@@ -119,6 +119,9 @@ func TestParse(t *testing.T) {
 		{"a proxy that is everybody", func(m map[string]string) { m["BESFORT_PROXIES"] = "web, 0.0.0.0/0" }, `got "0.0.0.0/0"`},
 		{"a proxy network that never matches", func(m map[string]string) { m["BESFORT_PROXIES"] = "::ffff:10.0.0.0/104" }, `got "::ffff:10.0.0.0/104"`},
 		{"a proxy with a wrong address", func(m map[string]string) { m["BESFORT_PROXIES"] = "10.0.0.300" }, `got "10.0.0.300"`},
+		{"one connection to the database", func(m map[string]string) { m["BESFORT_DB_CONNECTIONS"] = "1" }, `from 2 to 100, got "1"`},
+		{"too many connections to the database", func(m map[string]string) { m["BESFORT_DB_CONNECTIONS"] = "101" }, `from 2 to 100, got "101"`},
+		{"connections that are no number", func(m map[string]string) { m["BESFORT_DB_CONNECTIONS"] = "many" }, `from 2 to 100, got "many"`},
 		{"secret without client id", func(m map[string]string) {
 			delete(m, "BESFORT_ENTRA_CLIENT_ID")
 			m["BESFORT_ENTRA_CLIENT_SECRET"] = "s"
@@ -156,6 +159,16 @@ func TestParse(t *testing.T) {
 		c, err := parse(env(m))
 		if got := fmt.Sprint(c.Proxies, err); got != "{[10.0.0.1/32 2001:db8::/32] [my_web]} <nil>" {
 			t.Fatal(got)
+		}
+	})
+
+	t.Run("connections to the database", func(t *testing.T) {
+		m := base()
+		c, err := parse(env(m))
+		m["BESFORT_DB_CONNECTIONS"] = "20"
+		more, err2 := parse(env(m))
+		if err != nil || err2 != nil || c.DBConnections != 5 || more.DBConnections != 20 {
+			t.Fatalf("%d and %d: %v %v", c.DBConnections, more.DBConnections, err, err2)
 		}
 	})
 

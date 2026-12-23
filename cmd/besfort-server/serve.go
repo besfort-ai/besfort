@@ -161,7 +161,7 @@ func (a *app) run(ctx context.Context, ln net.Listener) error {
 			gate.Open(h)
 			a.log.Info("ready")
 			a.hub.Ready() // not before: a copy that never gets ready must not take the relays
-			a.cleanUpAudit(pctx)
+			a.cleanUp(pctx)
 		case pctx.Err() == nil:
 			failed <- err
 		}

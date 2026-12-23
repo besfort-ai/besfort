@@ -322,6 +322,7 @@ address of Docker. We have not tried it. Without IPv6 on your server it cannot h
 | `BESFORT_PUBLIC_URL` | `https://<your address>` |
 | `BESFORT_DATABASE_URL` | `postgres://user:password@host:5432/besfort?sslmode=verify-full` |
 | `BESFORT_MIGRATE_DATABASE_URL` | The same database with the role that owns the tables, see [below](#two-database-roles) |
+| `BESFORT_DB_CONNECTIONS` | How many connections to the database the app keeps open at most, from 2 to 100, default 5. More help when many people work at the same time. The database has to allow them. With the compose file, put it into `.env` |
 | `BESFORT_ENTRA_CLIENT_ID` | Application (client) id |
 | `BESFORT_ENTRA_CLIENT_SECRET` | The client secret |
 | `BESFORT_ALLOWED_TENANT_IDS` | Your directory (tenant) id. Several: separate with commas |

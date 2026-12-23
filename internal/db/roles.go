@@ -80,7 +80,7 @@ func OpenOwner(ctx context.Context, cfg config.Config) (*pgxpool.Pool, error) {
 	if err != nil {
 		return nil, fmt.Errorf("db: parse BESFORT_MIGRATE_DATABASE_URL: %w", err)
 	}
-	return open(ctx, pc)
+	return open(ctx, pc, 0)
 }
 
 // checkApp refuses a role for the app that has a way around the protection of the tables. It comes

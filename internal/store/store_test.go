@@ -236,7 +236,8 @@ func TestEveryTableHasForcedRLS(t *testing.T) {
 }
 
 func TestSessions(t *testing.T) {
-	s := store.New(testPool(t))
+	pool := testPool(t)
+	s := store.New(pool)
 	ctx := context.Background()
 	u, _ := s.UpsertUser(ctx, ident("acme", "alice"))
 	tok, _, err := s.CreateSession(ctx, u)
@@ -255,6 +256,28 @@ func TestSessions(t *testing.T) {
 	}
 	if _, err := s.UserBySession(ctx, tok); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("revoked token must be gone: %v", err)
+	}
+
+	// The clean-up takes this one and an expired one. Whoever is signed in stays signed in.
+	old, _, err := s.CreateSession(ctx, u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE sessions SET expires_at = now() - interval '1 second' WHERE revoked_at IS NULL`); err != nil {
+		t.Fatal(err)
+	}
+	live, _, err := s.CreateSession(ctx, u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.DeleteOldSessions(ctx); err != nil || n != 2 {
+		t.Errorf("deleted %d sessions, want 2: %v", n, err)
+	}
+	if _, err := s.UserBySession(ctx, old); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("an expired session: %v", err)
+	}
+	if _, err := s.UserBySession(ctx, live); err != nil {
+		t.Errorf("the clean-up signed somebody out: %v", err)
 	}
 }
 
