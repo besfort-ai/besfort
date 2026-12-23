@@ -2,6 +2,7 @@
 package db
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -59,15 +60,15 @@ func Open(ctx context.Context, cfg config.Config, tokens TokenSource) (*pgxpool.
 			return nil, fmt.Errorf("db: parse BESFORT_DATABASE_URL: %w", err)
 		}
 	}
-	return open(ctx, pc)
+	return open(ctx, pc, cfg.DBConnections)
 }
 
-func open(ctx context.Context, pc *pgxpool.Config) (*pgxpool.Pool, error) {
+func open(ctx context.Context, pc *pgxpool.Config, connections int) (*pgxpool.Pool, error) {
 	if pc.ConnConfig.ConnectTimeout == 0 {
 		pc.ConnConfig.ConnectTimeout = connectTimeout
 	}
-	// Small pool, because small Postgres servers allow few connections.
-	pc.MaxConns = 5
+	// Few by default, because small Postgres servers allow few connections.
+	pc.MaxConns = int32(cmp.Or(connections, 5)) //nolint:gosec // 100 at most
 	pc.MaxConnIdleTime = 5 * time.Minute
 	pc.MaxConnLifetime = 50 * time.Minute // Entra tokens live about an hour.
 	return pgxpool.NewWithConfig(ctx, pc)

@@ -216,6 +216,12 @@ func (s *Store) RevokeSession(ctx context.Context, token string) error {
 	return err
 }
 
+// DeleteOldSessions deletes the sessions that sign nobody in any more, and returns how many.
+func (s *Store) DeleteOldSessions(ctx context.Context) (int64, error) {
+	done, err := s.pool.Exec(ctx, `DELETE FROM sessions WHERE expires_at <= $1 OR revoked_at IS NOT NULL`, s.now())
+	return done.RowsAffected(), err
+}
+
 // LoginState is a sign-in that has started at the identity provider.
 type LoginState struct {
 	Provider string

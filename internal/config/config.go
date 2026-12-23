@@ -13,6 +13,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -50,6 +51,8 @@ type Config struct {
 	PGHost     string
 	PGDatabase string
 	PGUser     string
+	// DBConnections is how many connections to the database the app keeps open at most.
+	DBConnections int
 
 	// AzureClientID is the client id of the app's user-assigned managed identity.
 	AzureClientID string
@@ -181,6 +184,9 @@ func parse(get func(string) string) (Config, error) {
 		case all && len(c.AllowedTenantIDs) > 1:
 			errs = append(errs, errors.New("BESFORT_ALLOWED_TENANT_IDS must be * or a list of ids, not both"))
 		}
+	}
+	if c.DBConnections, err = strconv.Atoi(or(get("BESFORT_DB_CONNECTIONS"), "5")); err != nil || c.DBConnections < 2 || c.DBConnections > 100 {
+		errs = append(errs, fmt.Errorf("BESFORT_DB_CONNECTIONS must be a number from 2 to 100, got %q", get("BESFORT_DB_CONNECTIONS")))
 	}
 	if c.Proxies, err = proxies(get("BESFORT_PROXIES")); err != nil {
 		errs = append(errs, err)

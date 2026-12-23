@@ -416,12 +416,11 @@ func TestStopWritesDownThatRelaysAreGone(t *testing.T) {
 	}
 	cfg := testConfig(dsn)
 	cfg.PublicURL, _ = url.Parse("http://" + ln.Addr().String())
-	q, _ := url.Parse(dsn)
-	one := q.Query()
-	one.Set("pool_max_conns", "1")
-	q.RawQuery = one.Encode()
-	cfg.DatabaseURL = q.String()
+	cfg.DBConnections = 1
 	a := testApp(t, cfg)
+	if n := a.pool.Config().MaxConns; n != 1 {
+		t.Fatalf("the app may open %d connections", n)
+	}
 	base, stop := startOn(t, a, ln)
 	waitReady(t, base, 20*time.Second)
 

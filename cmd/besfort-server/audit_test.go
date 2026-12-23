@@ -74,10 +74,18 @@ func TestServerCleansUpOldRecords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// addOld writes a record that is old already, because the database refuses a later change.
+	// addOld writes a record that is old already, because the database refuses a later change, and
+	// a session that ended.
 	addOld := func() {
 		t.Helper()
-		err := s.InTenant(ctx, u.TenantID, func(tx pgx.Tx) error {
+		token, _, err := s.CreateSession(ctx, u)
+		if err == nil {
+			err = s.RevokeSession(ctx, token)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = s.InTenant(ctx, u.TenantID, func(tx pgx.Tx) error {
 			_, err := tx.Exec(ctx, `INSERT INTO audit_chains (tenant_id) SELECT id FROM tenants ON CONFLICT DO NOTHING;
 				INSERT INTO audit_records SELECT tenant_id, last_seq + 1, now() - interval '8 days', 'u', '', '', '', '', 't', NULL,
 				       'allowed', '', 'ok', 0, 0, '', last_hash, repeat('a', 64) FROM audit_chains`)
@@ -92,10 +100,10 @@ func TestServerCleansUpOldRecords(t *testing.T) {
 		end := time.Now().Add(5 * time.Second)
 		for left := 1; left > 0; time.Sleep(5 * time.Millisecond) {
 			err := s.InTenant(ctx, u.TenantID, func(tx pgx.Tx) error {
-				return tx.QueryRow(ctx, `SELECT count(*) FROM audit_records`).Scan(&left)
+				return tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM audit_records) + (SELECT count(*) FROM sessions)`).Scan(&left)
 			})
 			if err != nil || time.Now().After(end) {
-				t.Fatalf("%d old records are still there, %v", left, err)
+				t.Fatalf("%d old records and sessions are still there, %v", left, err)
 			}
 		}
 	}

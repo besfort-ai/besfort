@@ -55,14 +55,19 @@ func verifyChains(ctx context.Context, s *store.Store, w io.Writer) error {
 	return nil
 }
 
-// cleanUpAudit deletes records older than 7 days, now and again after every
+// cleanUp deletes records older than 7 days and sessions that ended, now and again after every
 // cleanUpEvery, until ctx ends.
-func (a *app) cleanUpAudit(ctx context.Context) {
+func (a *app) cleanUp(ctx context.Context) {
 	s := store.New(a.pool)
 	log := audit.New(s)
 	tick := time.NewTicker(a.cleanUpEvery)
 	defer tick.Stop()
 	for {
+		if n, err := s.DeleteOldSessions(ctx); err != nil && ctx.Err() == nil {
+			a.log.Warn("clean-up of sessions failed", "err", err)
+		} else if n > 0 {
+			a.log.Info("clean-up of sessions", "deleted", n)
+		}
 		tenants, err := s.Tenants(ctx)
 		if err != nil && ctx.Err() == nil {
 			a.log.Warn("audit clean-up did not run", "err", err)

@@ -34,6 +34,7 @@ services:
       BESFORT_PUBLIC_URL: https://${BESFORT_ADDRESS}
       BESFORT_PROXIES: web # so the log has the visitor's address
       BESFORT_DATABASE_URL: postgres://besfort_app:${BESFORT_DB_APP_PASSWORD:?run ./setup.sh first, it adds what is missing in .env}@db:5432/besfort?sslmode=disable
+      BESFORT_DB_CONNECTIONS: ${BESFORT_DB_CONNECTIONS:-5}
       BESFORT_ENTRA_CLIENT_ID: ${BESFORT_ENTRA_CLIENT_ID}
       BESFORT_ENTRA_CLIENT_SECRET: ${BESFORT_ENTRA_CLIENT_SECRET}
       BESFORT_ALLOWED_TENANT_IDS: ${BESFORT_ALLOWED_TENANT_IDS}
