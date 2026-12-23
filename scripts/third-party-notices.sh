@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Writes THIRD_PARTY_NOTICES from the licences of every dependency compiled
-# into the server binary, and fails if any dependency has a licence that is not
+# into the server binary and of the fonts, and fails if any dependency has a licence that is not
 # allowed: no GPL or AGPL, MPL only as an unmodified library.
 # Usage: scripts/third-party-notices.sh [--check]
 set -euo pipefail
@@ -39,6 +39,16 @@ if [[ -n "$mit0" ]]; then
     cat "$mit0"
   } >> "$out"
 fi
+
+# The fonts that the server brings with it. The tool above only knows Go modules.
+for licence in web/static/fonts/*-OFL.txt; do
+  name=$(basename "$licence" -OFL.txt)
+  {
+    printf '\n%s\n%s (font)\nLicence: OFL-1.1\nChanged: only Latin letters and some weights, see scripts/fonts.sh\n%s\n' \
+      "$(printf '=%.0s' {1..80})" "$name" "$(printf -- '-%.0s' {1..80})"
+    cat "$licence"
+  } >> "$out"
+done
 
 if [[ "${1:-}" == "--check" ]]; then
   if ! diff -u THIRD_PARTY_NOTICES "$out"; then

@@ -1,6 +1,7 @@
 /* Portal styles. Colours and type come from the design repo (scripts/update_design.sh). */
 @import "tailwindcss";
 @import "./tokens.css";
+@import "./fonts.css";
 @source "../views";
 
 :root {
