@@ -108,8 +108,11 @@ func (g *Gateway) Handler(who func(ctx context.Context) (Caller, bool)) http.Han
 // server is the MCP server for one request. It asks for the tools each time, because the relay
 // can come, go or change. A call ends with the request, so when the AI client gives up.
 func (g *Gateway) server(request context.Context, who Caller) *mcp.Server {
-	s := mcp.NewServer(&mcp.Implementation{Name: "besfort", Title: "Besfort", Version: g.version},
-		&mcp.ServerOptions{Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}}, Logger: g.log})
+	options := &mcp.ServerOptions{Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}}, Logger: g.log}
+	if g.relays.Open(who.TenantID) == nil {
+		options.Instructions = noRelay
+	}
+	s := mcp.NewServer(&mcp.Implementation{Name: "besfort", Title: "Besfort", Version: g.version}, options)
 	s.AddReceivingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler {
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 			switch p := req.GetParams().(type) {
@@ -132,8 +135,13 @@ func (g *Gateway) server(request context.Context, who Caller) *mcp.Server {
 	return s
 }
 
+// noRelay is what an AI client can tell the person when it finds no tools.
+const noRelay = "No relay of this organization is connected right now, so Besfort has no tools and cannot read any device. " +
+	"Tell the person: check that the relay runs and reaches Besfort. An owner sees it, and can connect one, on the page \"Relay\" in Besfort."
+
 func (g *Gateway) list(who Caller) *mcp.ListToolsResult {
-	res := &mcp.ListToolsResult{Tools: []*mcp.Tool{}}
+	// The tools are those of this organization. Clients refuse a list that doesn't say who may keep it.
+	res := &mcp.ListToolsResult{Tools: []*mcp.Tool{}, Cacheable: mcp.Cacheable{CacheScope: "private"}}
 	relay := g.relays.Open(who.TenantID)
 	if relay == nil {
 		return res

@@ -304,6 +304,17 @@ func TestSignInWithOneTimeCode(t *testing.T) {
 	}
 }
 
+// remove removes the one AI client on the page.
+func (r *run) remove(t *testing.T, browser *http.Client) {
+	t.Helper()
+	_, page := r.open(t, browser, r.App+"/clients", nil)
+	remove := regexp.MustCompile(`action="(/clients/[^"]+/remove)"`).FindStringSubmatch(page)
+	if remove == nil || !strings.Contains(page, "my laptop") {
+		t.Fatalf("the page does not list the client: %s", page)
+	}
+	r.open(t, browser, r.App+remove[1], url.Values{})
+}
+
 // An AI client gets in after the person agreed, and is out when the person removes it.
 func TestPath(t *testing.T) {
 	r := startRun(t, io.Discard)
@@ -312,12 +323,7 @@ func TestPath(t *testing.T) {
 	if _, err := client.ListTools(t.Context(), nil); err != nil {
 		t.Fatal(err)
 	}
-	_, page := r.open(t, browser, r.App+"/clients", nil)
-	remove := regexp.MustCompile(`action="(/clients/[^"]+/remove)"`).FindStringSubmatch(page)
-	if remove == nil || !strings.Contains(page, "my laptop") {
-		t.Fatalf("the page does not list the client: %s", page)
-	}
-	r.open(t, browser, r.App+remove[1], url.Values{})
+	r.remove(t, browser)
 	if _, err := client.ListTools(t.Context(), nil); !errors.Is(err, errAskedAgain) {
 		t.Errorf("a removed client: %v", err)
 	}
@@ -398,7 +404,8 @@ func TestKeepRunning(t *testing.T) {
 	if file == "" {
 		t.Skip("BESFORT_RUN_FILE not set")
 	}
-	r := startRun(t, os.Stderr)
+	// Real AI clients describe themselves on the internet, so the server reads that as it always does.
+	r := startRunWith(t, os.Stderr, func(*app, *retryablehttp.Client) {})
 	b, err := json.Marshal(r)
 	if err != nil {
 		t.Fatal(err)
