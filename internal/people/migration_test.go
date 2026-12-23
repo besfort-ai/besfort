@@ -1,6 +1,7 @@
 package people_test
 
 import (
+	"errors"
 	"io/fs"
 	"log/slog"
 	"slices"
@@ -58,6 +59,10 @@ func TestEarlierRolesBecomeTwo(t *testing.T) {
 	}
 	if err := db.Migrate(t.Context(), pool, migrations.FS, quiet); err != nil {
 		t.Fatal(err)
+	}
+	// The program from before would not know who was removed.
+	if err := db.Migrate(t.Context(), pool, before, quiet); !errors.Is(err, db.ErrNewer) {
+		t.Errorf("the older program starts with the newer database: %v", err)
 	}
 	f := &fixture{pool, pool, st, audit.New(st), people.New(st, audit.New(st))}
 	for org, id := range tenants {
