@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/besfort-ai/relay/pkg/link"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/besfort-ai/besfort/internal/audit"
 )
@@ -142,8 +143,12 @@ func TestPause(t *testing.T) {
 	if err := s.gate.Pause(t.Context(), s.acme, "Somebody else"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.ListTools(t.Context(), nil); err == nil || !strings.Contains(err.Error(), "is paused") {
-		t.Errorf("listing tools: %v", err)
+	// A client that comes now finds no tools and learns why, instead of an error that it explains itself.
+	for person, want := range map[string]string{"acme/ann": "All AI access of this organization is paused", "globex/eve": "No relay of this organization is connected"} {
+		late := s.client(t, person)
+		if tools, err := late.ListTools(t.Context(), nil); err != nil || len(tools.Tools) != 0 || !strings.HasPrefix(late.InitializeResult().Instructions, want) {
+			t.Errorf("%s comes during the pause: %+v %v %q", person, tools, err, late.InitializeResult().Instructions)
+		}
 	}
 	if text, failed, err := call(t.Context(), c, "echo", nil); err != nil || !failed || !strings.Contains(text, "is paused") {
 		t.Errorf("a call: %q %v", text, err)
@@ -170,6 +175,20 @@ func TestPause(t *testing.T) {
 	}
 	if text, failed, err := call(t.Context(), c, "echo", nil); failed || err != nil {
 		t.Errorf("after the pause: %q %v", text, err)
+	}
+	late := s.client(t, "acme/ann")
+	if tools, err := late.ListTools(t.Context(), nil); err != nil || len(tools.Tools) == 0 || late.InitializeResult().Instructions != "" {
+		t.Errorf("a client that comes after the pause: %+v %v %q", tools, err, late.InitializeResult().Instructions)
+	}
+	// Nobody can say whether there is a pause.
+	if err := s.own.InTenant(t.Context(), s.acme, func(tx pgx.Tx) error {
+		_, err := tx.Exec(t.Context(), `ALTER TABLE ai_pauses RENAME TO away`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if tools, err := late.ListTools(t.Context(), nil); err == nil || !strings.Contains(err.Error(), "cannot find out whether AI access is paused") {
+		t.Errorf("the list without the database: %+v %v", tools, err)
 	}
 }
 

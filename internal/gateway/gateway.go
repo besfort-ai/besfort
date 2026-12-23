@@ -103,7 +103,7 @@ func (g *Gateway) Handler(who func(ctx context.Context) (Caller, bool), connecte
 		if m.Method == "notifications/cancelled" { //nolint:misspell // the name in MCP
 			g.stopRequest(c, string(m.Params.RequestID))
 		}
-		return g.server(r.Context(), c, string(m.ID))
+		return g.server(r.Context(), c, m)
 		// Without sessions every request stands alone, so its access is checked each time.
 		// The library's own protection refuses every address but localhost when a proxy on the
 		// same computer passes requests on. It is made for servers without a sign-in; here each
@@ -129,12 +129,12 @@ type messageKey struct{}
 
 // server is the MCP server for one request. It asks for the tools each time, because the relay
 // can come, go or change. A call ends with the request, so when the AI client gives up.
-func (g *Gateway) server(request context.Context, who Caller, id string) *mcp.Server {
+func (g *Gateway) server(request context.Context, who Caller, m message) *mcp.Server {
 	options := &mcp.ServerOptions{Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}}, Logger: g.log,
 		// What Besfort says depends on the organization, so only this person's client may keep it.
 		SetCacheable: func(_ context.Context, _ mcp.Request, c *mcp.Cacheable) { c.CacheScope = private }}
-	if g.relays.Open(who.TenantID) == nil {
-		options.Instructions = noRelay
+	if m.Method != "tools/call" { // a call gets the reason itself
+		options.Instructions = g.whyNoTools(request, who.TenantID)
 	}
 	s := mcp.NewServer(&mcp.Implementation{Name: "besfort", Title: "Besfort", Version: g.version}, options)
 	s.AddReceivingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler {
@@ -143,7 +143,7 @@ func (g *Gateway) server(request context.Context, who Caller, id string) *mcp.Se
 			case *mcp.ListToolsParams:
 				return g.list(ctx, who)
 			case *mcp.CallToolParamsRaw:
-				ctx, end := g.start(ctx, who, id)
+				ctx, end := g.start(ctx, who, string(m.ID))
 				defer end()
 				defer context.AfterFunc(request, end)()
 				answer := g.call(ctx, who, p.Name, p.Arguments)
@@ -165,14 +165,30 @@ const private = "private" // of the protocol
 const noRelay = "No relay of this organization is connected right now, so Besfort has no tools and cannot read any device. " +
 	"Tell the person: check that the relay runs and reaches Besfort. An owner sees it, and can connect one, on the page \"Relay\" in Besfort."
 
+// pausedForNow is the same for a pause. Some clients guess at the sign-in when they find no tools.
+const pausedForNow = "All AI access of this organization is paused, so Besfort has no tools right now and cannot read any device. " +
+	"The sign-in of this AI client is fine. Tell the person: an owner can resume it in Besfort. After that, reconnect Besfort in the AI client."
+
+// whyNoTools is empty when there should be tools.
+func (g *Gateway) whyNoTools(ctx context.Context, tenantID string) string {
+	switch {
+	case errors.Is(g.notPaused(ctx, tenantID), stoppedByPause):
+		return pausedForNow
+	case g.relays.Open(tenantID) == nil:
+		return noRelay
+	}
+	return ""
+}
+
 func (g *Gateway) list(ctx context.Context, who Caller) (*mcp.ListToolsResult, error) {
-	if err := g.notPaused(ctx, who.TenantID); err != nil {
-		return nil, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: err.Error()}
+	paused := g.notPaused(ctx, who.TenantID)
+	if paused != nil && !errors.Is(paused, stoppedByPause) {
+		return nil, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: paused.Error()}
 	}
 	// This list is made here, so it has to say itself who may keep it. Clients refuse one without.
 	res := &mcp.ListToolsResult{Tools: []*mcp.Tool{}, Cacheable: mcp.Cacheable{CacheScope: private}}
 	relay := g.relays.Open(who.TenantID)
-	if relay == nil {
+	if relay == nil || paused != nil { // whyNoTools told the client
 		return res, nil
 	}
 	for _, t := range relay.Tools {
