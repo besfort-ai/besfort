@@ -12,6 +12,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # The same version as in deploy/compose.yaml.
+  CADDY_VERSION: 2.11.9
+  CADDY_SHA256: 5b8cb7faf8726a2028ad96a66e54e6e81e8f361bc6175e5d22bbd997cc5177fb
   GOLANGCI_LINT_VERSION: 2.16.0
   GOLANGCI_LINT_SHA256: 9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758
   GOVULNCHECK_VERSION: v1.11.0
@@ -46,6 +49,18 @@ jobs:
           psql -h localhost -U postgres -v ON_ERROR_STOP=1 \
             -c "CREATE ROLE besfort_app LOGIN PASSWORD 'ci-only' NOSUPERUSER NOBYPASSRLS" \
             -c "CREATE DATABASE besfort_test OWNER besfort_app"
+      - name: Caddy, for the test of the web server
+        run: |
+          mkdir "$RUNNER_TEMP/caddy"
+          curl -sSfL -o "$RUNNER_TEMP/caddy.tar.gz" \
+            "https://github.com/caddyserver/caddy/releases/download/v${CADDY_VERSION}/caddy_${CADDY_VERSION}_linux_amd64.tar.gz"
+          echo "${CADDY_SHA256}  $RUNNER_TEMP/caddy.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/caddy.tar.gz" -C "$RUNNER_TEMP/caddy" caddy
+          echo "$RUNNER_TEMP/caddy" >> "$GITHUB_PATH"
+      - name: The web server logs no sign-in codes (must run, not be skipped)
+        run: |
+          go test -count=1 -v -run '^TestTheWebServerLogsNoCodes$' ./deploy | tee "$RUNNER_TEMP/caddy.txt"
+          grep -q '^--- PASS: TestTheWebServerLogsNoCodes' "$RUNNER_TEMP/caddy.txt"
       - run: go test -race -count=1 ./...
         env:
           BESFORT_TEST_DATABASE_URL: postgres://besfort_app:ci-only@localhost:5432/besfort_test?sslmode=disable
