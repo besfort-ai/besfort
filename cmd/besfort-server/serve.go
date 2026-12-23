@@ -32,22 +32,25 @@ const (
 	firstPause       = time.Second
 	maxPause         = 30 * time.Second
 	shutdownTimeout  = 20 * time.Second
+	numbersTimeout   = 5 * time.Second // together with the others less than stop_grace_period in deploy/compose.yaml
 	closeTimeout     = 3 * time.Second
 )
 
 // app is the service between reading the settings and the end of the process.
 type app struct {
-	cfg   config.Config
-	log   *slog.Logger
-	pool  *pgxpool.Pool
-	store server.Store
-	entra *auth.EntraConfig // nil when Microsoft sign-in is off
-	hub   *relays.Hub       // set by prepare
+	cfg     config.Config
+	log     *slog.Logger
+	pool    *pgxpool.Pool
+	store   server.Store
+	entra   *auth.EntraConfig // nil when Microsoft sign-in is off
+	hub     *relays.Hub       // set by prepare, like gateway
+	gateway *gateway.Gateway
 
 	migrate              func(context.Context) error // tests replace it
 	documents            *retryablehttp.Client       // only tests set it, see oauth.New
 	firstPause, maxPause time.Duration
 	cleanUpEvery         time.Duration
+	shutdownTimeout      time.Duration
 }
 
 func serve(ctx context.Context, log *slog.Logger) error {
@@ -70,7 +73,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 // newApp does everything that needs no network. An error here is a wrong setting that
 // waiting cannot heal, so the process stops at once.
 func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, error) {
-	a := &app{cfg: cfg, log: log, firstPause: firstPause, maxPause: maxPause, cleanUpEvery: cleanUpEvery}
+	a := &app{cfg: cfg, log: log, firstPause: firstPause, maxPause: maxPause, cleanUpEvery: cleanUpEvery, shutdownTimeout: shutdownTimeout}
 	if cfg.InactiveMenuIgnored {
 		log.Warn("BESFORT_INACTIVE_MENU is ignored on the prod stage")
 	}
@@ -158,9 +161,10 @@ func (a *app) run(ctx context.Context, ln net.Listener) error {
 	}
 	a.log.Info("shutting down")
 	stopPrepare()
-	sctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	sctx, cancel := context.WithTimeout(context.Background(), a.shutdownTimeout)
 	defer cancel()
 	err = hs.Shutdown(sctx)
+	a.writeNumbers(prepared)
 	select {
 	case <-prepared:
 		if a.hub != nil {
@@ -180,6 +184,24 @@ func (a *app) run(ctx context.Context, ln net.Listener) error {
 		return cause
 	}
 	return err
+}
+
+// writeNumbers writes down the refused calls that are only counted. It has a time of its own, because
+// one slow request can use up the time for the others.
+func (a *app) writeNumbers(prepared <-chan struct{}) {
+	ctx, cancel := context.WithTimeout(context.Background(), numbersTimeout)
+	defer cancel()
+	select {
+	case <-prepared:
+	case <-ctx.Done():
+		return // no call came in yet
+	}
+	if a.gateway == nil {
+		return
+	}
+	if err := a.gateway.Close(ctx); err != nil {
+		a.log.Error("the number of refused calls was not recorded", "err", err)
+	}
 }
 
 // closePool closes the connections to the database. A database that does not answer any more
@@ -237,7 +259,8 @@ func (a *app) prepare(ctx context.Context) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	srv.ConnectClients(clients, gateway.New(hub, trail, a.log, buildVersion()))
+	a.gateway = gateway.New(hub, trail, a.log, buildVersion())
+	srv.ConnectClients(clients, a.gateway)
 	return srv.Handler(), nil
 }
 

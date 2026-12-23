@@ -21,8 +21,9 @@ ask your devices. Without a connected relay it finds no tools.
 
 - It can only read. The server passes on calls to tools that read, and the relay checks this again.
 - It reaches only the relay of your organization.
-- Every call gets a [record](audit.md), also a refused or failed one. Without a record there is no
-  answer. The answer itself is passed on and not stored.
+- Every call gets a [record](audit.md), also a failed one. Refused calls get one too, or are counted
+  when there are [many](audit.md#many-refused-calls). Without a record there is no answer. The answer
+  itself is passed on and not stored.
 - One person can make 60 calls in a minute, and 8 at the same time, with all their clients
   together. A call may take 60 seconds, and its answer may have 640 KB.
 - A request that is over 128 KB, or that Besfort cannot read, is refused. It reaches no relay and

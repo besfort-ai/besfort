@@ -43,7 +43,7 @@ func Audit(p Page, u User, v AuditList) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<h1 class=\"font-display text-3xl font-semibold\">Audit trail</h1><p class=\"mt-2 max-w-2xl text-sm text-mute\">Every call an AI client made in the last 7 days: who read what and when, and whether it was allowed. Times are in UTC.</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<h1 class=\"font-display text-3xl font-semibold\">Audit trail</h1><p class=\"mt-2 max-w-2xl text-sm text-mute\">Every call an AI client made in the last 7 days: who read what and when, and whether it was allowed. Many refused calls in one minute share a record. Times are in UTC.</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
