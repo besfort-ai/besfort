@@ -101,11 +101,11 @@ connection at once, and that relay needs a new code to come back.
 ## Back up
 
 ```sh
-(umask 077; docker compose exec -T db pg_dump -U postgres -Fc besfort > besfort-$(date +%F).dump)
+(umask 077; docker compose exec -T db pg_dump -U postgres -Fc besfort > besfort-$(date +%F-%H%M).dump)
 ```
 
-You should get a file like `besfort-2027-01-15.dump` that is not empty. It holds the names and email addresses of
-your people and the records of AI calls, so store it like other personal data, and not only on
+You should get a file like `besfort-2027-01-15-1830.dump` that is not empty. It holds the names and
+email addresses of your people and the records of AI calls, so store it like other personal data, and not only on
 this server. Keep your copy of `.env` with it.
 
 ## Restore
@@ -117,7 +117,7 @@ folder `besfort/deploy`, with the name of your backup:
 docker compose down
 docker volume rm -f besfort-server_database
 docker compose up -d --wait db
-docker compose exec -T db pg_restore -U postgres -d besfort --exit-on-error < besfort-2027-01-15.dump
+docker compose exec -T db pg_restore -U postgres -d besfort --exit-on-error < besfort-2027-01-15-1830.dump
 docker compose up -d --build
 ```
 
@@ -135,10 +135,12 @@ it. To go back, check out the old version and restore the backup. In the folder 
 
 ```sh
 git pull
+./setup.sh
 docker compose up -d --build
+docker compose restart web # it reads its settings only at the start
 ```
 
-You should see `ready` at `/readyz`. Everything is still there, and nobody has to do anything.
+If you needed `--address-is-right` in step 2, add it here too. You should see `ready` at `/readyz`. Everything is still there, and nobody has to do anything.
 
 ## Remove
 

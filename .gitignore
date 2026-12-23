@@ -5,3 +5,5 @@
 *.out
 .env
 .DS_Store
+# Backups hold personal data.
+*.dump

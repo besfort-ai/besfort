@@ -16,6 +16,7 @@ services:
     cap_add: [NET_BIND_SERVICE]
     security_opt: ["no-new-privileges:true"]
     networks: [outside, web]
+    stop_grace_period: 30s # an update starts it again, and running requests may finish first
     restart: unless-stopped
 
   app:
@@ -32,6 +33,7 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     networks: [outside, web, data] # outside: it asks Microsoft about the sign-in
+    stop_grace_period: 30s # the app lets running requests finish first; Docker would end it after 10
     depends_on:
       db:
         condition: service_healthy

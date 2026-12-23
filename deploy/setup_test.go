@@ -23,7 +23,7 @@ const (
 )
 
 // server is a folder with setup.sh and stand-ins for the commands that look at the computer.
-type server struct{ dir, dns, addresses, ports, docker string }
+type server struct{ dir, dns, hosts, addresses, ports, docker string }
 
 func newServer(t *testing.T) *server {
 	t.Helper()
@@ -36,6 +36,8 @@ func newServer(t *testing.T) *server {
 		t.Fatal(err)
 	}
 	s.write(t, "setup.sh", string(script))
+	s.write(t, "Caddyfile", "")
+	s.write(t, "database.sh", "")
 	return s
 }
 
@@ -53,7 +55,7 @@ func (s *server) write(t *testing.T, name, text string) {
 func (s *server) setup(t *testing.T, answers string, args ...string) (ok bool, out string) {
 	t.Helper()
 	s.write(t, "bin/docker", "#!/bin/sh\n"+s.docker)
-	s.write(t, "bin/getent", "#!/bin/sh\ncat <<'E'\n"+s.dns+"\nE")
+	s.write(t, "bin/getent", "#!/bin/sh\n[ \"$1\" != -s ] || { echo '"+s.hosts+"'; exit; }\ncat <<'E'\n"+s.dns+"\nE")
 	s.write(t, "bin/ip", "#!/bin/sh\ncat <<'E'\n"+s.addresses+"\nE")
 	s.write(t, "bin/ss", "#!/bin/sh\ncase \"$*\" in *\":"+s.ports+"\") echo LISTEN;; esac")
 	cmd := exec.CommandContext(t.Context(), "bash", append([]string{"setup.sh"}, args...)...)
@@ -75,6 +77,15 @@ func (s *server) env(t *testing.T) string {
 	return string(b)
 }
 
+func (s *server) containersCanRead(t *testing.T, after string) {
+	t.Helper()
+	for _, name := range []string{"Caddyfile", "database.sh"} {
+		if info, err := os.Stat(filepath.Join(s.dir, name)); err != nil || info.Mode().Perm()&0o044 != 0o044 {
+			t.Errorf("the containers cannot read %s after %s: %v", name, after, err)
+		}
+	}
+}
+
 func answers(address, tenant, client, secret string) string {
 	return strings.Join([]string{address, tenant, client, secret, ""}, "\n")
 }
@@ -86,6 +97,7 @@ func TestSetupWritesTheSettingsOnce(t *testing.T) {
 	if ok, out := s.setup(t, good); !ok || !strings.Contains(out, "Everything is ready") {
 		t.Fatal(out)
 	}
+	s.containersCanRead(t, "the first run")
 	info, err := os.Stat(filepath.Join(s.dir, ".env"))
 	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Errorf("others can read the settings: %v %v", info.Mode(), err)
@@ -98,10 +110,17 @@ func TestSetupWritesTheSettingsOnce(t *testing.T) {
 	if err := os.Chmod(filepath.Join(s.dir, ".env"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// An update writes files again that only their owner can read.
+	for _, name := range []string{"Caddyfile", "database.sh"} {
+		if err := os.Chmod(filepath.Join(s.dir, name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	// Running it again must not lock Besfort out of its own database.
 	if ok, out := s.setup(t, ""); !ok || s.env(t) != first {
 		t.Errorf("the second run changed the settings: %s", out)
 	}
+	s.containersCanRead(t, "the second run")
 	if info, err := os.Stat(filepath.Join(s.dir, ".env")); err != nil || info.Mode().Perm() != 0o600 {
 		t.Errorf("others can still read the settings: %v %v", info.Mode(), err)
 	}
@@ -131,7 +150,8 @@ func TestSetupSaysWhatIsWrong(t *testing.T) {
 		"secret with a quote": {answers("besfort.example.com", tenant, client, "it's"), nil, "a quote", !wrote},
 		"no Docker":           {good, func(s *server) { s.docker = "exit 1" }, "Docker with Compose is missing", wrote},
 		"Docker is off":       {good, func(s *server) { s.docker = `[ "$1" = compose ]` }, "does not answer", wrote},
-		"name in /etc/hosts":  {good, func(s *server) { s.dns = "127.0.1.1 STREAM x" }, "file /etc/hosts on this server gives besfort.example.com the address 127.0.1.1", wrote},
+		"name in /etc/hosts":  {good, func(s *server) { s.hosts, s.dns = "203.0.113.7 STREAM x", "203.0.113.7 STREAM x" }, "leads to 203.0.113.7 because of its own settings", wrote},
+		"name of the server":  {good, func(s *server) { s.dns = "127.0.1.1 STREAM x" }, "leads to 127.0.1.1 because of its own settings", wrote},
 		"port 80 taken":       {good, func(s *server) { s.ports = "80" }, "Port 80 is in use", wrote},
 		"port 443 taken":      {good, func(s *server) { s.ports = "443" }, "Port 443 is in use", wrote},
 		"not in DNS":          {good, func(s *server) { s.dns = "" }, "has no address in DNS", wrote},

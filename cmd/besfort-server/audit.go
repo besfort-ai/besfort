@@ -37,6 +37,9 @@ func verifyChains(ctx context.Context, s *store.Store, w io.Writer) error {
 	for _, t := range tenants {
 		n, err := log.Verify(ctx, t.ID)
 		result := fmt.Sprintf("ok, %d records", n)
+		if n == 1 {
+			result = "ok, 1 record"
+		}
 		if b := (*audit.BrokenError)(nil); errors.As(err, &b) {
 			bad++
 			result = "BROKEN at " + b.Error()
