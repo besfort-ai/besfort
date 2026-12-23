@@ -322,7 +322,10 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 		return link.Result{}, err
 	}
 	rec.Result = b
-	if !res.Failed {
+	if res.Failed {
+		// The text itself can hold something of the device, so it is not stored here.
+		rec.Reason = "the relay answered with an error: the AI client got its text. The audit file on the relay's computer has it too, unless the relay only counted this call or could not write it down"
+	} else {
 		rec.Outcome = audit.OK
 	}
 	return res, nil

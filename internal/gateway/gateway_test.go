@@ -232,6 +232,9 @@ func TestACallAndItsRecord(t *testing.T) {
 	if b, _ := json.Marshal(r); strings.Contains(string(b), "canary") {
 		t.Errorf("a secret or unknown argument is in the records: %s", b)
 	}
+	if why := r[1].Reason; !strings.Contains(why, "the relay's computer") || strings.Contains(why, "the device said no") {
+		t.Errorf("the reason of a failed call: %q", why)
+	}
 	for i, want := range []string{"allowed ok", "allowed error", "allowed error", "denied error", "allowed ok", "allowed ok", "allowed ok"} {
 		if got := r[i].Decision + " " + r[i].Outcome; got != want {
 			t.Errorf("record %d: %s, want %s", i+1, got, want)
