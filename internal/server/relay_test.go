@@ -44,7 +44,7 @@ func (p *portal) startRelays(t *testing.T) (hub *relays.Hub, stop func()) {
 	if hub, err = relays.New(ctx, p.st, p.trail.Log, p.url, log); err != nil {
 		t.Fatal(err)
 	}
-	if p.srv, err = New(config.Config{Stage: config.StageLocal, PublicURL: public}, p.st, p.trail, log, "test"); err != nil {
+	if p.srv, err = New(config.Config{Stage: config.StageLocal, PublicURL: public, DevSignIn: true}, p.st, p.trail, log, "test"); err != nil {
 		t.Fatal(err)
 	}
 	ts := httptest.NewUnstartedServer(p.srv.WithRelays(hub).WithAIAccess(gateway.New(hub, p.trail, p.st, log, "test")).WithPeople(people.New(p.st, p.trail.Log)).Handler())

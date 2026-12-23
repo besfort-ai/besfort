@@ -16,11 +16,11 @@ import (
 
 func TestInactiveMenu(t *testing.T) {
 	st := newMem()
-	u, _ := st.UpsertUser(context.Background(), store.Identity{Subject: "a"})
+	u, _ := st.UpsertUser(context.Background(), store.Identity{IdP: "dev", Subject: "a"})
 	token, _, _ := st.CreateSession(context.Background(), u)
 	local, _ := url.Parse("http://localhost:8080")
 	home := func(token string, menu ...config.MenuEntry) string {
-		srv, err := New(config.Config{Stage: config.StageLocal, PublicURL: local, InactiveMenu: menu}, st, failingTrail{}, slog.New(slog.NewTextHandler(io.Discard, nil)), "test")
+		srv, err := New(config.Config{Stage: config.StageLocal, PublicURL: local, DevSignIn: true, InactiveMenu: menu}, st, failingTrail{}, slog.New(slog.NewTextHandler(io.Discard, nil)), "test")
 		if err != nil {
 			t.Fatal(err)
 		}

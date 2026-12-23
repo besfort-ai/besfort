@@ -10,6 +10,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -58,7 +59,7 @@ func (m *memStore) UpsertUser(_ context.Context, id store.Identity) (store.User,
 		role = store.Admin
 	}
 	m.n++
-	u := store.User{ID: id.Subject, TenantID: "t1", TenantName: id.TenantName, Email: id.Email, DisplayName: id.Name, Role: role}
+	u := store.User{ID: id.Subject, TenantID: "t1", TenantName: id.TenantName, Email: id.Email, DisplayName: id.Name, Role: role, IdP: id.IdP, IdPTenantID: id.IdPTenantID}
 	m.users[id.Subject] = u
 	return u, nil
 }
@@ -245,6 +246,44 @@ func TestSessionLookup(t *testing.T) {
 	}
 }
 
+// Besfort reads the list of organizations when it starts. Who is signed in from one that is no
+// longer on it goes to the sign-in with the next click.
+func TestSessionOfAnOrganizationThatIsNoLongerAllowed(t *testing.T) {
+	p := newPortal(t)
+	cookies := map[string]*http.Cookie{}
+	for _, directory := range []string{"stays", "goes"} {
+		u, err := p.st.UpsertUser(t.Context(), store.Identity{IdP: "entra", IdPTenantID: directory, Subject: "a", Name: "Pat", TenantName: directory})
+		if err != nil {
+			t.Fatal(err)
+		}
+		token, _, err := p.st.CreateSession(t.Context(), u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cookies[directory] = &http.Cookie{Name: "besfort_session", Value: token}
+	}
+	for _, allowed := range [][]string{{"stays", "goes"}, {"stays"}} {
+		cfg := p.srv.cfg
+		cfg.AllowedTenantIDs = allowed
+		srv, err := New(cfg, p.st, p.trail, p.srv.log, "test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for directory, cookie := range cookies {
+			for _, path := range []string{"/", "/audit"} {
+				r := httptest.NewRequest("GET", path, nil)
+				r.AddCookie(cookie)
+				w := httptest.NewRecorder()
+				srv.Handler().ServeHTTP(w, r)
+				atSignIn := w.Code == http.StatusSeeOther && strings.HasPrefix(w.Header().Get("Location"), "/signin")
+				if atSignIn == slices.Contains(allowed, directory) {
+					t.Errorf("allowed %q, %s from %q: %d to %q", allowed, path, directory, w.Code, w.Header().Get("Location"))
+				}
+			}
+		}
+	}
+}
+
 func TestSignInLeadsBackToTheOpenedPage(t *testing.T) {
 	const opened = "/audit?device=fw+1&q=%C3%BC%26x"
 	ts, st := newTestServer(t, &auth.Dev{})
@@ -345,7 +384,7 @@ func TestSignInNeverLeadsToAnotherServer(t *testing.T) {
 // Who cannot be signed out must know it, and must be able to try again.
 func TestSignOutWithoutDatabaseSaysSo(t *testing.T) {
 	ts, st := newTestServer(t, &auth.Dev{})
-	u, _ := st.UpsertUser(context.Background(), store.Identity{Subject: "a"})
+	u, _ := st.UpsertUser(context.Background(), store.Identity{IdP: "dev", Subject: "a"})
 	token, _, _ := st.CreateSession(context.Background(), u)
 	for _, down := range []bool{true, false} {
 		st.down = down
@@ -438,7 +477,7 @@ func (s silentDB) Verify(ctx context.Context, _ string) (int64, error) {
 
 func TestPagesDoNotWaitForeverForTheDatabase(t *testing.T) {
 	db := silentDB{memStore: newMem(), asked: map[string]bool{}}
-	u, _ := db.memStore.UpsertUser(context.Background(), store.Identity{Subject: "a"})
+	u, _ := db.memStore.UpsertUser(context.Background(), store.Identity{IdP: "dev", Subject: "a"})
 	token, _, _ := db.CreateSession(context.Background(), u)
 	state, _ := db.memStore.SaveLoginState(context.Background(), store.LoginState{Provider: "dev", Nonce: "n"})
 	local, _ := url.Parse("http://localhost:8080")
@@ -629,7 +668,7 @@ func TestLargeForms(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv.WithAIAccess(gateway.New(nil, nil, nil, log, "test")).ConnectClients(clients)
-	u, err := st.UpsertUser(t.Context(), store.Identity{Subject: "a"})
+	u, err := st.UpsertUser(t.Context(), store.Identity{IdP: "dev", Subject: "a"})
 	if err != nil {
 		t.Fatal(err)
 	}
