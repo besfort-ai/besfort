@@ -43,6 +43,7 @@ Not sure about a server? [Start with the relay alone](https://github.com/besfort
 |---|---|
 | **A door that you open** | People sign in with Microsoft and multi-factor authentication. Each [AI client](docs/ai-clients.md) asks before it comes in, and you can remove it at any time. No API keys, no Besfort passwords |
 | **Read, and nothing else** | The server and the relay both refuse a tool that changes something |
+| **A firewall review with one click** | What is wrong with the rules, how bad it is, why it matters, how to fix it, and what was not checked. No AI client needed |
 | **A list of every call** | Who asked what in the last 7 days, and whether it was allowed. The [records](docs/audit.md) show later changes, [within limits](docs/audit.md#what-it-does-not-protect-against). Answers are passed on and not stored |
 | **A stop button** | An admin can [pause all AI access](docs/ai-clients.md#pause-all-ai-access). Running calls stop at once |
 

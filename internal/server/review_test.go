@@ -1,0 +1,204 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/besfort-ai/relay/pkg/link"
+
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/store"
+)
+
+func (p *portal) review(t *testing.T, ctx context.Context, u store.User, form string) (int, string) {
+	t.Helper()
+	req, _ := http.NewRequestWithContext(ctx, "POST", p.url+"/devices/review", strings.NewReader(form))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(p.cookies[u.ID])
+	r, err := client(t, false).Do(req)
+	if err != nil {
+		return 0, ""
+	}
+	return r.StatusCode, body(t, r)
+}
+
+func (p *portal) lastRecord(t *testing.T, u store.User) audit.Record {
+	t.Helper()
+	list, _, err := p.trail.List(t.Context(), u.TenantID, audit.Filter{})
+	if err != nil || len(list) == 0 {
+		t.Fatalf("no record: %v", err)
+	}
+	return list[0]
+}
+
+// signsOut ends a sign-in while a request looks for the device.
+type signsOut struct {
+	Relays
+	do func()
+}
+
+func (s signsOut) Devices(tenantID string) ([]link.Device, time.Time, bool) {
+	s.do()
+	return s.Relays.Devices(tenantID)
+}
+
+func TestReviewDevice(t *testing.T) {
+	p := newPortal(t)
+	hub, _ := p.startRelays(t)
+	bob := p.viewer(t)
+	id, key, err := link.Enroll(t.Context(), p.url, link.Network{}, p.code(t, p.alice), "office")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const schema = `{"type":"object","properties":{"device":{"type":"string"},"offset":{"type":"integer"},"limit":{"type":"integer"}}}`
+	var answer atomic.Pointer[link.Result]
+	var wait atomic.Bool
+	started := make(chan struct{}, 1)
+	r := &link.Relay{Server: p.url, ID: id, Key: key, Version: "v1",
+		Tools: []link.Tool{{Name: "review_firewall", Access: link.ReadOnly, InputSchema: json.RawMessage(schema)}},
+		Run: func(ctx context.Context, _ link.Call) link.Result {
+			if wait.Load() {
+				time.Sleep(2500 * time.Millisecond)
+			}
+			if a := answer.Load(); a != nil {
+				return *a
+			}
+			started <- struct{}{}
+			<-ctx.Done()
+			return link.Result{}
+		},
+		Devices: func(context.Context) []link.Device {
+			return []link.Device{{Name: "fw1", Type: "FortiGate", Since: time.Now()}, {Name: "sw1", Type: "Switch", Since: time.Now()}}
+		}}
+	ctx, stop := context.WithCancel(t.Context())
+	go func() { _ = r.Connect(ctx) }()
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if _, page := p.get(t, &bob, "/devices"); strings.Contains(page, "sw1") {
+			if strings.Count(page, "Review this firewall") != 1 {
+				t.Errorf("one device can be reviewed: %s", page)
+			}
+			break
+		} else if time.Now().After(end) {
+			t.Fatal(page)
+		}
+	}
+	says := func(texts ...string) { answer.Store(&link.Result{Texts: texts}) }
+	shows := func(form string, status int, want ...string) string {
+		t.Helper()
+		got, page := p.review(t, t.Context(), bob, form)
+		if got != status {
+			t.Errorf("status %d", got)
+		}
+		for _, s := range want {
+			if !strings.Contains(page, s) {
+				t.Errorf("the page lacks %q: %s", s, page)
+			}
+		}
+		return page
+	}
+
+	says(`{"version_note":"v8.0.1 is <b>untested","hostname":"hq","firmware":"v8.0.1","policies_reviewed":12,"counts":{"high":1,"medium":0,"low":1},"total":2,"offset":0,"notes":["No interface has the role WAN"],
+		"not_checked":[{"id":"FGT-010","title":"Admin access from the internet","reason":"No interface has <i>the role."}],"checks":[{"id":"FGT-001","reason":"Anybody can reach everything."}],"findings":[
+		{"id":"FGT-007","severity":"low","title":"no hits","detail":"d2","recommendation":"check it"},
+		{"id":"FGT-001","severity":"high","title":"Policy 1 (<script>alert(1)</script>) is open","detail":"javascript:alert(1)","recommendation":"narrow it"}]}`,
+		`{"removed_total":3}`)
+	page := shows("device=fw1", 200, "Read this first", "v8.0.1 is &lt;b&gt;untested", "No interface has the role WAN", "took out 3 texts", "2 findings", "1 high, 0 medium, 1 low, 0 info",
+		"(&lt;script&gt;alert(1)&lt;/script&gt;) is open", "narrow it", "hq, v8.0.1, 12 policies", "Admin access from the internet: No interface has &lt;i&gt;the role.")
+	if strings.Count(page, "Why it matters:") != 1 || !strings.Contains(page, "Anybody can reach everything.") {
+		t.Errorf("only the first finding has a reason: %s", page)
+	}
+	if v, a, b, c := strings.Index(page, "untested"), strings.Index(page, "role WAN"), strings.Index(page, "is open"), strings.Index(page, "no hits"); v > a || a > b || b > c {
+		t.Error("the note about the version comes first, then the others, then the most severe finding")
+	}
+	if rec := p.lastRecord(t, bob); rec.UserID != bob.ID || rec.Client != "Besfort in the browser" || rec.ConnectionID != "besfort-page" || rec.Role != store.Viewer ||
+		rec.Tool != "review_firewall" || rec.Device != "fw1" || rec.Decision != audit.Allowed || rec.Outcome != audit.OK || rec.Relay != "office" {
+		t.Errorf("record %+v", rec)
+	}
+
+	// Nothing found is not the same as all is fine.
+	says(`{"policies_reviewed":3,"counts":{},"total":0,"notes":["Hit counters could not be read"],"findings":[]}`)
+	shows("device=fw1", 200, "Hit counters could not be read", "No findings in what was checked", "does not mean that everything is fine")
+	says(`{"policies_reviewed":0,"counts":{},"total":0,"notes":["The FortiGate sent no policies at all"],"findings":[]}`)
+	shows("device=fw1", 200, "No policies were reviewed")
+
+	// A large rule set comes in parts.
+	many := strings.Repeat(`,{"severity":"low","title":"t"}`, 100)[1:]
+	says(fmt.Sprintf(`{"policies_reviewed":900,"counts":{"low":250},"total":250,"offset":100,"notes":["n"],"findings":[%s]}`, many))
+	shows("device=fw1&from=100", 200, "This page shows 101 to 200", "show 1 to 100", "show 201 to 250", `name="from" value="200"`)
+	if rec := p.lastRecord(t, bob); string(rec.Args) != `{"device":"fw1","limit":100,"offset":100}` {
+		t.Errorf("arguments %s", rec.Args)
+	}
+	says(`{"policies_reviewed":9,"counts":{"low":50},"total":50,"offset":200,"notes":["n"],"findings":[]}`)
+	shows("device=fw1&from=200", 200, "this page is empty", "Review again and show 1 to 50")
+
+	// Without the notes, or with an answer that makes no sense, there is no result.
+	for _, bad := range []string{`{"total":0,"findings":[]}`, `{"total":0,"notes":["n"]}`, `{"total":0,"notes":["n"],"findings":[{}]}`, `{"notes":["n"],"findings":[]}`, `null`, `x`} {
+		says(bad)
+		shows("device=fw1", 200, "There is no result", "cannot read")
+	}
+	says(`{"truncated":true,"message":"m"}`)
+	shows("device=fw1", 200, "larger than the relay may send")
+	answer.Store(&link.Result{Texts: []string{"cannot reach <b>fw1</b>"}, Failed: true})
+	shows("device=fw1", 200, "Cannot reach &lt;b&gt;fw1", "Try again")
+
+	// A large firewall takes longer than any page may.
+	limit := p.srv.pageLimit
+	p.srv.pageLimit = 2 * time.Second
+	wait.Store(true)
+	shows("device=fw1", 200, "Cannot reach")
+	wait.Store(false)
+	p.srv.pageLimit = limit
+
+	before := p.lastRecord(t, bob).Seq
+	shows("device=sw1", 404)
+	shows("device=other", 404)
+	shows("", 404)
+	if status, page := p.review(t, t.Context(), p.carol, "device=fw1"); status != 200 || !strings.Contains(page, "No relay is connected") {
+		t.Errorf("another organization: %d %s", status, page)
+	}
+	if n := p.lastRecord(t, bob).Seq; n != before {
+		t.Errorf("%d calls that never were", n-before)
+	}
+
+	// Who closes the page stops the review, and so does an admin who removes the person.
+	answer.Store(nil)
+	left, leave := context.WithCancel(t.Context())
+	go func() { <-started; leave() }()
+	_, _ = p.review(t, left, bob, "device=fw1")
+	for end := time.Now().Add(5 * time.Second); p.lastRecord(t, bob).Seq == before && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+	}
+	if rec := p.lastRecord(t, bob); rec.Outcome != audit.Canceled || rec.Reason != "the page was closed before the answer came" {
+		t.Errorf("record %+v", rec)
+	}
+	if status, _ := p.post(t, p.alice, "/relay/pause"); status != http.StatusSeeOther {
+		t.Fatalf("pause: %d", status)
+	}
+	shows("device=fw1", 200, "All AI access of your organization is paused")
+	_, _ = p.post(t, p.alice, "/relay/resume")
+	hubOnly := p.srv.relays // somebody can go in the moment between the button and the start
+	p.srv.relays = signsOut{hubOnly, func() { _ = p.st.RevokeSession(t.Context(), p.cookies[bob.ID].Value) }}
+	shows("device=fw1", 200, "no longer signed in")
+	p.srv.relays, bob = hubOnly, p.viewer(t)
+	if rec := p.lastRecord(t, bob); rec.Decision != audit.Denied || !strings.Contains(rec.Reason, "no longer signed in") {
+		t.Errorf("record %+v", rec)
+	}
+	go func() { <-started; _, _ = p.change(t, p.alice, bob.ID, "remove", "") }()
+	if status, page := p.review(t, t.Context(), bob, "device=fw1"); status != 200 || !strings.Contains(page, "This person was removed") {
+		t.Errorf("removed while it ran: %d %s", status, page)
+	}
+
+	stop()
+	for hub.Open(p.alice.TenantID) != nil {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if status, page := p.review(t, t.Context(), p.alice, url.Values{"device": {"fw1"}}.Encode()); status != 200 || !strings.Contains(page, "is not reachable") {
+		t.Errorf("a stopped relay: %d %s", status, page)
+	}
+}

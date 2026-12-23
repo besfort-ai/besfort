@@ -128,6 +128,7 @@ person becomes Admin in any case.
 | | Admin | Viewer |
 |---|---|---|
 | Read devices with an AI client | yes | yes |
+| Review a firewall | yes | yes |
 | See the devices and the audit trail | yes | yes |
 | Connect or disconnect the relay | yes | no |
 | Pause and resume all AI access | yes | no |

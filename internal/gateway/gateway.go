@@ -241,6 +241,9 @@ func (g *Gateway) call(ctx context.Context, who Caller, name string, args json.R
 	res, err := g.run(ctx, who, name, args, &rec)
 	if ctx.Err() != nil { // stopped, so nothing goes out, not even an answer that just came
 		why := stoppedByClient
+		if who.ConnectionID == pageID {
+			why = stoppedByLeaving
+		}
 		_ = errors.As(context.Cause(ctx), &why)
 		err = why
 		rec.Outcome, rec.Result = audit.Canceled, nil
@@ -276,7 +279,9 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 	switch ok, err := who.connected(ctx, who); {
 	case err != nil:
 		g.log.ErrorContext(ctx, "looking for a connection failed", "tenant", who.TenantID, "err", err)
-		return link.Result{}, errors.New("Besfort cannot check the access of this AI client: try again in a minute") //nolint:staticcheck // a name
+		return link.Result{}, errors.New("Besfort cannot check whether this access is still allowed: try again in a minute") //nolint:staticcheck // a name
+	case !ok && who.ConnectionID == pageID:
+		return link.Result{}, stoppedBySignOut
 	case !ok:
 		return link.Result{}, stoppedByConnection
 	}
@@ -298,12 +303,7 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 		return link.Result{}, fmt.Errorf("the relay %q is not reachable: check that it runs and reaches Besfort", s.Relay.Name)
 	}
 	rec.Relay, rec.RelayVersion = relay.Name, relay.Version
-	var tool *link.Tool
-	for i := range relay.Tools {
-		if relay.Tools[i].Name == name && relay.Tools[i].Access == link.ReadOnly {
-			tool = &relay.Tools[i]
-		}
-	}
+	tool := find(relay.Tools, name)
 	if tool == nil {
 		return link.Result{}, errors.New("the relay has no such tool")
 	}
@@ -343,7 +343,7 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 	rec.Result = b
 	if res.Failed {
 		// The text itself can hold something of the device, so it is not stored here.
-		rec.Reason = "the relay answered with an error: the AI client got its text. The audit file on the relay's computer has it too, unless the relay only counted this call or could not write it down"
+		rec.Reason = "the relay answered with an error, and whoever made the call got its text. The audit file on the relay's computer has it too, unless the relay only counted this call or could not write it down"
 	} else {
 		rec.Outcome = audit.OK
 	}

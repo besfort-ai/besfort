@@ -24,3 +24,31 @@ for (const b of document.querySelectorAll("button[data-copy]")) {
     }
   });
 }
+const labels = new Map(); // what stood on a button before it was busy
+// A form that takes long says so on its button and cannot be sent twice. Parts of the page that
+// refresh themselves wait meanwhile.
+document.addEventListener("submit", (e) => {
+  const text = e.target.dataset.busy;
+  if (!text) return;
+  if (document.querySelector("[aria-disabled=true]")) {
+    e.preventDefault();
+    return;
+  }
+  const b = e.target.querySelector("button");
+  labels.set(b, [...b.childNodes]);
+  b.setAttribute("aria-disabled", "true");
+  b.textContent = text;
+  setTimeout(notBusy, 90_000); // no answer comes after that
+});
+document.addEventListener("htmx:beforeSwap", (e) => {
+  if (document.querySelector("[aria-disabled=true]")) e.detail.shouldSwap = false;
+});
+function notBusy() {
+  for (const [b, label] of labels) {
+    b.replaceChildren(...label);
+    b.removeAttribute("aria-disabled");
+  }
+  labels.clear();
+}
+addEventListener("pageshow", notBusy); // back to a page that the browser kept
+window.navigation?.addEventListener("navigateerror", notBusy); // somebody stopped it in the browser

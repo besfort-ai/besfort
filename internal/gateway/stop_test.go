@@ -216,7 +216,7 @@ func TestPause(t *testing.T) {
 func TestAConnectionThatIsJustGone(t *testing.T) {
 	s := newSite(t)
 	s.relay(t, s.acme)
-	for person, want := range map[string]string{"removed": "has ended", "unknown": "cannot check the access"} {
+	for person, want := range map[string]string{"removed": "has ended", "unknown": "cannot check whether"} {
 		if text, failed, err := call(t.Context(), s.client(t, "acme/"+person), "echo", nil); err != nil || !failed || !strings.Contains(text, want) {
 			t.Errorf("%s: %q %v", person, text, err)
 		}

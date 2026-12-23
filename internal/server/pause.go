@@ -2,14 +2,17 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+
+	"github.com/besfort-ai/relay/pkg/link"
 
 	"github.com/besfort-ai/besfort/internal/gateway"
 	"github.com/besfort-ai/besfort/internal/store"
 	"github.com/besfort-ai/besfort/web/views"
 )
 
-// AIAccess can pause the AI clients of an organization and stop their calls. *gateway.Gateway
+// AIAccess runs calls, stops them and can pause all of an organization. *gateway.Gateway
 // implements it.
 type AIAccess interface {
 	Paused(ctx context.Context, tenantID string) (*gateway.Pause, error)
@@ -17,6 +20,8 @@ type AIAccess interface {
 	Resume(ctx context.Context, by store.User) error
 	StopRelay(tenantID string)
 	StopPerson(tenantID, personID string)
+	Offers(tenantID, tool string) bool
+	FromPage(ctx context.Context, by store.User, signedIn func(context.Context) (bool, error), tool string, args json.RawMessage) link.Result
 	StopConnection(tenantID, connectionID string)
 	Handler(who func(ctx context.Context) (gateway.Caller, bool), connected func(ctx context.Context, c gateway.Caller) (bool, error)) http.Handler
 }
