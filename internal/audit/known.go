@@ -103,7 +103,7 @@ func known(description, v any) any {
 		return t
 	case string:
 		// A text can stand for an object or a list with a secret in it, when the tool also takes those.
-		if is("string") && s["properties"] == nil && s["items"] == nil {
+		if is("string") && !is("object") && !is("array") && s["properties"] == nil && s["items"] == nil {
 			return t
 		}
 	case json.Number:
