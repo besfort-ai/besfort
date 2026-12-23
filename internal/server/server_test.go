@@ -490,7 +490,7 @@ func TestAIClientsDoNotWaitForeverForTheDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	clients, err := oauth.New(t.Context(), local, silentTenants{}, log, func(string, string) bool { return true })
+	clients, err := oauth.New(t.Context(), local, silentTenants{}, log, func(string, string) bool { return true }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

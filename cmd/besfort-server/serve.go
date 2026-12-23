@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/hashicorp/go-retryablehttp"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/besfort-ai/besfort/internal/audit"
@@ -43,6 +44,7 @@ type app struct {
 	hub   *relays.Hub       // set by prepare
 
 	migrate              func(context.Context) error // tests replace it
+	documents            *retryablehttp.Client       // only tests set it, see oauth.New
 	firstPause, maxPause time.Duration
 	cleanUpEvery         time.Duration
 }
@@ -229,7 +231,7 @@ func (a *app) prepare(ctx context.Context) (http.Handler, error) {
 	}
 	a.hub = hub
 	srv.WithRelays(hub)
-	clients, err := oauth.New(ctx, a.cfg.PublicURL, store.New(a.pool), a.log, a.cfg.StillAllowed)
+	clients, err := oauth.New(ctx, a.cfg.PublicURL, store.New(a.pool), a.log, a.cfg.StillAllowed, a.documents)
 	if err != nil {
 		return nil, err
 	}

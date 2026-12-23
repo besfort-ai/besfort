@@ -94,7 +94,7 @@ func newWorld(t *testing.T, start starter) *world {
 		documents := oauth2.NewSpecialUseAddressGuardedHTTPClient(oauth2.WithSpecialUseAddressGuardAllowLoopback(netip.MustParseAddr("127.0.0.1")))
 		documents.HTTPClient.Transport.(*http.Transport).TLSClientConfig = site.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
 		start = func(ctx context.Context, public *url.URL, db oauth.Database, log *slog.Logger) (*oauth.Server, error) {
-			return oauth.NewServer(ctx, public, db, log, w.allowed, documents)
+			return oauth.New(ctx, public, db, log, w.allowed, documents)
 		}
 	}
 
@@ -349,7 +349,7 @@ func TestRequestsThatAreRefused(t *testing.T) {
 func TestDescriptionsCannotReachInside(t *testing.T) {
 	t.Run("internal addresses", func(t *testing.T) {
 		w := newWorld(t, func(ctx context.Context, public *url.URL, db oauth.Database, log *slog.Logger) (*oauth.Server, error) {
-			return oauth.New(ctx, public, db, log, everybody)
+			return oauth.New(ctx, public, db, log, everybody, nil)
 		})
 		p := w.signIn("pat@example.com")
 		site, _ := url.Parse(w.clientID)
@@ -396,7 +396,7 @@ func TestNoFalseWebsiteNames(t *testing.T) {
 	w := newWorld(t, func(ctx context.Context, public *url.URL, db oauth.Database, log *slog.Logger) (*oauth.Server, error) {
 		documents := retryablehttp.NewClient()
 		documents.HTTPClient.Transport = everyWebsite{}
-		return oauth.NewServer(ctx, public, db, log, everybody, documents)
+		return oauth.New(ctx, public, db, log, everybody, documents)
 	})
 	p := w.signIn("pat@example.com")
 	for _, c := range []struct {
