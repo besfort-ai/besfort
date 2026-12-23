@@ -7,6 +7,10 @@ import (
 	"runtime/debug"
 	"strings"
 	"time"
+
+	"github.com/besfort-ai/relay/pkg/link"
+
+	"github.com/besfort-ai/besfort/internal/oauth"
 )
 
 // securityHeaders sets a strict policy on every response.
@@ -44,6 +48,22 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 	})
 }
 
+// maxForm is the largest form of a page, in bytes. The largest one is the request of an AI client.
+const maxForm = 16 << 10
+
+// smallForms gives every request a size. The addresses for relays and for the calls of AI clients
+// carry more than a form and have a limit of their own.
+func (s *Server) smallForms(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case oauth.MCPPath, link.EnrollPath, link.LinkPath:
+		default:
+			r.Body = http.MaxBytesReader(w, r.Body, maxForm)
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 type statusWriter struct {
 	http.ResponseWriter
 	status int
@@ -76,13 +96,21 @@ func (s *Server) accessLog(next http.Handler) http.Handler {
 			return
 		}
 		s.log.LogAttrs(r.Context(), slog.LevelInfo, "request",
-			slog.String("method", r.Method),
-			slog.String("path", r.URL.Path),
+			slog.String("method", short(r.Method)),
+			slog.String("path", short(r.URL.Path)),
 			slog.Int("status", sw.status),
 			slog.Duration("took", time.Since(start)),
 			slog.String("ip", s.visitors.address(r)),
 		)
 	})
+}
+
+// short cuts a text from outside for the log.
+func short(s string) string {
+	if len(s) > 300 {
+		return s[:300] + "..."
+	}
+	return s
 }
 
 func (s *Server) recoverer(next http.Handler) http.Handler {

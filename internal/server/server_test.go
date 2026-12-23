@@ -607,6 +607,62 @@ func TestCrossSitePostIsBlocked(t *testing.T) {
 	}
 }
 
+// longError is a sign-in service that answers with a long error.
+type longError struct{ auth.Dev }
+
+func (longError) Exchange(context.Context, string, string, string) (store.Identity, error) {
+	return store.Identity{}, errors.New(strings.Repeat("a", 5000))
+}
+
+// Every page reads only a small form, and the log gets no long texts from outside.
+func TestLargeForms(t *testing.T) {
+	local, _ := url.Parse("http://localhost:8080")
+	var written strings.Builder
+	log := slog.New(slog.NewTextHandler(&written, nil))
+	st := newMem()
+	srv, err := New(config.Config{Stage: config.StageLocal, PublicURL: local, DevSignIn: true}, st, nil, log, "test", &longError{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	clients, err := oauth.New(t.Context(), local, silentTenants{}, log, func(string, string) bool { return true }, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.ConnectClients(clients, gateway.New(nil, nil, log, "test"))
+	u, err := st.UpsertUser(t.Context(), store.Identity{Subject: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, _, err := st.CreateSession(t.Context(), u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/signin/dev", "/dev/signin", oauth.AuthorizePath, oauth.TokenPath, oauth.RevokePath, "/clients/x/rename"} {
+		form := strings.NewReader("next=" + strings.Repeat("a", 1<<20))
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, form)
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.AddCookie(&http.Cookie{Name: "besfort_session", Value: session})
+		srv.Handler().ServeHTTP(httptest.NewRecorder(), r)
+		if read := 1<<20 + len("next=") - form.Len(); read == 0 || read > 17<<10 {
+			t.Errorf("%s reads %d bytes of a large form", path, read)
+		}
+	}
+	state, err := st.SaveLoginState(t.Context(), store.LoginState{Provider: "dev"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	long := strings.Repeat("A", 5000)
+	for _, q := range [][2]string{{"GET", "/" + long}, {long, "/"}, {"GET", "/auth/callback/dev?error=" + long}, {"GET", "/auth/callback/dev?state=" + state}} {
+		written.Reset()
+		r := httptest.NewRequestWithContext(t.Context(), q[0], q[1], nil)
+		r.AddCookie(&http.Cookie{Name: "besfort_signin", Value: state})
+		srv.Handler().ServeHTTP(httptest.NewRecorder(), r)
+		if n := written.Len(); n == 0 || n > 2000 {
+			t.Errorf("%d bytes in the log for %.30s", n, q)
+		}
+	}
+}
+
 func between(s, a, b string) string {
 	i := strings.Index(s, a)
 	if i < 0 {
