@@ -102,3 +102,56 @@ func TestUsersPage(t *testing.T) {
 		t.Errorf("an admin becomes a viewer: %d %s", status, to)
 	}
 }
+
+// The first person of a directory becomes the admin, but not a guest. The pages say what is missing.
+func TestFirstAdminAndGuests(t *testing.T) {
+	p := newPortal(t)
+	p.startRelays(t)
+	p.srv.cfg.EntraClientID, p.srv.cfg.AllowedTenantIDs = "client", []string{"directory", "silent"}
+	signIn := func(directory, name, domain, guest string) store.User {
+		t.Helper()
+		u, err := p.st.UpsertUser(t.Context(), store.Identity{IdP: "entra", IdPTenantID: directory, Subject: name, Email: name + "@" + domain, Name: name, TenantName: domain, Guest: guest})
+		if err != nil {
+			t.Fatal(err)
+		}
+		token, _, err := p.st.CreateSession(t.Context(), u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.cookies[u.ID] = &http.Cookie{Name: p.srv.sessionCookie(), Value: token}
+		return u
+	}
+	const missing, note = "There is no admin yet", "Besfort cannot tell whether that is a guest"
+	gus := signIn("directory", "Gus", "partner.example", store.GuestYes)
+	if _, page := p.get(t, &gus, "/"); !strings.Contains(page, missing) || !strings.Contains(page, "You are Viewer") || strings.Contains(strings.ReplaceAll(page, gus.Email, ""), "partner.example") {
+		t.Errorf("a guest who comes first sees: %s", page)
+	}
+	mia := signIn("directory", "Mia", "customer.example", store.GuestNo)
+	if _, page := p.get(t, &gus, "/"); strings.Contains(page, missing) {
+		t.Error("the guest still hears that there is no admin")
+	}
+	if _, page := p.get(t, &mia, "/users"); strings.Count(page, ">Guest<") != 1 || strings.Contains(page, note) || !strings.Contains(page, "signed in at customer.example.") {
+		t.Errorf("the users: %s", page)
+	}
+	ann := signIn("silent", "Ann", "silent.example", "")
+	if _, page := p.get(t, &ann, "/users"); !strings.Contains(page, note) || !strings.Contains(page, "Is Ann the right admin?") || strings.Contains(page, ">Guest<") {
+		t.Errorf("without the claim: %s", page)
+	}
+	bob := signIn("silent", "Bob", "silent.example", "")
+	for _, c := range []struct {
+		by       store.User
+		id, what string
+	}{{ann, bob.ID, "role"}, {bob, ann.ID, "remove"}, {bob, ann.ID, "restore"}, {bob, ann.ID, "role"}} {
+		if status, _ := p.change(t, c.by, c.id, c.what, "admin"); status != http.StatusSeeOther {
+			t.Fatalf("%s: %d", c.what, status)
+		}
+		// Ann is an admin after the first step, removed after the second, a viewer after the third.
+		if _, page := p.get(t, &bob, "/users"); strings.Contains(page, note) != (c.what == "role") {
+			t.Errorf("the note after %q", c.what)
+		}
+	}
+	ann = signIn("silent", "Ann", "silent.example", store.GuestNo)
+	if _, page := p.get(t, &ann, "/users"); strings.Contains(page, note) {
+		t.Error("the note stays after the directory said it")
+	}
+}

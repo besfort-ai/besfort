@@ -45,9 +45,13 @@ func (s *Server) usersPage(w http.ResponseWriter, r *http.Request) {
 	var v views.Users
 	for _, p := range all {
 		v.People = append(v.People, views.Person{
-			ID: p.ID, User: views.User{Name: p.Name, Email: p.Email, Role: p.Role}, LastSignIn: p.LastSignIn.UTC(),
+			ID: p.ID, User: views.User{Name: p.Name, Email: p.Email, Role: p.Role}, Guest: p.Guest == store.GuestYes, LastSignIn: p.LastSignIn.UTC(),
 			Removed: p.Removed, You: p.ID == u.ID, LastAdmin: admins == 1 && p.Role == store.Admin && !p.Removed,
 		})
+		// Dev sign-in has no guests, so nothing is missing there.
+		if p.First && p.Guest == "" && p.Role == store.Admin && !p.Removed && u.IdP == "entra" {
+			v.FirstAdmin = p.Name
+		}
 	}
 	if p, ok := s.userPage(w, r, u, "Users", "users"); ok {
 		s.render(w, r, http.StatusOK, views.UsersPage(p, viewUser(*u), v))

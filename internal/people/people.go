@@ -27,6 +27,8 @@ type Person struct {
 	ID, Name, Email, Role string
 	LastSignIn            time.Time
 	Removed               bool
+	Guest                 string // store.GuestYes, store.GuestNo or empty
+	First                 bool   // became the admin by signing in first
 }
 
 // People reads and changes the people of organizations.
@@ -42,8 +44,9 @@ func New(s *store.Store, trail *audit.Log) *People { return &People{s, trail} }
 func (p *People) List(ctx context.Context, tenantID string) (all []Person, err error) {
 	err = p.store.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
-			SELECT id, display_name, email, role, last_sign_in_at, removed_at IS NOT NULL FROM users
-			 ORDER BY removed_at IS NOT NULL, lower(display_name), id`)
+			SELECT u.id, display_name, email, role, last_sign_in_at, removed_at IS NOT NULL, guest, u.id IS NOT DISTINCT FROM t.first_admin
+			  FROM users u JOIN tenants t ON t.id = u.tenant_id
+			 ORDER BY removed_at IS NOT NULL, lower(display_name), u.id`)
 		if err != nil {
 			return err
 		}

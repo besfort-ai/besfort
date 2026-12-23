@@ -7,7 +7,8 @@ import (
 
 // Users is what the page about the people of an organization shows.
 type Users struct {
-	People []Person
+	People     []Person
+	FirstAdmin string // became the admin by signing in first, and nobody knows whether as a guest
 }
 
 // Person is somebody who signed in at least once.
@@ -16,6 +17,7 @@ type Person struct {
 	User       // name, email and role
 	LastSignIn time.Time // UTC
 	Removed    bool
+	Guest      bool // in the directory
 	You        bool
 	LastAdmin  bool // so neither removing nor making a viewer works
 }
@@ -26,6 +28,12 @@ templ UsersPage(p Page, u User, v Users) {
 	@layout(p, &u) {
 		<h1 class="font-display text-3xl font-semibold">Users</h1>
 		<p class="mt-2 max-w-2xl text-sm text-mute">Everybody who signed in at { u.TenantName }. Admins connect the relay, pause AI access and decide who may use Besfort. Viewers read devices with their AI clients and see the audit trail.</p>
+		if v.FirstAdmin != "" {
+			<section class="mt-5 max-w-2xl rounded-2xl border border-line bg-white p-5">
+				<h2 class="font-medium break-words">Is { v.FirstAdmin } the right admin?</h2>
+				<p class="mt-1 text-sm text-mute break-words">{ v.FirstAdmin } signed in first and became an admin that way. Besfort cannot tell whether that is a guest of your directory, because Microsoft did not say it at their last sign-in. The app registration has to ask for the claim <code>acct</code>. The guide shows <a href="https://github.com/besfort-ai/besfort/blob/main/docs/setup.md#1-register-the-app-in-microsoft-entra" class="text-ink underline underline-offset-4">the line for it</a>. The note goes away when { v.FirstAdmin } signs in after that.</p>
+			</section>
+		}
 		<ul class="mt-6 divide-y divide-line rounded-2xl border border-line bg-white">
 			for i, one := range v.People {
 				<li id={ "user-" + strconv.Itoa(i+1) } class="grid gap-4 p-5 md:grid-cols-[1fr_auto] md:items-start">
@@ -34,6 +42,9 @@ templ UsersPage(p Page, u User, v Users) {
 							<h2 class="min-w-0 font-medium break-words">{ one.Name }</h2>
 							if one.You {
 								<span class="text-sm text-mute">(you)</span>
+							}
+							if one.Guest {
+								<span class="rounded-full border border-line px-2.5 py-0.5 text-xs font-semibold text-mute">Guest</span>
 							}
 							if one.Removed {
 								<span class="rounded-full border border-red px-2.5 py-0.5 text-xs font-semibold text-red">Removed</span>

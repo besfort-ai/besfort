@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -92,13 +93,14 @@ func (e *Entra) AuthURL(state, nonce, verifier string) string {
 }
 
 type entraClaims struct {
-	Issuer            string   `json:"iss"`
-	TenantID          string   `json:"tid"`
-	ObjectID          string   `json:"oid"`
-	Name              string   `json:"name"`
-	Email             string   `json:"email"`
-	PreferredUsername string   `json:"preferred_username"`
-	AMR               []string `json:"amr"`
+	Issuer            string          `json:"iss"`
+	TenantID          string          `json:"tid"`
+	ObjectID          string          `json:"oid"`
+	Name              string          `json:"name"`
+	Email             string          `json:"email"`
+	PreferredUsername string          `json:"preferred_username"`
+	AMR               []string        `json:"amr"`
+	Account           json.RawMessage `json:"acct"`
 }
 
 // Exchange implements Provider.
@@ -167,12 +169,26 @@ func (e *Entra) Exchange(ctx context.Context, code, verifier, nonce string) (sto
 		Email:       email,
 		Name:        name,
 		TenantName:  domainOf(email),
+		Guest:       guest(c.Account),
 	}, nil
+}
+
+// guest reads the claim "acct": 0 for a member of the directory and 1 for a guest. Entra sends it
+// only when the app registration asks for it. What nobody knows counts as a guest.
+func guest(acct json.RawMessage) string {
+	switch string(acct) {
+	case "":
+		return ""
+	case "0", `"0"`:
+		return store.GuestNo
+	default:
+		return store.GuestYes
+	}
 }
 
 func domainOf(email string) string {
 	if i := strings.LastIndexByte(email, '@'); i >= 0 && i < len(email)-1 {
 		return strings.ToLower(email[i+1:])
 	}
-	return "New workspace"
+	return store.NoName
 }

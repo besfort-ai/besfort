@@ -33,14 +33,18 @@ server restarts, Besfort comes back by itself.
 3. API permissions: `openid`, `profile`, `email` (Microsoft Graph, delegated). Then click "Grant admin
    consent". You need the role Cloud Application Administrator or a higher one for it. `User.Read` can be
    there already. Besfort does not use it.
-4. Manage > Manifest: ask for the `amr` claim. It tells Besfort that MFA was used. Without it
-   nobody can sign in. If the text has a line with `optionalClaims` already, put this in its place, and
+4. Manage > Manifest: ask for the claims `amr` and `acct`. `amr` tells Besfort that MFA was used. Without
+   it nobody can sign in. `acct` tells it who is a guest in your directory, so that no guest becomes the
+   first admin. If the text has a line with `optionalClaims` already, put this in its place, and
    keep other entries that stand in it. If not, put it directly behind the first `{` of the text. Behind the
    last `}` of this block there has to be a comma when another entry follows. Then save.
 
    ```json
    "optionalClaims": {
-     "idToken": [{ "name": "amr", "essential": false }]
+     "idToken": [
+       { "name": "amr", "essential": false },
+       { "name": "acct", "essential": false }
+     ]
    }
    ```
 
@@ -112,8 +116,10 @@ that runs at that moment ends with a text that says to try again.
 
 Open `https://<your address>` and choose "Sign in with Microsoft".
 
-**Sign in yourself first.** The first person becomes Admin, everyone after that Viewer. You should
-see "You are Admin". If somebody was faster, they can make you an admin on the page "Users".
+**Sign in yourself first.** The first person who is not a guest in your directory becomes Admin, everyone
+else Viewer. You should see "You are Admin". If somebody was faster, they can make you an admin on the
+page "Users". Without the claim `acct` from step 1, Besfort does not know who is a guest, and the first
+person becomes Admin in any case.
 
 | | Admin | Viewer |
 |---|---|---|
@@ -125,6 +131,17 @@ see "You are Admin". If somebody was faster, they can make you an admin on the p
 
 The page "Users" does the last one. A removed person is signed out at once and cannot sign in
 again until an admin lets them. The last admin cannot be removed or made a viewer.
+
+Nobody becomes Admin by signing in after that. If the only admin has left your organization, or only
+guests use Besfort, make somebody an admin on the server. They have to have signed in once. Put in their
+email address:
+
+```bash
+docker compose exec -T db psql -U postgres besfort -c "UPDATE users SET role = 'admin' WHERE email = 'you@example.com' AND removed_at IS NULL RETURNING display_name, role"
+```
+
+It has to show the person. If it shows nobody, put `SELECT display_name, email FROM users` between the quotation
+marks and look for the right address. This change does not stand in the audit trail.
 
 ## 5. Connect a relay
 

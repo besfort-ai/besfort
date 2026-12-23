@@ -64,7 +64,17 @@ type Identity struct {
 	Email       string
 	Name        string
 	TenantName  string // shown in the portal; the email domain until an admin renames it
+	Guest       string // GuestYes or GuestNo, and empty when the provider does not say it
 }
+
+// Whether a person is a guest in the directory they sign in from.
+const (
+	GuestYes = "yes"
+	GuestNo  = "no"
+)
+
+// NoName is what an organization is called until somebody signs in who can give it a name.
+const NoName = "New workspace"
 
 // Roles. Admins connect the relay, pause AI access and decide about people. Viewers only look.
 const (
@@ -85,18 +95,25 @@ type User struct {
 	Role        string
 	// What the organization signs in with. Only UserBySession fills these two.
 	IdP, IdPTenantID string
+	NoAdmin          bool // the organization never had an admin; also from UserBySession
 }
 
 // UpsertUser finds or creates the tenant and the user for a fresh sign-in.
-// The first person from a directory becomes its Admin; later ones are Viewers. Somebody who
-// was removed gets ErrRemoved.
+// The first person from a directory who is not known to be a guest becomes its Admin, everybody
+// else a Viewer. That happens once: when there is no admin any more, signing in makes nobody one.
+// The organization gets the name that the first person brings who is not known to be a guest, because
+// a guest brings the name of another one. Somebody who was removed gets ErrRemoved.
 func (s *Store) UpsertUser(ctx context.Context, id Identity) (User, error) {
 	var u User
+	name := id.TenantName
+	if id.Guest == GuestYes {
+		name = NoName
+	}
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, `
 			INSERT INTO tenants (name, idp, idp_tenant_id) VALUES ($1, $2, $3)
 			ON CONFLICT (idp, idp_tenant_id) DO UPDATE SET idp = EXCLUDED.idp
-			RETURNING id, name`, id.TenantName, id.IdP, id.IdPTenantID).Scan(&u.TenantID, &u.TenantName)
+			RETURNING id, name`, name, id.IdP, id.IdPTenantID).Scan(&u.TenantID, &u.TenantName)
 		if err != nil {
 			return fmt.Errorf("tenant: %w", err)
 		}
@@ -107,17 +124,34 @@ func (s *Store) UpsertUser(ctx context.Context, id Identity) (User, error) {
 		if err := LockPeople(ctx, tx, u.TenantID); err != nil {
 			return err
 		}
+		var first, onlyGuests bool
+		if err := tx.QueryRow(ctx, "SELECT "+noAdmin+", NOT EXISTS (SELECT 1 FROM users WHERE guest <> 'yes') FROM tenants t WHERE t.id = $1", u.TenantID).Scan(&first, &onlyGuests); err != nil {
+			return err
+		}
+		first = first && id.Guest != GuestYes
+		if onlyGuests && id.Guest != GuestYes && u.TenantName != name {
+			u.TenantName = name
+			if _, err := tx.Exec(ctx, "UPDATE tenants SET name = $2 WHERE id = $1", u.TenantID, name); err != nil {
+				return err
+			}
+		}
 		var removed bool
 		err = tx.QueryRow(ctx, `
-			INSERT INTO users (tenant_id, subject, email, display_name, role)
-			VALUES ($1, $2, $3, $4,
-			        CASE WHEN EXISTS (SELECT 1 FROM users) THEN 'viewer' ELSE 'admin' END)
+			INSERT INTO users (tenant_id, subject, email, display_name, guest, role)
+			VALUES ($1, $2, $3, $4, $5, CASE WHEN $6 THEN 'admin' ELSE 'viewer' END)
 			ON CONFLICT (tenant_id, subject) DO UPDATE
-			   SET email = EXCLUDED.email, display_name = EXCLUDED.display_name, last_sign_in_at = now()
+			   SET email = EXCLUDED.email, display_name = EXCLUDED.display_name, guest = EXCLUDED.guest, last_sign_in_at = now(),
+			       role = CASE WHEN $6 THEN 'admin' ELSE users.role END
 			RETURNING id, email, display_name, role, removed_at IS NOT NULL`,
-			u.TenantID, id.Subject, id.Email, id.Name).Scan(&u.ID, &u.Email, &u.DisplayName, &u.Role, &removed)
-		if err == nil && removed {
+			u.TenantID, id.Subject, id.Email, id.Name, id.Guest, first).Scan(&u.ID, &u.Email, &u.DisplayName, &u.Role, &removed)
+		if err != nil {
+			return err
+		}
+		if removed {
 			return ErrRemoved
+		}
+		if first {
+			_, err = tx.Exec(ctx, "UPDATE tenants SET first_admin = $2 WHERE id = $1", u.TenantID, u.ID)
 		}
 		return err
 	})
@@ -126,6 +160,10 @@ func (s *Store) UpsertUser(ctx context.Context, id Identity) (User, error) {
 	}
 	return u, nil
 }
+
+// noAdmin says that the tenant t never had an admin. The second part is for an admin whom somebody
+// made in the database itself.
+const noAdmin = `(t.first_admin IS NULL AND NOT EXISTS (SELECT 1 FROM users WHERE role = 'admin'))`
 
 // LockPeople makes changes to the people of an organization wait for each other until tx ends.
 func LockPeople(ctx context.Context, tx pgx.Tx, tenantID string) error {
@@ -162,9 +200,9 @@ func (s *Store) UserBySession(ctx context.Context, token string) (User, error) {
 	var u User
 	err = s.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `
-			SELECT u.id, u.tenant_id, t.name, u.email, u.display_name, u.role, t.idp, t.idp_tenant_id
+			SELECT u.id, u.tenant_id, t.name, u.email, u.display_name, u.role, t.idp, t.idp_tenant_id, `+noAdmin+`
 			  FROM users u JOIN tenants t ON t.id = u.tenant_id
-			 WHERE u.id = $1 AND u.removed_at IS NULL`, userID).Scan(&u.ID, &u.TenantID, &u.TenantName, &u.Email, &u.DisplayName, &u.Role, &u.IdP, &u.IdPTenantID)
+			 WHERE u.id = $1 AND u.removed_at IS NULL`, userID).Scan(&u.ID, &u.TenantID, &u.TenantName, &u.Email, &u.DisplayName, &u.Role, &u.IdP, &u.IdPTenantID, &u.NoAdmin)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNotFound

@@ -72,4 +72,14 @@ func TestEarlierRolesBecomeTwo(t *testing.T) {
 			t.Errorf("%s: %v", org, got)
 		}
 	}
+	// These organizations had their first admin long ago, so nobody becomes it by signing in now.
+	if err := st.InTenant(t.Context(), tenants["acme"], func(tx pgx.Tx) error {
+		_, err := tx.Exec(t.Context(), `UPDATE users SET role = 'viewer'`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if u, err := st.UpsertUser(t.Context(), store.Identity{IdP: "dev", IdPTenantID: "acme", Subject: "new", Name: "new"}); err != nil || u.Role != store.Viewer {
+		t.Errorf("somebody new is %s: %v", u.Role, err)
+	}
 }
