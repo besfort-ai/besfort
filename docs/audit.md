@@ -48,10 +48,10 @@ Each organization sees and checks only its own records (Row-Level Security).
 ## Check the chains
 
 ```sh
-docker exec besfort /besfort-server audit verify
+docker compose exec app /besfort-server audit verify
 ```
 
-It prints one line for each organization and names the first broken record. The exit code is
+Run this in the folder `deploy`. It prints one line for each organization and names the first broken record. The exit code is
 1 if a chain is broken or could not be checked.
 
 ```

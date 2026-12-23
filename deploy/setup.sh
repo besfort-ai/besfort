@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# Prepares Besfort on your own server: asks for the settings, makes the passwords, writes both
+# to .env and checks everything that has to be right before the first start.
+# Run it again at any time. It keeps an existing .env and only checks.
+set -euo pipefail
+set -f # a star in an answer is only a star
+cd "$(dirname "$0")"
+
+address_is_right=no
+case "${1:-}" in
+  "") ;;
+  --address-is-right) address_is_right=yes ;;
+  *)
+    echo "Usage: ./setup.sh [--address-is-right]" >&2
+    echo "  --address-is-right  don't compare the address with this server, for a server behind NAT" >&2
+    exit 2
+    ;;
+esac
+
+problems=0
+problem() {
+  echo "  - $1" >&2
+  problems=$((problems + 1))
+}
+stop_on_problems() {
+  [ "$problems" -eq 0 ] && return
+  echo "$1" >&2
+  exit 1
+}
+
+# Every value is one line in single quotes, so nothing in it has a meaning for the shell or Compose.
+setting() { sed -n "s/^$1='\(.*\)'\$/\1/p" .env | tail -n 1; }
+
+guid='^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
+host='^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$'
+
+check_settings() {
+  [[ $address =~ $host ]] ||
+    problem "Address \"$address\": enter only the name, in small letters, like besfort.example.com. No https://, no port and no IP address."
+  if [[ $tenants =~ [^,[:space:]][[:space:]]+[^,[:space:]] ]]; then
+    problem "Directory (tenant) IDs \"$tenants\": put a comma between them."
+  fi
+  local id
+  for id in ${tenants//,/ }; do
+    [[ $id =~ $guid ]] ||
+      problem "Directory (tenant) ID \"$id\": it looks like 11111111-2222-3333-4444-555555555555. Copy it from the overview of the app registration."
+  done
+  [ -n "${tenants//[, ]/}" ] || problem "The directory (tenant) ID is missing. Copy it from the overview of the app registration."
+  [[ $client =~ $guid ]] ||
+    problem "Application (client) ID \"$client\": it looks like 11111111-2222-3333-4444-555555555555. Copy it from the overview of the app registration."
+  if [ -z "$secret" ]; then
+    problem "The client secret is missing. Make one under \"Certificates & secrets\"."
+  elif [[ $secret =~ $guid ]]; then
+    problem "The client secret looks like the ID of the secret. Copy the column \"Value\" instead. Microsoft shows it only once, so you may need a new secret."
+  elif [[ $secret == *[[:space:]\'\\]* ]]; then
+    problem "The client secret has a space, a quote or a backslash in it, and Microsoft makes none like that. Copy it again."
+  fi
+}
+
+password() { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+
+if [ -f .env ]; then
+  echo "Checking the settings in $PWD/.env"
+  chmod 600 .env
+  address=$(setting BESFORT_ADDRESS)
+  tenants=$(setting BESFORT_ALLOWED_TENANT_IDS)
+  client=$(setting BESFORT_ENTRA_CLIENT_ID)
+  secret=$(setting BESFORT_ENTRA_CLIENT_SECRET)
+  check_settings
+  for name in BESFORT_DB_PASSWORD BESFORT_DB_ADMIN_PASSWORD; do
+    [ -n "$(setting $name)" ] || problem "$name is missing. Put it back from your copy of .env. The database knows only the old one."
+  done
+  stop_on_problems "Correct this in $PWD/.env and run ./setup.sh again. Every value stands in single quotes."
+else
+  read -rp "Address of this server, like besfort.example.com: " address
+  read -rp "Directory (tenant) ID: " tenants
+  read -rp "Application (client) ID: " client
+  read -rsp "Client secret (it stays invisible): " secret
+  echo
+  check_settings
+  stop_on_problems "Nothing was written. Run ./setup.sh again."
+  umask 077
+  cat > .env.new <<SETTINGS
+BESFORT_ADDRESS='$address'
+BESFORT_ALLOWED_TENANT_IDS='$tenants'
+BESFORT_ENTRA_CLIENT_ID='$client'
+BESFORT_ENTRA_CLIENT_SECRET='$secret'
+BESFORT_DB_PASSWORD='$(password)'
+BESFORT_DB_ADMIN_PASSWORD='$(password)'
+SETTINGS
+  mv .env.new .env
+  echo "Wrote $PWD/.env. Only you can read it. Keep a copy in a safe place."
+fi
+
+echo "Checking this server"
+if ! docker compose version >/dev/null 2>&1; then
+  problem "Docker with Compose is missing. Install it from https://docs.docker.com/engine/install/"
+elif ! docker version >/dev/null 2>&1; then # this one asks the service
+  problem "Docker is installed, but does not answer. Start it with \"sudo systemctl start docker\", and run this as root or as a member of the group docker."
+elif [ -z "$(docker compose ps -q web 2>/dev/null)" ]; then # otherwise Besfort itself has the ports
+  for port in 80 443; do
+    [ -z "$(ss -Hltn "sport = :$port")" ] ||
+      problem "Port $port is in use. Stop the web server that uses it. \"ss -ltnp 'sport = :$port'\" shows which one."
+  done
+fi
+if [ "$address_is_right" = no ]; then
+  found=$(getent ahosts "$address" | awk '{print $1}' | sort -u || true)
+  own=$(ip -o addr show scope global | awk '{sub("/.*", "", $4); print $4}')
+  [ -n "$found" ] || problem "$address has no address in DNS. Add an A record that points to this server. A new record can take a few minutes."
+  for ip in $found; do
+    if [[ $ip == 127.* || $ip == ::1 ]]; then
+      problem "The file /etc/hosts on this server gives $address the address $ip, so its DNS record cannot be checked here. Take the name out of that file. Or compare the DNS record with the public address of this server yourself and run ./setup.sh --address-is-right"
+      continue
+    fi
+    grep -qxF "$ip" <<<"$own" ||
+      problem "$address points to $ip, and this server has $(tr '\n' ' ' <<<"$own"). Correct the DNS record. If this server is behind NAT, as most cloud servers are, and $ip is right, run ./setup.sh --address-is-right"
+  done
+fi
+stop_on_problems "Correct this and run ./setup.sh again. Your settings are kept."
+echo "Everything is ready. Start Besfort with: docker compose up -d --build"

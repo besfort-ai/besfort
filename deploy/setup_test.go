@@ -1,0 +1,292 @@
+// Package deploy tests the setup for a server.
+package deploy
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+const (
+	tenant = "11111111-2222-3333-4444-555555555555"
+	client = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+	secret = "abc8Q~not.a-real_$ecret"
+)
+
+// server is a folder with setup.sh and stand-ins for the commands that look at the computer.
+type server struct{ dir, dns, addresses, ports, docker string }
+
+func newServer(t *testing.T) *server {
+	t.Helper()
+	if runtime.GOOS != "linux" {
+		t.Skip("setup.sh is for Linux servers")
+	}
+	s := &server{dir: t.TempDir(), dns: "203.0.113.7 STREAM x\n203.0.113.7 DGRAM", addresses: "2: eth0 inet 203.0.113.7/24 scope global eth0", docker: "exit 0"}
+	script, err := os.ReadFile("setup.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.write(t, "setup.sh", string(script))
+	return s
+}
+
+func (s *server) write(t *testing.T, name, text string) {
+	t.Helper()
+	path := filepath.Join(s.dir, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o700); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (s *server) setup(t *testing.T, answers string, args ...string) (ok bool, out string) {
+	t.Helper()
+	s.write(t, "bin/docker", "#!/bin/sh\n"+s.docker)
+	s.write(t, "bin/getent", "#!/bin/sh\ncat <<'E'\n"+s.dns+"\nE")
+	s.write(t, "bin/ip", "#!/bin/sh\ncat <<'E'\n"+s.addresses+"\nE")
+	s.write(t, "bin/ss", "#!/bin/sh\ncase \"$*\" in *\":"+s.ports+"\") echo LISTEN;; esac")
+	cmd := exec.CommandContext(t.Context(), "bash", append([]string{"setup.sh"}, args...)...)
+	cmd.Dir, cmd.Stdin = s.dir, strings.NewReader(answers)
+	cmd.Env = append(os.Environ(), "PATH="+filepath.Join(s.dir, "bin")+":"+os.Getenv("PATH"))
+	b, err := cmd.CombinedOutput()
+	if strings.Contains(string(b), secret) {
+		t.Errorf("the client secret is on the screen: %s", b)
+	}
+	return err == nil, string(b)
+}
+
+func (s *server) env(t *testing.T) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(s.dir, ".env"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func answers(address, tenant, client, secret string) string {
+	return strings.Join([]string{address, tenant, client, secret, ""}, "\n")
+}
+
+var good = answers("besfort.example.com", tenant, client, secret)
+
+func TestSetupWritesTheSettingsOnce(t *testing.T) {
+	s := newServer(t)
+	if ok, out := s.setup(t, good); !ok || !strings.Contains(out, "Everything is ready") {
+		t.Fatal(out)
+	}
+	info, err := os.Stat(filepath.Join(s.dir, ".env"))
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("others can read the settings: %v %v", info.Mode(), err)
+	}
+	first := s.env(t)
+	passwords := regexp.MustCompile(`(?m)^BESFORT_DB_(?:ADMIN_)?PASSWORD='([0-9a-f]{48})'$`).FindAllStringSubmatch(first, -1)
+	if len(passwords) != 2 || passwords[0][1] == passwords[1][1] {
+		t.Errorf("want two different passwords")
+	}
+	if err := os.Chmod(filepath.Join(s.dir, ".env"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Running it again must not lock Besfort out of its own database.
+	if ok, out := s.setup(t, ""); !ok || s.env(t) != first {
+		t.Errorf("the second run changed the settings: %s", out)
+	}
+	if info, err := os.Stat(filepath.Join(s.dir, ".env")); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("others can still read the settings: %v %v", info.Mode(), err)
+	}
+	other := newServer(t)
+	other.setup(t, good)
+	if other.env(t) == first {
+		t.Error("two servers have the same passwords")
+	}
+}
+
+func TestSetupSaysWhatIsWrong(t *testing.T) {
+	const wrote = true
+	for name, c := range map[string]struct {
+		answers string
+		server  func(*server)
+		want    string
+		wrote   bool
+	}{
+		"address with https":  {answers("https://besfort.example.com", tenant, client, secret), nil, "No https://", !wrote},
+		"IP address":          {answers("203.0.113.7", tenant, client, secret), nil, "no IP address", !wrote},
+		"no directory":        {answers("besfort.example.com", "", client, secret), nil, "directory (tenant) ID is missing", !wrote},
+		"any directory":       {answers("besfort.example.com", "*", client, secret), nil, `Directory (tenant) ID "*"`, !wrote},
+		"two without a comma": {answers("besfort.example.com", tenant+" "+client, client, secret), nil, "put a comma between them", !wrote},
+		"name for the client": {answers("besfort.example.com", tenant, "Besfort", secret), nil, `Application (client) ID "Besfort"`, !wrote},
+		"no secret":           {answers("besfort.example.com", tenant, client, ""), nil, "client secret is missing", !wrote},
+		"ID of the secret":    {answers("besfort.example.com", tenant, client, tenant), nil, `Copy the column "Value"`, !wrote},
+		"secret with a quote": {answers("besfort.example.com", tenant, client, "it's"), nil, "a quote", !wrote},
+		"no Docker":           {good, func(s *server) { s.docker = "exit 1" }, "Docker with Compose is missing", wrote},
+		"Docker is off":       {good, func(s *server) { s.docker = `[ "$1" = compose ]` }, "does not answer", wrote},
+		"name in /etc/hosts":  {good, func(s *server) { s.dns = "127.0.1.1 STREAM x" }, "file /etc/hosts on this server gives besfort.example.com the address 127.0.1.1", wrote},
+		"port 80 taken":       {good, func(s *server) { s.ports = "80" }, "Port 80 is in use", wrote},
+		"port 443 taken":      {good, func(s *server) { s.ports = "443" }, "Port 443 is in use", wrote},
+		"not in DNS":          {good, func(s *server) { s.dns = "" }, "has no address in DNS", wrote},
+		"a second record":     {good, func(s *server) { s.dns += "\n203.0.113.9 STREAM" }, "points to 203.0.113.9, and this server has 203.0.113.7", wrote},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newServer(t)
+			if c.server != nil {
+				c.server(s)
+			}
+			ok, out := s.setup(t, c.answers)
+			if ok || !strings.Contains(out, c.want) || strings.Contains(out, "Everything is ready") {
+				t.Errorf("want %q: %s", c.want, out)
+			}
+			if _, err := os.Stat(filepath.Join(s.dir, ".env")); (err == nil) != c.wrote {
+				t.Errorf("settings written: %v, want %v", err == nil, c.wrote)
+			}
+		})
+	}
+	t.Run("a password is gone", func(t *testing.T) {
+		s := newServer(t)
+		s.setup(t, good)
+		s.write(t, ".env", regexp.MustCompile(`(?m)^BESFORT_DB_PASSWORD=.*\n`).ReplaceAllString(s.env(t), ""))
+		if ok, out := s.setup(t, ""); ok || !strings.Contains(out, "BESFORT_DB_PASSWORD is missing") {
+			t.Error(out)
+		}
+	})
+	t.Run("behind NAT", func(t *testing.T) {
+		s := newServer(t)
+		s.addresses = "2: eth0 inet 10.0.0.4/24 scope global eth0"
+		if ok, out := s.setup(t, good); ok || !strings.Contains(out, "--address-is-right") {
+			t.Error(out)
+		}
+		if ok, out := s.setup(t, "", "--address-is-right"); !ok {
+			t.Error(out)
+		}
+	})
+	t.Run("Besfort already runs", func(t *testing.T) {
+		s := newServer(t)
+		s.ports, s.docker = "443", `[ "$2" != ps ] || echo 1234`
+		if ok, out := s.setup(t, good); !ok {
+			t.Error(out)
+		}
+	})
+}
+
+// The role of the app must be a normal one: an administrator skips the rules that keep
+// organizations apart.
+func TestBesfortIsNoAdministrator(t *testing.T) {
+	s := newServer(t)
+	s.write(t, "bin/psql", "#!/bin/sh\ncat")
+	cmd := exec.CommandContext(t.Context(), "sh", "database.sh")
+	cmd.Env = append(os.Environ(), "PATH="+filepath.Join(s.dir, "bin")+":"+os.Getenv("PATH"))
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var did []string
+	for line := range strings.Lines(string(out)) {
+		if !strings.HasPrefix(line, `\getenv`) {
+			did = append(did, strings.TrimSpace(line))
+		}
+	}
+	want := []string{"CREATE ROLE besfort LOGIN PASSWORD :'password';", "CREATE DATABASE besfort OWNER besfort;"}
+	if !slices.Equal(did, want) {
+		t.Errorf("the database script does %q, want %q", did, want)
+	}
+}
+
+// A sign-in code stands in the address, and the web server logs an address when the app is away.
+func TestTheWebServerLogsNoCodes(t *testing.T) {
+	if _, err := exec.LookPath("caddy"); err != nil {
+		t.Skip("needs Caddy")
+	}
+	text, err := os.ReadFile("Caddyfile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newServer(t)
+	s.write(t, "Caddyfile", strings.Replace(string(text), "app:8080", "127.0.0.1:1", 1)) // nobody is there
+	cmd := exec.CommandContext(t.Context(), "caddy", "run", "--config", filepath.Join(s.dir, "Caddyfile"))
+	cmd.Env = append(os.Environ(), "BESFORT_ADDRESS=http://127.0.0.1:18099", "HOME="+s.dir, "XDG_DATA_HOME="+s.dir, "XDG_CONFIG_HOME="+s.dir)
+	var log bytes.Buffer
+	cmd.Stderr = &log
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	status := 0
+	for end := time.Now().Add(10 * time.Second); status == 0 && time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		req, _ := http.NewRequestWithContext(t.Context(), "GET", "http://127.0.0.1:18099/auth/callback/microsoft?code=canary", nil)
+		req.Header.Set("Referer", "https://besfort.example.com/?code=canary")
+		if r, err := http.DefaultClient.Do(req); err == nil {
+			status = r.StatusCode
+			_ = r.Body.Close()
+		}
+	}
+	_ = cmd.Process.Signal(os.Interrupt)
+	_ = cmd.Wait()
+	if status != http.StatusBadGateway || !strings.Contains(log.String(), "/auth/callback/microsoft") || strings.Contains(log.String(), "canary") {
+		t.Errorf("status %d, log: %s", status, &log)
+	}
+}
+
+// Compose itself says what it would start.
+func TestOnlyTheWebServerCanBeReached(t *testing.T) {
+	if exec.CommandContext(t.Context(), "docker", "compose", "version").Run() != nil {
+		t.Skip("needs Docker Compose")
+	}
+	s := newServer(t)
+	s.setup(t, good)
+	settings := s.env(t) + "BESFORT_STAGE='local'\nBESFORT_DEV_SIGNIN='1'\n" // somebody tries to turn it on
+	env := filepath.Join(t.TempDir(), "env")
+	if err := os.WriteFile(env, []byte(settings), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), "docker", "compose", "--env-file", env, "config", "--format", "json")
+	cmd.Env = append(os.Environ(), "BESFORT_STAGE=local", "BESFORT_DEV_SIGNIN=1")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var config struct {
+		Services map[string]struct {
+			Environment map[string]string
+			Ports       []struct{ Published string }
+			ReadOnly    bool     `json:"read_only"`
+			CapDrop     []string `json:"cap_drop"`
+			SecurityOpt []string `json:"security_opt"`
+			Networks    map[string]any
+		}
+		Networks map[string]struct{ Internal bool }
+	}
+	if err := json.Unmarshal(out, &config); err != nil {
+		t.Fatal(err)
+	}
+	app := config.Services["app"]
+	if _, dev := app.Environment["BESFORT_DEV_SIGNIN"]; dev || app.Environment["BESFORT_STAGE"] != "prod" {
+		t.Error("the sign-in for local runs can be turned on")
+	}
+	// Compose prints a dollar sign twice, so that its output can be used as a file again.
+	if app.Environment["BESFORT_ENTRA_CLIENT_SECRET"] != strings.ReplaceAll(secret, "$", "$$") {
+		t.Error("the client secret does not reach the app as it was entered")
+	}
+	if !app.ReadOnly || len(app.CapDrop) != 1 || app.CapDrop[0] != "ALL" || !slices.Contains(app.SecurityOpt, "no-new-privileges:true") {
+		t.Error("the app has more rights than it needs")
+	}
+	db := config.Services["db"]
+	if _, data := db.Networks["data"]; len(app.Ports)+len(db.Ports) != 0 || !data || len(db.Networks) != 1 || !config.Networks["data"].Internal {
+		t.Error("the app or the database can be reached from outside")
+	}
+	var open []string
+	for _, p := range config.Services["web"].Ports {
+		open = append(open, p.Published)
+	}
+	if strings.Join(open, " ") != "80 443" {
+		t.Errorf("open ports: %v", open)
+	}
+}
