@@ -55,7 +55,7 @@ func (m *memStore) UpsertUser(_ context.Context, id store.Identity) (store.User,
 	}
 	role := "viewer"
 	if len(m.users) == 0 {
-		role = "owner"
+		role = store.Admin
 	}
 	m.n++
 	u := store.User{ID: id.Subject, TenantID: "t1", TenantName: id.TenantName, Email: id.Email, DisplayName: id.Name, Role: role}
@@ -543,8 +543,8 @@ func TestDevSignInRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	home := body(t, r)
-	if r.Request.URL.Path != "/" || !strings.Contains(home, "Welcome, Pat Example") || !strings.Contains(home, "Owner") {
-		t.Fatalf("expected the home page as owner, got %s: %.300s", r.Request.URL, home)
+	if r.Request.URL.Path != "/" || !strings.Contains(home, "Welcome, Pat Example") || !strings.Contains(home, "Admin") {
+		t.Fatalf("expected the home page as admin, got %s: %.300s", r.Request.URL, home)
 	}
 	if len(st.sessions) != 1 {
 		t.Fatal("one session expected")

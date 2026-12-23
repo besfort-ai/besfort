@@ -1,0 +1,104 @@
+package server
+
+import (
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/store"
+)
+
+// change posts the form of a button on the page "Users".
+func (p *portal) change(t *testing.T, by store.User, id, what, role string) (status int, to string) {
+	t.Helper()
+	req, _ := http.NewRequest("POST", p.url+"/users/"+id+"/"+what, strings.NewReader(url.Values{"role": {role}}.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(p.cookies[by.ID])
+	r, err := client(t, false).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = body(t, r)
+	return r.StatusCode, r.Header.Get("Location")
+}
+
+func TestUsersPage(t *testing.T) {
+	p := newPortal(t)
+	p.startRelays(t)
+	bob := p.viewer(t)
+
+	// A viewer has no menu entry, no page and no way around it. Nor has another organization.
+	if _, page := p.get(t, &bob, "/"); strings.Contains(page, `href="/users"`) {
+		t.Error("a viewer sees the menu entry")
+	}
+	if status, page := p.get(t, &bob, "/users"); status != http.StatusForbidden || strings.Contains(page, p.alice.Email) {
+		t.Errorf("a viewer opens the page: %d", status)
+	}
+	for _, c := range []struct {
+		by         store.User
+		id         string
+		what, role string
+		want       int
+	}{
+		{bob, bob.ID, "role", "admin", http.StatusForbidden},
+		{bob, p.alice.ID, "remove", "", http.StatusForbidden},
+		{bob, p.alice.ID, "restore", "", http.StatusForbidden},
+		{p.carol, bob.ID, "role", "admin", http.StatusNotFound},
+		{p.carol, bob.ID, "remove", "", http.StatusNotFound},
+		{p.alice, p.alice.ID, "remove", "", http.StatusConflict},
+		{p.alice, p.alice.ID, "role", "viewer", http.StatusConflict},
+		{p.alice, bob.ID, "role", "owner", http.StatusBadRequest},
+	} {
+		if status, _ := p.change(t, c.by, c.id, c.what, c.role); status != c.want {
+			t.Errorf("%s: %s %s = %d, want %d", c.by.DisplayName, c.what, c.role, status, c.want)
+		}
+	}
+	if r, _, err := p.trail.List(t.Context(), p.alice.TenantID, audit.Filter{}); err != nil || len(r) != 0 {
+		t.Errorf("refused changes left records: %+v %v", r, err)
+	}
+	_, page := p.get(t, &p.alice, "/users")
+	if !strings.Contains(page, "The only admin.") || !strings.Contains(page, bob.Email) || strings.Contains(page, p.carol.Email) {
+		t.Errorf("the page: %s", page)
+	}
+
+	// Remove Bob: his session ends, the page offers to let him in again, the trail says who did it.
+	if status, to := p.change(t, p.alice, bob.ID, "remove", ""); status != http.StatusSeeOther || to != "/users" {
+		t.Fatalf("remove = %d %s", status, to)
+	}
+	if status, _ := p.get(t, &bob, "/audit"); status != http.StatusSeeOther {
+		t.Errorf("a removed person still reads the audit trail: %d", status)
+	}
+	if _, page := p.get(t, &p.alice, "/users"); !strings.Contains(page, `action="/users/`+bob.ID+`/restore"`) || strings.Contains(page, `action="/users/`+bob.ID+`/role"`) {
+		t.Errorf("after the removal: %s", page)
+	}
+	if _, page := p.get(t, &p.alice, "/audit?kind=changes"); !strings.Contains(page, "Person removed") || len(calls(page)) != 1 {
+		t.Errorf("the changes: %s", page)
+	}
+	_, page = p.get(t, &p.alice, "/audit/1")
+	if _, page, _ = strings.Cut(page, "<main"); !strings.Contains(page, p.alice.DisplayName) || !strings.Contains(page, ">Admin<") || !strings.Contains(page, bob.ID) {
+		t.Errorf("the record: %s", page)
+	}
+
+	// Let in again, and an admin from now on. The trail shows both roles.
+	for _, what := range []string{"restore", "role"} {
+		if status, _ := p.change(t, p.alice, bob.ID, what, "admin"); status != http.StatusSeeOther {
+			t.Fatalf("%s = %d", what, status)
+		}
+	}
+	if _, page := p.get(t, &p.alice, "/audit"); !strings.Contains(page, bob.DisplayName+": Viewer to Admin") || !strings.Contains(page, "Person let in again") {
+		t.Errorf("the changed role: %s", page)
+	}
+	if _, page := p.get(t, &p.alice, "/audit/3"); !strings.Contains(page, ">Viewer<") {
+		t.Errorf("the record of the changed role: %s", page)
+	}
+
+	// With two admins either can go. Whoever gives it up lands on a page they may still see.
+	if _, page := p.get(t, &p.alice, "/users"); strings.Contains(page, "The only admin.") || strings.Count(page, "(you)") != 1 || strings.Count(page, "Make viewer") != 2 {
+		t.Errorf("the page with two admins: %s", page)
+	}
+	if status, to := p.change(t, p.alice, p.alice.ID, "role", "viewer"); status != http.StatusSeeOther || to != "/" {
+		t.Errorf("an admin becomes a viewer: %d %s", status, to)
+	}
+}

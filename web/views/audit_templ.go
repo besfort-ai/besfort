@@ -43,7 +43,7 @@ func Audit(p Page, u User, v AuditList) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<h1 class=\"font-display text-3xl font-semibold\">Audit trail</h1><p class=\"mt-2 max-w-2xl text-sm text-mute\">The last 7 days: every call an AI client made, and who removed an AI client, connected or disconnected the relay, or paused or resumed all AI access. Many refused calls in one minute share a record. Times are in UTC.</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<h1 class=\"font-display text-3xl font-semibold\">Audit trail</h1><p class=\"mt-2 max-w-2xl text-sm text-mute\">The last 7 days: every call an AI client made, and who changed a role, removed people or let them in again, removed an AI client, connected or disconnected the relay, or paused or resumed all AI access. Many refused calls in one minute share a record. Times are in UTC.</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -175,7 +175,7 @@ func Audit(p Page, u User, v AuditList) templ.Component {
 						return templ_7745c5c3_Err
 					}
 				} else {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "<div class=\"mt-5 overflow-hidden rounded-2xl border border-line bg-white\"><table class=\"w-full table-fixed text-left text-sm\"><caption class=\"sr-only\">Calls and changes, newest first</caption> <thead class=\"border-b border-line text-xs text-mute\"><tr><th scope=\"col\" class=\"w-24 px-4 py-3 font-medium md:w-36\">Time</th><th scope=\"col\" class=\"px-4 py-3 font-medium\">Tool or change</th><th scope=\"col\" class=\"hidden px-4 py-3 font-medium md:table-cell\">Device, relay or AI client</th><th scope=\"col\" class=\"hidden px-4 py-3 font-medium md:table-cell\">Person</th><th scope=\"col\" class=\"hidden px-4 py-3 font-medium lg:table-cell\">AI client</th><th scope=\"col\" class=\"w-28 px-4 py-3 font-medium\">Decision</th></tr></thead> <tbody class=\"divide-y divide-line\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "<div class=\"mt-5 overflow-hidden rounded-2xl border border-line bg-white\"><table class=\"w-full table-fixed text-left text-sm\"><caption class=\"sr-only\">Calls and changes, newest first</caption> <thead class=\"border-b border-line text-xs text-mute\"><tr><th scope=\"col\" class=\"w-24 px-4 py-3 font-medium md:w-36\">Time</th><th scope=\"col\" class=\"px-4 py-3 font-medium\">Tool or change</th><th scope=\"col\" class=\"hidden px-4 py-3 font-medium md:table-cell\">Device, person or relay</th><th scope=\"col\" class=\"hidden px-4 py-3 font-medium md:table-cell\">Person</th><th scope=\"col\" class=\"hidden px-4 py-3 font-medium lg:table-cell\">AI client</th><th scope=\"col\" class=\"w-28 px-4 py-3 font-medium\">Decision</th></tr></thead> <tbody class=\"divide-y divide-line\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}

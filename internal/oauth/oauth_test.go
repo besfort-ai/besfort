@@ -36,6 +36,7 @@ import (
 	"github.com/besfort-ai/besfort/internal/dbtest"
 	"github.com/besfort-ai/besfort/internal/gateway"
 	"github.com/besfort-ai/besfort/internal/oauth"
+	"github.com/besfort-ai/besfort/internal/people"
 	"github.com/besfort-ai/besfort/internal/relays"
 	"github.com/besfort-ai/besfort/internal/server"
 	"github.com/besfort-ai/besfort/internal/store"
@@ -124,7 +125,7 @@ func newWorld(t *testing.T, start starter) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv.WithRelays(hub).WithAIAccess(watched{gateway.New(hub, trail, st, log, "test"), w}).ConnectClients(w.oauth)
+	srv.WithRelays(hub).WithAIAccess(watched{gateway.New(hub, trail, st, log, "test"), w}).WithPeople(people.New(st, trail)).ConnectClients(w.oauth)
 	app.Config.Handler = srv.Handler()
 	app.Start()
 	w.discover()

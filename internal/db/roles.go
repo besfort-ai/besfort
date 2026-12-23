@@ -24,7 +24,7 @@ var rights = map[string]string{ //nolint:gosec // names of tables, no secrets
 	"goose_db_version": "SELECT",
 	"tenants":          "SELECT, INSERT, UPDATE",
 	"users":            "SELECT, INSERT, UPDATE",
-	"sessions":         "SELECT, INSERT, UPDATE",
+	"sessions":         "SELECT, INSERT, UPDATE, DELETE",
 	"login_states":     "SELECT, INSERT, DELETE",
 	"audit_chains":     "SELECT, INSERT, UPDATE",
 	"audit_records":    "SELECT, INSERT, DELETE",

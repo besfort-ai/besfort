@@ -63,8 +63,17 @@ type Identity struct {
 	Subject     string // stable id inside that directory (Entra oid)
 	Email       string
 	Name        string
-	TenantName  string // shown in the portal; the email domain until the owner renames it
+	TenantName  string // shown in the portal; the email domain until an admin renames it
 }
+
+// Roles. Admins connect the relay, pause AI access and decide about people. Viewers only look.
+const (
+	Admin  = "admin"
+	Viewer = "viewer"
+)
+
+// ErrRemoved means that an admin took this person's access away.
+var ErrRemoved = errors.New("store: this person was removed")
 
 // User is a signed-in person.
 type User struct {
@@ -77,7 +86,8 @@ type User struct {
 }
 
 // UpsertUser finds or creates the tenant and the user for a fresh sign-in.
-// The first person from a directory becomes its Owner; later ones are Viewers.
+// The first person from a directory becomes its Admin; later ones are Viewers. Somebody who
+// was removed gets ErrRemoved.
 func (s *Store) UpsertUser(ctx context.Context, id Identity) (User, error) {
 	var u User
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -91,20 +101,34 @@ func (s *Store) UpsertUser(ctx context.Context, id Identity) (User, error) {
 		if _, err := tx.Exec(ctx, "SELECT set_config('besfort.tenant_id', $1, true)", u.TenantID); err != nil {
 			return err
 		}
-		// Queue first sign-ins of one tenant, so two people cannot both become Owner.
-		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", u.TenantID); err != nil {
+		// Queue first sign-ins of one tenant, so two people cannot both become Admin.
+		if err := LockPeople(ctx, tx, u.TenantID); err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `
+		var removed bool
+		err = tx.QueryRow(ctx, `
 			INSERT INTO users (tenant_id, subject, email, display_name, role)
 			VALUES ($1, $2, $3, $4,
-			        CASE WHEN EXISTS (SELECT 1 FROM users) THEN 'viewer' ELSE 'owner' END)
+			        CASE WHEN EXISTS (SELECT 1 FROM users) THEN 'viewer' ELSE 'admin' END)
 			ON CONFLICT (tenant_id, subject) DO UPDATE
 			   SET email = EXCLUDED.email, display_name = EXCLUDED.display_name, last_sign_in_at = now()
-			RETURNING id, email, display_name, role`,
-			u.TenantID, id.Subject, id.Email, id.Name).Scan(&u.ID, &u.Email, &u.DisplayName, &u.Role)
+			RETURNING id, email, display_name, role, removed_at IS NOT NULL`,
+			u.TenantID, id.Subject, id.Email, id.Name).Scan(&u.ID, &u.Email, &u.DisplayName, &u.Role, &removed)
+		if err == nil && removed {
+			return ErrRemoved
+		}
+		return err
 	})
-	return u, err
+	if err != nil {
+		return User{}, err
+	}
+	return u, nil
+}
+
+// LockPeople makes changes to the people of an organization wait for each other until tx ends.
+func LockPeople(ctx context.Context, tx pgx.Tx, tenantID string) error {
+	_, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", tenantID)
+	return err
 }
 
 // SessionTTL is how long a portal session lasts.
@@ -138,7 +162,7 @@ func (s *Store) UserBySession(ctx context.Context, token string) (User, error) {
 		return tx.QueryRow(ctx, `
 			SELECT u.id, u.tenant_id, t.name, u.email, u.display_name, u.role
 			  FROM users u JOIN tenants t ON t.id = u.tenant_id
-			 WHERE u.id = $1`, userID).Scan(&u.ID, &u.TenantID, &u.TenantName, &u.Email, &u.DisplayName, &u.Role)
+			 WHERE u.id = $1 AND u.removed_at IS NULL`, userID).Scan(&u.ID, &u.TenantID, &u.TenantName, &u.Email, &u.DisplayName, &u.Role)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNotFound

@@ -42,6 +42,7 @@ type Server struct {
 	audit     AuditLog
 	relays    Relays   // nil until WithRelays
 	ai        AIAccess // nil until WithAIAccess
+	people    People   // nil until WithPeople
 	chains    sync.Map // organization id to *chainCheck
 	providers map[string]auth.Provider
 	order     []string
@@ -123,6 +124,12 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc("GET /relay", limited(s.pageLimit, s.relayPage))
 		mux.HandleFunc("POST /relay/code", limited(s.pageLimit, s.relayCode))
 		mux.HandleFunc("POST /relay/disconnect", limited(s.pageLimit, s.relayDisconnect))
+	}
+	if s.people != nil {
+		mux.HandleFunc("GET /users", limited(s.pageLimit, s.usersPage))
+		mux.HandleFunc("POST /users/{id}/role", limited(s.pageLimit, s.userRole))
+		mux.HandleFunc("POST /users/{id}/remove", limited(s.pageLimit, s.userRemove))
+		mux.HandleFunc("POST /users/{id}/restore", limited(s.pageLimit, s.userRestore))
 	}
 	if s.ai != nil {
 		mux.HandleFunc("POST /relay/pause", limited(s.pageLimit, s.pauseAI))

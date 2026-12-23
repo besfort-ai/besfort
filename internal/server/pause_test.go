@@ -23,7 +23,7 @@ func TestPausingAIAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, page := p.get(t, &p.alice, "/relay"); !strings.Contains(page, pauseButton) || strings.Contains(page, paused) {
-		t.Errorf("an owner cannot pause: %s", page)
+		t.Errorf("an admin cannot pause: %s", page)
 	}
 	if status, _ := p.post(t, bob, "/relay/pause"); status != http.StatusForbidden {
 		t.Errorf("a viewer pauses: %d", status)
@@ -33,7 +33,7 @@ func TestPausingAIAccess(t *testing.T) {
 	}
 	for _, path := range []string{"/", "/audit", "/audit/1", "/relay"} {
 		if _, page := p.get(t, &p.alice, path); !strings.Contains(page, paused) || !strings.Contains(page, p.alice.DisplayName+" paused it on") || !strings.Contains(page, resumeButton) || strings.Contains(page, pauseButton) {
-			t.Errorf("%s for the owner while it is paused: %s", path, page)
+			t.Errorf("%s for the admin while it is paused: %s", path, page)
 		}
 		if _, page := p.get(t, &bob, path); !strings.Contains(page, paused) || strings.Contains(page, resumeButton) {
 			t.Errorf("%s for a viewer while it is paused: %s", path, page)
@@ -71,7 +71,7 @@ func TestPausingAIAccess(t *testing.T) {
 		t.Errorf("an unknown kind: %s", page)
 	}
 	_, page := p.get(t, &bob, "/audit/2")
-	if _, page, _ = strings.Cut(page, "<main"); !strings.Contains(page, "AI access paused") || !strings.Contains(page, p.alice.ID) || !strings.Contains(page, ">Owner<") || strings.Contains(page, "Arguments") {
+	if _, page, _ = strings.Cut(page, "<main"); !strings.Contains(page, "AI access paused") || !strings.Contains(page, p.alice.ID) || !strings.Contains(page, ">Admin<") || strings.Contains(page, "Arguments") {
 		t.Errorf("the record of the pause: %s", page)
 	}
 }
@@ -95,7 +95,7 @@ func TestDisconnectStopsRunningCalls(t *testing.T) {
 	p.shows(t, p.alice, connected)
 
 	h := p.srv.ai.(*gateway.Gateway).Handler(func(context.Context) (gateway.Caller, bool) {
-		return gateway.Caller{TenantID: p.alice.TenantID, PersonID: p.alice.ID, Person: "Alice", Role: "owner", ConnectionID: "c", Connection: "Claude"}, true
+		return gateway.Caller{TenantID: p.alice.TenantID, PersonID: p.alice.ID, Person: "Alice", Role: "admin", ConnectionID: "c", Connection: "Claude"}, true
 	}, func(context.Context, gateway.Caller) (bool, error) { return true, nil })
 	answer := make(chan string, 1)
 	go func() {

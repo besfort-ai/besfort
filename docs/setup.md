@@ -80,8 +80,19 @@ one copy, and another one could not reach it.
 
 Open `https://<your address>` and choose "Sign in with Microsoft".
 
-**Sign in yourself first.** The first person becomes Owner, everyone after that Viewer. You should
-see "You are Owner".
+**Sign in yourself first.** The first person becomes Admin, everyone after that Viewer. You should
+see "You are Admin".
+
+| | Admin | Viewer |
+|---|---|---|
+| Read devices with an AI client | yes | yes |
+| See the audit trail | yes | yes |
+| Connect or disconnect the relay | yes | no |
+| Pause and resume all AI access | yes | no |
+| Change roles, remove people, let them in again | yes | no |
+
+The page "Users" does the last one. A removed person is signed out at once and cannot sign in
+again until an admin lets them. The last admin cannot be removed or made a viewer.
 
 ## 5. Connect a relay
 
@@ -92,7 +103,7 @@ The [relay](https://github.com/besfort-ai/relay) runs on your own network and re
    the settings. On Windows, do them as Administrator, on macOS as yourself.
 2. Run `besfort init`. It writes an example of the settings and says where. Then
    [set up your FortiGate](https://github.com/besfort-ai/relay/blob/main/docs/fortigate-setup.md).
-3. As an Owner of your organization, open the page "Relay" in Besfort and click "Connect a relay".
+3. As an admin, open the page "Relay" in Besfort and click "Connect a relay".
    You get one line with a code that works once and for 10 minutes.
 4. Run that line where the relay is installed.
 5. [Keep the relay running](https://github.com/besfort-ai/relay/blob/main/docs/connect.md#2-keep-it-running).
@@ -140,8 +151,8 @@ nobody changed the [records of AI calls](audit.md):
 docker compose exec app /besfort-server audit verify
 ```
 
-AI clients that somebody removed after the backup was made are back too. Look through the page
-"AI clients" and remove what should not have access.
+People and AI clients that somebody removed after the backup was made are back too, and roles are as
+they were then. Look through the pages "Users" and "AI clients" and remove what should not have access.
 
 ## Update
 

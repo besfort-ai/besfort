@@ -38,7 +38,7 @@ func (s *Server) clientList(w http.ResponseWriter, r *http.Request) {
 		shown[i] = v
 	}
 	if p, ok := s.userPage(w, r, u, "Connected AI clients", "clients"); ok {
-		s.render(w, r, http.StatusOK, views.Clients(p, viewUser(*u), s.oauth.Address(), u.Role == "owner", shown))
+		s.render(w, r, http.StatusOK, views.Clients(p, viewUser(*u), s.oauth.Address(), u.Role == store.Admin, shown))
 	}
 }
 

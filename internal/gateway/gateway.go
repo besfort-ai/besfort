@@ -165,11 +165,11 @@ const private = "private" // of the protocol
 
 // noRelay is what an AI client can tell the person when it finds no tools.
 const noRelay = "No relay of this organization is connected right now, so Besfort has no tools and cannot read any device. " +
-	"Tell the person: check that the relay runs and reaches Besfort. An owner sees it, and can connect one, on the page \"Relay\" in Besfort."
+	"Tell the person: check that the relay runs and reaches Besfort. An admin sees it, and can connect one, on the page \"Relay\" in Besfort."
 
 // pausedForNow is the same for a pause. Some clients guess at the sign-in when they find no tools.
 const pausedForNow = "All AI access of this organization is paused, so Besfort has no tools right now and cannot read any device. " +
-	"The sign-in of this AI client is fine. Tell the person: an owner can resume it in Besfort. After that, reconnect Besfort in the AI client."
+	"The sign-in of this AI client is fine. Tell the person: an admin can resume it in Besfort. After that, reconnect Besfort in the AI client."
 
 // whyNoTools is empty when there should be tools.
 func (g *Gateway) whyNoTools(ctx context.Context, tenantID string) string {
@@ -275,7 +275,7 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 			g.log.ErrorContext(ctx, "looking for a relay failed", "tenant", who.TenantID, "err", err)
 			return link.Result{}, errors.New("Besfort cannot find out which relay to ask: try again in a minute") //nolint:staticcheck // a name
 		case s.Relay == nil:
-			return link.Result{}, errors.New("no relay is connected: an owner can connect one on the page \"Relay\" in Besfort")
+			return link.Result{}, errors.New("no relay is connected: an admin can connect one on the page \"Relay\" in Besfort")
 		}
 		rec.Relay, rec.RelayVersion = s.Relay.Name, s.Relay.Version
 		return link.Result{}, fmt.Errorf("the relay %q is not reachable: check that it runs and reaches Besfort", s.Relay.Name)

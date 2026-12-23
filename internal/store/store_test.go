@@ -19,7 +19,7 @@ func ident(tenant, subject string) store.Identity {
 	return store.Identity{IdP: "entra", IdPTenantID: tenant, Subject: subject, Email: subject + "@" + tenant, Name: subject, TenantName: tenant}
 }
 
-func TestFirstUserIsOwner(t *testing.T) {
+func TestFirstUserIsAdmin(t *testing.T) {
 	s := store.New(testPool(t))
 	ctx := context.Background()
 	a, err := s.UpsertUser(ctx, ident("acme", "alice"))
@@ -34,15 +34,15 @@ func TestFirstUserIsOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.Role != "owner" || b.Role != "viewer" || other.Role != "owner" {
+	if a.Role != "admin" || b.Role != "viewer" || other.Role != "admin" {
 		t.Fatalf("roles: alice %s, bob %s, carol %s", a.Role, b.Role, other.Role)
 	}
 	if a.TenantID != b.TenantID || a.TenantID == other.TenantID {
 		t.Fatal("tenants mixed up")
 	}
 	again, err := s.UpsertUser(ctx, ident("acme", "alice"))
-	if err != nil || again.ID != a.ID || again.Role != "owner" {
-		t.Fatalf("second sign-in must find the same owner: %+v %v", again, err)
+	if err != nil || again.ID != a.ID || again.Role != "admin" {
+		t.Fatalf("second sign-in must find the same admin: %+v %v", again, err)
 	}
 }
 

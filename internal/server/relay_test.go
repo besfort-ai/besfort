@@ -21,6 +21,7 @@ import (
 
 	"github.com/besfort-ai/besfort/internal/config"
 	"github.com/besfort-ai/besfort/internal/gateway"
+	"github.com/besfort-ai/besfort/internal/people"
 	"github.com/besfort-ai/besfort/internal/relays"
 	"github.com/besfort-ai/besfort/internal/store"
 )
@@ -46,7 +47,7 @@ func (p *portal) startRelays(t *testing.T) (hub *relays.Hub, stop func()) {
 	if p.srv, err = New(config.Config{Stage: config.StageLocal, PublicURL: public}, p.st, p.trail, log, "test"); err != nil {
 		t.Fatal(err)
 	}
-	ts := httptest.NewUnstartedServer(p.srv.WithRelays(hub).WithAIAccess(gateway.New(hub, p.trail, p.st, log, "test")).Handler())
+	ts := httptest.NewUnstartedServer(p.srv.WithRelays(hub).WithAIAccess(gateway.New(hub, p.trail, p.st, log, "test")).WithPeople(people.New(p.st, p.trail.Log)).Handler())
 	_ = ts.Listener.Close()
 	ts.Listener = ln
 	ts.Start()
@@ -276,7 +277,7 @@ func (p *portal) viewer(t *testing.T) store.User {
 	return bob
 }
 
-func TestOnlyAnOwnerConnectsARelay(t *testing.T) {
+func TestOnlyAnAdminConnectsARelay(t *testing.T) {
 	p := newPortal(t)
 	hub, _ := p.startRelays(t)
 	p.relay(t, p.code(t, p.alice), "office")

@@ -134,7 +134,7 @@ func TestAnAIClientReadsAFirewall(t *testing.T) {
 		t.Fatalf("the firewall's rules: %+v %v", res, err)
 	}
 	_, page, _ := strings.Cut(pat.page("/audit/2", nil), "<main") // the top of the page shows a role too
-	for _, want := range []string{tool, "Claude on my laptop", "office", "lab", "Owner"} {
+	for _, want := range []string{tool, "Claude on my laptop", "office", "lab", "Admin"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the record does not show %q", want)
 		}
@@ -151,23 +151,37 @@ func TestAnAIClientReadsAFirewall(t *testing.T) {
 	w.noSecretsIn("log", w.log.b.String(), "AI client let in", w.secrets)
 }
 
-// A client that a person removes, that signs out, or whose refresh token was used twice, also loses
-// the call that runs. A call that starts just now finds the connection gone.
+// A client that a person removes, that signs out, whose refresh token was used twice, or whose person
+// was removed also loses the call that runs. A call that starts just now finds the connection gone.
 func TestTheEndOfAnAccessStopsItsCall(t *testing.T) {
 	w := newWorld(t, nil)
 	pat := w.signIn("pat@example.com")
+	sam := w.signIn("sam@example.com")
 	waiting := pat.relay(t.Context())
-	for name, end := range map[string]func(tokens){
-		"removed on the page": func(tokens) {
-			pat.page(regexp.MustCompile(`/clients/[^/"]+/remove`).FindString(pat.page("/clients", nil)), url.Values{})
-		},
-		"signed out": func(got tokens) {
+	person := ""
+	for _, c := range []struct {
+		name, says string
+		end        func(tokens)
+	}{
+		{"removed on the page", "has ended", func(tokens) {
+			sam.page(regexp.MustCompile(`/clients/[^/"]+/remove`).FindString(sam.page("/clients", nil)), url.Values{})
+		}},
+		{"signed out", "has ended", func(got tokens) {
 			w.post(w.revoke, url.Values{"token": {got.Refresh}, "client_id": {w.clientID}})
-		},
-		"used twice": func(got tokens) { w.refresh(got.Refresh); w.refresh(got.Refresh) },
+		}},
+		{"used twice", "has ended", func(got tokens) { w.refresh(got.Refresh); w.refresh(got.Refresh) }},
+		{"person removed", "this person was removed", func(got tokens) {
+			access, err := w.oauth.Check(t.Context(), got.Access)
+			if err != nil {
+				t.Fatal(err)
+			}
+			person = access.User.ID
+			pat.page("/users/"+person+"/remove", url.Values{})
+		}},
 	} {
-		t.Run(name, func(t *testing.T) {
-			got := pat.connect("Claude")
+		t.Run(c.name, func(t *testing.T) {
+			says, end := c.says, c.end
+			got := sam.connect("Claude")
 			c := w.client(got.Access)
 			answer := make(chan *mcp.CallToolResult, 1)
 			go func() {
@@ -185,13 +199,22 @@ func TestTheEndOfAnAccessStopsItsCall(t *testing.T) {
 			}
 			select {
 			case res := <-answer:
-				if res == nil || !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "has ended") {
+				if res == nil || !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, says) {
 					t.Errorf("the answer: %+v", res)
 				}
 			case <-time.After(10 * time.Second):
 				t.Fatal("the call goes on")
 			}
 			<-waiting // the relay stopped too
+			if person != "" {
+				if text := w.finishSignIn(sam, w.app+"/signin", "sam@example.com"); !strings.Contains(text, "removed your access to Besfort") {
+					t.Errorf("a removed person signs in: %s", text)
+				}
+				pat.page("/users/"+person+"/restore", url.Values{}) // that gives back no client
+			}
+			if w.works(got.Access) {
+				t.Error("the client still gets in")
+			}
 		})
 	}
 }

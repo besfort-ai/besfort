@@ -182,7 +182,7 @@ func viewCall(r audit.Record) views.AuditCall {
 		Duration: (time.Duration(r.DurationMS) * time.Millisecond).String(), ResultBytes: r.ResultBytes, ResultSHA256: r.ResultSHA256,
 		Organization: r.Organization, PrevHash: r.PrevHash, Hash: r.Hash,
 		Role: r.Role, ConnectionID: r.ConnectionID, RelayVersion: r.RelayVersion, ReadOnly: r.Access == "read", Canceled: r.Outcome == audit.Canceled,
-		Change: r.Change, Target: r.Target, TargetID: r.TargetID,
+		Change: r.Change, Target: r.Target, TargetID: r.TargetID, From: r.From, To: r.To,
 	}
 	if c.Person == "" {
 		c.Person = r.UserID

@@ -44,12 +44,12 @@ const recent = `tenant_id = $1 AND time >= now() - interval '7 days'`
 // A time without end only gets there past the triggers. The check of the chain reports it.
 const readColumns = `tenant_id::text, seq, CASE WHEN isfinite(time) THEN time ELSE 'epoch' END, user_id, user_name,
 	client, relay, device, tool, args, decision, reason, outcome, duration_ms, result_bytes, result_sha256, prev_hash, hash,
-	connection_id, role, access, relay_version, change, target_id, target`
+	connection_id, role, access, relay_version, change, target_id, target, changed_from, changed_to`
 
 func scanRecord(row pgx.CollectableRow) (r Record, err error) {
 	err = row.Scan(&r.Organization, &r.Seq, &r.Time, &r.UserID, &r.User, &r.Client, &r.Relay, &r.Device, &r.Tool, &r.Args,
 		&r.Decision, &r.Reason, &r.Outcome, &r.DurationMS, &r.ResultBytes, &r.ResultSHA256, &r.PrevHash, &r.Hash,
-		&r.ConnectionID, &r.Role, &r.Access, &r.RelayVersion, &r.Change, &r.TargetID, &r.Target)
+		&r.ConnectionID, &r.Role, &r.Access, &r.RelayVersion, &r.Change, &r.TargetID, &r.Target, &r.From, &r.To)
 	r.Time = r.Time.UTC()
 	return r, err
 }

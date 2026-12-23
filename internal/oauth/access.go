@@ -149,6 +149,7 @@ func (s *Server) withToken(ctx context.Context, r *http.Request, kind, token str
 		return tx.QueryRow(ctx, `
 			SELECT c.id, c.client_id, o.idp, o.idp_tenant_id
 			  FROM ai_tokens t JOIN ai_connections c ON c.id = t.connection_id JOIN tenants o ON o.id = c.tenant_id
+			  JOIN users u ON u.id = c.user_id AND u.removed_at IS NULL
 			 WHERE t.token_hash = $1 AND t.kind = $2`, []byte(signature(kind, token)), kind).Scan(&connectionID, &clientID, &idp, &idpTenant)
 	})
 	switch {
@@ -223,7 +224,7 @@ func (s *Server) Check(ctx context.Context, token string) (Connection, error) {
 			SELECT c.id, c.name, c.client_name, c.last_used_at, u.id, u.tenant_id, o.name, u.email, u.display_name, u.role, o.idp, o.idp_tenant_id
 			  FROM ai_tokens t
 			  JOIN ai_connections c ON c.id = t.connection_id
-			  JOIN users u ON u.id = c.user_id
+			  JOIN users u ON u.id = c.user_id AND u.removed_at IS NULL
 			  JOIN tenants o ON o.id = c.tenant_id
 			 WHERE t.token_hash = $1 AND t.kind = 'access' AND t.expires_at > $2 AND c.resource = $3`,
 			[]byte(signature(kindAccess, token)), now, s.resource).
