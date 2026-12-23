@@ -1,6 +1,10 @@
 # The web server: it gets the certificate, renews it and passes everything on to the app.
 {
 	admin off
+	# HTTP/3 needs a port that compose.yaml does not open, so nobody is told to try it.
+	servers {
+		protocols h1 h2
+	}
 	# An address can hold a sign-in code after the question mark. It never goes into the log.
 	log {
 		format filter {

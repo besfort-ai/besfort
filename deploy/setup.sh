@@ -104,8 +104,10 @@ chmod a+r Caddyfile database.sh
 echo "Checking this server"
 if ! docker compose version >/dev/null 2>&1; then
   problem "Docker with Compose is missing. Install it from https://docs.docker.com/engine/install/"
+elif ! docker_says=$(docker version 2>&1 >/dev/null) && [[ $docker_says == *"permission denied"* ]]; then
+  problem "Your account may not use Docker yet. Run \"sudo usermod -aG docker $(id -un)\", sign out of the server and in again."
 elif ! docker version >/dev/null 2>&1; then # this one asks the service
-  problem "Docker is installed, but does not answer. Start it with \"sudo systemctl start docker\", and run this as root or as a member of the group docker."
+  problem "Docker is installed, but does not answer. Start it with \"sudo systemctl start docker\"."
 elif [ -z "$(docker compose ps -q web 2>/dev/null)" ]; then # otherwise Besfort itself has the ports
   for port in 80 443; do
     [ -z "$(ss -Hltn "sport = :$port")" ] ||
@@ -117,14 +119,20 @@ if [ "$address_is_right" = no ]; then
   # An answer from this server's own files says nothing about DNS.
   local_only=$(getent -s files ahosts "$address" | awk '{print $1}' | sort -u || true)
   own=$(ip -o addr show scope global | awk '{sub("/.*", "", $4); print $4}')
+  # A server behind NAT knows only addresses like these, and its record can still be right.
+  public=$(grep -vE '^(10\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|f[cd])' <<<"$own" || true)
   [ -n "$found" ] || problem "$address has no address in DNS. Add an A record that points to this server. A new record can take a few minutes."
   for ip in $found; do
     if [[ $ip == 127.* || $ip == ::1 ]] || grep -qxF "$ip" <<<"$local_only"; then
       problem "On this server, $address leads to $ip because of its own settings, usually a line in the file /etc/hosts. So its DNS record cannot be checked here. Take the name out of that file. Or compare the DNS record with the public address of this server yourself and run ./setup.sh --address-is-right"
       continue
     fi
-    grep -qxF "$ip" <<<"$own" ||
-      problem "$address points to $ip, and this server has $(tr '\n' ' ' <<<"$own"). Correct the DNS record. If this server is behind NAT, as most cloud servers are, and $ip is right, run ./setup.sh --address-is-right"
+    grep -qxF "$ip" <<<"$own" && continue
+    if [ -z "$public" ]; then
+      problem "$address points to $ip. This server knows only its private address, as most cloud servers do, so compare yourself: look up its public address at your provider. If that is $ip, run ./setup.sh --address-is-right. If not, correct the DNS record."
+    else
+      problem "$address points to $ip, and this server has ${public//$'\n'/, }. Correct the DNS record. If $ip is right all the same, run ./setup.sh --address-is-right"
+    fi
   done
 fi
 stop_on_problems "Correct this and run ./setup.sh again. Your settings are kept."
