@@ -66,6 +66,9 @@ func (s *Server) currentUser(r *http.Request) (*store.User, error) {
 	if err != nil {
 		return nil, err
 	}
+	if !s.cfg.StillAllowed(u.IdP, u.IdPTenantID) {
+		return nil, nil // the list of organizations changed after this person signed in
+	}
 	return &u, nil
 }
 

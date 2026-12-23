@@ -320,6 +320,9 @@ organizations apart.
 Only for a service that is open to everyone. The app registration then has to accept
 accounts from any directory.
 
+When you take a directory off the list and start the app again, its people are signed out with their next
+click and their AI clients get no more answers. Nothing is deleted.
+
 On Azure you can leave out both secrets: set `AZURE_CLIENT_ID` to the client id of a
 managed identity. For the database, set `BESFORT_DB_AUTH=azure`, `PGHOST`, `PGDATABASE`
 and `PGUSER`. For the sign-in, trust the identity with a federated credential on the app

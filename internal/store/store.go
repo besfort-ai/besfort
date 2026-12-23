@@ -83,6 +83,8 @@ type User struct {
 	Email       string
 	DisplayName string
 	Role        string
+	// What the organization signs in with. Only UserBySession fills these two.
+	IdP, IdPTenantID string
 }
 
 // UpsertUser finds or creates the tenant and the user for a fresh sign-in.
@@ -160,9 +162,9 @@ func (s *Store) UserBySession(ctx context.Context, token string) (User, error) {
 	var u User
 	err = s.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `
-			SELECT u.id, u.tenant_id, t.name, u.email, u.display_name, u.role
+			SELECT u.id, u.tenant_id, t.name, u.email, u.display_name, u.role, t.idp, t.idp_tenant_id
 			  FROM users u JOIN tenants t ON t.id = u.tenant_id
-			 WHERE u.id = $1 AND u.removed_at IS NULL`, userID).Scan(&u.ID, &u.TenantID, &u.TenantName, &u.Email, &u.DisplayName, &u.Role)
+			 WHERE u.id = $1 AND u.removed_at IS NULL`, userID).Scan(&u.ID, &u.TenantID, &u.TenantName, &u.Email, &u.DisplayName, &u.Role, &u.IdP, &u.IdPTenantID)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNotFound

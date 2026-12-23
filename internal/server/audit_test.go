@@ -78,7 +78,7 @@ func newPortal(t *testing.T) *portal {
 		p.cookies[u.ID] = &http.Cookie{Name: "besfort_session", Value: token}
 	}
 	local, _ := url.Parse("http://localhost:8080")
-	srv, err := New(config.Config{Stage: config.StageLocal, PublicURL: local}, st, p.trail, slog.New(slog.NewTextHandler(io.Discard, nil)), "test")
+	srv, err := New(config.Config{Stage: config.StageLocal, PublicURL: local, DevSignIn: true}, st, p.trail, slog.New(slog.NewTextHandler(io.Discard, nil)), "test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -516,7 +516,7 @@ func (failingTrail) AppendChange(context.Context, pgx.Tx, string, audit.Change) 
 
 func TestAuditWithoutDatabaseSaysSo(t *testing.T) {
 	st := newMem()
-	u, _ := st.UpsertUser(context.Background(), store.Identity{Subject: "a"})
+	u, _ := st.UpsertUser(context.Background(), store.Identity{IdP: "dev", Subject: "a"})
 	token, _, _ := st.CreateSession(context.Background(), u)
 	local, _ := url.Parse("http://localhost:8080")
 	for _, c := range []struct {
@@ -531,7 +531,7 @@ func TestAuditWithoutDatabaseSaysSo(t *testing.T) {
 		{failingTrail{}, "/audit/1", 503, "could not be read"},
 		{failingTrail{}, "/audit/1/chain", 200, "could not be checked"},
 	} {
-		srv, err := New(config.Config{Stage: config.StageLocal, PublicURL: local}, st, c.trail, slog.New(slog.NewTextHandler(io.Discard, nil)), "test")
+		srv, err := New(config.Config{Stage: config.StageLocal, PublicURL: local, DevSignIn: true}, st, c.trail, slog.New(slog.NewTextHandler(io.Discard, nil)), "test")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -577,13 +577,13 @@ func (m meetingTrail) Choices(_ context.Context, _ string) (audit.Choices, error
 
 func TestAuditReadsAtTheSameTime(t *testing.T) {
 	st := newMem()
-	u, _ := st.UpsertUser(context.Background(), store.Identity{Subject: "a"})
+	u, _ := st.UpsertUser(context.Background(), store.Identity{IdP: "dev", Subject: "a"})
 	token, _, _ := st.CreateSession(context.Background(), u)
 	local, _ := url.Parse("http://localhost:8080")
 	for _, crash := range []bool{false, true} {
 		var out strings.Builder
 		trail := meetingTrail{list: make(chan struct{}), choices: make(chan struct{}), crash: crash}
-		srv, err := New(config.Config{Stage: config.StageLocal, PublicURL: local}, st, trail, slog.New(slog.NewTextHandler(&out, nil)), "test")
+		srv, err := New(config.Config{Stage: config.StageLocal, PublicURL: local, DevSignIn: true}, st, trail, slog.New(slog.NewTextHandler(&out, nil)), "test")
 		if err != nil {
 			t.Fatal(err)
 		}
