@@ -108,7 +108,9 @@ func (g *Gateway) Handler(who func(ctx context.Context) (Caller, bool)) http.Han
 // server is the MCP server for one request. It asks for the tools each time, because the relay
 // can come, go or change. A call ends with the request, so when the AI client gives up.
 func (g *Gateway) server(request context.Context, who Caller) *mcp.Server {
-	options := &mcp.ServerOptions{Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}}, Logger: g.log}
+	options := &mcp.ServerOptions{Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}}, Logger: g.log,
+		// What Besfort says depends on the organization, so only this person's client may keep it.
+		SetCacheable: func(_ context.Context, _ mcp.Request, c *mcp.Cacheable) { c.CacheScope = private }}
 	if g.relays.Open(who.TenantID) == nil {
 		options.Instructions = noRelay
 	}
@@ -135,13 +137,15 @@ func (g *Gateway) server(request context.Context, who Caller) *mcp.Server {
 	return s
 }
 
+const private = "private" // of the protocol
+
 // noRelay is what an AI client can tell the person when it finds no tools.
 const noRelay = "No relay of this organization is connected right now, so Besfort has no tools and cannot read any device. " +
 	"Tell the person: check that the relay runs and reaches Besfort. An owner sees it, and can connect one, on the page \"Relay\" in Besfort."
 
 func (g *Gateway) list(who Caller) *mcp.ListToolsResult {
-	// The tools are those of this organization. Clients refuse a list that doesn't say who may keep it.
-	res := &mcp.ListToolsResult{Tools: []*mcp.Tool{}, Cacheable: mcp.Cacheable{CacheScope: "private"}}
+	// This list is made here, so it has to say itself who may keep it. Clients refuse one without.
+	res := &mcp.ListToolsResult{Tools: []*mcp.Tool{}, Cacheable: mcp.Cacheable{CacheScope: private}}
 	relay := g.relays.Open(who.TenantID)
 	if relay == nil {
 		return res
