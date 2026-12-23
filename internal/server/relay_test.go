@@ -260,6 +260,12 @@ func TestARelayComesBackAfterARestart(t *testing.T) {
 	// A server that crashed writes nothing. Without news the page stops calling a relay connected.
 	p.past(t, p.alice, `UPDATE relays SET last_seen_at = now() - interval '2 minutes'`)
 	p.shows(t, p.alice, notConnected)
+
+	// This relay was connected to a copy of the app that is gone, and did not come here yet.
+	p.past(t, p.carol, `INSERT INTO relays (tenant_id, public_key, name, version, connection, last_seen_at)
+		VALUES ('`+p.carol.TenantID+`', decode(repeat('00', 32), 'hex'), 'branch', '1', gen_random_uuid(), now())`)
+	p.shows(t, p.carol, ">Connecting<")
+	p.shows(t, p.carol, `hx-trigger="every 3s"`) // the page changes by itself when the relay is there
 }
 
 // viewer signs in a second person of acme.

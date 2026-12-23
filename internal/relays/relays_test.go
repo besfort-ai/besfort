@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -127,4 +128,70 @@ func TestSignOfLife(t *testing.T) {
 		t.Fatal(err)
 	}
 	wait("two minutes later")
+}
+
+// The newest copy that is ready has the relays. Two copies don't push each other away in turns, and
+// an older one gets them back when the newer one stops or crashes.
+func TestTheNewestCopyHasTheRelays(t *testing.T) {
+	pool := dbtest.Pool(t)
+	s := store.New(pool)
+	begin := func() (*Hub, func()) {
+		done, stop := context.WithCancel(t.Context())
+		h, err := New(done, s, audit.New(s), "http://localhost", slog.New(slog.DiscardHandler))
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.look = 10 * time.Millisecond
+		h.Ready()
+		return h, func() {
+			stop()
+			if err := h.Wait(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	takesRelays := func(h *Hub) bool {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", link.LinkPath, nil))
+		return w.Code != http.StatusServiceUnavailable
+	}
+	until := func(what string, h *Hub, want bool) {
+		t.Helper()
+		for end := time.Now().Add(5 * time.Second); takesRelays(h) != want; time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("%s: takes relays = %t", what, !want)
+			}
+		}
+	}
+	run := func(sql string) {
+		t.Helper()
+		if _, err := pool.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	older, stopOlder := begin()
+	defer stopOlder()
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) { // it has its number
+		var copies int
+		if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM app_copies`).Scan(&copies); err != nil || time.Now().After(end) {
+			t.Fatal("the first copy does not say that it is ready", err)
+		} else if copies == 1 {
+			break
+		}
+	}
+	newer, stopNewer := begin()
+	until("with a newer copy", older, false)
+	for range 50 {
+		if takesRelays(older) || !takesRelays(newer) {
+			t.Fatal("the two copies take turns")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	stopNewer()
+	until("the newer copy stopped", older, true)
+
+	run(`INSERT INTO app_copies DEFAULT VALUES`) // it says nothing more, like one that crashed
+	until("with a copy that crashes soon", older, false)
+	run(`UPDATE app_copies SET seen_at = now() - interval '1 minute' WHERE number = (SELECT max(number) FROM app_copies)`)
+	until("the newer copy crashed", older, true)
 }

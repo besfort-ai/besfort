@@ -281,3 +281,38 @@ func TestNoChangeWithoutARecord(t *testing.T) {
 		}
 	}
 }
+
+// An update starts a newer copy of the server. A call that runs on the old one ends with a clear
+// text and a record, and until the relay is there, nobody is told to look after it.
+func TestCallWhileANewerCopyTakesOver(t *testing.T) {
+	s := newSite(t)
+	s.relay(t, s.acme)
+	ann := s.client(t, "acme/ann")
+	answer := s.slowMine(t, "acme/ann")
+	s.hub.Ready()
+	const ended = "the connection to the relay ended before it answered: try again in a minute"
+	for waiting := true; waiting; {
+		select {
+		case got := <-answer:
+			waiting = false
+			if !strings.Contains(got, ended) {
+				t.Errorf("the running call: %s", got)
+			}
+		case <-time.After(50 * time.Millisecond):
+			if _, _, err := s.st.SayReady(t.Context(), 0, time.Minute); err != nil { // a newer copy each time
+				t.Fatal(err)
+			}
+		}
+	}
+	next, failed, err := call(t.Context(), ann, "echo", nil)
+	if err != nil || !failed || next != `Besfort was just updated or started again, and the relay "office" is connecting to it: try again in a minute` {
+		t.Errorf("the next call: %q %v", next, err)
+	}
+	if why := s.client(t, "acme/bob").InitializeResult().Instructions; why != relayComes {
+		t.Errorf("a client that connects now hears: %s", why)
+	}
+	r := s.records(t, s.acme, 2)
+	if r[0].Decision != audit.Allowed || r[0].Outcome != audit.Failed || r[0].Reason != ended || r[1].Reason != next {
+		t.Errorf("the records: %+v", r)
+	}
+}

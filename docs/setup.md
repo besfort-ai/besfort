@@ -104,7 +104,9 @@ at most 30 MB for each part and removes the oldest lines first. When an update o
 part, its log is gone.
 
 Run only one copy of the app for a database. The compose file starts one. A relay is connected to
-one copy, and another one could not reach it.
+one copy, and another one could not reach it. If your platform starts the new copy next to the old one
+during an update, that is fine: when the new copy is ready, the relay moves to it by itself. A call
+that runs at that moment ends with a text that says to try again.
 
 ## 4. Sign in
 

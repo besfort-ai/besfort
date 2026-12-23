@@ -90,6 +90,7 @@ func TestEveryTableHasForcedRLS(t *testing.T) {
 		"tenants":          "the tenant list itself; read before a tenant is known",
 		"sessions":         "looked up by cookie hash before the tenant is known; holds no tenant content",
 		"login_states":     "sign-ins in flight, before anyone is known",
+		"app_copies":       "the running copies of the app",
 	}
 	rows, err := pool.Query(context.Background(), `
 		SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity,
