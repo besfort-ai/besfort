@@ -119,9 +119,9 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	if u == nil {
 		return
 	}
-	home := s.page("Home")
-	home.Section = "home"
-	s.render(w, r, http.StatusOK, views.Home(home, viewUser(*u)))
+	if p, ok := s.userPage(w, r, u, "Home", "home"); ok {
+		s.render(w, r, http.StatusOK, views.Home(p, viewUser(*u)))
+	}
 }
 
 func viewUser(u store.User) views.User {

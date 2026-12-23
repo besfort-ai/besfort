@@ -20,6 +20,7 @@ import (
 	"github.com/besfort-ai/relay/pkg/link"
 
 	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/gateway"
 	"github.com/besfort-ai/besfort/internal/relays"
 	"github.com/besfort-ai/besfort/internal/store"
 )
@@ -45,7 +46,7 @@ func (p *portal) startRelays(t *testing.T) (hub *relays.Hub, stop func()) {
 	if p.srv, err = New(config.Config{Stage: config.StageLocal, PublicURL: public}, p.st, p.trail, log, "test"); err != nil {
 		t.Fatal(err)
 	}
-	ts := httptest.NewUnstartedServer(p.srv.WithRelays(hub).Handler())
+	ts := httptest.NewUnstartedServer(p.srv.WithRelays(hub).WithAIAccess(gateway.New(hub, p.trail, p.st, log, "test")).Handler())
 	_ = ts.Listener.Close()
 	ts.Listener = ln
 	ts.Start()
@@ -260,11 +261,9 @@ func TestARelayComesBackAfterARestart(t *testing.T) {
 	p.shows(t, p.alice, notConnected)
 }
 
-func TestOnlyAnOwnerConnectsARelay(t *testing.T) {
-	p := newPortal(t)
-	hub, _ := p.startRelays(t)
-	p.relay(t, p.code(t, p.alice), "office")
-	p.shows(t, p.alice, connected)
+// viewer signs in a second person of acme.
+func (p *portal) viewer(t *testing.T) store.User {
+	t.Helper()
 	bob, err := p.st.UpsertUser(t.Context(), store.Identity{IdP: "dev", IdPTenantID: "acme", Subject: "bob", Email: "b@acme", Name: "Bob", TenantName: "acme"})
 	if err != nil {
 		t.Fatal(err)
@@ -274,6 +273,15 @@ func TestOnlyAnOwnerConnectsARelay(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.cookies[bob.ID] = &http.Cookie{Name: "besfort_session", Value: token}
+	return bob
+}
+
+func TestOnlyAnOwnerConnectsARelay(t *testing.T) {
+	p := newPortal(t)
+	hub, _ := p.startRelays(t)
+	p.relay(t, p.code(t, p.alice), "office")
+	p.shows(t, p.alice, connected)
+	bob := p.viewer(t)
 	p.shows(t, bob, connected)
 	if _, page := p.get(t, &bob, "/relay"); strings.Contains(page, `action="/relay/`) {
 		t.Error("a viewer sees buttons that do not work for them")

@@ -70,6 +70,7 @@ type Server struct {
 	allowed  Allowed
 	now      func() time.Time
 	limit    time.Duration
+	onEnd    func(tenantID, connectionID string)
 	issuer   string
 	resource string // the MCP address, the only one tokens are for
 	config   *oauth2.Config

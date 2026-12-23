@@ -1,5 +1,7 @@
 package views
 
+import "time"
+
 // Page is what every page needs from the server.
 type Page struct {
 	Title  string
@@ -9,6 +11,15 @@ type Page struct {
 	Section string // the entry of the menu this page belongs to: home, relay, clients, audit
 
 	Inactive []MenuEntry // greyed-out entries below the menu
+
+	Pause *Pause // nil while AI clients may work
+}
+
+// Pause says that all AI access is paused.
+type Pause struct {
+	By        string
+	At        time.Time
+	MayResume bool
 }
 
 // MenuEntry is an entry of the menu that leads nowhere.
@@ -88,6 +99,18 @@ templ layout(p Page, user *User) {
 					}
 				}
 			</header>
+			if p.Pause != nil {
+				<section aria-label="AI access" class="border-b border-line bg-amber/20">
+					<div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-3">
+						<p class="min-w-0 text-sm break-words"><strong>All AI access is paused.</strong> { p.Pause.By } paused it on <time datetime={ p.Pause.At.Format(time.RFC3339) }>{ p.Pause.At.Format("2 January at 15:04") }</time> UTC. No AI client gets an answer.</p>
+						if p.Pause.MayResume {
+							<form method="post" action="/relay/resume">
+								<button type="submit" class="rounded-lg border border-ink bg-white px-3 py-1.5 text-sm font-medium hover:bg-ink hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">Resume</button>
+							</form>
+						}
+					</div>
+				</section>
+			}
 			<main class="mx-auto max-w-6xl px-6 py-8">
 				{ children... }
 			</main>

@@ -36,7 +36,7 @@ func (s *Server) showRelay(w http.ResponseWriter, r *http.Request, u *store.User
 		s.relayFailed(w, r, err)
 		return
 	}
-	v := views.RelayStatus{MayChange: u.Role == "owner", CodeUntil: st.CodeUntil.UTC()}
+	v := views.RelayStatus{MayChange: u.Role == "owner", MayPause: u.Role == "owner" && s.ai != nil, CodeUntil: st.CodeUntil.UTC()}
 	if code != "" {
 		v.Command = "besfort connect " + s.cfg.PublicURL.String() + " " + code
 	}
@@ -51,9 +51,9 @@ func (s *Server) showRelay(w http.ResponseWriter, r *http.Request, u *store.User
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	p := s.page("Relay")
-	p.Section = "relay"
-	s.render(w, r, http.StatusOK, views.Relay(p, viewUser(*u), v))
+	if p, ok := s.userPage(w, r, u, "Relay", "relay"); ok {
+		s.render(w, r, http.StatusOK, views.Relay(p, viewUser(*u), v))
+	}
 }
 
 func (s *Server) relayFailed(w http.ResponseWriter, r *http.Request, err error) {
@@ -61,18 +61,21 @@ func (s *Server) relayFailed(w http.ResponseWriter, r *http.Request, err error) 
 	s.problem(w, r, http.StatusServiceUnavailable, "Not available right now", "Besfort cannot reach the list of relays at the moment. Try again in a minute.")
 }
 
-// relayOwner returns the signed-in owner. For everybody else it answers the request.
-func (s *Server) relayOwner(w http.ResponseWriter, r *http.Request) *store.User {
+const askForRelay = "Ask the owner of your organization to connect or disconnect the relay."
+
+// owner returns the signed-in owner. For everybody else it answers the request, with what they
+// can do instead.
+func (s *Server) owner(w http.ResponseWriter, r *http.Request, instead string) *store.User {
 	u := s.needUser(w, r)
 	if u != nil && u.Role != "owner" {
-		s.problem(w, r, http.StatusForbidden, "Only an owner can do this", "Ask the owner of your organization to connect or disconnect the relay.")
+		s.problem(w, r, http.StatusForbidden, "Only an owner can do this", instead)
 		return nil
 	}
 	return u
 }
 
 func (s *Server) relayCode(w http.ResponseWriter, r *http.Request) {
-	u := s.relayOwner(w, r)
+	u := s.owner(w, r, askForRelay)
 	if u == nil {
 		return
 	}
@@ -86,9 +89,12 @@ func (s *Server) relayCode(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) relayDisconnect(w http.ResponseWriter, r *http.Request) {
-	u := s.relayOwner(w, r)
+	u := s.owner(w, r, askForRelay)
 	if u == nil {
 		return
+	}
+	if s.ai != nil {
+		s.ai.StopRelay(u.TenantID)
 	}
 	if err := s.relays.Disconnect(r.Context(), u.TenantID); err != nil {
 		s.relayFailed(w, r, err)

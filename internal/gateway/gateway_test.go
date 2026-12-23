@@ -35,16 +35,18 @@ type site struct {
 	own          *store.Store // with the role that owns the tables
 	trail        *audit.Log
 	acme, globex string
-	started      chan struct{} // a slow call runs on the relay
-	stop         func()        // the server stops, as in an update
-	stopped      chan error    // why it ended there
+	started      chan struct{}    // a slow call runs on the relay
+	stop         func()           // the server stops, as in an update
+	stopped      chan error       // why it ended there
+	away         map[string]error // what the list of connections answers for a person
 }
 
 func newSite(t *testing.T) *site {
 	t.Helper()
 	pool, owner := dbtest.Pools(t)
 	st := store.New(pool)
-	s := &site{st: st, own: store.New(owner), trail: audit.New(st), started: make(chan struct{}, 10), stopped: make(chan error, 10)}
+	s := &site{st: st, own: store.New(owner), trail: audit.New(st), started: make(chan struct{}, 10), stopped: make(chan error, 10),
+		away: map[string]error{"unknown": errors.New("database away")}}
 	for name, id := range map[string]*string{"acme": &s.acme, "globex": &s.globex} {
 		u, err := st.UpsertUser(t.Context(), store.Identity{IdP: "dev", IdPTenantID: name, Subject: name, Name: name, TenantName: name})
 		if err != nil {
@@ -63,11 +65,13 @@ func newSite(t *testing.T) *site {
 	}
 	s.hub = hub
 	type key struct{}
-	s.gate = New(hub, s.trail, log, "test")
+	s.gate = New(hub, s.trail, st, log, "test")
 	mcpHandler := s.gate.Handler(func(ctx context.Context) (Caller, bool) {
 		org, person, ok := strings.Cut(fmt.Sprint(ctx.Value(key{})), "/")
 		return Caller{TenantID: map[string]string{"acme": s.acme, "globex": s.globex}[org], PersonID: person, Person: "Name of " + person + long[person],
 			Role: "viewer", ConnectionID: "connection-of-" + person, Connection: "Claude"}, ok
+	}, func(_ context.Context, c Caller) (bool, error) {
+		return c.PersonID != "removed" && c.PersonID != "unknown", s.away[c.PersonID]
 	})
 	mux := http.NewServeMux()
 	mux.Handle("/relay/", hub)

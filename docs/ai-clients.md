@@ -29,6 +29,12 @@ ask your devices. Without a connected relay it finds no tools.
 - A request that is over 128 KB, or that Besfort cannot read, is refused. It reaches no relay and
   gets no record.
 
+## Pause all AI access
+
+An Owner can stop all AI clients of the organization with one button on the page "Relay". Running calls
+end, and every new call is refused. Every page with the menu says so while it
+lasts, also after a restart of the server. After "Resume" the clients work again, without a new sign-in.
+
 ## Before you choose Allow
 
 - The page shows the website that describes the client, and where your browser goes next.
@@ -47,6 +53,8 @@ access at once. The owner sees and can remove the connections of everybody in th
 Blocking somebody in Microsoft Entra stops new sign-ins, but does not end the connections they
 already have. Remove those on the page. Taking a whole directory out of `BESFORT_ALLOWED_TENANT_IDS`
 ends the access of all its clients, as soon as the server runs with the new list.
+
+When a connection ends, its running calls are stopped and give no answer.
 
 Every sign-in is a connection of its own. Signing out in one client leaves the others alone.
 
