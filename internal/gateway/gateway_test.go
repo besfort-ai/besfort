@@ -193,6 +193,9 @@ func TestACallAndItsRecord(t *testing.T) {
 	if tools.CacheScope != "private" {
 		t.Errorf("the list says %q may keep it", tools.CacheScope)
 	}
+	if d, err := c.Discover(t.Context(), nil); err != nil || d.CacheScope != "private" {
+		t.Errorf("what the server says about itself: %+v %v", d, err)
+	}
 	text, failed, err := call(t.Context(), c, "echo", map[string]string{"device": "fw1", "unlock": "canary-1", "other": "canary-2"})
 	if err != nil || failed || !strings.Contains(text, "canary-1") || !strings.HasSuffix(text, "ann Name of ann connection-of-ann Claude") {
 		t.Errorf("the relay got %q, %v %v", text, failed, err)
