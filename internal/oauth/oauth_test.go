@@ -87,7 +87,7 @@ func newWorld(t *testing.T, start starter) *world {
 	w.site.HandleFunc("/client.json", func(rw http.ResponseWriter, _ *http.Request) {
 		rw.Header().Set("Content-Type", "application/json")
 		// The same form as the public description of Claude Code.
-		fmt.Fprintf(rw, `{"client_id":%q,"client_name":"Test\u202e Client","redirect_uris":["http://localhost/callback","http://127.0.0.1/callback"],
+		fmt.Fprintf(rw, `{"client_id":%q,"client_name":"Test\u202e <i>Client","redirect_uris":["http://localhost/callback","http://127.0.0.1/callback"],
 			"grant_types":["authorization_code","refresh_token"],"response_types":["code"],"token_endpoint_auth_method":"none"}`, w.clientID)
 	})
 	if start == nil {
@@ -206,7 +206,7 @@ func TestPersonLetsAClientIn(t *testing.T) {
 	}
 	page := w.finishSignIn(p, res.Request.URL.String(), "pat@example.com")
 	site, _ := url.Parse(w.clientID)
-	for _, want := range []string{"Let Test Client in?", site.Host, "http://localhost:5123", "Allow it only if you started this yourself"} {
+	for _, want := range []string{"Let Test &lt;i&gt;Client in?", site.Host, "http://localhost:5123", "Allow it only if you started this yourself"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page does not say %q", want)
 		}

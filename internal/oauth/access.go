@@ -144,12 +144,12 @@ func (s *Server) withToken(ctx context.Context, r *http.Request, kind, token str
 	if tenantID == "" {
 		return unknown
 	}
-	var clientID, idp, idpTenant string
+	var connectionID, clientID, idp, idpTenant string
 	err := s.db.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `
-			SELECT c.client_id, o.idp, o.idp_tenant_id
+			SELECT c.id, c.client_id, o.idp, o.idp_tenant_id
 			  FROM ai_tokens t JOIN ai_connections c ON c.id = t.connection_id JOIN tenants o ON o.id = c.tenant_id
-			 WHERE t.token_hash = $1 AND t.kind = $2`, []byte(signature(kind, token)), kind).Scan(&clientID, &idp, &idpTenant)
+			 WHERE t.token_hash = $1 AND t.kind = $2`, []byte(signature(kind, token)), kind).Scan(&connectionID, &clientID, &idp, &idpTenant)
 	})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -169,6 +169,11 @@ func (s *Server) withToken(ctx context.Context, r *http.Request, kind, token str
 	}
 	var result error
 	err = s.db.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
+		// First the connection, then its tokens, in the same order as when a person removes it.
+		// Otherwise the two could wait for each other. If it is gone by now, fn finds no token.
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM ai_connections WHERE id = $1 FOR UPDATE`, connectionID); err != nil {
+			return err
+		}
 		result = fn(withCall(ctx, call{tx: tx, tenantID: tenantID, client: client}))
 		return nil
 	})
