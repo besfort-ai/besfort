@@ -8,10 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/netip"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/besfort-ai/relay/pkg/link"
@@ -62,10 +65,19 @@ type Config struct {
 	// DevSignIn turns on a fake identity provider for local runs. Refused on any other stage.
 	DevSignIn bool
 
+	// Proxies are the web servers in front of this one that may say who a visitor is.
+	Proxies Proxies
+
 	// InactiveMenu are greyed-out entries of the menu that lead nowhere. Never on prod: there
 	// the setting is not read, and InactiveMenuIgnored says that it was there.
 	InactiveMenu        []MenuEntry
 	InactiveMenuIgnored bool
+}
+
+// Proxies are networks, and names that are looked up.
+type Proxies struct {
+	Networks []netip.Prefix
+	Names    []string
 }
 
 // MenuEntry is an inactive entry of the menu, with one sentence below its name.
@@ -162,6 +174,9 @@ func parse(get func(string) string) (Config, error) {
 			errs = append(errs, errors.New("BESFORT_ALLOWED_TENANT_IDS must be * or a list of ids, not both"))
 		}
 	}
+	if c.Proxies, err = proxies(get("BESFORT_PROXIES")); err != nil {
+		errs = append(errs, err)
+	}
 	if list := strings.TrimSpace(get("BESFORT_INACTIVE_MENU")); list != "" && c.Stage == StageProd {
 		c.InactiveMenuIgnored = true
 	} else if list != "" {
@@ -170,6 +185,29 @@ func parse(get func(string) string) (Config, error) {
 		}
 	}
 	return c, errors.Join(errs...)
+}
+
+var hostName = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9._-]*[a-zA-Z0-9])?$`)
+
+func proxies(list string) (p Proxies, err error) {
+	for _, one := range strings.Split(list, ",") {
+		one = strings.TrimSpace(one)
+		if ip, err := netip.ParseAddr(one); err == nil {
+			ip = ip.Unmap()
+			one = netip.PrefixFrom(ip, ip.BitLen()).String()
+		}
+		network, err := netip.ParsePrefix(one)
+		switch {
+		case one == "":
+		case err == nil && network.Bits() > 0 && !network.Addr().Is4In6(): // with 0 everybody could say who they are
+			p.Networks = append(p.Networks, network)
+		case err != nil && hostName.MatchString(one) && strings.ContainsFunc(one, unicode.IsLetter):
+			p.Names = append(p.Names, one)
+		default:
+			return p, fmt.Errorf("BESFORT_PROXIES must be addresses, networks like 10.0.0.0/24 or names, separated with commas, got %q", one)
+		}
+	}
+	return p, nil
 }
 
 func inactiveMenu(list string) ([]MenuEntry, error) {

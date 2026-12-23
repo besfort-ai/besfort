@@ -174,6 +174,10 @@ Delete the app registration in Microsoft Entra as well.
 with your own PostgreSQL (16 or newer) and a web server that ends HTTPS and passes on to port 8080.
 That web server has to let WebSockets through on `/relay/link`, or no relay can connect.
 
+If you set `BESFORT_PROXIES`, that web server has to write the address of the visitor into the header
+`X-Forwarded-For`, or add it at the end. If it only passes the header on, visitors choose the address
+in the log. A network may hold only web servers, because the app believes everybody in it.
+
 | Variable | Value |
 |---|---|
 | `BESFORT_STAGE` | `prod` |
@@ -183,6 +187,7 @@ That web server has to let WebSockets through on `/relay/link`, or no relay can 
 | `BESFORT_ENTRA_CLIENT_SECRET` | The client secret |
 | `BESFORT_ALLOWED_TENANT_IDS` | Your directory (tenant) id. Several: separate with commas |
 | `BESFORT_ADDR` | Listen address, default `:8080` |
+| `BESFORT_PROXIES` | Your web server, as an address, a network like `10.0.0.0/24` or a name, so that the log has the address of the visitor. Several: separate with commas. Without it the log has the address of the web server |
 
 `BESFORT_INACTIVE_MENU` adds greyed-out entries that lead nowhere, behind "Not active" below the menu, for example
 `[{"name":"Example","text":"One sentence."}]`. At most 8, with 40 characters for a name and 120

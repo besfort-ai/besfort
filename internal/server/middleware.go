@@ -80,7 +80,7 @@ func (s *Server) accessLog(next http.Handler) http.Handler {
 			slog.String("path", r.URL.Path),
 			slog.Int("status", sw.status),
 			slog.Duration("took", time.Since(start)),
-			slog.String("ip", clientIP(r)),
+			slog.String("ip", s.visitors.address(r)),
 		)
 	})
 }

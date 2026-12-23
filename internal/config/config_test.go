@@ -115,6 +115,9 @@ func TestParse(t *testing.T) {
 			m["BESFORT_DATABASE_URL"] = "postgres://x"
 			delete(m, "AZURE_CLIENT_ID")
 		}, "needs BESFORT_ENTRA_CLIENT_SECRET or AZURE_CLIENT_ID"},
+		{"a proxy that is everybody", func(m map[string]string) { m["BESFORT_PROXIES"] = "web, 0.0.0.0/0" }, `got "0.0.0.0/0"`},
+		{"a proxy network that never matches", func(m map[string]string) { m["BESFORT_PROXIES"] = "::ffff:10.0.0.0/104" }, `got "::ffff:10.0.0.0/104"`},
+		{"a proxy with a wrong address", func(m map[string]string) { m["BESFORT_PROXIES"] = "10.0.0.300" }, `got "10.0.0.300"`},
 		{"secret without client id", func(m map[string]string) {
 			delete(m, "BESFORT_ENTRA_CLIENT_ID")
 			m["BESFORT_ENTRA_CLIENT_SECRET"] = "s"
@@ -143,6 +146,15 @@ func TestParse(t *testing.T) {
 		}
 		if c.EntraClientSecret != "s" {
 			t.Fatal("secret not read")
+		}
+	})
+
+	t.Run("proxies", func(t *testing.T) {
+		m := base()
+		m["BESFORT_PROXIES"] = "my_web, ::ffff:10.0.0.1,2001:db8::/32"
+		c, err := parse(env(m))
+		if got := fmt.Sprint(c.Proxies, err); got != "{[10.0.0.1/32 2001:db8::/32] [my_web]} <nil>" {
+			t.Fatal(got)
 		}
 	})
 

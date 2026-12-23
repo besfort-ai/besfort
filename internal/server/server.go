@@ -8,7 +8,6 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
-	"net"
 	"net/http"
 	"sync"
 	"time"
@@ -46,6 +45,7 @@ type Server struct {
 	providers map[string]auth.Provider
 	order     []string
 	log       *slog.Logger
+	visitors  *visitors
 	assets    views.Assets
 	static    http.Handler
 	version   string
@@ -69,6 +69,7 @@ func New(cfg config.Config, st Store, trail AuditLog, log *slog.Logger, version 
 		audit:     trail,
 		providers: map[string]auth.Provider{},
 		log:       log,
+		visitors:  newVisitors(cfg.Proxies),
 		static:    http.StripPrefix("/static/", http.FileServerFS(sub)),
 		version:   version,
 
@@ -211,11 +212,4 @@ func isRefusal(err error) (string, bool) {
 		return "Microsoft did not say whether you used multi-factor authentication. The person who set up this portal has to add the \"amr\" claim to its app registration.", true
 	}
 	return "", false
-}
-
-func clientIP(r *http.Request) string {
-	if ip, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
-		return ip
-	}
-	return r.RemoteAddr
 }
