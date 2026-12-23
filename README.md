@@ -7,7 +7,8 @@ question to the [relay](https://github.com/besfort-ai/relay) on your network. Th
 device and keeps its credentials there.
 
 **Early version.** Supported devices, through the relay: FortiGate (read-only). Tried with Claude
-Code. [Which other AI clients can connect](docs/ai-clients.md#for-the-person-who-runs-the-server).
+Code and a real FortiGate with FortiOS 7.4.14.
+[Which other AI clients can connect](docs/ai-clients.md#for-the-person-who-runs-the-server).
 
 - Sign in with Microsoft, multi-factor authentication required. No passwords stored; sessions end after 8 hours
 - Connect one [relay](docs/setup.md#5-connect-a-relay) per organization, from the inside, so no port has to be opened
