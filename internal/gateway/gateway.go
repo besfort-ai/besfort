@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -59,6 +60,7 @@ type Relays interface {
 // Trail keeps the records. *audit.Log implements it.
 type Trail interface {
 	Append(ctx context.Context, tenantID string, c audit.Call) (audit.Record, error)
+	AppendChange(ctx context.Context, tx pgx.Tx, tenantID string, c audit.Change) error
 }
 
 // Gateway passes calls on.

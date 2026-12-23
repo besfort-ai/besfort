@@ -242,23 +242,24 @@ func TestPathWithRelay(t *testing.T) {
 		t.Errorf("with a cut relay: %s", answer)
 	}
 
-	// One record for each of these calls. A removed client gets no answer, and doesn't reach them.
+	// One record for each of these calls, after the one for connecting the relay. A removed client
+	// gets no answer, and doesn't reach them.
 	r.remove(t, owner)
 	if _, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: "fortigate_get_system_status"}); !errors.Is(err, errAskedAgain) {
 		t.Errorf("a removed client: %v", err)
 	}
 	pages := ""
 	for i, want := range []string{"fortigate_get_system_status", "fortigate_list_policies", "is not reachable"} {
-		_, page := r.open(t, owner, fmt.Sprintf("%s/audit/%d", r.App, i+1), nil)
+		_, page := r.open(t, owner, fmt.Sprintf("%s/audit/%d", r.App, i+2), nil)
 		for _, want := range []string{want, `>Person</dt>\s*<dd[^>]*>` + r.Owner.Name + `<`, "my laptop"} { // the top of each page has a name too
 			if !regexp.MustCompile(want).MatchString(page) {
-				t.Errorf("record %d does not show %q", i+1, want)
+				t.Errorf("record %d does not show %q", i+2, want)
 			}
 		}
 		pages += page
 	}
 	var chains bytes.Buffer
-	if err := auditVerify(t.Context(), &chains); err != nil || !strings.Contains(chains.String(), "ok, 3 records") || !strings.Contains(chains.String(), "ok, 1 record\n") {
+	if err := auditVerify(t.Context(), &chains); err != nil || !strings.Contains(chains.String(), "ok, 5 records") || !strings.Contains(chains.String(), "ok, 1 record\n") {
 		t.Errorf("the check of the records: %v %s", err, chains.String())
 	}
 	for _, secret := range s.secrets {

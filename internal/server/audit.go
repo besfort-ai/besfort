@@ -15,6 +15,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/besfort-ai/besfort/internal/audit"
 	"github.com/besfort-ai/besfort/internal/store"
 	"github.com/besfort-ai/besfort/web/views"
@@ -26,6 +28,7 @@ type AuditLog interface {
 	Get(ctx context.Context, tenantID string, seq int64) (audit.Record, error)
 	Choices(ctx context.Context, tenantID string) (audit.Choices, error)
 	Verify(ctx context.Context, tenantID string) (int64, error)
+	AppendChange(ctx context.Context, tx pgx.Tx, tenantID string, c audit.Change) error
 }
 
 const dayFormat = "2006-01-02"
@@ -52,6 +55,12 @@ func auditFilter(query string) (f audit.Filter, notes []string) {
 	default:
 		notes = append(notes, "The address asks for an unknown decision. Allowed and refused calls are shown.")
 	}
+	switch k := text("kind"); k {
+	case "", "calls", "changes":
+		f.Kind = k
+	default:
+		notes = append(notes, "The address asks for something else than calls or changes. Both are shown.")
+	}
 	if d := text("day"); d != "" {
 		day, err := time.Parse(dayFormat, d)
 		if err != nil || day.IsZero() {
@@ -63,7 +72,7 @@ func auditFilter(query string) (f audit.Filter, notes []string) {
 	if b := text("before"); b != "" {
 		n, err := strconv.ParseInt(b, 10, 64)
 		if err != nil || n < 1 {
-			notes = append(notes, "The address asks for an unknown page. The newest calls are shown.")
+			notes = append(notes, "The address asks for an unknown page. The newest records are shown.")
 		} else {
 			f.Before = n
 		}
@@ -74,7 +83,7 @@ func auditFilter(query string) (f audit.Filter, notes []string) {
 // auditQuery is the address of a filtered list, without the page.
 func auditQuery(f audit.Filter) url.Values {
 	q := url.Values{}
-	for name, v := range map[string]string{"person": f.UserID, "device": f.Device, "tool": f.Tool, "decision": f.Decision, "q": f.Search} {
+	for name, v := range map[string]string{"person": f.UserID, "device": f.Device, "tool": f.Tool, "decision": f.Decision, "kind": f.Kind, "q": f.Search} {
 		if v != "" {
 			q.Set(name, v)
 		}
@@ -126,9 +135,10 @@ func (s *Server) auditList(w http.ResponseWriter, r *http.Request) {
 		Devices:  options(choices.Devices, f.Device, choices.Cut),
 		Tools:    options(choices.Tools, f.Tool, choices.Cut),
 		Decision: f.Decision,
+		Kind:     f.Kind,
 		Search:   f.Search,
 		Day:      q.Get("day"),
-		Empty:    len(choices.Tools) == 0,
+		Empty:    len(choices.Users) == 0,
 		Cut:      choices.Cut,
 	}
 	for _, rec := range records {
@@ -158,7 +168,7 @@ func options(choices []audit.Choice, chosen string, cut bool) []views.Option {
 	if !found {
 		label := chosen
 		if !cut {
-			label += " (no calls)"
+			label += " (no records)"
 		}
 		out = append(out, views.Option{Value: chosen, Label: label, Selected: true})
 	}
@@ -172,6 +182,7 @@ func viewCall(r audit.Record) views.AuditCall {
 		Duration: (time.Duration(r.DurationMS) * time.Millisecond).String(), ResultBytes: r.ResultBytes, ResultSHA256: r.ResultSHA256,
 		Organization: r.Organization, PrevHash: r.PrevHash, Hash: r.Hash,
 		Role: r.Role, ConnectionID: r.ConnectionID, RelayVersion: r.RelayVersion, ReadOnly: r.Access == "read", Canceled: r.Outcome == audit.Canceled,
+		Change: r.Change, Target: r.Target, TargetID: r.TargetID,
 	}
 	if c.Person == "" {
 		c.Person = r.UserID

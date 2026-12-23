@@ -1,7 +1,8 @@
-# Records of AI calls
+# Records of AI calls and changes
 
-Besfort keeps one record for every call an AI makes. Only
-[many refused calls](#many-refused-calls) share one. A record cannot be changed or
+Besfort keeps one record for every call an AI makes, and one for some
+[changes that people make](#changes-by-people). Only [many refused calls](#many-refused-calls)
+share one. A record cannot be changed or
 removed without it showing, except by someone with
 [full rights on the database](#what-it-does-not-protect-against).
 
@@ -40,14 +41,22 @@ If it cannot be written, Besfort tries again every minute. When the server stops
 at once. If it crashes instead, or cannot reach the database while it stops, the number is lost, and
 only the note in the last record stays.
 
-## See the calls
+## Changes by people
 
-The page "Audit trail" lists the calls of the last 7 days, newest first. Everyone who is signed
-in can read the calls of their own organization. Filter by person, device, tool, decision and
-day, or search for a part of a tool or device name. The filters are in the address of the page,
+These changes have a record too: removing an AI client, connecting or disconnecting the relay, and
+pausing or resuming all AI access. It holds who did it and to what.
+
+The record and the change are saved together. If the record cannot be written, the change does
+not happen.
+
+## See the calls and changes
+
+The page "Audit trail" lists the calls and changes of the last 7 days, newest first. Everyone who is signed
+in can read those of their own organization. Filter by calls or changes, person, device, tool,
+decision and day, or search for a part of a tool or device name. The filters are in the address of the page,
 so a link shows the same view. Days and times are in UTC.
 
-A click on a tool opens the call with everything its record holds, and says whether the chain
+A click on one opens it with everything its record holds, and says whether the chain
 of your organization checks out. That check can be up to a minute old.
 
 ## How a change shows

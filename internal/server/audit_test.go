@@ -241,13 +241,13 @@ func TestAuditFiltersFindUnusualNames(t *testing.T) {
 	}
 	_, page := p.get(t, &p.alice, "/audit")
 	offered := regexp.MustCompile(`<option value="([^"]+)"`).FindAllStringSubmatch(page, -1)
-	if len(offered) != 3*len(names)+2 {
+	if len(offered) != 3*len(names)+4 { // and two for the decision, two for calls or changes
 		t.Fatalf("%d values offered", len(offered))
 	}
 	browser := strings.NewReplacer("\r\n", "\r\n", "\r", "\r\n", "\n", "\r\n")
 	for i, m := range offered[:3*len(names)] {
 		field := []string{"person", "device", "tool"}[i/len(names)]
-		if _, page := p.get(t, &p.alice, "/audit?"+url.Values{field: {browser.Replace(html.UnescapeString(m[1]))}}.Encode()); len(calls(page)) != 1 || strings.Contains(page, "left out") || strings.Contains(page, "(no calls)") {
+		if _, page := p.get(t, &p.alice, "/audit?"+url.Values{field: {browser.Replace(html.UnescapeString(m[1]))}}.Encode()); len(calls(page)) != 1 || strings.Contains(page, "left out") || strings.Contains(page, "(no records)") {
 			t.Errorf("%s %.40q finds %d calls", field, m[1], len(calls(page)))
 		}
 	}
@@ -325,13 +325,13 @@ func TestAuditFilters(t *testing.T) {
 		}
 		q := url.Values{"person": {person}, "device": {device}, "tool": {tool}, "decision": {decision}, "day": {day}, "q": {search}}.Encode()
 		code, page := p.get(t, &p.alice, "/audit?"+q)
-		if code != 200 || !slices.Equal(calls(page), want) || (len(want) == 0) != strings.Contains(page, "No calls match") {
+		if code != 200 || !slices.Equal(calls(page), want) || (len(want) == 0) != strings.Contains(page, "Nothing matches") {
 			t.Fatalf("%s = %d %v, want %v", q, code, calls(page), want)
 		}
 	}
 	// The form shows what is filtered.
 	_, page := p.get(t, &p.alice, "/audit?person=id-ann&q=fw&decision=denied&device=gone")
-	for _, want := range []string{`value="id-ann" selected>ann<`, `name="q" value="fw"`, `value="denied" selected`, `value="gone" selected>gone (no calls)<`} {
+	for _, want := range []string{`value="id-ann" selected>ann<`, `name="q" value="fw"`, `value="denied" selected`, `value="gone" selected>gone (no records)<`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the form lacks %s", want)
 		}
@@ -386,7 +386,7 @@ func TestAuditPagesKeepTheFilter(t *testing.T) {
 func TestAuditShowsSevenDays(t *testing.T) {
 	p := newPortal(t)
 	for _, path := range []string{"/audit", "/audit?tool=x&day=2026-01-01"} {
-		if _, page := p.get(t, &p.alice, path); !strings.Contains(page, "No calls yet") || !strings.Contains(page, "reads a device with an AI client") {
+		if _, page := p.get(t, &p.alice, path); !strings.Contains(page, "Nothing yet") || !strings.Contains(page, "reads a device with an AI client") {
 			t.Errorf("%s: an empty list must say what has to happen", path)
 		}
 	}
@@ -510,6 +510,9 @@ func (failingTrail) Get(context.Context, string, int64) (audit.Record, error) {
 	return audit.Record{}, io.ErrUnexpectedEOF
 }
 func (failingTrail) Verify(context.Context, string) (int64, error) { return 0, io.ErrUnexpectedEOF }
+func (failingTrail) AppendChange(context.Context, pgx.Tx, string, audit.Change) error {
+	return io.ErrUnexpectedEOF
+}
 
 func TestAuditWithoutDatabaseSaysSo(t *testing.T) {
 	st := newMem()

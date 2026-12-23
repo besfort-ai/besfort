@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/store"
 )
 
 func TestStoppingARunningCall(t *testing.T) {
@@ -41,14 +43,14 @@ func TestStoppingARunningCall(t *testing.T) {
 		{"its connection is removed", "access of this AI client has ended", func() error { s.gate.StopConnection(s.acme, "connection-of-ann"); return nil }},
 		{"its person is removed", "this person was removed", func() error { s.gate.StopPerson(s.acme, "ann"); return nil }},
 		{"the client says so", "AI client stopped", func() error { s.cancel(t, "acme/ann", "mine"); return nil }},
-		{"the pause", "is paused", func() error { return s.gate.Pause(t.Context(), s.acme, "Olga Owner") }},
+		{"the pause", "is paused", func() error { return s.gate.Pause(t.Context(), s.as(s.acme, "Olga")) }},
 		{"the relay is disconnected", "relay was disconnected", func() error {
 			s.gate.StopRelay(s.acme)
-			return s.hub.Disconnect(t.Context(), s.acme)
+			return s.hub.Disconnect(t.Context(), s.users[s.acme])
 		}},
 	} {
 		if way.name == "the relay is disconnected" {
-			if err := s.gate.Resume(t.Context(), s.acme); err != nil {
+			if err := s.gate.Resume(t.Context(), s.users[s.acme]); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -137,10 +139,10 @@ func TestPause(t *testing.T) {
 	s := newSite(t)
 	s.relay(t, s.acme)
 	c := s.client(t, "acme/ann")
-	if err := s.gate.Pause(t.Context(), s.acme, "Olga Owner"); err != nil {
+	if err := s.gate.Pause(t.Context(), s.as(s.acme, "Olga")); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.gate.Pause(t.Context(), s.acme, "Somebody else"); err != nil {
+	if err := s.gate.Pause(t.Context(), s.as(s.acme, "Somebody else")); err != nil {
 		t.Fatal(err)
 	}
 	// A client that comes now finds no tools and learns why, instead of an error that it explains itself.
@@ -158,10 +160,10 @@ func TestPause(t *testing.T) {
 	}
 	// It is still there after a restart, and it is only acme's.
 	again := New(s.hub, s.trail, s.st, slog.New(slog.DiscardHandler), "test")
-	if p, err := again.Paused(t.Context(), s.acme); err != nil || p == nil || p.By != "Olga Owner" || time.Since(p.At) > time.Minute {
+	if p, err := again.Paused(t.Context(), s.acme); err != nil || p == nil || p.By != "Olga" || time.Since(p.At) > time.Minute {
 		t.Errorf("after a restart: %+v %v", p, err)
 	}
-	if err := again.Resume(t.Context(), s.globex); err != nil {
+	if err := again.Resume(t.Context(), s.users[s.globex]); err != nil {
 		t.Fatal(err)
 	}
 	if p, err := again.Paused(t.Context(), s.globex); err != nil || p != nil {
@@ -170,7 +172,7 @@ func TestPause(t *testing.T) {
 	if _, failed, _ := call(t.Context(), c, "echo", nil); !failed {
 		t.Error("another organization ended the pause")
 	}
-	if err := s.gate.Resume(t.Context(), s.acme); err != nil {
+	if err := s.gate.Resume(t.Context(), s.users[s.acme]); err != nil {
 		t.Fatal(err)
 	}
 	if text, failed, err := call(t.Context(), c, "echo", nil); failed || err != nil {
@@ -190,6 +192,20 @@ func TestPause(t *testing.T) {
 	if tools, err := late.ListTools(t.Context(), nil); err == nil || !strings.Contains(err.Error(), "cannot find out whether AI access is paused") {
 		t.Errorf("the list without the database: %+v %v", tools, err)
 	}
+	// Only what changed something is written down: not the second pause, nor the end of none.
+	var got []string
+	for _, org := range []string{s.acme, s.globex} {
+		r, _, err := s.trail.List(t.Context(), org, audit.Filter{Kind: "changes"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range r {
+			got = append(got, r.Change+" by "+r.User)
+		}
+	}
+	if want := []string{"ai_resumed by " + s.users[s.acme].DisplayName, "ai_paused by Olga", "relay_connected by " + s.users[s.acme].DisplayName}; !slices.Equal(got, want) {
+		t.Errorf("records %q, want %q", got, want)
+	}
 }
 
 // The connection was there when the request came in, but not any more when the call starts.
@@ -206,6 +222,12 @@ func TestAConnectionThatIsJustGone(t *testing.T) {
 	}
 }
 
+func (s *site) as(tenantID, name string) store.User {
+	u := s.users[tenantID]
+	u.DisplayName = name
+	return u
+}
+
 // send posts one MCP message as a person and returns the answer.
 func send(r *http.Request, person string) (string, error) {
 	r.Header.Set("Content-Type", "application/json")
@@ -218,4 +240,40 @@ func send(r *http.Request, person string) (string, error) {
 	var b strings.Builder
 	_, err = io.Copy(&b, res.Body)
 	return b.String(), err
+}
+
+// Without a record there is no change.
+func TestNoChangeWithoutARecord(t *testing.T) {
+	s := newSite(t)
+	s.relay(t, s.acme)
+	u := s.users[s.acme]
+	if err := s.gate.Pause(t.Context(), s.users[s.globex]); err != nil {
+		t.Fatal(err)
+	}
+	code, err := s.hub.NewCode(t.Context(), s.users[s.globex])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.own.InTenant(t.Context(), s.acme, func(tx pgx.Tx) error {
+		_, err := tx.Exec(t.Context(), `ALTER TABLE audit_records RENAME TO away`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, _, connected := link.Enroll(t.Context(), s.url, link.Network{}, code, "second")
+	for name, err := range map[string]error{
+		"pause": s.gate.Pause(t.Context(), u), "resume": s.gate.Resume(t.Context(), s.users[s.globex]),
+		"disconnect": s.hub.Disconnect(t.Context(), u), "connect": connected,
+	} {
+		if err == nil {
+			t.Errorf("%s worked without a record", name)
+		}
+	}
+	for org, want := range map[string]struct{ paused, relay bool }{s.acme: {false, true}, s.globex: {true, false}} {
+		p, err := s.gate.Paused(t.Context(), org)
+		st, err2 := s.hub.Status(t.Context(), org)
+		if err != nil || err2 != nil || (p != nil) != want.paused || (st.Relay != nil) != want.relay {
+			t.Errorf("changed all the same: %+v %+v %v %v", p, st, err, err2)
+		}
+	}
 }

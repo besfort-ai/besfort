@@ -136,8 +136,33 @@ func TestConnectedClients(t *testing.T) {
 	if page := ann.open("/clients"); !strings.Contains(page, "Ann &lt;b&gt;train") || strings.Contains(page, "<b>train") || strings.Contains(page, "Ann laptop") {
 		t.Error("the new name is missing, or it is not shown as plain text")
 	}
+	c, err := w.oauth.Check(t.Context(), laptop.Access)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.owner.Exec(t.Context(), `ALTER TABLE audit_records RENAME TO away`); err != nil {
+		t.Fatal(err)
+	}
+	if got := ann.change(c.ID, "remove", ""); got != http.StatusServiceUnavailable || !w.works(laptop.Access) {
+		t.Errorf("removed without a record: %d", got)
+	}
+	if _, err := w.owner.Exec(t.Context(), `ALTER TABLE away RENAME TO audit_records`); err != nil {
+		t.Fatal(err)
+	}
+	bobsID := id(bobs)
 	ann.change(id(laptop), "remove", "")
-	owner.change(id(bobs), "remove", "")
+	owner.change(bobsID, "remove", "")
+	if page := owner.open("/audit?kind=changes"); strings.Count(page, "AI client removed") != 2 || !strings.Contains(page, "Ann &lt;b&gt;train&lt;/b&gt; of ann, by ann<") || !strings.Contains(page, "Bob laptop of bob, by owner<") {
+		t.Errorf("the records of the removals: %s", page)
+	}
+	if page := stranger.open("/audit?kind=changes"); strings.Contains(page, "AI client removed") {
+		t.Error("another organization sees a removal")
+	}
+	_, page, _ := strings.Cut(owner.open("/audit/2"), "<main") // the top of the page shows a role too
+	by, err := w.oauth.Check(t.Context(), owner.connect("Desk").Access)
+	if err != nil || !strings.Contains(page, bobsID) || !strings.Contains(page, by.User.ID) || !strings.Contains(page, ">Owner<") {
+		t.Errorf("the record of the owner: %v %s", err, page)
+	}
 	if w.works(laptop.Access) || w.works(bobs.Access) || w.refresh(bobs.Refresh).Error != "invalid_grant" {
 		t.Error("a removed connection still has access")
 	}

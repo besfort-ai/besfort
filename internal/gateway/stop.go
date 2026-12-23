@@ -9,6 +9,10 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/store"
 )
 
 // Store reaches the data of one organization. *store.Store implements it.
@@ -58,25 +62,33 @@ func (g *Gateway) Paused(ctx context.Context, tenantID string) (*Pause, error) {
 }
 
 // Pause refuses all calls of an organization from now on and stops the running ones.
-func (g *Gateway) Pause(ctx context.Context, tenantID, by string) error {
-	err := g.store.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO ai_pauses (tenant_id, user_name) VALUES ($1, $2) ON CONFLICT DO NOTHING`, tenantID, by)
-		return err
+func (g *Gateway) Pause(ctx context.Context, by store.User) error {
+	err := g.store.InTenant(ctx, by.TenantID, func(tx pgx.Tx) error {
+		done, err := tx.Exec(ctx, `INSERT INTO ai_pauses (tenant_id, user_name) VALUES ($1, $2) ON CONFLICT DO NOTHING`, by.TenantID, by.DisplayName)
+		return g.record(ctx, tx, by, audit.Paused, done, err)
 	})
 	if err != nil {
 		return err
 	}
 	// A call is in the list of running ones before it looks for a pause. So it either saw this
 	// one or is stopped here.
-	g.stop(stoppedByPause, func(r *running) bool { return r.who.TenantID == tenantID })
+	g.stop(stoppedByPause, func(r *running) bool { return r.who.TenantID == by.TenantID })
 	return nil
 }
 
-// Resume ends a pause.
-func (g *Gateway) Resume(ctx context.Context, tenantID string) error {
-	return g.store.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `DELETE FROM ai_pauses`)
+// record writes down that a pause began or ended, unless it had already.
+func (g *Gateway) record(ctx context.Context, tx pgx.Tx, by store.User, what string, done pgconn.CommandTag, err error) error {
+	if err != nil || done.RowsAffected() == 0 {
 		return err
+	}
+	return g.trail.AppendChange(ctx, tx, by.TenantID, audit.Change{UserID: by.ID, User: by.DisplayName, Role: by.Role, What: what})
+}
+
+// Resume ends a pause.
+func (g *Gateway) Resume(ctx context.Context, by store.User) error {
+	return g.store.InTenant(ctx, by.TenantID, func(tx pgx.Tx) error {
+		done, err := tx.Exec(ctx, `DELETE FROM ai_pauses`)
+		return g.record(ctx, tx, by, audit.Resumed, done, err)
 	})
 }
 

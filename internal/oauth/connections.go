@@ -68,29 +68,36 @@ func (s *Server) Rename(ctx context.Context, u store.User, id, name string) erro
 	if name = plain(name); name == "" {
 		return ErrNoName
 	}
-	return s.change(ctx, u, id, `UPDATE ai_connections SET name = $3 WHERE id = $1 AND user_id = $2`, u.ID, name)
+	return s.change(ctx, u, id, `UPDATE ai_connections SET name = $3 WHERE id = $1 AND user_id = $2 RETURNING name, ''`, nil, u.ID, name)
 }
 
 // Remove ends a connection at once, with every token it has. An owner can remove any of the
-// organization, everyone else their own.
-func (s *Server) Remove(ctx context.Context, u store.User, id string) error {
-	err := s.change(ctx, u, id, `DELETE FROM ai_connections WHERE id = $1 AND (user_id = $2 OR $3)`, u.ID, u.Role == ownerRole)
+// organization, everyone else their own. record writes it down, with the name of the connection and
+// of the person it belonged to. Without the record the connection stays.
+func (s *Server) Remove(ctx context.Context, u store.User, id string, record func(tx pgx.Tx, name, person string) error) error {
+	err := s.change(ctx, u, id, `
+		DELETE FROM ai_connections WHERE id = $1 AND (user_id = $2 OR $3)
+		RETURNING name, (SELECT display_name FROM users WHERE users.id = user_id)`, record, u.ID, u.Role == ownerRole)
 	if err == nil && s.onEnd != nil {
 		s.onEnd(u.TenantID, id)
 	}
 	return err
 }
 
-func (s *Server) change(ctx context.Context, u store.User, id, sql string, args ...any) error {
+func (s *Server) change(ctx context.Context, u store.User, id, sql string, record func(tx pgx.Tx, name, person string) error, args ...any) error {
 	if known, err := uuid.Parse(id); err != nil || known.String() != id { // PostgreSQL knows fewer ways to write one
 		return ErrNoConnection
 	}
 	return s.db.InTenant(ctx, u.TenantID, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, sql, append([]any{id}, args...)...)
-		if err == nil && tag.RowsAffected() == 0 {
+		var name, person string
+		err := tx.QueryRow(ctx, sql, append([]any{id}, args...)...).Scan(&name, &person)
+		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNoConnection
 		}
-		return err
+		if err != nil || record == nil {
+			return err
+		}
+		return record(tx, name, person)
 	})
 }
 

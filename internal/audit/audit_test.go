@@ -83,7 +83,7 @@ func exec(s *store.Store, tenant, sql string, args ...any) error {
 func (f fixture) row(t *testing.T, tenant string) (row string) {
 	t.Helper()
 	if err := f.s.InTenant(context.Background(), tenant, func(tx pgx.Tx) error {
-		return tx.QueryRow(context.Background(), `SELECT r::text FROM audit_records r`).Scan(&row)
+		return tx.QueryRow(context.Background(), `SELECT string_agg(r::text, ' ') FROM audit_records r`).Scan(&row)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -279,6 +279,7 @@ func TestVerifyFindsChangesMadeWithTheTriggersOff(t *testing.T) {
 	for column, value := range map[string]string{
 		"time": "time - interval '1 ms'", "user_id": "'u2'", "user_name": "'mallory'", "client": "''", "relay": "'x'",
 		"device": "'x'", "tool": "'x'", "args": `'{"limit":16}'`, "decision": "'denied'", "reason": "'x'", "outcome": "'error'",
+		"change": "'ai_paused'", "target": "'x'", "target_id": "'x'",
 		"duration_ms": "1", "result_bytes": "1", "result_sha256": "''", "prev_hash": "repeat('a', 64)", "hash": "repeat('a', 64)",
 	} {
 		changes[column] = change{`UPDATE audit_records SET ` + column + ` = ` + value + ` WHERE seq = 3`, 3}
@@ -457,6 +458,11 @@ func TestNoRecordIsAnError(t *testing.T) {
 			t.Errorf("%s: %+v, %v", name, r, err)
 		}
 	}
+	for name, c := range map[string]audit.Change{"nobody did it": {What: audit.Paused}, "nothing changed": {UserID: "u"}} {
+		if err := f.s.InTenant(ctx, f.a, func(tx pgx.Tx) error { return f.log.AppendChange(ctx, tx, f.a, c) }); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
 	if _, err := f.log.Append(ctx, "00000000-0000-0000-0000-000000000000", call()); err == nil {
 		t.Error("unknown organization: no error")
 	}
@@ -486,14 +492,22 @@ func TestPlantedPasswordIsNotStored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := f.s.InTenant(t.Context(), f.a, func(tx pgx.Tx) error {
+		return f.log.AppendChange(t.Context(), tx, f.a, audit.Change{UserID: "u", What: audit.ClientRemoved, Target: "tool --token=" + planted, Of: "Pat"})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	row := f.row(t, f.a)
 	if strings.Contains(row, "canary") {
 		t.Errorf("the password was stored: %s", row)
 	}
+	if !strings.Contains(row, "of Pat") {
+		t.Errorf("nobody sees whose AI client it was: %s", row)
+	}
 	if !strings.Contains(string(r.Args), `"user":"admin"`) {
 		t.Errorf("harmless arguments must stay: %s", r.Args)
 	}
-	f.intact(t, f.a, 1)
+	f.intact(t, f.a, 2)
 }
 
 func TestOddTextStillGivesARecord(t *testing.T) {

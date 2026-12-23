@@ -35,10 +35,11 @@ type site struct {
 	own          *store.Store // with the role that owns the tables
 	trail        *audit.Log
 	acme, globex string
-	started      chan struct{}    // a slow call runs on the relay
-	stop         func()           // the server stops, as in an update
-	stopped      chan error       // why it ended there
-	away         map[string]error // what the list of connections answers for a person
+	users        map[string]store.User // by organization
+	started      chan struct{}         // a slow call runs on the relay
+	stop         func()                // the server stops, as in an update
+	stopped      chan error            // why it ended there
+	away         map[string]error      // what the list of connections answers for a person
 }
 
 func newSite(t *testing.T) *site {
@@ -46,20 +47,20 @@ func newSite(t *testing.T) *site {
 	pool, owner := dbtest.Pools(t)
 	st := store.New(pool)
 	s := &site{st: st, own: store.New(owner), trail: audit.New(st), started: make(chan struct{}, 10), stopped: make(chan error, 10),
-		away: map[string]error{"unknown": errors.New("database away")}}
+		users: map[string]store.User{}, away: map[string]error{"unknown": errors.New("database away")}}
 	for name, id := range map[string]*string{"acme": &s.acme, "globex": &s.globex} {
 		u, err := st.UpsertUser(t.Context(), store.Identity{IdP: "dev", IdPTenantID: name, Subject: name, Name: name, TenantName: name})
 		if err != nil {
 			t.Fatal(err)
 		}
-		*id = u.TenantID
+		*id, s.users[u.TenantID] = u.TenantID, u
 	}
 	ts := httptest.NewUnstartedServer(nil)
 	s.url = "http://" + ts.Listener.Addr().String()
 	log := slog.New(slog.DiscardHandler)
 	done, stop := context.WithCancel(t.Context())
 	s.stop = stop
-	hub, err := relays.New(done, st, s.url, log)
+	hub, err := relays.New(done, st, s.trail, s.url, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +94,7 @@ const schema = `{"type":"object","properties":{"device":{"type":"string"},"unloc
 // relay connects a relay to an organization. Its tools answer with what they got.
 func (s *site) relay(t *testing.T, tenantID string) {
 	t.Helper()
-	code, err := s.hub.NewCode(t.Context(), tenantID)
+	code, err := s.hub.NewCode(t.Context(), s.users[tenantID])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +168,7 @@ func (s *site) records(t *testing.T, tenantID string, want int) []audit.Record {
 	var r []audit.Record
 	for end := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
 		var err error
-		if r, _, err = s.trail.List(t.Context(), tenantID, audit.Filter{}); err != nil {
+		if r, _, err = s.trail.List(t.Context(), tenantID, audit.Filter{Kind: "calls"}); err != nil {
 			t.Fatal(err)
 		}
 		if len(r) == want {

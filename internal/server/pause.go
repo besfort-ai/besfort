@@ -13,8 +13,8 @@ import (
 // implements it.
 type AIAccess interface {
 	Paused(ctx context.Context, tenantID string) (*gateway.Pause, error)
-	Pause(ctx context.Context, tenantID, by string) error
-	Resume(ctx context.Context, tenantID string) error
+	Pause(ctx context.Context, by store.User) error
+	Resume(ctx context.Context, by store.User) error
 	StopRelay(tenantID string)
 	StopConnection(tenantID, connectionID string)
 	Handler(who func(ctx context.Context) (gateway.Caller, bool), connected func(ctx context.Context, c gateway.Caller) (bool, error)) http.Handler
@@ -50,11 +50,11 @@ func (s *Server) pauseFailed(w http.ResponseWriter, r *http.Request, err error) 
 }
 
 func (s *Server) pauseAI(w http.ResponseWriter, r *http.Request) {
-	s.switchAI(w, r, "all AI access was paused", func(u *store.User) error { return s.ai.Pause(r.Context(), u.TenantID, u.DisplayName) })
+	s.switchAI(w, r, "all AI access was paused", func(u *store.User) error { return s.ai.Pause(r.Context(), *u) })
 }
 
 func (s *Server) resumeAI(w http.ResponseWriter, r *http.Request) {
-	s.switchAI(w, r, "AI access was resumed", func(u *store.User) error { return s.ai.Resume(r.Context(), u.TenantID) })
+	s.switchAI(w, r, "AI access was resumed", func(u *store.User) error { return s.ai.Resume(r.Context(), *u) })
 }
 
 func (s *Server) switchAI(w http.ResponseWriter, r *http.Request, done string, do func(u *store.User) error) {

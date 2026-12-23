@@ -14,6 +14,7 @@ type AuditList struct {
 	Notes                  []string // what was wrong in the address
 	People, Devices, Tools []Option
 	Decision, Search, Day  string
+	Kind                   string // "calls", "changes" or both
 	OlderURL, NewestURL    string // empty when there is no such page
 }
 
@@ -23,7 +24,7 @@ type Option struct {
 	Selected     bool
 }
 
-// AuditCall is one call of an AI client.
+// AuditCall is one call of an AI client, or one change by a person.
 type AuditCall struct {
 	Number                       int64
 	Time                         time.Time // UTC
@@ -37,6 +38,33 @@ type AuditCall struct {
 	Role, ConnectionID           string // empty in records from before these were kept
 	RelayVersion                 string
 	ReadOnly, Canceled           bool
+	Change                       string // empty for a call
+	Target, TargetID             string // what it was done to
+}
+
+// changes says in words what was changed.
+var changes = map[string]string{
+	"client_removed": "AI client removed", "relay_connected": "Relay connected", "relay_disconnected": "Relay disconnected",
+	"ai_paused": "AI access paused", "ai_resumed": "AI access resumed",
+}
+
+// Title is the tool, or what was changed.
+func (c AuditCall) Title() string {
+	if c.Change == "" {
+		return c.Tool
+	}
+	if t := changes[c.Change]; t != "" {
+		return t
+	}
+	return c.Change
+}
+
+// Subject is the device, or what a change was made to.
+func (c AuditCall) Subject() string {
+	if c.Change == "" {
+		return c.Device
+	}
+	return c.Target
 }
 
 // URL is the page of this call.
@@ -57,6 +85,20 @@ func (c AuditCall) Fields() []Field {
 	at := c.Time.Format("2 January 2006, 15:04:05.000")
 	if c.Time.Unix() == 0 {
 		at = "Not a valid time"
+	}
+	if c.Change != "" {
+		return []Field{
+			{Name: "Time (UTC)", Value: at},
+			{Name: "Who did it", Value: c.Person},
+			{Name: "Person id", Value: c.PersonID, Code: true},
+			{Name: "Role", Value: User{Role: c.Role}.recordedRole()},
+			{Name: "Change", Value: c.Title()},
+			{Name: "To what", Value: c.Target},
+			{Name: "Its id", Value: c.TargetID, Code: true},
+			{Name: "Organization id", Value: c.Organization, Code: true},
+			{Name: "Hash of the record before", Value: c.PrevHash, Code: true},
+			{Name: "Hash of this record", Value: c.Hash, Code: true},
+		}
 	}
 	access := ""
 	if c.ReadOnly {
@@ -97,6 +139,17 @@ func (c AuditCall) Outcome() string {
 		return "The call failed"
 	}
 	return "The call worked"
+}
+
+// inShort is what the list shows below the title on a phone.
+func (c AuditCall) inShort() string {
+	switch {
+	case c.Change == "":
+		return orDash(c.Device) + ", " + c.Person + ", " + orDash(c.Client)
+	case c.Subject() == "":
+		return "By " + c.Person
+	}
+	return c.Subject() + ", by " + c.Person
 }
 
 // AuditChain is the result of checking an organization's records.
