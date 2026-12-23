@@ -152,6 +152,10 @@ func TestPause(t *testing.T) {
 			t.Errorf("%s comes during the pause: %+v %v %q", person, tools, err, late.InitializeResult().Instructions)
 		}
 	}
+	// The client of this test connects with "server/discover". Older ones do it like this.
+	if text := s.post(t, "acme/ann", `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}`); !strings.Contains(text, "is paused") {
+		t.Errorf("an older client during the pause: %s", text)
+	}
 	if text, failed, err := call(t.Context(), c, "echo", nil); err != nil || !failed || !strings.Contains(text, "is paused") {
 		t.Errorf("a call: %q %v", text, err)
 	}

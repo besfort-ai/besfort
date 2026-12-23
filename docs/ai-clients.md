@@ -34,8 +34,10 @@ ask your devices. Without a connected relay it finds no tools.
 An admin can stop all AI clients of the organization with one button on the page "Relay". Running calls
 end, and every new call is refused. Every page with the menu says so while it
 lasts, also after a restart of the server. A client that connects during the pause finds no tools, and
-Besfort tells it why. After "Resume" the clients work again, without a new sign-in. One that connected
-during the pause has to connect again to find the tools, in Claude Code with `/mcp`.
+Besfort tells it why. A client from before the pause hears the reason with its next call. If it
+looks for its tools again during the pause, it finds none and does not hear why. After "Resume" the
+clients work again, without a new sign-in. One that connected during the pause, or looked for its tools
+then, has to connect again to find them, in Claude Code with `/mcp`.
 
 ## Before you choose Allow
 
