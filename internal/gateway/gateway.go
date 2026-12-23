@@ -135,7 +135,7 @@ func (g *Gateway) server(request context.Context, who Caller, m message) *mcp.Se
 	options := &mcp.ServerOptions{Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}}, Logger: g.log,
 		// What Besfort says depends on the organization, so only this person's client may keep it.
 		SetCacheable: func(_ context.Context, _ mcp.Request, c *mcp.Cacheable) { c.CacheScope = private }}
-	if m.Method != "tools/call" { // a call gets the reason itself
+	if m.Method == "initialize" || m.Method == "server/discover" { // the only answers that carry it
 		options.Instructions = g.whyNoTools(request, who.TenantID)
 	}
 	s := mcp.NewServer(&mcp.Implementation{Name: "besfort", Title: "Besfort", Version: g.version}, options)
@@ -190,7 +190,7 @@ func (g *Gateway) list(ctx context.Context, who Caller) (*mcp.ListToolsResult, e
 	// This list is made here, so it has to say itself who may keep it. Clients refuse one without.
 	res := &mcp.ListToolsResult{Tools: []*mcp.Tool{}, Cacheable: mcp.Cacheable{CacheScope: private}}
 	relay := g.relays.Open(who.TenantID)
-	if relay == nil || paused != nil { // whyNoTools told the client
+	if relay == nil || paused != nil { // a client that connects now hears why, see whyNoTools
 		return res, nil
 	}
 	for _, t := range relay.Tools {
