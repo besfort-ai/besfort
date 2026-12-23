@@ -47,6 +47,14 @@ func (s *Server) showRelay(w http.ResponseWriter, r *http.Request, u *store.User
 	if st.Relay != nil {
 		v.Exists, v.Name, v.Version = true, st.Relay.Name, st.Relay.Version
 		v.Connected, v.LastSeen = st.Relay.Connected, st.Relay.LastSeen.UTC()
+		if list, _, connected := s.relays.Devices(u.TenantID); v.Connected && connected {
+			v.Devices = len(list)
+			for _, d := range list {
+				if !d.Reachable {
+					v.Silent++
+				}
+			}
+		}
 	}
 	if r.Header.Get("HX-Request") == "true" && !v.Waiting() {
 		// The relay connected or the code expired. The line with the code and the buttons on

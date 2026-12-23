@@ -1,6 +1,9 @@
 package views
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 // RelayStatus is what the page about the relay shows.
 type RelayStatus struct {
@@ -12,6 +15,8 @@ type RelayStatus struct {
 	Version   string
 	Connected bool
 	LastSeen  time.Time // zero when it was never connected
+	Devices   int       // that it told Besfort about while it is connected
+	Silent    int       // those that do not answer it
 
 	Command   string    // with the code, only right after it was made
 	CodeUntil time.Time // zero without an open code
@@ -20,6 +25,18 @@ type RelayStatus struct {
 // Waiting says that something is about to change without a click.
 func (v RelayStatus) Waiting() bool {
 	return !v.CodeUntil.IsZero() || v.Exists && v.LastSeen.IsZero()
+}
+
+// silent says how many devices do not answer the relay.
+func (v RelayStatus) silent() string {
+	switch {
+	case v.Devices == 1:
+		return "Its device does not answer."
+	case v.Silent == 1:
+		return fmt.Sprintf("1 of its %d devices does not answer.", v.Devices)
+	default:
+		return fmt.Sprintf("%d of its %d devices do not answer.", v.Silent, v.Devices)
+	}
 }
 
 templ Relay(p Page, u User, v RelayStatus) {
@@ -67,7 +84,8 @@ templ Relay(p Page, u User, v RelayStatus) {
 	}
 }
 
-// relayState asks for itself again while something is about to change.
+// relayState asks for itself again while something is about to change. Links in it need an id, or
+// somebody with a keyboard loses their place each time.
 templ relayState(v RelayStatus) {
 	<section
 		id="relay-state"
@@ -99,6 +117,11 @@ templ relayState(v RelayStatus) {
 					}
 				}
 			</p>
+			if v.Silent > 0 {
+				<p class="mt-2 text-sm"><span class="text-red">{ v.silent() }</span> <a id="to-devices" href="/devices" class="underline underline-offset-4">See the devices</a></p>
+			} else if v.Devices > 0 {
+				<p class="mt-2 text-sm text-mute"><a id="to-devices" href="/devices" class="underline underline-offset-4">See its devices</a></p>
+			}
 		} else {
 			<h2 class="font-display text-lg font-semibold">No relay is connected</h2>
 		}

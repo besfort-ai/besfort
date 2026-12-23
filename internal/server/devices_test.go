@@ -16,17 +16,18 @@ func TestDevicesPage(t *testing.T) {
 	p := newPortal(t)
 	hub, _ := p.startRelays(t)
 	bob := p.viewer(t)
-	devices := func(want ...string) {
+	shows := func(path string, want ...string) (page string) {
 		t.Helper()
-		var page string
 		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
-			_, page = p.get(t, &bob, "/devices")
+			_, page = p.get(t, &bob, path)
 			if !slices.ContainsFunc(want, func(s string) bool { return !strings.Contains(page, s) }) {
-				return
+				return page
 			}
 		}
-		t.Fatalf("the page lacks one of %q: %s", want, page)
+		t.Fatalf("%s lacks one of %q: %s", path, want, page)
+		return ""
 	}
+	devices := func(want ...string) { t.Helper(); shows("/devices", want...) }
 	devices("No relay is connected", "Ask an admin")
 	if _, page := p.get(t, &p.alice, "/devices"); !strings.Contains(page, `<a id="to-relay" href="/relay"`) || !strings.Contains(page, `hx-trigger="every 15s"`) {
 		t.Errorf("an admin is not sent to the relay, or the page does not update itself: %s", page)
@@ -63,8 +64,29 @@ func TestDevicesPage(t *testing.T) {
 	})
 	stop = connect()
 	devices("fw &lt;b&gt;one", "FortiGate at 10.0.0.1", "Software version v8.0.1", ">Answers<", "3 December 2026 at 04:05", "fw-two", ">Does not answer<", "Software version not known")
+	// The page about the relay says it too, because "Connected" alone looks as if all were well.
+	shows("/relay", ">Connected<", "1 of its 2 devices does not answer.", `<a id="to-devices" href="/devices" class="underline underline-offset-4">See the devices</a>`)
 	if _, page := p.get(t, &p.carol, "/devices"); strings.Contains(page, "fw-two") || !strings.Contains(page, "No relay is connected") {
 		t.Errorf("another organization sees the devices: %s", page)
+	}
+	stop()
+	devices("No relay is connected")
+	for want, n := range map[string]int{"Its device does not answer.": 1, "2 of its 2 devices do not answer.": 2} {
+		silent := []link.Device{{Name: "fw-one", Type: "FortiGate", Since: since}, {Name: "fw-two", Type: "FortiGate", Since: since}}[:n]
+		list.Store(&silent)
+		stop = connect()
+		shows("/relay", want)
+		stop()
+		devices("No relay is connected")
+	}
+	if page := shows("/relay", "Not connected"); strings.Contains(page, "not answer") || strings.Contains(page, "See its devices") {
+		t.Errorf("the page about the relay judges devices without a relay: %s", page)
+	}
+	list.Store(&[]link.Device{{Name: "fw", Type: "FortiGate", Reachable: true, Since: since}})
+	stop = connect()
+	devices(">Answers<")
+	if page := shows("/relay", "See its devices"); strings.Contains(page, "not answer") {
+		t.Errorf("the page about the relay with a device that answers: %s", page)
 	}
 	if err := hub.Disconnect(t.Context(), p.alice); err != nil {
 		t.Fatal(err)
