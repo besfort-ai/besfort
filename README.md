@@ -2,6 +2,8 @@
 
 Connect AI assistants to your IT, with you in control.
 
+![An AI assistant asks what to fix on a FortiGate and gets an answer. When it should change something, Besfort refuses. An owner pauses all AI access. The audit trail lists every call.](docs/how-it-works.svg)
+
 People sign in, connect their AI client and ask about your devices. The server passes each
 question to the [relay](https://github.com/besfort-ai/relay) on your network. The relay reads the
 device and keeps its credentials there.
