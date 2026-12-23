@@ -122,6 +122,10 @@ func TestParse(t *testing.T) {
 		{"one connection to the database", func(m map[string]string) { m["BESFORT_DB_CONNECTIONS"] = "1" }, `from 2 to 100, got "1"`},
 		{"too many connections to the database", func(m map[string]string) { m["BESFORT_DB_CONNECTIONS"] = "101" }, `from 2 to 100, got "101"`},
 		{"connections that are no number", func(m map[string]string) { m["BESFORT_DB_CONNECTIONS"] = "many" }, `from 2 to 100, got "many"`},
+		{"google without a secret", func(m map[string]string) { m["BESFORT_GOOGLE_CLIENT_ID"] = "g" }, "need each other"},
+		{"google for nobody", google(""), "BESFORT_GOOGLE_DOMAINS is required"},
+		{"any google organization outside prod", google("*"), "only allowed on the prod stage"},
+		{"google mail address", google("pat@example.com"), "must be domains like example.com"},
 		{"secret without client id", func(m map[string]string) {
 			delete(m, "BESFORT_ENTRA_CLIENT_ID")
 			m["BESFORT_ENTRA_CLIENT_SECRET"] = "s"
@@ -172,6 +176,16 @@ func TestParse(t *testing.T) {
 		}
 	})
 
+	t.Run("google alone", func(t *testing.T) {
+		m := base()
+		google("Example.com, example.org")(m)
+		delete(m, "BESFORT_ENTRA_CLIENT_ID")
+		c, err := parse(env(m))
+		if err != nil || !c.GoogleAllowed("example.com") || !c.GoogleAllowed("Example.org") || c.GoogleAllowed("sub.example.com") || c.GoogleAllowed("") {
+			t.Fatalf("%+v, %v", c.GoogleDomains, err)
+		}
+	})
+
 	t.Run("any directory on prod", func(t *testing.T) {
 		m := base()
 		m["BESFORT_STAGE"] = "prod"
@@ -207,11 +221,24 @@ func TestParse(t *testing.T) {
 }
 
 func TestStillAllowed(t *testing.T) {
-	c := Config{AllowedTenantIDs: []string{"ours"}}
+	c := Config{EntraClientID: "e", AllowedTenantIDs: []string{"ours"}, GoogleClientID: "g", GoogleDomains: []string{"example.com"}}
 	if !c.StillAllowed("entra", "ours") || c.StillAllowed("entra", "gone") || c.StillAllowed("google", "ours") || c.StillAllowed("dev", "dev") {
 		t.Error("only a directory that may sign in may go on")
 	}
+	if !c.StillAllowed("google", "example.com") || c.StillAllowed("google", "gone.example") || c.StillAllowed("entra", "example.com") {
+		t.Error("only a Google organization that may sign in may go on")
+	}
+	c.EntraClientID, c.GoogleClientID = "", ""
+	if c.StillAllowed("entra", "ours") || c.StillAllowed("google", "example.com") {
+		t.Error("nobody may go on once their way to sign in is switched off")
+	}
 	if c.DevSignIn = true; !c.StillAllowed("dev", "dev") {
 		t.Error("the sign-in for a local run is on")
+	}
+}
+
+func google(domains string) func(map[string]string) {
+	return func(m map[string]string) {
+		m["BESFORT_GOOGLE_CLIENT_ID"], m["BESFORT_GOOGLE_CLIENT_SECRET"], m["BESFORT_GOOGLE_DOMAINS"] = "g", "s", domains
 	}
 }

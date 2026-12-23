@@ -143,6 +143,8 @@ docker compose exec -T db psql -U postgres besfort -c "UPDATE users SET role = '
 It has to show the person. If it shows nobody, put `SELECT display_name, email FROM users` between the quotation
 marks and look for the right address. This change does not stand in the audit trail.
 
+People can also [sign in with Google](google.md).
+
 ## 5. Connect a relay
 
 The [relay](https://github.com/besfort-ai/relay) runs on your own network and reads your devices.
@@ -326,6 +328,7 @@ address of Docker. We have not tried it. Without IPv6 on your server it cannot h
 | `BESFORT_ENTRA_CLIENT_ID` | Application (client) id |
 | `BESFORT_ENTRA_CLIENT_SECRET` | The client secret |
 | `BESFORT_ALLOWED_TENANT_IDS` | Your directory (tenant) id. Several: separate with commas |
+| `BESFORT_GOOGLE_CLIENT_ID`, `BESFORT_GOOGLE_CLIENT_SECRET`, `BESFORT_GOOGLE_DOMAINS` | [Sign in with Google](google.md), off by default |
 | `BESFORT_ADDR` | Listen address, default `:8080` |
 | `BESFORT_PROXIES` | Your web server, as an address, a network like `10.0.0.0/24` or a name, so that the log and the limits use the address of the visitor. Several: separate with commas. Without it the log has the address of the web server |
 

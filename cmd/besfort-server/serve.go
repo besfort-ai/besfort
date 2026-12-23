@@ -46,8 +46,9 @@ type app struct {
 	log     *slog.Logger
 	pool    *pgxpool.Pool
 	store   server.Store
-	entra   *auth.EntraConfig // nil when Microsoft sign-in is off
-	hub     *relays.Hub       // set by prepare, like gateway
+	entra   *auth.EntraConfig  // nil when Microsoft sign-in is off
+	google  *auth.GoogleConfig // nil when Google sign-in is off
+	hub     *relays.Hub        // set by prepare, like gateway
 	gateway *gateway.Gateway
 
 	migrate              func(context.Context) error // tests replace it
@@ -101,6 +102,18 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, err
 		}
 		log.Info("microsoft sign-in", "proof", proof) // never the secret itself
 		a.entra = &ecfg
+	}
+	if cfg.GoogleClientID != "" {
+		a.google = &auth.GoogleConfig{
+			ClientID:     cfg.GoogleClientID,
+			ClientSecret: cfg.GoogleClientSecret,
+			RedirectURL:  cfg.PublicURL.JoinPath("/auth/callback/google").String(),
+			Allowed:      cfg.GoogleAllowed,
+		}
+		if len(cfg.GoogleDomains) == 1 && cfg.GoogleDomains[0] != config.AnyTenant {
+			a.google.Domain = cfg.GoogleDomains[0]
+		}
+		log.Info("google sign-in")
 	}
 	pool, err := openPool(ctx, cfg)
 	if err != nil {
@@ -251,6 +264,19 @@ func (a *app) prepare(ctx context.Context) (http.Handler, error) {
 			return nil, err
 		}
 		providers = append(providers, entra)
+	}
+	if a.google != nil {
+		var google *auth.Google
+		err := a.retry(ctx, "google sign-in", func(ctx context.Context) (err error) {
+			ctx, cancel := context.WithTimeout(ctx, discoveryTimeout)
+			defer cancel()
+			google, err = auth.NewGoogle(ctx, *a.google)
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+		providers = append(providers, google)
 	}
 	if a.cfg.DevSignIn {
 		a.log.Warn("dev sign-in is on: anyone who reaches this server can sign in as anyone")

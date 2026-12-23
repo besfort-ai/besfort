@@ -38,10 +38,13 @@ services:
       BESFORT_ENTRA_CLIENT_ID: ${BESFORT_ENTRA_CLIENT_ID}
       BESFORT_ENTRA_CLIENT_SECRET: ${BESFORT_ENTRA_CLIENT_SECRET}
       BESFORT_ALLOWED_TENANT_IDS: ${BESFORT_ALLOWED_TENANT_IDS}
+      BESFORT_GOOGLE_CLIENT_ID: ${BESFORT_GOOGLE_CLIENT_ID:-} # off when empty, see docs/google.md
+      BESFORT_GOOGLE_CLIENT_SECRET: ${BESFORT_GOOGLE_CLIENT_SECRET:-}
+      BESFORT_GOOGLE_DOMAINS: ${BESFORT_GOOGLE_DOMAINS:-}
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    networks: [outside, web, data] # outside: it asks Microsoft about the sign-in and reads the descriptions of AI clients
+    networks: [outside, web, data] # outside: it asks Microsoft or Google about the sign-in and reads the descriptions of AI clients
     stop_grace_period: 30s # the app lets running requests finish first; Docker would end it after 10
     depends_on:
       migrate:

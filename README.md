@@ -68,4 +68,5 @@ The [Besfort name and logo](TRADEMARKS.md) are not included.
 [Contributing](CONTRIBUTING.md), [security reports](SECURITY.md), [third-party licences](THIRD_PARTY_NOTICES).
 
 Microsoft and Entra are trademarks of Microsoft. FortiGate is a trademark of Fortinet, Inc.
-This project is not affiliated with or endorsed by either.
+Google is a trademark of Google LLC.
+This project is not affiliated with or endorsed by any of them.

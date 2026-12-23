@@ -218,8 +218,15 @@ func assetURL(fsys fs.FS, name string) string {
 }
 
 // isRefusal tells sign-in failures we explain from real errors.
-func isRefusal(err error) (string, bool) {
+func isRefusal(provider string, err error) (string, bool) {
+	google := provider == "google"
 	switch {
+	case errors.Is(err, auth.ErrPrivateAccount):
+		return "This is a private Google account. Sign in with the account of your organization.", true
+	case google && errors.Is(err, auth.ErrNoMFA):
+		return "Google does not say that you signed in with multi-factor authentication. Turn on 2-Step Verification in your Google account. Then open a private browser window and sign in with your password and the second step. A passkey alone may not be enough.", true
+	case google && errors.Is(err, auth.ErrMFAUnknown):
+		return "Google did not say whether you used multi-factor authentication. Open a private browser window and sign in again. If this page comes back, the person who set up this portal has to verify the app at Google and turn on \"Authentication strength claims\" there.", true
 	case errors.Is(err, auth.ErrTenantNotAllowed):
 		return "Your organization cannot sign in to this portal.", true
 	case errors.Is(err, auth.ErrNoMFA):

@@ -55,9 +55,10 @@ The page "AI clients" lists your connections. Rename or remove them there. Remov
 access at once. An admin sees and can remove the connections of everybody in the organization, and ends
 all connections of a person with "Remove" on the page "Users".
 
-Blocking somebody in Microsoft Entra stops new sign-ins, but does not end the connections they
-already have. Remove those on the page. Taking a whole directory out of `BESFORT_ALLOWED_TENANT_IDS`
-ends the access of all its clients, as soon as the server runs with the new list.
+Blocking somebody in Microsoft Entra or Google stops new sign-ins, but does not end the connections
+they already have. Remove those on the page. Taking a whole organization out of
+`BESFORT_ALLOWED_TENANT_IDS` or `BESFORT_GOOGLE_DOMAINS` ends the access of all its clients, as soon
+as the server runs with the new list.
 
 When a connection ends, its running calls are stopped and give no answer.
 
