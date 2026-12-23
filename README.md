@@ -6,7 +6,7 @@ People sign in, connect their AI client and ask about your devices. The server p
 question to the [relay](https://github.com/besfort-ai/relay) on your network. The relay reads the
 device and keeps its credentials there.
 
-**Early version.** Supported devices, through the relay: FortiGate (read-only). Tried with Claude
+**This is an early version.** Supported devices, through the relay: FortiGate (read-only). Tried with Claude
 Code. [Which other AI clients can connect](docs/ai-clients.md#for-the-person-who-runs-the-server).
 
 - Sign in with Microsoft, multi-factor authentication required. No passwords stored; sessions end after 8 hours
