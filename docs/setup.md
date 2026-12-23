@@ -160,8 +160,11 @@ they were then. Look through the pages "Users" and "AI clients" and remove what 
 
 ## Update
 
-Make a backup first. A newer version can change the database, and an older one does not run with
-it. To go back, check out the old version and restore the backup as its own guide says. In the folder `besfort/deploy`:
+Make a backup first. A newer version can change the database. An older one then does not start: `docker
+compose up` ends with an error, no page opens, and `docker compose logs migrate` says why. To go back,
+check out the old version and restore the backup as its own guide says. **Never start a version from
+before 24 December 2026 with a newer database.** It does not notice, and it can let people in again who
+were removed. In the folder `besfort/deploy`:
 
 ```sh
 git pull

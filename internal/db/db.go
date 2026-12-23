@@ -73,6 +73,10 @@ func open(ctx context.Context, pc *pgxpool.Config) (*pgxpool.Pool, error) {
 	return pgxpool.NewWithConfig(ctx, pc)
 }
 
+// ErrNewer says that the database is ahead of this program. An older program would work with rules
+// that it does not know, for example let a person in again who was removed.
+var ErrNewer = errors.New("db: a newer version of Besfort has already changed this database: start that version again, or go back with the backup from before the update")
+
 // Migrate applies every pending migration under one Postgres advisory lock, so two
 // replicas starting at once do not race.
 func Migrate(ctx context.Context, pool *pgxpool.Pool, migrations fs.FS, log *slog.Logger) error {
@@ -96,6 +100,13 @@ func migrate(ctx context.Context, sqlDB *sql.DB, migrations fs.FS, log *slog.Log
 	}
 	if err != nil {
 		return fmt.Errorf("db: migrate: %w", err)
+	}
+	has, knows, err := p.GetVersions(ctx)
+	if err != nil {
+		return fmt.Errorf("db: migrate: %w", err)
+	}
+	if has > knows {
+		return ErrNewer
 	}
 	return nil
 }
