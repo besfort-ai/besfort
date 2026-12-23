@@ -13,6 +13,7 @@ Code. [Which other AI clients can connect](docs/ai-clients.md#for-the-person-who
 - Connect one [relay](docs/setup.md#5-connect-a-relay) per organization, from the inside, so no port has to be opened
 - [AI clients](docs/ai-clients.md) sign in through your browser: no API keys. You agree to each one and can remove it at any time
 - Read-only: the server and the relay both refuse a tool that changes something
+- An owner can [pause all AI access](docs/ai-clients.md#pause-all-ai-access) with one button. Running calls stop at once
 - An audit trail of the last 7 days: who asked what, and whether it was allowed. The
   [records](docs/audit.md) show later changes, [within limits](docs/audit.md#what-it-does-not-protect-against).
   Answers from devices are passed on and not stored
