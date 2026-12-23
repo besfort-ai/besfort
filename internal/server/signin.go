@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -128,7 +129,7 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 }
 
 func viewUser(u store.User) views.User {
-	return views.User{Name: u.DisplayName, Email: u.Email, Role: u.Role, TenantName: u.TenantName}
+	return views.User{Name: u.DisplayName, Email: u.Email, Role: u.Role, TenantName: u.TenantName, NoAdmin: u.NoAdmin}
 }
 
 func (s *Server) signInPage(w http.ResponseWriter, r *http.Request) {
@@ -232,7 +233,7 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		s.renderSignIn(w, r, http.StatusServiceUnavailable, ownPage(ls.Next), "Sign-in is not available right now. Try again in a minute.")
 		return
 	}
-	s.log.InfoContext(r.Context(), "signed in", "provider", p.ID(), "tenant", u.TenantID, "user", u.ID, "role", u.Role)
+	s.log.InfoContext(r.Context(), "signed in", "provider", p.ID(), "tenant", u.TenantID, "user", u.ID, "role", u.Role, "guest", cmp.Or(id.Guest, "not said"))
 	s.setCookie(w, s.sessionCookie(), token, exp)
 	http.Redirect(w, r, ownPage(ls.Next), http.StatusSeeOther)
 }

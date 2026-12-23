@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/besfort-ai/besfort/internal/auth/entratest"
+	"github.com/besfort-ai/besfort/internal/store"
 )
 
 const (
@@ -79,6 +80,21 @@ func TestEntraExchange(t *testing.T) {
 		if f.GotForm.Get("client_assertion") != "mi-token" || f.GotForm.Get("client_secret") != "" ||
 			f.GotForm.Get("code_verifier") != "ver" {
 			t.Fatalf("token request must use the client assertion and PKCE verifier, got %v", f.GotForm)
+		}
+	})
+
+	t.Run("guests", func(t *testing.T) {
+		for _, c := range []struct {
+			acct any
+			want string
+		}{{0, store.GuestNo}, {"0", store.GuestNo}, {1, store.GuestYes}, {"1", store.GuestYes}, {2, store.GuestYes}, {"", store.GuestYes}, {nil, store.GuestYes}, {false, store.GuestYes}, {"not sent", ""}} {
+			f.Claims = goodClaims(f, homeTID, "n1")
+			if c.acct != "not sent" {
+				f.Claims["acct"] = c.acct
+			}
+			if id, err := e.Exchange(ctx, "code", "ver", "n1"); err != nil || id.Guest != c.want {
+				t.Errorf("acct %#v: guest %q, want %q: %v", c.acct, id.Guest, c.want, err)
+			}
 		}
 	})
 

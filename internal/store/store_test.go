@@ -3,7 +3,11 @@ package store_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -44,6 +48,112 @@ func TestFirstUserIsAdmin(t *testing.T) {
 	if err != nil || again.ID != a.ID || again.Role != "admin" {
 		t.Fatalf("second sign-in must find the same admin: %+v %v", again, err)
 	}
+}
+
+// A guest never becomes the admin by signing in, and nobody does when there was an admin before.
+func TestWhoBecomesTheFirstAdmin(t *testing.T) {
+	s := store.New(testPool(t))
+	signIn := func(org, name, guest string) string {
+		t.Helper()
+		id := ident(org, name)
+		id.Guest = guest
+		u, err := s.UpsertUser(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		token, _, err := s.CreateSession(t.Context(), u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if u, err = s.UserBySession(t.Context(), token); err != nil {
+			t.Fatal(err)
+		}
+		if u.NoAdmin {
+			return u.Role + ", no admin"
+		}
+		return u.Role
+	}
+	inDatabase := func(org, sql string) {
+		t.Helper()
+		if err := s.InTenant(t.Context(), tenantOf(t, s, org), func(tx pgx.Tx) error { _, err := tx.Exec(t.Context(), sql); return err }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct{ org, name, guest, want string }{
+		{"guests", "gus", store.GuestYes, "viewer, no admin"},
+		{"guests", "gus", store.GuestYes, "viewer, no admin"},
+		{"guests", "mia", store.GuestNo, "admin"},
+		{"guests", "gus", store.GuestNo, "viewer"},
+		{"becomes a member", "gus", store.GuestYes, "viewer, no admin"},
+		{"becomes a member", "gus", store.GuestNo, "admin"},
+		{"unknown", "gus", "", "admin"},
+		{"unknown", "mia", store.GuestNo, "viewer"},
+		{"admin is gone", "ann", store.GuestNo, "admin"},
+		{"made by hand", "gus", store.GuestYes, "viewer, no admin"},
+	} {
+		if got := signIn(c.org, c.name, c.guest); got != c.want {
+			t.Errorf("%s: %s, guest %q, is %s, want %s", c.org, c.name, c.guest, got, c.want)
+		}
+	}
+	inDatabase("admin is gone", `UPDATE users SET role = 'viewer'`)
+	if got := signIn("admin is gone", "bob", store.GuestNo); got != "viewer" {
+		t.Errorf("after the only admin is gone, the next one is %s", got)
+	}
+	inDatabase(store.NoName, `UPDATE users SET role = 'admin'`) // only a guest was there, who gave it no name
+	if got := signIn("made by hand", "mia", store.GuestNo); got != "viewer" {
+		t.Errorf("after somebody was made an admin in the database, the next one is %s", got)
+	}
+
+	// The first person who is not known to be a guest names the organization, once and for everybody.
+	// At the end two of the three come back as guests, which changes nothing.
+	answers := []string{store.GuestYes, store.GuestNo, ""}
+	for i := range 27 {
+		guests := []string{answers[i/9], answers[i/3%3], answers[i%3], store.GuestYes, store.GuestYes}
+		want := store.NoName
+		for n, guest := range guests {
+			id := ident(fmt.Sprint("name ", i), strconv.Itoa(n%3))
+			id.TenantName, id.Guest = strconv.Itoa(n)+".example", guest
+			if want == store.NoName && guest != store.GuestYes {
+				want = id.TenantName
+			}
+			if u, err := s.UpsertUser(t.Context(), id); err != nil || u.TenantName != want {
+				t.Errorf("guests %q: after sign-in %d the organization is called %q, want %q, %v", guests, n, u.TenantName, want, err)
+			}
+		}
+	}
+
+	var admins atomic.Int32
+	var all sync.WaitGroup
+	for i := range 20 {
+		all.Go(func() {
+			id := ident("at the same moment", strconv.Itoa(i))
+			id.Guest = store.GuestNo
+			if u, err := s.UpsertUser(t.Context(), id); err != nil {
+				t.Error(err)
+			} else if u.Role == store.Admin {
+				admins.Add(1)
+			}
+		})
+	}
+	all.Wait()
+	if n := admins.Load(); n != 1 {
+		t.Errorf("%d of 20 people who signed in at the same moment are admins", n)
+	}
+}
+
+func tenantOf(t *testing.T, s *store.Store, org string) string {
+	t.Helper()
+	all, err := s.Tenants(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, one := range all {
+		if one.Name == org {
+			return one.ID
+		}
+	}
+	t.Fatalf("no organization %q", org)
+	return ""
 }
 
 func TestRowLevelSecurityKeepsTenantsApart(t *testing.T) {

@@ -13,6 +13,7 @@ type User struct {
 	Email      string
 	Role       string
 	TenantName string
+	NoAdmin    bool // the organization never had one
 }
 
 // Initials returns up to two letters for the avatar.
