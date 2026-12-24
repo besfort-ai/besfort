@@ -59,12 +59,13 @@ func (s *Server) reviewDevice(w http.ResponseWriter, r *http.Request) {
 	res := s.ai.FromPage(r.Context(), *u, func(ctx context.Context) (bool, error) {
 		now, err := s.currentUser(r.WithContext(ctx))
 		return now != nil, err
-	}, tool, args)
+	}, tool, args, s.findings != nil)
 	v := readReview(res)
 	v.Device, v.Type, v.At = name, kind, time.Now().UTC()
 	ctx, cancel = context.WithTimeout(r.Context(), s.pageLimit)
 	defer cancel()
 	r = r.WithContext(ctx)
+	s.markAccepted(ctx, *u, &v)
 	if p, ok := s.userPage(w, r, u, "Review of "+name, "devices"); ok {
 		s.render(w, r, http.StatusOK, views.ReviewPage(p, viewUser(*u), v))
 	}

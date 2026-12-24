@@ -55,6 +55,7 @@ type Caller struct {
 	Connection   string // its name
 
 	connected Connected
+	objects   bool // only from a page, see FromPage
 }
 
 // Access is what the connection of a caller allows. A limit of 0 is none of its own. Devices are the
@@ -348,7 +349,7 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 	rec.Decision = audit.Allowed
 	limited, cancel := context.WithTimeout(ctx, g.limit)
 	defer cancel()
-	res, err := relay.Call(limited, link.Call{Tool: name, Args: args, Only: access.Devices,
+	res, err := relay.Call(limited, link.Call{Tool: name, Args: args, Only: access.Devices, Objects: who.objects,
 		Person: link.Party{ID: who.PersonID, Name: short(who.Person)}, Connection: link.Party{ID: who.ConnectionID, Name: short(who.Connection)}})
 	switch {
 	case errors.Is(err, link.ErrTimeLimit):

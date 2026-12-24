@@ -54,8 +54,8 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 // maxForm is the largest form of a page, in bytes. The largest one is the request of an AI client.
 const maxForm = 16 << 10
 
-// maxDeviceForm is the same for the two forms with a choice of up to 500 devices. Both are read only for
-// a person who is signed in.
+// maxDeviceForm is the same for the two forms with a choice of up to 500 devices, and for the one that accepts a
+// finding about many rules. All are read only for a person who is signed in.
 const maxDeviceForm = 512 << 10
 
 // smallForms gives every request a size. The addresses for relays and for the calls of AI clients
@@ -66,7 +66,7 @@ func (s *Server) smallForms(next http.Handler) http.Handler {
 		case oauth.MCPPath, link.EnrollPath, link.LinkPath:
 		default:
 			most := int64(maxForm)
-			if r.URL.Path == oauth.AuthorizePath || strings.HasPrefix(r.URL.Path, clientsPath+"/") && strings.HasSuffix(r.URL.Path, "/devices") {
+			if r.URL.Path == oauth.AuthorizePath || r.URL.Path == acceptPath || strings.HasPrefix(r.URL.Path, clientsPath+"/") && strings.HasSuffix(r.URL.Path, "/devices") {
 				most = maxDeviceForm
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, most)

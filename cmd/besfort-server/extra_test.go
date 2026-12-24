@@ -194,6 +194,9 @@ func TestABuildAddsItsOwnPages(t *testing.T) {
 	if n := strings.Count(page, `aria-current="page"`); n != 1 || !strings.Contains(page, `href="/stock" aria-current="page"`) {
 		t.Errorf("%d entries of the menu are the current one", n)
 	}
+	if r, page := send(t, pat, "GET", base+"/devices/findings?device=fw", nil); r.StatusCode != 200 || !strings.Contains(page, "Nothing is accepted for this device") {
+		t.Errorf("the accepted findings of the app: %d", r.StatusCode)
+	}
 	home, _ := send(t, pat, "GET", base+"/", nil)
 	for _, h := range []string{"Content-Security-Policy", "X-Content-Type-Options", "Referrer-Policy", "Cache-Control"} {
 		if r.Header.Get(h) == "" || r.Header.Get(h) != home.Header.Get(h) {
@@ -416,7 +419,7 @@ func TestAPartMakesATableOfAnEarlierOne(t *testing.T) {
 DO $$ DECLARE p record; BEGIN
 	FOR p IN SELECT * FROM pg_policies WHERE schemaname = current_schema() LOOP EXECUTE format('ALTER POLICY %I ON %I USING (true) WITH CHECK (true)', p.policyname, p.tablename); END LOOP;
 END $$;
--- +goose StatementEnd`, "the table ai_challenges belongs to the app"},
+-- +goose StatementEnd`, "the table accepted_findings belongs to the app"},
 		"a view":              {"CREATE VIEW shop_view AS SELECT * FROM stock_items;", "shop_view"},
 		"with the protection": {strings.ReplaceAll(stockTable, "stock_items", "shop_more"), ""},
 	} {

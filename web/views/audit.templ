@@ -8,7 +8,7 @@ import (
 templ Audit(p Page, u User, v AuditList) {
 	@layout(p, &u) {
 		<h1 class="font-display text-3xl font-semibold">Audit trail</h1>
-		<p class="mt-2 max-w-2xl text-sm text-mute">The last 7 days: every call an AI client made, every review from the page "Devices", and who changed a role, removed people, signed them out or let them in again, removed an AI client or changed its limits or devices, connected or disconnected the relay, or paused or resumed all AI access. Many refused calls in one minute share a record. <span data-zone>Times are in UTC.</span></p>
+		<p class="mt-2 max-w-2xl text-sm text-mute">The last 7 days: every call an AI client made, every review from the page "Devices", and who changed a role, removed people, signed them out or let them in again, removed an AI client or changed its limits or devices, accepted a finding of a review, connected or disconnected the relay, or paused or resumed all AI access. Many refused calls in one minute share a record. <span data-zone>Times are in UTC.</span></p>
 		for _, n := range v.Notes {
 			<p role="alert" class="mt-4 rounded-lg border border-amber bg-amber/10 px-3 py-2 text-sm">{ n }</p>
 		}

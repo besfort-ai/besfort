@@ -26,6 +26,8 @@ func node(t *testing.T) string {
 func TestTimesOfTheBrowser(t *testing.T) {
 	type result struct {
 		First, Swapped, Changed []string
+		Failed                  []string
+		Closed                  []bool
 		Said, Zone, Label       string
 	}
 	const utc = "24 December 2026, 18:45:07.123 UTC"
@@ -57,6 +59,8 @@ func TestTimesOfTheBrowser(t *testing.T) {
 		if err := json.Unmarshal(out, &got); err != nil {
 			t.Fatal(err)
 		}
+		x.want.Failed = []string{"Only an admin. Ask one.", "That did not work. Try again in a minute."}
+		x.want.Closed = []bool{true, false}
 		if !reflect.DeepEqual(got, x.want) {
 			t.Errorf("in %s:\n got %+v\nwant %+v", x.zone, got, x.want)
 		}

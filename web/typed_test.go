@@ -16,7 +16,7 @@ func TestWhatWasTypedComesBack(t *testing.T) {
 	const untouched = `"laptop from the new page "`
 	want := `{"comesBack":["typed from the new page ",true,true,false,true,0],"choices":"all:false some:true fw1:false fw2:true",` +
 		`"goesBack":["typed from the new page ",true],"wasSaved":[` + untouched + `,0],"somebodyElse":[` + untouched + `,true,false,0],` +
-		`"anotherForm":[` + untouched + `,true,0],"aFilter":0,"keptAnyway":false,"theLink":[[true,true],[false,false]]}`
+		`"anotherForm":[` + untouched + `,true,0],"aPart":0,"aFilter":0,"keptAnyway":false,"theLink":[[true,true],[false,false]]}`
 	if got := strings.TrimSpace(string(out)); got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}

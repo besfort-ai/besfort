@@ -1,0 +1,101 @@
+package views
+
+import (
+	"strconv"
+	"time"
+)
+
+// Accepted is what is stored about a finding that an admin accepted.
+type Accepted struct {
+	ID, Check, Reason, By string
+	About                 []string // the first rules or other objects
+	More                  int      // how many are not in About
+	At                    time.Time
+	Until                 *time.Time // the last day, nil without an end
+	Over                  bool       // that day has passed
+	Worse                 bool       // the finding is more serious than it was then
+}
+
+templ (a Accepted) who() {
+	{ a.By } accepted it on <time { inWords.attrs(a.At)... }>{ inWords.of(a.At) }</time>{ a.until() }.
+}
+
+// AcceptForm is the form with which an admin accepts one finding of a review.
+type AcceptForm struct {
+	Number                                                        int
+	Device, Check, Severity, Title, Objects, Reason, Until, Today string
+	Wrong                                         string // why it wasn't stored
+}
+
+func (f AcceptForm) id() string { return "accept-" + strconv.Itoa(f.Number) }
+
+func (f AcceptForm) field(name string) string { return f.id() + "-" + name }
+
+// AcceptFinding is a part of the review page, and comes back alone when something wasn't right.
+templ AcceptFinding(f AcceptForm) {
+	<details id={ f.id() } open?={ f.Wrong != "" } data-keep class="mt-3 text-sm">
+		<summary class="w-fit cursor-pointer underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Accept this finding<span class="sr-only">{ ": " + f.Title }</span></summary>
+		<form method="post" action="/devices/findings/accept" hx-post="/devices/findings/accept" hx-target={ "#" + f.id() } hx-swap="outerHTML" hx-disabled-elt="find button" class="mt-3 max-w-xl rounded-xl bg-paper p-4">
+			<p id={ f.field("wrong") } role="alert" data-wrong class="mb-3 font-medium text-red empty:hidden">{ f.Wrong }</p>
+			<input type="hidden" name="number" value={ strconv.Itoa(f.Number) }/>
+			<input type="hidden" name="device" value={ f.Device }/>
+			<input type="hidden" name="check" value={ f.Check }/>
+			<input type="hidden" name="severity" value={ f.Severity }/>
+			<input type="hidden" name="title" value={ f.Title }/>
+			<input type="hidden" name="objects" value={ f.Objects }/>
+			<label for={ f.field("reason") } class="font-medium">Why is this fine?</label>
+			<input id={ f.field("reason") } name="reason" value={ f.Reason } required maxlength="250" autocomplete="off" class="mt-1 block w-full rounded-lg border border-mute bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-lime-line"
+				aria-describedby={ f.field("wrong") }
+				if f.Wrong != "" {
+					autofocus
+				}
+			/>
+			<label for={ f.field("until") } class="mt-3 block font-medium">Until (optional)</label>
+			<input id={ f.field("until") } name="until" type="date" value={ f.Until } min={ f.Today } class="mt-1 block rounded-lg border border-mute bg-white px-3 py-2 focus-within:outline-2 focus-within:outline-lime-line"/>
+			<p class="mt-3 text-mute">Everybody in your organization can read the reason. The finding is open again after that day, when what it is about changes, or when it gets more serious.</p>
+			<button type="submit" class="mt-3 rounded-xl border border-ink bg-white px-4 py-2 font-medium hover:bg-ink hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Accept</button>
+		</form>
+	</details>
+}
+
+// FindingAccepted takes the place of the form, and gets the focus that the form had.
+templ FindingAccepted(number int, device string) {
+	<p id={ "accept-" + strconv.Itoa(number) } role="status" tabindex="-1" autofocus class="mt-3 text-sm font-medium outline-none">Accepted. The next review shows it under "Accepted". <a href={ templ.SafeURL(acceptedURL(device)) } class="underline underline-offset-4">All accepted findings of this device</a></p>
+}
+
+// AcceptedFindings lists what was accepted for one device.
+templ AcceptedFindings(p Page, u User, device, kind string, admin bool, list []Accepted) {
+	@layout(p, &u) {
+		<p class="text-sm"><a href="/devices" class="underline underline-offset-4">Devices</a></p>
+		<h1 class="mt-2 font-display text-3xl font-semibold break-words">Accepted findings of { device }</h1>
+		<p class="mt-2 max-w-2xl text-sm text-mute">An admin decided that these are fine. Besfort stores the check, what it is about and the reason, but not the finding itself. Each is open again when what it is about changes or when it gets more serious, and all of them after a new relay is set up.</p>
+		if len(list) == 0 {
+			<p class="mt-6 text-sm">Nothing is accepted for this device.</p>
+		} else {
+			<ul aria-label="Accepted findings" class="mt-6 divide-y divide-line rounded-2xl border border-line bg-white">
+				for _, a := range list {
+					<li class="p-5 text-sm">
+						<h2 class="font-medium break-words">{ a.Check }</h2>
+						<p class="mt-1 break-words text-mute">{ a.about() }</p>
+						<p class="mt-2 break-words"><strong class="font-semibold">Reason:</strong> { a.Reason }</p>
+						<p class="mt-1 break-words text-mute">
+							@a.who()
+							if a.Over {
+								<strong class="font-semibold text-ink">That day has passed, so it is open again.</strong>
+							}
+						</p>
+						if admin {
+							<form method="post" action={ templ.SafeURL("/devices/findings/" + a.ID + "/open") } class="mt-3">
+								<input type="hidden" name="device" value={ device }/>
+								<button type="submit" class="rounded-xl border border-ink px-4 py-2 font-medium hover:bg-ink hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Take back<span class="sr-only">{ ": " + a.Check + ", " + a.about() }</span></button>
+							</form>
+						}
+					</li>
+				}
+			</ul>
+		}
+		if kind != "" {
+			@reviewButton("", device, kind, 0, "Review this device")
+		}
+	}
+}

@@ -22,21 +22,22 @@ import (
 // Nobody may change a record of the audit trail or empty a table, and the triggers refuse to
 // delete a record before its time.
 var rights = map[string]string{ //nolint:gosec // names of tables, no secrets
-	"goose_db_version": "SELECT",
-	"tenants":          "SELECT, INSERT, UPDATE",
-	"users":            "SELECT, INSERT, UPDATE",
-	"sessions":         "SELECT, INSERT, UPDATE, DELETE",
-	"login_states":     "SELECT, INSERT, DELETE",
-	"audit_chains":     "SELECT, INSERT, UPDATE",
-	"audit_records":    "SELECT, INSERT, DELETE",
-	"ai_connections":   "SELECT, INSERT, UPDATE, DELETE",
-	"ai_tokens":        "SELECT, INSERT, UPDATE, DELETE",
-	"ai_challenges":    "SELECT, INSERT, UPDATE, DELETE",
-	"ai_client_limits": "SELECT, INSERT, UPDATE, DELETE",
-	"ai_pauses":        "SELECT, INSERT, DELETE",
-	"relays":           "SELECT, INSERT, UPDATE, DELETE",
-	"relay_codes":      "SELECT, INSERT, UPDATE, DELETE",
-	"app_copies":       "SELECT, INSERT, UPDATE, DELETE",
+	"goose_db_version":  "SELECT",
+	"tenants":           "SELECT, INSERT, UPDATE",
+	"users":             "SELECT, INSERT, UPDATE",
+	"sessions":          "SELECT, INSERT, UPDATE, DELETE",
+	"login_states":      "SELECT, INSERT, DELETE",
+	"audit_chains":      "SELECT, INSERT, UPDATE",
+	"audit_records":     "SELECT, INSERT, DELETE",
+	"ai_connections":    "SELECT, INSERT, UPDATE, DELETE",
+	"ai_tokens":         "SELECT, INSERT, UPDATE, DELETE",
+	"ai_challenges":     "SELECT, INSERT, UPDATE, DELETE",
+	"ai_client_limits":  "SELECT, INSERT, UPDATE, DELETE",
+	"ai_pauses":         "SELECT, INSERT, DELETE",
+	"relays":            "SELECT, INSERT, UPDATE, DELETE",
+	"relay_codes":       "SELECT, INSERT, UPDATE, DELETE",
+	"accepted_findings": "SELECT, INSERT, DELETE",
+	"app_copies":        "SELECT, INSERT, UPDATE, DELETE",
 }
 
 // Prepare brings the database up to date. With cfg.MigrateDatabaseURL the role in that address

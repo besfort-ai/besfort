@@ -20,6 +20,7 @@ import (
 	"github.com/besfort-ai/relay/pkg/link"
 
 	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/findings"
 	"github.com/besfort-ai/besfort/internal/gateway"
 	"github.com/besfort-ai/besfort/internal/oauth"
 	"github.com/besfort-ai/besfort/internal/people"
@@ -56,7 +57,7 @@ func (p *portal) startRelays(t *testing.T) (hub *relays.Hub, stop func()) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.srv.WithRelays(hub).WithAIAccess(gateway.New(hub, p.trail, p.st, log, "test")).WithPeople(people.New(p.st, p.trail.Log)).ConnectClients(clients)
+	p.srv.WithRelays(hub).WithAIAccess(gateway.New(hub, p.trail, p.st, log, "test")).WithPeople(people.New(p.st, p.trail.Log)).WithFindings(findings.New(p.st, p.trail.Log)).ConnectClients(clients)
 	ts := httptest.NewUnstartedServer(p.srv.Handler())
 	_ = ts.Listener.Close()
 	ts.Listener = ln

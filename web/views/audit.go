@@ -54,6 +54,7 @@ type AuditCall struct {
 var changes = map[string]string{
 	"role_changed": "Role changed", "person_removed": "Person removed", "person_restored": "Person let in again", "person_signed_out": "Person signed out",
 	"client_removed": "AI client removed", "client_limits_changed": "Limits of an AI client changed", "client_devices_changed": "Devices of an AI client changed",
+	"finding_accepted": "Finding accepted", "finding_open_again": "Finding open again",
 	"relay_connected": "Relay connected", "relay_disconnected": "Relay disconnected",
 	"ai_paused": "AI access paused", "ai_resumed": "AI access resumed",
 }
@@ -81,6 +82,9 @@ func (c AuditCall) Subject() string {
 		return c.Device
 	}
 	if c.To != "" {
+		if c.Change == "finding_accepted" {
+			return c.Target
+		}
 		if c.Change == "client_limits_changed" || c.Change == "client_devices_changed" {
 			return c.Target + ": now " + c.To + " (before: " + c.From + ")"
 		}
@@ -116,6 +120,8 @@ func (c AuditCall) Fields() []Field {
 			what, from, to = "Limits", c.From, c.To
 		case "client_devices_changed":
 			what, from, to = "Devices", c.From, c.To
+		case "finding_accepted":
+			what, from, to = "Finding", "open", c.To
 		}
 		return []Field{
 			at,

@@ -75,6 +75,13 @@ type Finding struct {
 	Title          string `json:"title"`
 	Detail         string `json:"detail"`
 	Recommendation string `json:"recommendation"`
+	// Objects is what the finding is about, each with a fingerprint of what the check looked at. Without it the
+	// finding cannot be accepted.
+	Objects Objects `json:"objects"`
+
+	Accepted *Accepted   `json:"-"` // it holds for this finding
+	Before   *Accepted   `json:"-"` // it did, but no longer
+	Form     *AcceptForm `json:"-"` // for an admin
 }
 
 var severities = []string{"high", "medium", "low", "info"}
@@ -94,7 +101,7 @@ type findingGroup struct {
 
 // groups puts the findings of the page together by severity.
 func (v Review) groups() (out []findingGroup) {
-	for _, f := range v.Findings {
+	for _, f := range v.open() {
 		id, name := "other", "Other"
 		if r := f.Rank(); r < len(severities) {
 			id = severities[r]
@@ -247,6 +254,35 @@ templ ReviewPage(p Page, u User, v Review) {
 									if f.Recommendation != "" {
 										<p class="mt-2 text-sm break-words"><strong class="font-semibold">How to fix it:</strong> { f.Recommendation }</p>
 									}
+									if f.Before != nil {
+										<p class="mt-2 text-sm break-words"><strong class="font-semibold">Accepted before:</strong>{ " " }
+											@f.Before.who()
+											{ f.before() }
+										</p>
+										<p class="mt-1 text-sm break-words text-mute">The reason then: { f.Before.Reason }</p>
+									}
+									if f.Form != nil {
+										@AcceptFinding(*f.Form)
+									}
+								</li>
+							}
+						</ul>
+					</section>
+				}
+				if done := v.accepted(); len(done) > 0 {
+					<section class="mt-6" aria-labelledby="findings-accepted">
+						<h3 id="findings-accepted" class="font-display text-lg font-semibold">Accepted</h3>
+						<p class="mt-1 text-sm text-mute">An admin decided that these are fine. They still count above. <a href={ templ.SafeURL(acceptedURL(v.Device)) } class="text-ink underline underline-offset-4">All accepted findings of this device</a></p>
+						<ul class="mt-3 divide-y divide-line rounded-2xl border border-line bg-white">
+							for _, f := range done {
+								<li class="p-5 text-sm">
+									<h4 class="font-medium break-words">{ f.Title }</h4>
+									<p class="mt-1 break-words text-mute">{ f.Detail }</p>
+									<p class="mt-2 break-words"><strong class="font-semibold">Reason:</strong> { f.Accepted.Reason }</p>
+									<p class="mt-1 break-words text-mute">
+										@f.Accepted.who()
+										Severity: { f.Severity }
+									</p>
 								</li>
 							}
 						</ul>
