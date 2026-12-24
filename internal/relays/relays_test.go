@@ -3,6 +3,7 @@ package relays
 import (
 	"context"
 	"crypto/ed25519"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -80,8 +81,9 @@ func TestDisconnectWhileARelayConnects(t *testing.T) {
 	}
 }
 
-// A healthy connection stays "connected", because it is written down again and again.
-func TestSignOfLife(t *testing.T) {
+// office connects a relay to a new hub that ends with done. waits returns when the hub calls it connected.
+func office(t *testing.T, done context.Context, every time.Duration) (hub *Hub, u store.User, waits func(when string)) {
+	t.Helper()
 	s := store.New(dbtest.Pool(t))
 	u, err := s.UpsertUser(t.Context(), store.Identity{IdP: "dev", IdPTenantID: "acme", Subject: "a", Name: "a", TenantName: "acme"})
 	if err != nil {
@@ -89,14 +91,13 @@ func TestSignOfLife(t *testing.T) {
 	}
 	ts := httptest.NewUnstartedServer(nil)
 	address := "http://" + ts.Listener.Addr().String()
-	hub, err := New(t.Context(), s, audit.New(s), address, slog.New(slog.DiscardHandler))
-	if err != nil {
+	if hub, err = New(done, s, audit.New(s), address, slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatal(err)
 	}
-	hub.every = 100 * time.Millisecond
+	hub.every = every
 	ts.Config.Handler = hub
 	ts.Start()
-	defer ts.Close()
+	t.Cleanup(ts.Close)
 	code, err := hub.NewCode(t.Context(), u)
 	if err != nil {
 		t.Fatal(err)
@@ -106,28 +107,63 @@ func TestSignOfLife(t *testing.T) {
 		t.Fatal(err)
 	}
 	go func() {
-		_ = (&link.Relay{Server: address, ID: id, Key: key, Version: "1", Run: func(context.Context, link.Call) link.Result { return link.Result{} }}).Connect(t.Context())
+		_ = (&link.Relay{Server: address, ID: id, Key: key, Version: "1",
+			Tools: []link.Tool{{Name: "look", Description: "Looks", InputSchema: json.RawMessage(`{"type":"object"}`), Access: link.ReadOnly}},
+			Run:   func(context.Context, link.Call) link.Result { return link.Result{} },
+		}).Connect(t.Context())
 	}()
-	wait := func(what string) {
+	return hub, u, func(when string) {
 		t.Helper()
 		for end := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 			st, err := hub.Status(t.Context(), u.TenantID)
-			if err == nil && st.Relay.Connected {
+			if err == nil && st.Relay.Connected && hub.Open(u.TenantID) != nil {
 				return
 			}
 			if time.Now().After(end) {
-				t.Fatalf("%s: %+v %v", what, st.Relay, err)
+				t.Fatalf("%s: %+v %v", when, st.Relay, err)
 			}
 		}
 	}
-	wait("after it connected")
-	if err := s.InTenant(t.Context(), u.TenantID, func(tx pgx.Tx) error {
+}
+
+// A healthy connection stays "connected", because it is written down again and again.
+func TestSignOfLife(t *testing.T) {
+	hub, u, waits := office(t, t.Context(), 100*time.Millisecond)
+	waits("after it connected")
+	if err := hub.store.InTenant(t.Context(), u.TenantID, func(tx pgx.Tx) error {
 		_, err := tx.Exec(t.Context(), `UPDATE relays SET last_seen_at = now() - interval '2 minutes'`)
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
-	wait("two minutes later")
+	waits("two minutes later")
+}
+
+// When the server stops, a relay stays in the list until the database knows, but gets no more calls.
+// Without it in the list, it would look like one that moves here from another copy of the app.
+func TestARelayLeavesInOrder(t *testing.T) {
+	done, stop := context.WithCancel(t.Context())
+	defer stop()
+	hub, u, waits := office(t, done, time.Hour)
+	waits("after it connected")
+	if err := hub.store.InTenant(t.Context(), u.TenantID, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), `SELECT 1 FROM relays FOR UPDATE`); err != nil {
+			return err
+		}
+		stop()
+		time.Sleep(200 * time.Millisecond)
+		o := hub.Open(u.TenantID)
+		if o == nil {
+			return errors.New("the relay left the list before the database knew it")
+		}
+		pat := link.Party{ID: "1", Name: "Pat"}
+		if _, err := o.Call(t.Context(), link.Call{Tool: "look", Person: pat, Connection: pat}); !errors.Is(err, link.ErrDisconnected) {
+			t.Errorf("a call to a relay that leaves: %v", err)
+		}
+		return nil
+	}); err != nil {
+		t.Error(err)
+	}
 }
 
 // Whoever still has to show who they are can't take all connections to the database.
