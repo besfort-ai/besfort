@@ -1,6 +1,6 @@
 # Besfort
 
-**The server for your team. People ask their AI assistant about your IT, and you stay in control.**
+**The server for your team. You host it, people ask their AI assistant about your IT, and you stay in control.**
 
 Besfort knows who is asking, lets the assistant read, refuses everything else, and writes it down.
 
@@ -8,24 +8,53 @@ Besfort knows who is asking, lets the assistant read, refuses everything else, a
 
 <sub>The real app with a simulated FortiGate. The people are made up.</sub>
 
+## Where each part runs
+
+![Claude Code runs on your people's computers and connects to your server. The server, besfort, checks who asks and writes down every call. The relay runs in your network, reads your devices, keeps their keys and connects out to the server.](docs/where-it-runs.svg)
+
+- **besfort**, this repo, is the server. You host it yourself, for example on a small cloud server. It needs
+  a name and an address that your people and the relay can reach.
+- The **[relay](https://github.com/besfort-ai/relay)** is a small program on a computer in your network. It
+  reads your devices and keeps their keys. It connects out to the server, so you open no port.
+
+## With the server, or without it
+
+The relay also works alone, on the computer where you use your AI assistant. Without the server,
+everybody who asks needs a key to your devices on their own computer. With it there is one key in
+one place, and people sign in as themselves.
+
+| | Relay alone | Relay and server |
+|---|---|---|
+| Can't change your devices | yes | yes |
+| Takes out passwords and keys that it recognizes | yes | yes |
+| Finds risky firewall rules | yes | yes |
+| Who can ask | you, on that computer | your team, from their own computers |
+| The key to your devices | on the computer of everybody who asks | on one computer in your network |
+| Record of the calls | a file on that computer | one list for everybody |
+| Sign-in with Microsoft | no | yes |
+| A pause button for everybody | no | yes |
+
+Not sure about a server? [Start with the relay alone](https://github.com/besfort-ai/relay#install). You can
+[add the server later](https://github.com/besfort-ai/relay/blob/main/docs/connect.md#from-the-relay-alone-to-a-server).
+
 ## What you get
 
 | | |
 |---|---|
 | **A door that you open** | People sign in with Microsoft and multi-factor authentication. Each [AI client](docs/ai-clients.md) asks before it comes in, and you can remove it at any time. No API keys, no Besfort passwords |
 | **Read, and nothing else** | The server and the relay both refuse a tool that changes something |
-| **Credentials that stay home** | A small program on your network, the [relay](https://github.com/besfort-ai/relay), reads the devices and keeps their credentials there. It connects from the inside, so you open no port |
 | **A list of every call** | Who asked what in the last 7 days, and whether it was allowed. The [records](docs/audit.md) show later changes, [within limits](docs/audit.md#what-it-does-not-protect-against). Answers are passed on and not stored |
 | **A stop button** | An admin can [pause all AI access](docs/ai-clients.md#pause-all-ai-access). Running calls stop at once |
+
+**Why does this go through the internet, and what if somebody takes over the server?** Whoever has the
+server can ask and read. They can't change your devices through it, and the keys aren't there.
+[How Besfort is secured](docs/security.md) has the whole answer, with the limits.
 
 ## What works today
 
 This is an early version. It supports **FortiGate**, made for FortiOS 7.4 and tested on 7.4.14.
 Other versions are untested. It was tried with Claude Code and a real FortiGate.
 [Which other AI clients can connect](docs/ai-clients.md#for-the-person-who-runs-the-server).
-
-Only want to ask from your own computer? You don't need this server. The
-[relay](https://github.com/besfort-ai/relay) also works alone.
 
 ## Try it
 
@@ -39,8 +68,7 @@ docker compose up --build
 
 Open http://localhost:8080 and choose "Dev sign-in". This is for your own computer only.
 
-Ready for your team? [Set it up on a server](docs/setup.md). It's one small container and a
-PostgreSQL database.
+Ready for your team? [Set it up on a server](docs/setup.md).
 
 ## Build
 
