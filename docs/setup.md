@@ -330,6 +330,10 @@ Your backups in this folder stay, and they hold names and email addresses. Delet
 `.env` too when you no longer need them. `docker builder prune` deletes what is left of the build. Delete
 the app registration in Microsoft Entra as well.
 
+## When something does not work
+
+[When something does not work](problems.md) goes through what you can see and what to do, in the order of this guide.
+
 ## All settings of the app
 
 `deploy/compose.yaml` sets these. You need them only if you run the app in another way, for example

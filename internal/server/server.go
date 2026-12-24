@@ -186,7 +186,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, c te
 }
 
 func (s *Server) problem(w http.ResponseWriter, r *http.Request, status int, title, msg string) {
-	s.render(w, r, status, views.Problem(s.page(title), title, msg))
+	// A missing page or a wrong click has nothing to do with the server's setup.
+	help := status == http.StatusServiceUnavailable || title == noClient
+	s.render(w, r, status, views.Problem(s.page(title), title, msg, help))
 }
 
 func (s *Server) healthz(w http.ResponseWriter, _ *http.Request) {

@@ -87,6 +87,7 @@ templ deviceList(v Devices) {
 							</p>
 							if !d.Reachable && d.Problem != "" {
 								<p class="mt-3 max-w-2xl text-sm break-words"><strong class="font-medium">Why it can't be read:</strong> { d.Problem }</p>
+								<p class="mt-1 text-sm text-mute"><a id={ "help-" + d.Name } href="https://github.com/besfort-ai/besfort/blob/main/docs/problems.md#a-device-cannot-be-read" class="text-ink underline underline-offset-4">What to do about it</a></p>
 							}
 							if d.Note != "" {
 								<p class="mt-3 max-w-2xl text-sm break-words"><strong class="font-medium">Good to know:</strong> { d.Note }</p>
