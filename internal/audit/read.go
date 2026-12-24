@@ -19,6 +19,7 @@ const maxChoices = 200
 // Filter says which records List returns. An empty field does not filter.
 type Filter struct {
 	UserID   string
+	Client   string // the name of an AI client
 	Device   string
 	Tool     string
 	Decision string    // of a call, so changes are left out
@@ -33,8 +34,8 @@ type Choice struct{ Value, Label string }
 
 // Choices are the values that occur in the records.
 type Choices struct {
-	Users, Devices, Tools []Choice
-	Cut                   bool // there are more values than fit
+	Users, Clients, Devices, Tools []Choice
+	Cut                            bool // there are more values than fit
 }
 
 // recent is true for the records people can see. The clean-up runs every hour, so older ones
@@ -64,14 +65,14 @@ func (l *Log) List(ctx context.Context, tenantID string, f Filter) (records []Re
 	err = l.store.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT `+readColumns+` FROM audit_records
 			 WHERE `+recent+`
-			   AND ($2 = '' OR user_id = $2) AND ($3 = '' OR device = $3) AND ($4 = '' OR tool = $4)
+			   AND ($2 = '' OR user_id = $2) AND ($12 = '' OR client = $12) AND ($3 = '' OR device = $3) AND ($4 = '' OR tool = $4)
 			   AND ($5 = '' OR decision = $5 AND change = '')
 			   AND ($6 = '' OR strpos(lower(tool), lower($6)) > 0 OR strpos(lower(device), lower($6)) > 0)
 			   AND ($11 = '' OR (change = '') = ($11 = 'calls'))
 			   AND ($7::timestamptz IS NULL OR time >= $7 AND time < $8)
 			   AND ($9::bigint = 0 OR seq < $9)
 			 ORDER BY seq DESC LIMIT $10`,
-			tenantID, f.UserID, f.Device, f.Tool, f.Decision, f.Search, from, to, f.Before, PageSize+1, f.Kind)
+			tenantID, f.UserID, f.Device, f.Tool, f.Decision, f.Search, from, to, f.Before, PageSize+1, f.Kind, f.Client)
 		if err != nil {
 			return err
 		}
@@ -100,24 +101,24 @@ func (l *Log) Get(ctx context.Context, tenantID string, seq int64) (r Record, er
 	return r, err
 }
 
-// Choices returns the people, devices and tools in the records of the last 7 days.
+// Choices returns the people, AI clients, devices and tools in the records of the last 7 days.
 func (l *Log) Choices(ctx context.Context, tenantID string) (c Choices, err error) {
 	err = l.store.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
-		// One pass over the records for all three.
+		// One pass over the records for all four.
 		rows, err := tx.Query(ctx, `
 			SELECT kind, value, label FROM (
-				SELECT CASE WHEN grouping(user_id) = 0 THEN 0 WHEN grouping(device) = 0 THEN 1 ELSE 2 END AS kind,
-				       coalesce(user_id, device, tool) AS value,
-				       CASE WHEN grouping(user_id) = 0 THEN coalesce(nullif(max(user_name), ''), user_id) ELSE coalesce(device, tool) END AS label
+				SELECT CASE WHEN grouping(user_id) = 0 THEN 0 WHEN grouping(client) = 0 THEN 1 WHEN grouping(device) = 0 THEN 2 ELSE 3 END AS kind,
+				       coalesce(user_id, client, device, tool) AS value,
+				       CASE WHEN grouping(user_id) = 0 THEN coalesce(nullif(max(user_name), ''), user_id) ELSE coalesce(client, device, tool) END AS label
 				  FROM audit_records WHERE `+recent+`
-				 GROUP BY GROUPING SETS ((user_id), (device), (tool))) c
+				 GROUP BY GROUPING SETS ((user_id), (client), (device), (tool))) c
 			 ORDER BY kind, lower(label), value`, tenantID)
 		if err != nil {
 			return err
 		}
 		var kind int
 		var choice Choice
-		lists := []*[]Choice{&c.Users, &c.Devices, &c.Tools}
+		lists := []*[]Choice{&c.Users, &c.Clients, &c.Devices, &c.Tools}
 		_, err = pgx.ForEachRow(rows, []any{&kind, &choice.Value, &choice.Label}, func() error {
 			if list := lists[kind]; len(*list) == maxChoices {
 				c.Cut = true

@@ -193,7 +193,7 @@ func TestAuditShowsMarkupAsText(t *testing.T) {
 	const bad = `"><script>alert(1)</script><img src=x onerror=alert(2)>`
 	args, _ := json.Marshal(map[string]string{"q": bad})
 	p.add(t, p.alice, audit.Call{UserID: bad, User: bad, Client: bad, Relay: bad, Device: bad, Tool: bad, Args: args, Decision: audit.Denied, Outcome: audit.Failed, Reason: bad})
-	for _, path := range []string{"/audit", "/audit/1", "/audit/1/chain", "/audit?" + url.Values{"q": {bad}, "person": {bad + "2"}, "device": {bad + "2"}, "tool": {bad + "2"}, "day": {bad}, "decision": {bad}, "before": {bad}}.Encode()} {
+	for _, path := range []string{"/audit", "/audit/1", "/audit/1/chain", "/audit?" + url.Values{"q": {bad}, "person": {bad + "2"}, "client": {bad + "2"}, "device": {bad + "2"}, "tool": {bad + "2"}, "day": {bad}, "decision": {bad}, "before": {bad}}.Encode()} {
 		code, page := p.get(t, &p.alice, path)
 		if code != 200 || strings.Contains(page, "<script>alert") || strings.Contains(page, "<img src=x") || !strings.Contains(page, "&lt;script&gt;alert(1)") {
 			t.Errorf("%.40s = %d, or markup got through", path, code)
@@ -239,18 +239,18 @@ func TestAuditRowsSayWhatHappened(t *testing.T) {
 // Every value the filters offer must find its calls, also when a browser changes its line breaks.
 func TestAuditFiltersFindUnusualNames(t *testing.T) {
 	p := newPortal(t)
-	names := []string{" fw ", strings.Repeat("ü", 300), strings.Repeat("😀", 400), `a&b="c"+%20`, "fw\tx", "line\nbreak", "two\r\nlines", "old\rmac"}
+	names := []string{" fw ", strings.Repeat("ü", 300), strings.Repeat("😀", 400), `a&b="c"+%20`, "fw\tx", "line\nbreak", "two\r\nlines", "old\rmac", `<b>"x"</b><script>alert(1)</script>`, "laptop", "Laptop", "laptop 2"}
 	for _, n := range names {
-		p.add(t, p.alice, audit.Call{UserID: n, User: "u", Device: n, Tool: n})
+		p.add(t, p.alice, audit.Call{UserID: n, User: "u", Client: n, Device: n, Tool: n})
 	}
 	_, page := p.get(t, &p.alice, "/audit")
 	offered := regexp.MustCompile(`<option value="([^"]+)"`).FindAllStringSubmatch(page, -1)
-	if len(offered) != 3*len(names)+4 { // and two for the decision, two for calls or changes
+	if len(offered) != 4*len(names)+4 { // and two for the decision, two for calls or changes
 		t.Fatalf("%d values offered", len(offered))
 	}
 	browser := strings.NewReplacer("\r\n", "\r\n", "\r", "\r\n", "\n", "\r\n")
-	for i, m := range offered[:3*len(names)] {
-		field := []string{"person", "device", "tool"}[i/len(names)]
+	for i, m := range offered[:4*len(names)] {
+		field := []string{"person", "client", "device", "tool"}[i/len(names)]
 		if _, page := p.get(t, &p.alice, "/audit?"+url.Values{field: {browser.Replace(html.UnescapeString(m[1]))}}.Encode()); len(calls(page)) != 1 || strings.Contains(page, "left out") || strings.Contains(page, "(no records)") {
 			t.Errorf("%s %.40q finds %d calls", field, m[1], len(calls(page)))
 		}
@@ -294,51 +294,66 @@ func TestMenuMarksThePage(t *testing.T) {
 func TestAuditFilters(t *testing.T) {
 	p := newPortal(t)
 	type row struct {
-		person, device, tool, decision string
-		day                            int // days ago
+		person, client, device, tool, decision string
+		day                                    int // days ago
 	}
 	var rows []row
 	for i := range 48 {
-		rows = append(rows, row{[]string{"ann", "bob"}[i%2], []string{"fw1", "FW2", "switch_1"}[i%3], []string{"list_policies", "show_status"}[i/2%2], []string{audit.Allowed, audit.Denied}[i/4%2], i / 8 % 3})
+		rows = append(rows, row{[]string{"ann", "bob"}[i%2], []string{"laptop", "script"}[i/6%2], []string{"fw1", "FW2", "switch_1"}[i%3], []string{"list_policies", "show_status"}[i/2%2], []string{audit.Allowed, audit.Denied}[i/4%2], i / 8 % 3})
 	}
 	for _, r := range rows {
-		p.add(t, p.alice, audit.Call{UserID: "id-" + r.person, User: r.person, Device: r.device, Tool: r.tool, Decision: r.decision, Outcome: audit.OK})
+		p.add(t, p.alice, audit.Call{UserID: "id-" + r.person, User: r.person, Client: r.client, Device: r.device, Tool: r.tool, Decision: r.decision, Outcome: audit.OK})
 	}
 	noon := time.Now().UTC().Truncate(24 * time.Hour)
 	for d := 1; d < 3; d++ {
 		p.past(t, p.alice, fmt.Sprintf(`UPDATE audit_records SET time = '%s' WHERE (seq - 1) / 8 %% 3 = %d`, noon.AddDate(0, 0, -d).Add(12*time.Hour).Format(time.RFC3339), d))
 	}
-	// Every combination of a value and "no filter" in all six fields.
-	for i := range 160 {
+	// Every combination of a value and "no filter" in these seven fields. Calls or changes has a test of its own.
+	for i := range 320 {
 		pick := func(bit int, v string) string {
 			if i&bit == 0 {
 				return ""
 			}
 			return v
 		}
-		person, device, tool, decision, search := pick(1, "id-ann"), pick(2, "FW2"), pick(4, "show_status"), pick(8, audit.Denied), []string{"", "fw", "LIST_", "h_1", "%"}[i/32]
-		day := pick(16, noon.AddDate(0, 0, -1).Format(dayFormat))
+		person, device, tool, decision, search := pick(1, "id-ann"), pick(2, "FW2"), pick(4, "show_status"), pick(8, audit.Denied), []string{"", "fw", "LIST_", "h_1", "%"}[i/64]
+		day, client := pick(16, noon.AddDate(0, 0, -1).Format(dayFormat)), pick(32, "script")
 		want := []string{}
 		for n, r := range slices.Backward(rows) {
 			s := strings.ToLower(search)
-			if (person == "" || "id-"+r.person == person) && (device == "" || r.device == device) && (tool == "" || r.tool == tool) &&
+			if (person == "" || "id-"+r.person == person) && (client == "" || r.client == client) && (device == "" || r.device == device) && (tool == "" || r.tool == tool) &&
 				(decision == "" || r.decision == decision) && (day == "" || r.day == 1) &&
 				(strings.Contains(strings.ToLower(r.tool), s) || strings.Contains(strings.ToLower(r.device), s)) {
 				want = append(want, fmt.Sprint(n+1))
 			}
 		}
-		q := url.Values{"person": {person}, "device": {device}, "tool": {tool}, "decision": {decision}, "day": {day}, "q": {search}}.Encode()
+		q := url.Values{"person": {person}, "client": {client}, "device": {device}, "tool": {tool}, "decision": {decision}, "day": {day}, "q": {search}}.Encode()
 		code, page := p.get(t, &p.alice, "/audit?"+q)
 		if code != 200 || !slices.Equal(calls(page), want) || (len(want) == 0) != strings.Contains(page, "Nothing matches") {
 			t.Fatalf("%s = %d %v, want %v", q, code, calls(page), want)
 		}
 	}
 	// The form shows what is filtered.
-	_, page := p.get(t, &p.alice, "/audit?person=id-ann&q=fw&decision=denied&device=gone")
-	for _, want := range []string{`value="id-ann" selected>ann<`, `name="q" value="fw"`, `value="denied" selected`, `value="gone" selected>gone (no records)<`} {
+	_, page := p.get(t, &p.alice, "/audit?person=id-ann&client=script&q=fw&decision=denied&device=gone")
+	for _, want := range []string{`value="id-ann" selected>ann<`, `value="script" selected>script<`, `name="q" value="fw"`, `value="denied" selected`, `value="gone" selected>gone (no records)<`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the form lacks %s", want)
 		}
+	}
+	// Sent again, the form asks for the same: each field has the name that the server reads.
+	asked := url.Values{"person": {"id-ann"}, "client": {"script"}, "device": {"FW2"}, "tool": {"show_status"}, "decision": {"denied"}, "kind": {"calls"}, "day": {noon.Format(dayFormat)}, "q": {"fw"}}
+	_, page = p.get(t, &p.alice, "/audit?"+asked.Encode())
+	sent := url.Values{}
+	for _, m := range regexp.MustCompile(`(?s)<select name="([^"]*)".*?</select>`).FindAllStringSubmatch(page, -1) {
+		for _, v := range regexp.MustCompile(`value="([^"]*)" selected`).FindAllStringSubmatch(m[0], -1) {
+			sent.Add(m[1], v[1])
+		}
+	}
+	for _, m := range regexp.MustCompile(`<input type="(?:date|search)" name="([^"]*)" value="([^"]*)"`).FindAllStringSubmatch(page, -1) {
+		sent.Add(m[1], m[2])
+	}
+	if sent.Encode() != asked.Encode() {
+		t.Errorf("the form sends %s, want %s", sent.Encode(), asked.Encode())
 	}
 	// Wrong values: the page works and says what it left out.
 	for query, note := range map[string]string{
@@ -363,17 +378,17 @@ func TestAuditFilters(t *testing.T) {
 func TestAuditPagesKeepTheFilter(t *testing.T) {
 	p := newPortal(t)
 	for i := range 130 {
-		p.add(t, p.alice, audit.Call{UserID: "u", User: "u", Tool: []string{"a", "b"}[i%2]})
+		p.add(t, p.alice, audit.Call{UserID: "u", User: "u", Client: []string{"my laptop", "b"}[i%2], Tool: "a"})
 	}
 	older := regexp.MustCompile(`href="(/audit\?[^"]*before=[^"]*)"`)
-	path, seen := "/audit?tool=a", []string{}
+	path, seen := "/audit?client=my+laptop&tool=a", []string{}
 	for range 5 {
 		_, page := p.get(t, &p.alice, path)
 		if n := len(calls(page)); n > 50 {
 			t.Fatalf("%d calls on one page", n)
 		}
 		seen = append(seen, calls(page)...)
-		if strings.Contains(path, "before") != strings.Contains(page, `href="/audit?tool=a"`) {
+		if strings.Contains(path, "before") != strings.Contains(page, `href="/audit?client=my+laptop&amp;tool=a"`) {
 			t.Errorf("%s: wrong link to the newest calls", path)
 		}
 		m := older.FindStringSubmatch(page)
