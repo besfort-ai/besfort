@@ -42,6 +42,8 @@ type Assets struct {
 // Preload has the fonts that every page needs at once, with the addresses from web/styles/fonts.css.
 var Preload = []string{"/static/fonts/inter-latin.woff2?v=d7bd47e4", "/static/fonts/sora-latin.woff2?v=8302a474"}
 
+// In the header, a name that doesn't fit beside the logo gets a line of its own, and the organization
+// takes the space that is left beside the name.
 templ layout(p Page, user *User) {
 	<!DOCTYPE html>
 	<html lang="en" class="h-full">
@@ -59,22 +61,25 @@ templ layout(p Page, user *User) {
 			<script src={ p.Assets.HTMX } defer></script>
 			<script src={ p.Assets.App } defer></script>
 		</head>
-		<body class="min-h-full bg-paper text-ink antialiased">
+		<body class="min-h-full bg-paper text-ink antialiased break-words">
+			if user != nil {
+				<a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-20 focus:rounded-lg focus:bg-ink focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white">Skip the menu</a>
+			}
 			<header class="border-b border-line border-t-4 border-t-lime bg-white">
-				<div class="mx-auto flex max-w-6xl items-center gap-4 px-6 py-3">
-					<a href="/" class="flex items-center" aria-label="Besfort home">
+				<div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-6 py-3">
+					<a href="/" class="flex shrink-0 items-center" aria-label="Besfort home">
 						<img src="/static/logo.svg" alt="Besfort" width="122" height="32" class="h-8 w-auto"/>
 					</a>
 					if p.Stage != "prod" {
-						<span class="rounded-full bg-amber/20 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-amber-ink" title="Not production. Test data only.">{ p.Stage }</span>
+						<span class="shrink-0 rounded-full bg-amber/20 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-amber-ink" title="Not production. Test data only.">{ p.Stage }</span>
 					}
-					<div class="ml-auto flex items-center gap-3">
+					<div class="flex max-w-full grow items-center justify-end gap-3">
 						if user != nil {
-							<span class="hidden text-sm text-mute sm:inline">{ user.TenantName }</span>
-							<details class="relative">
+							<span class="hidden w-0 min-w-24 flex-1 text-right text-sm break-words text-mute sm:line-clamp-2">{ user.TenantName }</span>
+							<details class="relative min-w-0">
 								<summary class="flex cursor-pointer list-none items-center gap-2 rounded-lg px-2 py-1 hover:bg-paper">
-									<span class="grid size-8 place-items-center rounded-full bg-ink text-sm font-semibold text-white">{ user.Initials() }</span>
-									<span class="text-sm font-medium">{ user.Name }</span>
+									<span class="grid size-8 shrink-0 place-items-center rounded-full bg-ink text-sm font-semibold text-white">{ user.Initials() }</span>
+									<span class="line-clamp-2 min-w-0 text-sm font-medium break-words">{ user.Name }</span>
 								</summary>
 								<div class="absolute right-0 z-10 mt-2 w-64 rounded-xl border border-line bg-white p-3 shadow-lg">
 									<p class="truncate text-sm font-medium">{ user.Email }</p>
@@ -128,7 +133,7 @@ templ layout(p Page, user *User) {
 					</div>
 				</section>
 			}
-			<main class="mx-auto max-w-6xl px-6 py-8">
+			<main id="main" tabindex="-1" class="outline-none mx-auto max-w-6xl px-6 py-8">
 				{ children... }
 			</main>
 		</body>

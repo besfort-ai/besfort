@@ -38,6 +38,15 @@ func TestInactiveMenu(t *testing.T) {
 		return w.Body.String()
 	}
 
+	// The first thing that a keyboard reaches leads past the menu.
+	const skip, target = `<a href="#main" class="sr-only focus:not-sr-only`, `<main id="main" tabindex="-1"`
+	if page := home(token); !strings.Contains(between(page, "<body", "<header"), skip) || !strings.Contains(between(page, "<body", "<header"), ">Skip the menu</a>") || !strings.Contains(page, target) {
+		t.Errorf("nobody can skip the menu with the keyboard: %s", page)
+	}
+	if strings.Contains(home(""), `href="#main"`) {
+		t.Error("the sign-in page has no menu to skip")
+	}
+
 	entries := []config.MenuEntry{{Name: "Example", Text: "One sentence."}, {Name: `<b>x</b><a href="/y">`, Text: `<script>alert(1)</script>`}}
 	page := home(token, entries...)
 	list := between(page, "</nav>", "</header>")
