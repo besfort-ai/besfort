@@ -342,7 +342,7 @@ func relayState(v RelayStatus) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			if v.LastSeen.IsZero() {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "It has the code and is connecting.")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "It has the code and is connecting. If this takes longer than a minute, <a id=\"to-help\" href=\"https://github.com/besfort-ai/besfort/blob/main/docs/problems.md#the-relay-does-not-connect\" class=\"text-ink underline underline-offset-4\">the guide helps</a>.")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -396,7 +396,7 @@ func relayState(v RelayStatus) templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 36, "</time> UTC. It connects again by itself when it runs and reaches Besfort.")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 36, "</time> UTC. It connects again by itself when it runs and reaches Besfort. If it does not, <a id=\"to-help\" href=\"https://github.com/besfort-ai/besfort/blob/main/docs/problems.md#the-relay-does-not-connect\" class=\"text-ink underline underline-offset-4\">the guide helps</a>.")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}

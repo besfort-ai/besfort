@@ -112,13 +112,13 @@ templ relayState(v RelayStatus) {
 			</div>
 			<p class="mt-2 text-sm text-mute">
 				if v.LastSeen.IsZero() {
-					It has the code and is connecting.
+					It has the code and is connecting. If this takes longer than a minute, <a id="to-help" href="https://github.com/besfort-ai/besfort/blob/main/docs/problems.md#the-relay-does-not-connect" class="text-ink underline underline-offset-4">the guide helps</a>.
 				} else {
 					Version { v.Version }.
 					if v.Comes {
 						It has no connection to Besfort right now, for example because Besfort was just updated. It usually comes back in less than a minute.
 					} else if !v.Connected {
-						Last seen on <time datetime={ v.LastSeen.Format(time.RFC3339) }>{ v.LastSeen.Format("2 January at 15:04") }</time> UTC. It connects again by itself when it runs and reaches Besfort.
+						Last seen on <time datetime={ v.LastSeen.Format(time.RFC3339) }>{ v.LastSeen.Format("2 January at 15:04") }</time> UTC. It connects again by itself when it runs and reaches Besfort. If it does not, <a id="to-help" href="https://github.com/besfort-ai/besfort/blob/main/docs/problems.md#the-relay-does-not-connect" class="text-ink underline underline-offset-4">the guide helps</a>.
 					}
 				}
 			</p>

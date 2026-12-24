@@ -12,6 +12,9 @@ import (
 	"github.com/besfort-ai/besfort/web/views"
 )
 
+// noClient is the title when an AI client asks in a way that Besfort does not accept.
+const noClient = "This AI client can't connect"
+
 // ConnectClients lets AI clients in through o. Without it this server has no address for them.
 // Call WithAIAccess before.
 func (s *Server) ConnectClients(o *oauth.Server) {
@@ -108,7 +111,7 @@ func (s *Server) connectAnswer(w http.ResponseWriter, r *http.Request) {
 func (s *Server) connectProblem(w http.ResponseWriter, r *http.Request, err error) {
 	if refused, ok := errors.AsType[*oauth.Refused](err); ok {
 		s.log.WarnContext(r.Context(), "AI client refused", "reason", refused.Name)
-		s.problem(w, r, http.StatusBadRequest, "This AI client can't connect", refused.Reason)
+		s.problem(w, r, http.StatusBadRequest, noClient, refused.Reason)
 		return
 	}
 	s.log.ErrorContext(r.Context(), "connecting an AI client failed", "err", err)

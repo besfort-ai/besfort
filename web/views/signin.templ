@@ -8,6 +8,7 @@ templ SignIn(p Page, options []SignInOption, next, problem string) {
 			<p class="mt-2 text-sm text-mute">Use your work account.</p>
 			if problem != "" {
 				<p role="alert" class="mt-5 rounded-lg border border-red/30 bg-red/5 px-3 py-2 text-sm text-red">{ problem }</p>
+				@problemGuide()
 			}
 			<div class="mt-6 space-y-3">
 				for _, o := range options {
