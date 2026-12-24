@@ -55,7 +55,7 @@ server can ask and read. They can't change your devices through it, and the keys
 
 This is an early version. It supports **FortiGate**, made for FortiOS 7.4 and tested on 7.4.14.
 Other versions are untested. It was tried with Claude Code and a real FortiGate.
-[Which other AI clients can connect](docs/ai-clients.md#for-the-person-who-runs-the-server).
+[Which other AI clients can connect](docs/ai-clients.md).
 
 ## Try it
 
