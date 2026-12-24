@@ -2,7 +2,12 @@ package server
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"html"
 	"net/http"
+	"net/url"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -125,5 +130,135 @@ func TestDevicesPage(t *testing.T) {
 	p.past(t, p.alice, `ALTER TABLE relays RENAME TO relays_gone`)
 	if status, page := p.get(t, &bob, "/devices"); status != http.StatusServiceUnavailable || !strings.Contains(page, "cannot reach the list of relays") {
 		t.Errorf("without the list of relays: %d %s", status, page)
+	}
+}
+
+// With many devices there is a search, those that can't be read come first, and the rest is by kind.
+func TestManyDevices(t *testing.T) {
+	p := newPortal(t)
+	p.startRelays(t)
+	id, key, err := link.Enroll(t.Context(), p.url, link.Network{}, p.code(t, p.alice), "office")
+	if err != nil {
+		t.Fatal(err)
+	}
+	since := time.Date(2026, 12, 3, 4, 5, 6, 0, time.UTC)
+	var list []link.Device
+	for i := range link.MaxDevices {
+		d := link.Device{Name: fmt.Sprintf("Site-%03d", link.MaxDevices-i), Type: "Switch", Address: fmt.Sprintf("10.0.%d.%d", i/250, i%250+1), Version: fmt.Sprintf("v%d", i), Reachable: true, Since: since}
+		if i%5 == 0 {
+			d.Type = "FortiGate"
+		}
+		if i == 7 || i == 10 {
+			d.Reachable, d.Problem = false, "it does not answer"
+		}
+		list = append(list, d)
+	}
+	connect := func(list []link.Device) (stop func()) {
+		r := &link.Relay{Server: p.url, ID: id, Key: key, Version: "v1", Tools: []link.Tool{{Name: "review_firewall", Access: link.ReadOnly, InputSchema: json.RawMessage(`{"type":"object"}`)}},
+			Run: func(context.Context, link.Call) link.Result { return link.Result{} }, Devices: func(context.Context) []link.Device { return list }}
+		ctx, cancel := context.WithCancel(t.Context())
+		go func() { _ = r.Connect(ctx) }()
+		return cancel
+	}
+	names := regexp.MustCompile(`<h[23] class="font-medium break-words">([^<]*)<`)
+	shows := func(path, want string) (page string, found []string) {
+		t.Helper()
+		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+			if _, page = p.get(t, &p.alice, path); strings.Contains(page, want) {
+				for _, m := range names.FindAllStringSubmatch(page, -1) {
+					found = append(found, m[1])
+				}
+				return page, found
+			}
+		}
+		t.Fatalf("%s lacks %q: %.3000s", path, want, page)
+		return "", nil
+	}
+
+	stop := connect(list)
+	page, found := shows("/devices", "500 devices, 2 of them can&#39;t be read")
+	if len(found) != link.MaxDevices || !slices.Equal(found[:4], []string{"Site-490", "Site-493", "Site-005", "Site-010"}) || found[len(found)-1] != "Site-499" {
+		t.Errorf("%d devices, not in this order: %v", len(found), found)
+	}
+	var at []int
+	for _, title := range []string{">Can&#39;t be read <", ">FortiGate <", ">Switch <"} {
+		at = append(at, strings.Index(page, title))
+	}
+	if !slices.IsSorted(at) || at[0] < 0 {
+		t.Errorf("the groups are at %v", at)
+	}
+	// The button of a device has an id of its own, the same after a search: a click must not lose its place.
+	buttons := map[string]bool{}
+	for _, m := range regexp.MustCompile(`id="(review-\d+)"`).FindAllStringSubmatch(page, -1) {
+		buttons[m[1]] = true
+	}
+	if n := strings.Count(page, `id="review-`); n != 99 || len(buttons) != 99 {
+		t.Errorf("%d buttons with %d ids, want 99", n, len(buttons))
+	}
+	if page, _ := shows("/devices?q=site-015", "1 of 500 devices"); strings.Count(page, `id="review-`) != 1 || !strings.Contains(page, `id="review-486"`) {
+		t.Error("after a search the button has another id")
+	}
+	for search, want := range map[string]struct {
+		text  string
+		found []string
+	}{
+		" SITE-49 ":      {"10 of 500 devices, 2 of these can&#39;t be read", []string{"Site-490", "Site-493", "Site-495", "Site-491", "Site-492", "Site-494", "Site-496", "Site-497", "Site-498", "Site-499"}},
+		"site-01":        {"10 of 500 devices, all of these answer", []string{"Site-010", "Site-015", "Site-011", "Site-012", "Site-013", "Site-014", "Site-016", "Site-017", "Site-018", "Site-019"}},
+		"10.0.1.250":     {"1 of 500 devices, all of these answer", []string{"Site-001"}},
+		"V499":           {"1 of 500 devices, all of these answer", []string{"Site-001"}},
+		"FORTI":          {"100 of 500 devices, 1 of these can&#39;t be read", nil},
+		"switch at":      {"None of the 500 devices has &#34;switch at&#34;", nil}, // no word of the page counts
+		`a\"b`:           {`None of the 500 devices has &#34;a\&#34;b&#34;`, nil},
+		"<b>no such</b>": {"None of the 500 devices has &#34;&lt;b&gt;no such&lt;/b&gt;&#34;", nil},
+	} {
+		page, found := shows("/devices?"+url.Values{"q": {search}}.Encode(), want.text)
+		if want.found == nil && search == "FORTI" {
+			want.found = found // only their number counts
+		}
+		if value := `name="q" value="` + html.EscapeString(strings.TrimSpace(search)) + `"`; !slices.Equal(found, want.found) || !strings.Contains(page, `>Show all<`) || !strings.Contains(page, value) {
+			t.Errorf("%q finds %v, want %v", search, found, want.found)
+		}
+		// The open page keeps its search.
+		again := html.UnescapeString(regexp.MustCompile(`hx-get="([^"]*)"`).FindStringSubmatch(page)[1])
+		if status, _ := p.get(t, &p.alice, again, "HX-Request"); status != http.StatusNoContent {
+			t.Errorf("nothing has changed after the search for %q, and the open page gets %d", search, status)
+		}
+	}
+
+	// An open page keeps its search while the relay is away for a moment, or has few devices. What it asks
+	// for next is always what the last answer said.
+	next := func(page string) string {
+		return html.UnescapeString(regexp.MustCompile(`hx-get="([^"]*)"`).FindStringSubmatch(page)[1])
+	}
+	const many = " data-many "
+	open, _ := shows("/devices?q=site-01", "10 of 500 devices")
+	if !strings.Contains(open, many) {
+		t.Error("the page does not show the search field")
+	}
+	// The field shows only through this style, beside a list with that mark. It stands in front of the list and
+	// not in it, or what somebody types would be gone at the next update.
+	group, form, list0 := strings.Index(open, `<div class="group">`), strings.Index(open, `<form method="get" action="/devices"`), strings.Index(open, `<section id="devices"`)
+	if group < 0 || form < group || list0 < form || !regexp.MustCompile(`^<form [^>]*class="[^"]*group-has-\[\[data-many\]\]:flex[ "]`).MatchString(open[form:]) || strings.Contains(open[group:list0], "</div></div>") {
+		t.Errorf("the search field is not where it can show and stay: %d %d %d", group, form, list0)
+	}
+	if css, err := os.ReadFile("../../web/static/app.css"); err != nil || !strings.Contains(string(css), `:has([data-many])`) {
+		t.Errorf("the style that shows the search field is missing: %v", err)
+	}
+	stop()
+	open, _ = shows(next(open), "has no connection to Besfort")
+	if strings.Contains(open, many) {
+		t.Error("there is a search field without devices")
+	}
+	// Few devices stay as the relay lists them.
+	stop = connect(list[:10])
+	open, found = shows(next(open), "Site-500")
+	if len(found) != 10 || found[0] != "Site-500" || found[7] != "Site-493" || strings.Contains(open, many) {
+		t.Errorf("ten devices: %v", found)
+	}
+	stop()
+	open, _ = shows(next(open), "has no connection to Besfort")
+	defer connect(list[:11])()
+	if open, found = shows(next(open), "None of the 11 devices"); len(found) != 0 || !strings.Contains(open, many) || !strings.Contains(open, "&#34;site-01&#34;") {
+		t.Errorf("the search is gone after that: %v", found)
 	}
 }

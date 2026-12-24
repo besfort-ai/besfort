@@ -26,10 +26,12 @@ func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
 			v.Away = st.Relay.Name
 		}
 	}
-	for _, d := range list {
-		v.List = append(v.List, views.Device{Name: d.Name, Type: d.Type, Address: d.Address, Version: d.Version, Reachable: d.Reachable, Since: d.Since.UTC(), Problem: d.Problem, Note: d.Note,
+	var all []views.Device
+	for i, d := range list {
+		all = append(all, views.Device{Number: i + 1, Name: d.Name, Type: d.Type, Address: d.Address, Version: d.Version, Reachable: d.Reachable, Since: d.Since.UTC(), Problem: d.Problem, Note: d.Note,
 			Review: d.Reachable && s.ai != nil && s.ai.Offers(u.TenantID, reviewTool[d.Type])})
 	}
+	v.Show(all, r.URL.Query().Get("q"))
 	v.State = fmt.Sprintf("%.8x", sha256.Sum256(fmt.Append(nil, v)))
 	if r.Header.Get("HX-Request") == "true" && r.URL.Query().Get("state") == v.State {
 		w.WriteHeader(http.StatusNoContent) // the open page stays as it is, with what somebody marked in it
