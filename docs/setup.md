@@ -161,6 +161,21 @@ What to do about a line, [When something does not work](problems.md) says.
 
 It looks for backups in this folder only. Whether the client secret is still good, only a sign-in shows.
 
+**With a monitoring tool**, such as Uptime Kuma: let it open `https://<your address>/readyz`, without a sign-in.
+
+| Answer | What it means |
+|---|---|
+| 200 | Besfort runs and reaches its database |
+| 503 | It can't reach its database, or it is starting. The start waits until the database and your sign-in service, Microsoft or Google, answer |
+| 502 | Besfort itself does not run |
+| no answer | The server, its web server, the network or the certificate has a problem |
+
+Nobody learns a version, a name or an address of yours there. Once a minute is often enough. An update makes it fail for a moment,
+so let the tool warn you after two or three misses. [The address does not open](problems.md#the-address-does-not-open) says
+what to do then.
+
+This address does not notice a relay that is away, an old backup or a client secret that ran out. For the relay and the backup, let `./healthy.sh` run once a day.
+
 ## Good to know
 
 You can read this later. The start works without it.

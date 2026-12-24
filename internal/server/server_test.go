@@ -3,9 +3,11 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"html"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -206,10 +208,34 @@ func TestHealthAndHeaders(t *testing.T) {
 		t.Error("nosniff missing")
 	}
 
-	st.down = true
-	r, _ = http.Get(ts.URL + "/readyz")
-	if r.StatusCode != http.StatusServiceUnavailable {
-		t.Fatalf("readyz with the database down = %d", r.StatusCode)
+	// Everybody can ask this, a monitoring tool too. So it says only whether Besfort is ready.
+	wantHeaders := []string{"Content-Length", "Content-Security-Policy", "Content-Type", "Cross-Origin-Opener-Policy", "Cross-Origin-Resource-Policy",
+		"Date", "Permissions-Policy", "Referrer-Policy", "X-Content-Type-Options"}
+	for _, x := range []struct {
+		down bool
+		code int
+		text string
+	}{{false, 200, "ready\n"}, {true, 503, "database not reachable\n"}} {
+		st.down = x.down
+		r, err := http.Get(ts.URL + "/readyz")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := body(t, r); r.StatusCode != x.code || got != x.text {
+			t.Errorf("readyz, database down %v: %d %q", x.down, r.StatusCode, got)
+		}
+		// The headers are those of every page. A new one has to be looked at first.
+		names := slices.Sorted(maps.Keys(r.Header))
+		if head := fmt.Sprint(r.Header); strings.Contains(head, "test") || !slices.Equal(names, wantHeaders) {
+			t.Errorf("readyz says more than that: %s", head)
+		}
+		h, err := http.Head(ts.URL + "/readyz")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _ = h.Body.Close(); h.StatusCode != x.code {
+			t.Errorf("readyz for a tool that asks with HEAD, database down %v: %d", x.down, h.StatusCode)
+		}
 	}
 }
 
