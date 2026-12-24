@@ -254,7 +254,7 @@ func TestNoChangeWithoutARecord(t *testing.T) {
 	if err := s.gate.Pause(t.Context(), s.users[s.globex]); err != nil {
 		t.Fatal(err)
 	}
-	code, err := s.hub.NewCode(t.Context(), s.users[s.globex])
+	code, err := newCode(t, s.hub, s.st, s.users[s.globex])
 	if err != nil {
 		t.Fatal(err)
 	}

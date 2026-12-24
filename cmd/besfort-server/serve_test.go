@@ -488,7 +488,7 @@ func TestStopWritesDownThatRelaysAreGone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	code, err := hub.NewCode(t.Context(), u)
+	code, err := newCode(t, hub, st, u)
 	if err != nil {
 		t.Fatal(err)
 	}

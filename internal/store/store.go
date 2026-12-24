@@ -218,6 +218,66 @@ func (s *Store) RevokeSession(ctx context.Context, token string) error {
 	return err
 }
 
+// SignIn is one browser in which a person is signed in.
+type SignIn struct {
+	Since, Until time.Time
+	This         bool // the one that asks
+}
+
+// SignIns returns where u is signed in now, the newest first. token is the cookie of the one that asks.
+func (s *Store) SignIns(ctx context.Context, u User, token string) ([]SignIn, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT created_at, expires_at, token_hash = $3 FROM sessions
+		 WHERE tenant_id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > $4
+		 ORDER BY created_at DESC, token_hash`, u.TenantID, u.ID, hash(token), s.now())
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[SignIn])
+}
+
+// EndSignIns signs u out everywhere, except where the cookie is keep. Codes for a relay that u asked
+// for end too, because nobody knows in which browser that was. It returns how many sign-ins ended.
+func (s *Store) EndSignIns(ctx context.Context, u User, keep string) (ended int64, err error) {
+	err = s.InTenant(ctx, u.TenantID, func(tx pgx.Tx) error {
+		ended, _, err = EndSignIns(ctx, tx, u.TenantID, u.ID, keep)
+		return err
+	})
+	return ended, err
+}
+
+// EndSignIns is the same in a transaction that InTenant began. An empty keep keeps none. It also returns
+// how many codes ended. Neither number counts what had run out before.
+func EndSignIns(ctx context.Context, tx pgx.Tx, tenantID, userID, keep string) (ended, codes int64, err error) {
+	// First the sign-ins and then the codes: a code is only written while StillSignedIn holds the sign-in
+	// that asked for it. So it is either there by now, or it is never written.
+	err = tx.QueryRow(ctx, `
+		WITH done AS (UPDATE sessions SET revoked_at = now()
+		 WHERE tenant_id = $1 AND user_id = $2 AND token_hash <> $3 AND revoked_at IS NULL RETURNING expires_at)
+		SELECT count(*) FILTER (WHERE expires_at > now()) FROM done`, tenantID, userID, hash(keep)).Scan(&ended)
+	if err != nil {
+		return 0, 0, err
+	}
+	err = tx.QueryRow(ctx, `
+		WITH done AS (DELETE FROM relay_codes WHERE user_id = $1 RETURNING expires_at)
+		SELECT count(*) FILTER (WHERE expires_at > now()) FROM done`, userID).Scan(&codes)
+	return ended, codes, err
+}
+
+// StillSignedIn returns ErrNotFound when the sign-in of u with this cookie has ended. Otherwise nobody
+// can end it until tx ends. Only one asks at a time: with a shared lock, a browser that asks all the time
+// could keep the one who ends its sign-in waiting forever.
+func StillSignedIn(ctx context.Context, tx pgx.Tx, u User, token string) error {
+	var is bool
+	err := tx.QueryRow(ctx, `
+		SELECT true FROM sessions WHERE token_hash = $1 AND tenant_id = $2 AND user_id = $3 AND revoked_at IS NULL AND expires_at > now()
+		   FOR NO KEY UPDATE`, hash(token), u.TenantID, u.ID).Scan(&is)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	return err
+}
+
 // DeleteOldSessions deletes the sessions that sign nobody in any more, and returns how many.
 func (s *Store) DeleteOldSessions(ctx context.Context) (int64, error) {
 	done, err := s.pool.Exec(ctx, `DELETE FROM sessions WHERE expires_at <= $1 OR revoked_at IS NOT NULL`, s.now())

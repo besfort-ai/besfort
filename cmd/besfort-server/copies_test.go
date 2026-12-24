@@ -16,6 +16,7 @@ import (
 
 	"github.com/besfort-ai/besfort/internal/auth"
 	"github.com/besfort-ai/besfort/internal/dbtest"
+	"github.com/besfort-ai/besfort/internal/relays"
 	"github.com/besfort-ai/besfort/internal/store"
 )
 
@@ -46,7 +47,7 @@ func TestTheRelayMovesToTheNewCopy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	code, err := first.hub.NewCode(t.Context(), u)
+	code, err := newCode(t, first.hub, store.New(first.pool), u)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,4 +90,14 @@ func TestTheRelayMovesToTheNewCopy(t *testing.T) {
 	}
 
 	has(ready())
+}
+
+// newCode asks for a code in a browser of its own.
+func newCode(t *testing.T, hub *relays.Hub, st *store.Store, u store.User) (string, error) {
+	t.Helper()
+	token, _, err := st.CreateSession(t.Context(), u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return hub.NewCode(t.Context(), u, token)
 }

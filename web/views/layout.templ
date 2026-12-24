@@ -84,7 +84,8 @@ templ layout(p Page, user *User) {
 								<div class="absolute right-0 z-10 mt-2 w-64 rounded-xl border border-line bg-white p-3 shadow-lg">
 									<p class="truncate text-sm font-medium">{ user.Email }</p>
 									<p class="mt-0.5 text-xs text-mute">{ user.RoleLabel() } at { user.TenantName }</p>
-									<form method="post" action="/signout" class="mt-3">
+									<a href="/sign-ins" class="mt-3 block rounded-lg border border-line px-3 py-2 text-sm hover:border-ink">Your sign-ins</a>
+									<form method="post" action="/signout" class="mt-2">
 										<button type="submit" class="w-full rounded-lg border border-line px-3 py-2 text-left text-sm hover:border-ink">Sign out</button>
 									</form>
 								</div>

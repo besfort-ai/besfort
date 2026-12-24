@@ -405,3 +405,25 @@ func TestTheStartPageSaysWhatComesNext(t *testing.T) {
 		t.Errorf("the start page while the relay is on its way: %s", page)
 	}
 }
+
+// tooLate is Relays for somebody whose sign-in ends just before they get a code.
+type tooLate struct{ Relays }
+
+func (tooLate) NewCode(context.Context, store.User, string) (string, error) {
+	return "", store.ErrNotFound
+}
+
+func TestNoCodeWithoutASignInLeadsToTheSignIn(t *testing.T) {
+	p := newPortal(t)
+	p.startRelays(t)
+	p.srv.WithRelays(tooLate{p.srv.relays})
+	req, _ := http.NewRequest("POST", p.url+"/relay/code", nil)
+	req.AddCookie(p.cookies[p.alice.ID])
+	r, err := client(t, false).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page, to := body(t, r), r.Header.Get("Location"); r.StatusCode != http.StatusSeeOther || to != "/signin?next=%2Frelay" || strings.Contains(page, "connect-line") {
+		t.Errorf("%d to %q: %s", r.StatusCode, to, page)
+	}
+}

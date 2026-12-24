@@ -72,6 +72,7 @@ const (
 	RoleChanged       = "role_changed"
 	PersonRemoved     = "person_removed"
 	PersonRestored    = "person_restored"
+	SignedOut         = "person_signed_out"
 	ClientRemoved     = "client_removed"
 	ClientLimits      = "client_limits_changed"
 	RelayConnected    = "relay_connected"

@@ -66,6 +66,15 @@ templ UsersPage(p Page, u User, v Users) {
 							} else {
 								@userButton(one.url("role"), "admin", "Make admin", one.Name)
 							}
+							if !one.You {
+								<details class="max-w-xs">
+									<summary class="cursor-pointer rounded-xl border border-line px-4 py-2 text-sm font-medium hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Sign out<span class="sr-only">{ " " + one.Name }</span></summary>
+									<p class="mt-3 text-sm wrap-anywhere text-mute">For a lost computer: { one.Name } is signed out in every browser and can sign in again at once. AI clients stay connected. They end only with "Remove", or on the page "AI clients".</p>
+									<div class="mt-3">
+										@userButton(one.url("signout"), "", "Yes, sign out", one.Name)
+									</div>
+								</details>
+							}
 							<details class="max-w-xs">
 								<summary class="cursor-pointer rounded-xl border border-line px-4 py-2 text-sm font-medium hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Remove<span class="sr-only">{ " " + one.Name }</span></summary>
 								<p class="mt-3 text-sm wrap-anywhere text-mute">All sessions, AI clients and running calls end at once. { one.Name } cannot sign in again until an admin lets them.</p>

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/besfort-ai/relay/pkg/link"
 	"github.com/jackc/pgx/v5"
@@ -98,7 +99,12 @@ func TestRolesAndRemoval(t *testing.T) {
 		{func() error { return f.people.SetRole(ctx, ann, bob.ID, viewer) }, nil, []string{"ann admin", "bob viewer"}, ""}, // as before
 		{func() error { return f.people.SetRole(ctx, ann, bob.ID, admin) }, nil, []string{"ann admin", "bob admin"}, "role_changed viewer admin"},
 		{func() error { return f.people.SetRole(ctx, ann, bob.ID, viewer) }, nil, []string{"ann admin", "bob viewer"}, "role_changed admin viewer"},
+		{func() error { return f.people.SignOut(ctx, bob, ann.ID) }, people.ErrNotAdmin, []string{"ann admin", "bob viewer"}, ""},
+		{func() error { return f.people.SignOut(ctx, eve, bob.ID) }, people.ErrNoPerson, []string{"ann admin", "bob viewer"}, ""},
+		{func() error { return f.people.SignOut(ctx, ann, bob.ID) }, nil, []string{"ann admin", "bob viewer"}, "person_signed_out  "},
+		{func() error { return f.people.SignOut(ctx, ann, bob.ID) }, nil, []string{"ann admin", "bob viewer"}, ""}, // signed in nowhere
 		{func() error { return f.people.Remove(ctx, ann, bob.ID) }, nil, []string{"ann admin", "-bob viewer"}, "person_removed  "},
+		{func() error { return f.people.SignOut(ctx, ann, bob.ID) }, people.ErrNoPerson, []string{"ann admin", "-bob viewer"}, ""},
 		{func() error { return f.people.Remove(ctx, ann, bob.ID) }, nil, []string{"ann admin", "-bob viewer"}, ""},
 		{func() error { return f.people.SetRole(ctx, ann, bob.ID, admin) }, people.ErrNoPerson, []string{"ann admin", "-bob viewer"}, ""},
 	} {
@@ -250,6 +256,83 @@ func TestTheCodeOfAFormerAdmin(t *testing.T) {
 		t.Fatal(err)
 	}
 	ann, bob := f.signIn(t, "acme", "ann"), f.signIn(t, "acme", "bob")
+	// Whoever is signed out everywhere may have lost a computer, and with it a code that still waits.
+	for i, end := range []func() error{
+		func() error { _, err := f.st.EndSignIns(t.Context(), ann, "this one"); return err },
+		func() error { return f.people.SignOut(t.Context(), bob, ann.ID) },
+	} {
+		if err := f.people.SetRole(t.Context(), ann, bob.ID, store.Admin); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := newCode(t, hub, f.st, ann); err != nil {
+			t.Fatal(err)
+		}
+		if err := end(); err != nil {
+			t.Fatal(err)
+		}
+		if s, err := hub.Status(t.Context(), ann.TenantID); err != nil || !s.CodeUntil.IsZero() {
+			t.Errorf("sign-out %d: the code from before still waits: %+v %v", i, s, err)
+		}
+		// The code of a colleague stays.
+		if _, err := newCode(t, hub, f.st, bob); err != nil {
+			t.Fatal(err)
+		}
+		if err := end(); err != nil {
+			t.Fatal(err)
+		}
+		if s, err := hub.Status(t.Context(), ann.TenantID); err != nil || s.CodeUntil.IsZero() {
+			t.Errorf("sign-out %d: the code of somebody else is gone: %+v %v", i, s, err)
+		}
+	}
+	// A code that waits alone, because ann signed out herself, is a change with a record too.
+	token, _, err := f.st.CreateSession(t.Context(), ann)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := hub.NewCode(t.Context(), ann, token); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.RevokeSession(t.Context(), token); err != nil {
+		t.Fatal(err)
+	}
+	for i, more := range []int{1, 0} { // the second time there is nothing to end
+		before := len(f.changes(t, ann.TenantID))
+		if err := f.people.SignOut(t.Context(), bob, ann.ID); err != nil {
+			t.Fatal(err)
+		}
+		if n := len(f.changes(t, ann.TenantID)) - before; n != more {
+			t.Errorf("sign-out %d with only a code: %d records, want %d", i, n, more)
+		}
+	}
+	if _, err := hub.NewCode(t.Context(), ann, token); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("a code after the sign-out: %v", err)
+	}
+	// A code that ran out unused is nothing to end either.
+	if token, _, err = f.st.CreateSession(t.Context(), ann); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := hub.NewCode(t.Context(), ann, token); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.RevokeSession(t.Context(), token); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.InTenant(t.Context(), ann.TenantID, func(tx pgx.Tx) error {
+		done, err := tx.Exec(t.Context(), `UPDATE relay_codes SET expires_at = now() - interval '1 second'`)
+		if err == nil && done.RowsAffected() != 1 {
+			t.Errorf("%d codes ran out, want 1", done.RowsAffected())
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	before := len(f.changes(t, ann.TenantID))
+	if err := f.people.SignOut(t.Context(), bob, ann.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(f.changes(t, ann.TenantID)) - before; n != 0 {
+		t.Errorf("a sign-out with only a code that ran out left %d records", n)
+	}
 	for _, end := range []func() error{
 		func() error { return f.people.SetRole(t.Context(), ann, bob.ID, store.Viewer) },
 		func() error { return f.people.Remove(t.Context(), ann, bob.ID) },
@@ -257,7 +340,7 @@ func TestTheCodeOfAFormerAdmin(t *testing.T) {
 		if err := f.people.SetRole(t.Context(), ann, bob.ID, store.Admin); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := hub.NewCode(t.Context(), bob); err != nil {
+		if _, err := newCode(t, hub, f.st, bob); err != nil {
 			t.Fatal(err)
 		}
 		if err := end(); err != nil {
@@ -266,7 +349,7 @@ func TestTheCodeOfAFormerAdmin(t *testing.T) {
 		if s, err := hub.Status(t.Context(), ann.TenantID); err != nil || !s.CodeUntil.IsZero() {
 			t.Errorf("the code from before still waits: %+v %v", s, err)
 		}
-		late, err := hub.NewCode(t.Context(), bob)
+		late, err := newCode(t, hub, f.st, bob)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -274,4 +357,68 @@ func TestTheCodeOfAFormerAdmin(t *testing.T) {
 			t.Errorf("a relay got in with the code of %v: %q %v", f.now(t, ann.TenantID), id, err)
 		}
 	}
+}
+
+// A lost computer keeps asking for codes while its sign-in ends. None of them may be left, or it could
+// connect a relay of its own afterwards.
+func TestNoCodeOutlivesTheSignIn(t *testing.T) {
+	f := setup(t)
+	hub, err := relays.New(t.Context(), f.st, f.trail, "http://localhost", slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ann, bob := f.signIn(t, "acme", "ann"), f.signIn(t, "acme", "bob")
+	if err := f.people.SetRole(t.Context(), ann, bob.ID, store.Admin); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second) // or a code that is always given out would let this run forever
+	defer cancel()
+	for round := range 12 {
+		lost, _, err := f.st.CreateSession(t.Context(), ann)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var some, all sync.WaitGroup
+		some.Add(4)
+		for range 4 {
+			all.Go(func() {
+				var first sync.Once
+				defer first.Do(some.Done)
+				for {
+					_, err := hub.NewCode(ctx, ann, lost)
+					if errors.Is(err, store.ErrNotFound) {
+						return
+					}
+					if err != nil {
+						t.Error(err)
+						return
+					}
+					first.Do(some.Done)
+				}
+			})
+		}
+		some.Wait() // each has a code by now, and goes on
+		if round%2 == 0 {
+			_, err = f.st.EndSignIns(t.Context(), ann, "this one")
+		} else {
+			err = f.people.SignOut(t.Context(), bob, ann.ID)
+		}
+		if err != nil {
+			t.Error(err)
+		}
+		all.Wait()
+		if s, err := hub.Status(t.Context(), ann.TenantID); err != nil || !s.CodeUntil.IsZero() {
+			t.Fatalf("round %d: a code waits after the sign-out: %+v %v", round, s, err)
+		}
+	}
+}
+
+// newCode asks for a code in a browser of its own.
+func newCode(t *testing.T, hub *relays.Hub, st *store.Store, u store.User) (string, error) {
+	t.Helper()
+	token, _, err := st.CreateSession(t.Context(), u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return hub.NewCode(t.Context(), u, token)
 }
