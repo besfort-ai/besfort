@@ -42,4 +42,6 @@ export BESFORT_TEST_DATABASE_URL='postgres://besfort_app:test@localhost:5432/bes
 make check
 ```
 
-Without that variable they are skipped. Pull requests always run them.
+Without that variable they are skipped, and `make check` says so in its last line. With
+`BESFORT_TEST_NEEDS_DB=1` they fail instead, for a computer that should always have a
+database. Pull requests always run them.

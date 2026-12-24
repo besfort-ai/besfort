@@ -63,6 +63,18 @@ func open(t *testing.T, dsn, role string) *pgxpool.Pool {
 	return pool
 }
 
+// without ends a test that has no database. A skipped test looks like a passed one, so whoever sets up a
+// computer for the tests can say with BESFORT_TEST_NEEDS_DB=1 that there has to be one.
+func without(t testing.TB) {
+	t.Helper()
+	const why = "BESFORT_TEST_DATABASE_URL is not set, so this test has no database (see CONTRIBUTING.md)"
+	if os.Getenv("BESFORT_TEST_NEEDS_DB") != "" {
+		t.Fatal(why)
+	} else {
+		t.Skip(why)
+	}
+}
+
 // Schema creates an empty schema for one test and returns its name and an address that uses it.
 // The name is random, so test runs at the same time don't disturb each other. The schema is
 // removed after the test, also when the test fails.
@@ -72,7 +84,7 @@ func Schema(t *testing.T) (address, name string) {
 	t.Helper()
 	dsn := os.Getenv("BESFORT_TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("BESFORT_TEST_DATABASE_URL not set; database tests skipped")
+		without(t)
 	}
 	u, err := url.Parse(dsn)
 	if err != nil || u.Scheme != "postgres" && u.Scheme != "postgresql" {

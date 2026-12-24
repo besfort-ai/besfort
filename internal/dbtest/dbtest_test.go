@@ -25,3 +25,23 @@ func TestEachSchemaIsItsOwnAndIsRemoved(t *testing.T) {
 		t.Error("a schema is still there after its test")
 	}
 }
+
+// result is a test that only notes how it ended.
+type result struct {
+	testing.TB
+	skipped, failed bool
+}
+
+func (r *result) Helper()      {}
+func (r *result) Skip(...any)  { r.skipped = true }
+func (r *result) Fatal(...any) { r.failed = true }
+
+func TestWithoutADatabase(t *testing.T) {
+	for set, fails := range map[string]bool{"": false, "1": true} {
+		t.Setenv("BESFORT_TEST_NEEDS_DB", set)
+		var r result
+		if without(&r); r.failed != fails || r.skipped == fails {
+			t.Errorf("BESFORT_TEST_NEEDS_DB=%q: %+v", set, r)
+		}
+	}
+}
