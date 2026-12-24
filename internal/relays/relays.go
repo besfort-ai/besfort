@@ -269,11 +269,16 @@ func (h *Hub) connected(ctx context.Context, c *link.Conn) {
 		before.Close()
 	}
 	defer func() {
-		h.mu.Lock()
-		if o := h.open[tenantID]; o != nil && o.Conn == c {
-			delete(h.open, tenantID)
-		}
-		h.mu.Unlock()
+		// Last, after the end is written down. Until then a call hears that the connection ended. The
+		// other way round it would find no relay here but one in the database, like after an update.
+		defer func() {
+			h.mu.Lock()
+			if o := h.open[tenantID]; o != nil && o.Conn == c {
+				delete(h.open, tenantID)
+			}
+			h.mu.Unlock()
+		}()
+		c.Close() // the server may be stopping, and nothing may go through any more
 		if connection == "" {
 			return // it was never written down as connected
 		}
