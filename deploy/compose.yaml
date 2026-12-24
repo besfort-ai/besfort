@@ -105,6 +105,27 @@ services:
       retries: 60
     restart: unless-stopped
 
+  # A backup every night into the folder "backups". Off until ./setup.sh turns it on in .env.
+  backup:
+    profiles: [backup]
+    logging: *log
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    entrypoint: ["sh", "-c", "trap exit TERM INT; while :; do if sh /nightly/backup.sh; then t=300; else t=3600; fi; sleep $$t & wait $$!; done"]
+    environment:
+      PGHOST: db
+      PGPASSWORD: ${BESFORT_DB_ADMIN_PASSWORD}
+    volumes: ["./nightly:/nightly:ro", "./backups:/backups"]
+    tmpfs: [/var/lib/postgresql] # otherwise the image leaves an empty volume behind each time
+    user: ${BESFORT_BACKUP_USER:-nobody} # the account that set Besfort up, so the files belong to it
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [data]
+    depends_on:
+      migrate: # until then there are no tables
+        condition: service_completed_successfully
+    restart: unless-stopped
+
 networks:
   outside:
   web:

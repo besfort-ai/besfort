@@ -80,6 +80,8 @@ cd besfort/deploy
 It asks for the address and the three things from step 1. Then it makes the passwords for the
 database, writes everything to `.env`, which only you can read, and checks the server.
 
+It also asks whether it should [make a backup every night](#every-night).
+
 You should see `Everything is ready`. Otherwise it says what is wrong. Correct that and run it
 again: it keeps `.env` and only checks. Most cloud servers know only their private address. Then it
 asks you to compare: look up the public address of the server at your provider. When it is the one that
@@ -155,12 +157,12 @@ In the folder `besfort/deploy`:
 ./healthy.sh
 ```
 
-It says in plain sentences how your server is: the version that runs and whether there is a newer one, the three parts,
+It says in plain sentences how your server is: the version that runs and whether there is a newer one, its parts,
 the certificate, the disk, the database, the newest backup, the relay and the sign-in service. Lines that need you begin
 with `look at`. It changes nothing and shows no password. It ends with 0 only when all is well, so your monitoring can run it.
 What to do about a line, [When something does not work](problems.md) says.
 
-It looks for backups in this folder only. Whether the client secret is still good, only a sign-in shows.
+It looks for backups in this folder and in `backups`. Whether the client secret is still good, only a sign-in shows.
 
 **With a monitoring tool**, such as Uptime Kuma: let it open `https://<your address>/readyz`, without a sign-in.
 
@@ -370,9 +372,39 @@ does not say that the backup is ready, don't use it. Look at the error and make 
 The file holds the names and email addresses of your people, which AI clients they connected, and the
 records of AI calls, so store it like other personal data, and not only on this server. To fetch it, run
 `scp "<server>:besfort/deploy/<file>*" .` on your computer. That brings the checksum too. Keep your copy of `.env`
-with them, and note how many records the [check below](#restore) counts.
+as safe as them, and note how many records the [check below](#restore) counts.
 
-Do this before every update, and as often as you need: a restore loses everything after the last backup.
+`./update.sh` does this before every update. Do it as often as you need: a restore loses everything after the last
+backup.
+
+### Every night
+
+Did you say yes in step 2? Then Besfort makes a backup every night after 1 o'clock UTC, into the folder
+`besfort/deploy/backups`. It reads each one back, and keeps the newest seven. When a night was missed, it comes soon
+after the server runs again. To turn it on later:
+
+```sh
+./setup.sh --backup-every-night
+docker compose up -d
+```
+
+The first one comes at once, or at 1 o'clock when it is just after midnight UTC. On a new server it comes
+at most two hours after somebody signed in for the first time. This shows it:
+
+```sh
+docker compose logs backup
+```
+
+`./healthy.sh` says when the newest one is two days old or can't be read. For a [restore](#restore), write the folder in front of
+the name: `backup=backups/besfort-nightly-2027-01-15.dump`.
+
+**These backups are on the same disk as Besfort.** When the server is lost, they are lost too. And after a week, a
+mistake that nobody noticed is in all seven. So fetch one now and then with
+`scp "<server>:besfort/deploy/backups/<file>*" .`, or let the tool that saves your other servers take the folder. They
+don't hold `.env` and the certificate. Keep a copy of `.env` apart from them. The certificate comes again by itself.
+
+To turn it off, delete the line with `COMPOSE_PROFILES` in `.env` and run `docker compose rm -sf backup`. The backups that are
+there stay.
 
 ## Restore
 
@@ -510,7 +542,7 @@ docker compose down --volumes --rmi all
 rm .env
 ```
 
-Your backups in this folder stay, and they hold names and email addresses. Delete them and your copies of
+Your backups in this folder and in `backups` stay, and they hold names and email addresses. Delete them and your copies of
 `.env` too when you no longer need them. `docker builder prune` deletes what is left of the build. Delete
 the app registration in Microsoft Entra as well.
 
