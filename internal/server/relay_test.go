@@ -377,6 +377,10 @@ func TestTheStartPageSaysWhatComesNext(t *testing.T) {
 		if _, page := p.get(t, u, "/"); !strings.Contains(page, works) || strings.Contains(page, waits) {
 			t.Errorf("the start page of the %s doesn't say that AI assistants can read: %s", u.Role, page)
 		}
+		// This relay has not told its devices, so nobody knows whether all is well.
+		if _, page := p.get(t, u, "/"); strings.Contains(page, "All is well") || strings.Contains(page, "no devices yet") {
+			t.Errorf("the start page of the %s judges devices that it doesn't know: %s", u.Role, page)
+		}
 	}
 	if status, _ := p.post(t, p.alice, "/relay/pause"); status != http.StatusSeeOther {
 		t.Fatalf("pause: %d", status)

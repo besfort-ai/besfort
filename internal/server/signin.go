@@ -118,37 +118,6 @@ func (s *Server) sessionFailed(w http.ResponseWriter, r *http.Request, err error
 	s.problem(w, r, http.StatusServiceUnavailable, "Not available right now", "Besfort cannot check your sign-in at the moment. Try again in a minute.")
 }
 
-func (s *Server) home(w http.ResponseWriter, r *http.Request) {
-	u := s.needUser(w, r)
-	if u == nil {
-		return
-	}
-	var v views.Start
-	if s.relays != nil && s.oauth != nil {
-		st, err := s.relays.Status(r.Context(), u.TenantID)
-		if err != nil {
-			s.relayFailed(w, r, err)
-			return
-		}
-		if st.Relay != nil {
-			// Right after an update the database can still call it connected, before it is here.
-			_, _, here := s.relays.Devices(u.TenantID)
-			v.Relay, v.Connected = st.Relay.Name, st.Relay.Connected && here
-		}
-		if v.Connected {
-			list, err := s.oauth.Connections(r.Context(), *u)
-			if err != nil {
-				s.clientsFailed(w, r, err)
-				return
-			}
-			v.Client = len(list) > 0
-		}
-	}
-	if p, ok := s.userPage(w, r, u, "Home", "home"); ok {
-		s.render(w, r, http.StatusOK, views.Home(p, viewUser(*u), v))
-	}
-}
-
 func viewUser(u store.User) views.User {
 	return views.User{Name: u.DisplayName, Email: u.Email, Role: u.Role, TenantName: u.TenantName, NoAdmin: u.NoAdmin, MayConnect: u.Role == store.Admin}
 }

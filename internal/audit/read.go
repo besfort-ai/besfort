@@ -85,6 +85,20 @@ func (l *Log) List(ctx context.Context, tenantID string, f Filter) (records []Re
 	return records, false, err
 }
 
+// newest is how many records Refused looks at, so that the first page stays fast.
+const newest = 10_000
+
+// Refused counts the refused calls since a time, among the newest records. all is false when there are
+// more records since then than it looked at.
+func (l *Log) Refused(ctx context.Context, tenantID string, since time.Time) (n int, all bool, err error) {
+	err = l.store.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `
+			SELECT count(*) FILTER (WHERE decision = $3 AND time >= $4), count(*) FILTER (WHERE time >= $4) <= $2
+			  FROM (SELECT time, decision FROM audit_records WHERE tenant_id = $1 ORDER BY seq DESC LIMIT $2 + 1) r`, tenantID, newest, Denied, since).Scan(&n, &all)
+	})
+	return n, all, err
+}
+
 // Get returns one record of the last 7 days, or store.ErrNotFound.
 func (l *Log) Get(ctx context.Context, tenantID string, seq int64) (r Record, err error) {
 	err = l.store.InTenant(ctx, tenantID, func(tx pgx.Tx) error {

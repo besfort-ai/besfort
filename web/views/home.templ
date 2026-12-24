@@ -1,11 +1,22 @@
 package views
 
+import (
+	"strconv"
+	"time"
+)
+
 // Start is what the first page says about the relay and the AI clients.
 type Start struct {
 	Relay     string // its name, empty without one
 	Connected bool
-	Client    bool // somebody connected an AI client: an admin sees everybody's, the others only their own
+	LastSeen  time.Time // zero when the relay was never connected
+	Client    bool      // somebody connected an AI client: an admin sees everybody's, the others only their own
+	Devices   int
+	Looks     []Look
 }
+
+// Look is something that somebody should look at, with the step to take.
+type Look struct{ Text, Step, URL string }
 
 templ Home(p Page, u User, v Start) {
 	@layout(p, &u) {
@@ -40,7 +51,12 @@ templ Home(p Page, u User, v Start) {
 				@pageLink("/devices", "See the devices")
 			} else if v.Relay != "" {
 				<h2 class="font-display text-lg font-semibold break-words">The relay { v.Relay } is not connected</h2>
-				<p class="mt-2 mb-4 max-w-2xl text-sm text-mute">Until it is back, AI clients get no answers from your devices. Check that it runs and reaches Besfort.</p>
+				<p class="mt-2 mb-4 max-w-2xl text-sm text-mute">
+					if !v.LastSeen.IsZero() {
+						It was last seen on <time datetime={ v.LastSeen.Format(time.RFC3339) }>{ v.LastSeen.Format("2 January 2006 at 15:04") }</time> UTC.
+					}
+					Until it is back, AI clients get no answers from your devices. Check that it runs and reaches Besfort.
+				</p>
 				@pageLink("/relay", "See the relay")
 			} else {
 				<h2 class="font-display text-lg font-semibold">Connect your IT</h2>
@@ -54,6 +70,28 @@ templ Home(p Page, u User, v Start) {
 				</div>
 			}
 		</section>
+		if len(v.Looks) > 0 {
+			<section class="mt-5 rounded-2xl border border-line bg-white p-6">
+				<h2 class="font-display text-lg font-semibold">Have a look</h2>
+				<ul class="mt-1 -mb-3 divide-y divide-line">
+					for _, l := range v.Looks {
+						<li class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
+							<span class="min-w-0 text-sm break-words">{ l.Text }</span>
+							<a href={ templ.SafeURL(l.URL) } class="text-sm font-medium underline underline-offset-4">{ l.Step }</a>
+						</li>
+					}
+				</ul>
+			</section>
+		} else if v.Connected && v.Client && v.Devices > 0 && p.Pause == nil {
+			<p class="mt-5 px-6 text-sm text-mute">
+				All is well.
+				if v.Devices == 1 {
+					The relay can read your device.
+				} else {
+					The relay can read all { strconv.Itoa(v.Devices) } devices.
+				}
+			</p>
+		}
 		<section class="mt-5 rounded-2xl border border-line bg-white p-6">
 			<h2 class="font-display text-lg font-semibold">Your sign-in</h2>
 			<ul class="mt-3 grid gap-2 text-sm sm:grid-cols-2">
