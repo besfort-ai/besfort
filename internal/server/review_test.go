@@ -75,14 +75,14 @@ func TestReviewDevice(t *testing.T) {
 			return link.Result{}
 		},
 		Devices: func(context.Context) []link.Device {
-			return []link.Device{{Name: "fw1", Type: "FortiGate", Since: time.Now()}, {Name: "sw1", Type: "Switch", Since: time.Now()}}
+			return []link.Device{{Name: "fw1", Type: "FortiGate", Reachable: true, Since: time.Now()}, {Name: "sw1", Type: "Switch", Reachable: true, Since: time.Now()}, {Name: "off", Type: "FortiGate", Since: time.Now()}}
 		}}
 	ctx, stop := context.WithCancel(t.Context())
 	go func() { _ = r.Connect(ctx) }()
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
 		if _, page := p.get(t, &bob, "/devices"); strings.Contains(page, "sw1") {
 			if strings.Count(page, "Review this firewall") != 1 {
-				t.Errorf("one device can be reviewed: %s", page)
+				t.Errorf("only the firewall that can be read has the button: %s", page)
 			}
 			break
 		} else if time.Now().After(end) {

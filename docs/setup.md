@@ -170,8 +170,9 @@ You should see "Connected" on the page "Relay".
 The relay opens an HTTPS connection to the address of this server and keeps it open. It needs no
 open port on your network.
 
-The page "Devices" shows what the relay says about its devices, about once a minute: name, type, address,
-software version, and since when each one answers or not. When the relay starts again, these times start
+The page "Devices" shows what the relay says about its devices, about once a minute: name, type,
+address, software version, since when each one answers or not, and why the relay can't read it. It
+also says when a software version is not a tested one. When the relay starts again, these times start
 again too. Besfort does not store the list and never gets the credentials or settings of a device.
 
 An organization has one relay. A new one takes the place of the one before. "Disconnect" ends the

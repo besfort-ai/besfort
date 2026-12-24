@@ -17,7 +17,7 @@ type RelayStatus struct {
 	Comes     bool      // the database calls it connected, but it is not connected here: mostly after an update
 	LastSeen  time.Time // zero when it was never connected
 	Devices   int       // that it told Besfort about while it is connected
-	Silent    int       // those that do not answer it
+	Silent    int       // those it can't read
 
 	Command   string    // with the code, only right after it was made
 	CodeUntil time.Time // zero without an open code
@@ -28,15 +28,15 @@ func (v RelayStatus) Waiting() bool {
 	return !v.CodeUntil.IsZero() || v.Exists && (v.LastSeen.IsZero() || v.Comes)
 }
 
-// silent says how many devices do not answer the relay.
+// silent says how many devices the relay can't read.
 func (v RelayStatus) silent() string {
 	switch {
 	case v.Devices == 1:
-		return "Its device does not answer."
+		return "It can't read its device."
 	case v.Silent == 1:
-		return fmt.Sprintf("1 of its %d devices does not answer.", v.Devices)
+		return fmt.Sprintf("It can't read 1 of its %d devices.", v.Devices)
 	default:
-		return fmt.Sprintf("%d of its %d devices do not answer.", v.Silent, v.Devices)
+		return fmt.Sprintf("It can't read %d of its %d devices.", v.Silent, v.Devices)
 	}
 }
 
