@@ -1,6 +1,10 @@
 package views
 
-import "strings"
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
 
 // Connection is an AI client that somebody connected.
 type Connection struct {
@@ -11,10 +15,18 @@ type Connection struct {
 	Person   string // empty when it is the person who looks at the page
 	Since    string
 	LastUsed string
+
+	PerMinute, AtOnce int  // the calls it may make at most
+	Lowered           bool // by an admin
+}
+
+// Limits says in words how many calls are allowed.
+func Limits(perMinute, atOnce int) string {
+	return fmt.Sprintf("%s in a minute, %d at the same time", plural(perMinute, "call", "calls"), atOnce)
 }
 
 // Clients lists the connected AI clients.
-templ Clients(p Page, u User, address string, all bool, list []Connection) {
+templ Clients(p Page, u User, address string, all bool, mostPerMinute, mostAtOnce int, list []Connection) {
 	@layout(p, &u) {
 		<h1 class="font-display text-3xl font-semibold">Connected AI clients</h1>
 		<p class="mt-2 max-w-2xl text-sm text-mute">
@@ -53,6 +65,9 @@ templ Clients(p Page, u User, address string, all bool, list []Connection) {
 							}
 							@fact("Connected since", c.Since)
 							@fact("Last used", c.LastUsed)
+							if c.Lowered {
+								@fact("Limits", Limits(c.PerMinute, c.AtOnce))
+							}
 						</dl>
 						<div class="mt-4 flex flex-wrap items-start gap-3">
 							if c.Person == "" {
@@ -61,6 +76,20 @@ templ Clients(p Page, u User, address string, all bool, list []Connection) {
 									<form method="post" action={ templ.SafeURL("/clients/" + c.ID + "/rename") } class="mt-3 flex flex-wrap gap-2">
 										<input name="name" value={ c.Name } maxlength="60" required autocomplete="off" aria-label="New name" class="rounded-lg border border-line px-3 py-2 text-sm focus:border-ink focus:outline-none"/>
 										<button type="submit" class="rounded-lg bg-lime px-3 py-2 text-sm font-semibold hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Save</button>
+									</form>
+								</details>
+							}
+							if all {
+								<details>
+									<summary class={ smallButton } aria-label={ "Limits for " + c.Name }>Limits</summary>
+									<form method="post" action={ templ.SafeURL("/clients/" + c.ID + "/limits") } class="mt-3 max-w-sm text-sm">
+										<p>How many calls may this AI client make at most? The person it belongs to can never make more than { Limits(mostPerMinute, mostAtOnce) }, with all their AI clients together.</p>
+										<p class="mt-2">These limits end with this connection. After a new sign-in, at the latest after 30 days, set them again.</p>
+										<div class="mt-3 flex flex-wrap items-end gap-3">
+											@numberField("minute", "In a minute", c.PerMinute, mostPerMinute)
+											@numberField("once", "At the same time", c.AtOnce, mostAtOnce)
+											<button type="submit" class="rounded-lg bg-lime px-3 py-2 text-sm font-semibold hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Save</button>
+										</div>
 									</form>
 								</details>
 							}
@@ -77,6 +106,13 @@ templ Clients(p Page, u User, address string, all bool, list []Connection) {
 			</ul>
 		}
 	}
+}
+
+templ numberField(name, label string, value, most int) {
+	<label class="block">
+		<span class="block text-mute">{ label }</span>
+		<input type="number" name={ name } value={ strconv.Itoa(value) } min="1" max={ strconv.Itoa(most) } required inputmode="numeric" class="mt-1 w-24 rounded-lg border border-line px-3 py-2 focus:border-ink focus:outline-none"/>
+	</label>
 }
 
 // words shows a line that only breaks between its words, not after a hyphen. A word that is wider than

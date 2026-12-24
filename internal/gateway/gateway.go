@@ -30,13 +30,16 @@ import (
 	"github.com/besfort-ai/besfort/internal/relays"
 )
 
-// Limits. The first two are for each person.
+// Limits for each person, with all their AI clients together.
 const (
-	callsPerMinute = 60
-	callsAtOnce    = 8
-	callLimit      = time.Minute
-	maxAnswer      = 640 << 10 // bytes; a relay sends 512 KB and a list of what it removed
-	maxRequest     = 128 << 10 // bytes
+	CallsPerMinute = 60
+	CallsAtOnce    = 8
+)
+
+const (
+	callLimit  = time.Minute
+	maxAnswer  = 640 << 10 // bytes; a relay sends 512 KB and a list of what it removed
+	maxRequest = 128 << 10 // bytes
 )
 
 // Caller is who asks: a person, through the connection of an AI client.
@@ -48,8 +51,15 @@ type Caller struct {
 	ConnectionID string
 	Connection   string // its name
 
-	connected func(ctx context.Context, c Caller) (bool, error)
+	connected Connected
 }
+
+// Access is what the connection of a caller allows. A limit of 0 is none of its own.
+type Access struct{ PerMinute, AtOnce int }
+
+// Connected says whether the connection of a caller is still there, and what it allows. It is asked for
+// every call.
+type Connected func(ctx context.Context, c Caller) (a Access, there bool, err error)
 
 // Relays finds the relay of an organization. *relays.Hub implements it.
 type Relays interface {
@@ -73,14 +83,14 @@ type Gateway struct {
 	limit   time.Duration // for one call
 
 	mu      sync.Mutex
-	people  map[string]*use
+	uses    map[string]*use      // by person, and by connection
 	minutes map[string]*refusals // refused calls, by person
 	closing bool                 // Close writes the numbers from now on
 	numbers sync.WaitGroup       // numbers that are being written; grows only under mu and before closing
 	running map[*running]struct{}
 }
 
-// use is what a person did in the last minute.
+// use is what a person or a connection did in the last minute.
 type use struct {
 	calls   []time.Time
 	running int
@@ -89,12 +99,12 @@ type use struct {
 // New returns a Gateway.
 func New(r Relays, trail Trail, st Store, log *slog.Logger, version string) *Gateway {
 	return &Gateway{relays: r, trail: trail, store: st, log: log, version: version, limit: callLimit,
-		people: map[string]*use{}, minutes: map[string]*refusals{}, running: map[*running]struct{}{}}
+		uses: map[string]*use{}, minutes: map[string]*refusals{}, running: map[*running]struct{}{}}
 }
 
 // Handler answers MCP clients. who returns the caller of a request that was already let in, and
-// false when there is none. connected says whether a caller's connection is still there.
-func (g *Gateway) Handler(who func(ctx context.Context) (Caller, bool), connected func(ctx context.Context, c Caller) (bool, error)) http.Handler {
+// false when there is none.
+func (g *Gateway) Handler(who func(ctx context.Context) (Caller, bool), connected Connected) http.Handler {
 	h := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		c, ok := who(r.Context())
 		if !ok || c.TenantID == "" || c.PersonID == "" || c.ConnectionID == "" {
@@ -276,7 +286,8 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 	}
 	// The connection can be gone since the request came in. The call is in the list of running
 	// ones now, so a later removal stops it.
-	switch ok, err := who.connected(ctx, who); {
+	access, ok, err := who.connected(ctx, who)
+	switch {
 	case err != nil:
 		g.log.ErrorContext(ctx, "looking for a connection failed", "tenant", who.TenantID, "err", err)
 		return link.Result{}, errors.New("Besfort cannot check whether this access is still allowed: try again in a minute") //nolint:staticcheck // a name
@@ -309,7 +320,7 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 	}
 	rec.Access = tool.Access
 	rec.Args = audit.KnownArgs(tool.InputSchema, args)
-	leave, err := g.enter(who.TenantID + who.PersonID)
+	leave, err := g.enter(who, access)
 	if err != nil {
 		return link.Result{}, err
 	}
@@ -374,35 +385,48 @@ func short(name string) string {
 	return string(r[:min(len(r), 200)])
 }
 
-// enter counts a call. Call leave when it is over.
-func (g *Gateway) enter(person string) (leave func(), err error) {
+// enter counts a call, for the person and for the connection. Call leave when it is over.
+func (g *Gateway) enter(who Caller, access Access) (leave func(), err error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	old := time.Now().Add(-time.Minute)
-	for id, u := range g.people {
+	for id, u := range g.uses {
 		for len(u.calls) > 0 && u.calls[0].Before(old) {
 			u.calls = u.calls[1:]
 		}
 		if len(u.calls) == 0 && u.running == 0 {
-			delete(g.people, id)
+			delete(g.uses, id)
 		}
 	}
-	u := g.people[person]
-	if u == nil {
-		u = &use{}
-		g.people[person] = u
+	person, client := g.use(who.TenantID+who.PersonID), g.use(who.TenantID+who.ConnectionID)
+	switch {
+	case len(person.calls) >= CallsPerMinute:
+		return nil, fmt.Errorf("too many calls: at most %d in a minute for each person", CallsPerMinute)
+	case person.running >= CallsAtOnce:
+		return nil, fmt.Errorf("too many calls: at most %d at the same time for each person", CallsAtOnce)
+	case access.PerMinute > 0 && len(client.calls) >= access.PerMinute:
+		return nil, fmt.Errorf("too many calls: an admin allows this AI client at most %d in a minute", access.PerMinute)
+	case access.AtOnce > 0 && client.running >= access.AtOnce:
+		return nil, fmt.Errorf("too many calls: an admin allows this AI client at most %d at the same time", access.AtOnce)
 	}
-	if len(u.calls) >= callsPerMinute {
-		return nil, fmt.Errorf("too many calls: at most %d in a minute for each person", callsPerMinute)
+	for _, u := range []*use{person, client} {
+		u.calls = append(u.calls, time.Now())
+		u.running++
 	}
-	if u.running >= callsAtOnce {
-		return nil, fmt.Errorf("too many calls: at most %d at the same time for each person", callsAtOnce)
-	}
-	u.calls = append(u.calls, time.Now())
-	u.running++
 	return func() {
 		g.mu.Lock()
-		u.running--
+		person.running--
+		client.running--
 		g.mu.Unlock()
 	}, nil
+}
+
+// use returns what a person or a connection did. Call it only under mu.
+func (g *Gateway) use(id string) *use {
+	u := g.uses[id]
+	if u == nil {
+		u = &use{}
+		g.uses[id] = u
+	}
+	return u
 }
