@@ -4,9 +4,12 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 	"unicode"
 
@@ -84,8 +87,9 @@ func readReview(res link.Result) views.Review {
 		// Version says that the firewall's software is not a tested one, so that values can be wrong.
 		Version    string          `json:"version_note"`
 		Hostname   string          `json:"hostname"`
+		Domain     string          `json:"domain"`
 		Firmware   string          `json:"firmware"`
-		Policies   int             `json:"policies_reviewed"`
+		Release    string          `json:"version"`
 		Counts     map[string]int  `json:"counts"`
 		Findings   []views.Finding `json:"findings"`
 		Notes      []string        `json:"notes"`
@@ -93,6 +97,7 @@ func readReview(res link.Result) views.Review {
 		Checks     []struct {
 			ID     string `json:"id"`
 			Reason string `json:"reason"`
+			Fix    string `json:"fix"`
 		} `json:"checks"`
 		Total  *int `json:"total"`
 		Offset int  `json:"offset"`
@@ -103,22 +108,30 @@ func readReview(res link.Result) views.Review {
 	if a.Truncated {
 		return views.Review{Problem: "The result is larger than the relay may send. On the relay's computer, \"besfort review --device NAME\" shows all of it. NAME is the name of this device."}
 	}
+	parts, ok := reviewed(res.Texts[0])
+	counted := 0
+	for _, n := range a.Counts {
+		ok = ok && n >= 0
+		counted += n
+	}
 	// Without the notes nobody would know what was not checked.
-	if a.Findings == nil || len(a.Notes) == 0 || a.Total == nil || *a.Total < a.Offset+len(a.Findings) && len(a.Findings) > 0 {
+	if !ok || a.Findings == nil || len(a.Notes) == 0 || a.Offset < 0 || a.Total == nil || *a.Total < 0 || *a.Total == 0 && counted > 0 || *a.Total < a.Offset+len(a.Findings) && len(a.Findings) > 0 {
 		return views.Review{Problem: unreadable}
 	}
 	if a.Version != "" {
 		a.Notes = slices.Insert(a.Notes, 0, a.Version)
 	}
-	why := map[string]string{}
+	// Why something matters is there once for each check, and so is how to fix it, unless the finding has its own way.
+	reason, fix := map[string]string{}, map[string]string{}
 	for _, c := range a.Checks {
-		why[c.ID] = c.Reason
+		reason[c.ID], fix[c.ID] = c.Reason, c.Fix
 	}
 	for i := range a.Findings {
-		a.Findings[i].Why = why[a.Findings[i].ID]
+		f := &a.Findings[i]
+		f.Why, f.Recommendation = reason[f.ID], cmp.Or(f.Recommendation, fix[f.ID])
 	}
 	slices.SortStableFunc(a.Findings, func(x, y views.Finding) int { return cmp.Compare(x.Rank(), y.Rank()) })
-	v := views.Review{Hostname: a.Hostname, Firmware: a.Firmware, Policies: a.Policies, Counts: a.Counts, Findings: a.Findings,
+	v := views.Review{Hostname: cmp.Or(a.Hostname, a.Domain), Firmware: cmp.Or(a.Firmware, a.Release), Parts: parts, Counts: a.Counts, Findings: a.Findings,
 		Notes: a.Notes, NotChecked: a.NotChecked, Total: *a.Total, From: a.Offset}
 	if len(res.Texts) > 1 {
 		var n struct {
@@ -128,4 +141,26 @@ func readReview(res link.Result) views.Review {
 		v.Removed = max(n.Removed, 1)
 	}
 	return v
+}
+
+// partName is what a review counts, such as "policies", "access_points" or "ipv6_rules".
+var partName = regexp.MustCompile(`^([a-z][a-z0-9]*(?:_[a-z0-9]+)*)_reviewed$`)
+
+// reviewed reads what the review looked at, and how much of it. Each kind of device has its own parts:
+// a firewall has "policies_reviewed", a switch "ports_reviewed". It is not ok when one of them is no count.
+func reviewed(answer string) (parts []views.Part, ok bool) {
+	var all map[string]json.RawMessage
+	_ = json.Unmarshal([]byte(answer), &all) // it was read before
+	for _, key := range slices.Sorted(maps.Keys(all)) {
+		m := partName.FindStringSubmatch(key)
+		if m == nil {
+			continue
+		}
+		n := -1 // also for null
+		if err := json.Unmarshal(all[key], &n); err != nil || n < 0 {
+			return nil, false
+		}
+		parts = append(parts, views.Part{Name: strings.ReplaceAll(m[1], "_", " "), Count: n})
+	}
+	return parts, true
 }
