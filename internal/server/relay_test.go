@@ -371,6 +371,11 @@ func TestTheStartPageSaysWhatComesNext(t *testing.T) {
 	wants("with a client of the admin", devices, client)
 	hasClient(bob, "6f1c2a53-3c1e-4c53-9f5e-0d8a1f0b7a12")
 	wants("with a client of each", devices, devices)
+	for _, u := range []*store.User{&p.alice, &bob} {
+		if _, page := p.get(t, u, "/"); !strings.Contains(page, `<a href="/questions"`) {
+			t.Errorf("the start page of the %s does not lead to the examples", u.Role)
+		}
+	}
 
 	const works, waits = "and they cannot change them", "again when an admin resumes AI access"
 	for _, u := range []*store.User{&p.alice, &bob} {

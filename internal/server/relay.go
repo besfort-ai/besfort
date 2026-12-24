@@ -20,6 +20,7 @@ type Relays interface {
 	NewCode(ctx context.Context, by store.User, token string) (string, error)
 	Disconnect(ctx context.Context, by store.User) error
 	Devices(tenantID string) (list []link.Device, told time.Time, connected bool)
+	Tools(tenantID string) []link.Tool
 }
 
 // WithRelays lets relays connect and adds the page about them. Call it before Handler.

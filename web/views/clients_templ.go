@@ -92,7 +92,7 @@ func Clients(p Page, u User, address string, all bool, mostPerMinute, mostAtOnce
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "Each can use Besfort until you remove it, for 30 days at most. Times are in UTC.</p><section class=\"mt-6 rounded-2xl border border-line bg-white p-6\"><h2 class=\"font-display text-lg font-semibold\">Connect an AI client</h2><p class=\"mt-2 text-sm text-mute\">It can only read your devices. It finds tools only while a relay is connected.</p><h3 class=\"mt-5 font-semibold\">Claude Code</h3><p class=\"mt-1 text-sm text-mute\">Run these two commands in a terminal, one after the other:</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "Each can use Besfort until you remove it, for 30 days at most. Times are in UTC.</p><section class=\"mt-6 rounded-2xl border border-line bg-white p-6\"><h2 class=\"font-display text-lg font-semibold\">Connect an AI client</h2><p class=\"mt-2 text-sm text-mute\">It can only read your devices. It finds tools only while a relay is connected. <a href=\"/questions\" class=\"text-ink underline underline-offset-4\">What can I ask?</a></p><h3 class=\"mt-5 font-semibold\">Claude Code</h3><p class=\"mt-1 text-sm text-mute\">Run these two commands in a terminal, one after the other:</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

@@ -13,6 +13,9 @@ browser opens: sign in with your normal account, check which client asks, give t
 Allow. The client then finds the tools of your organization's [relay](setup.md#5-connect-a-relay), and can ask your
 devices. Without a connected relay it finds no tools.
 
+The page "What can I ask?" in Besfort has examples to copy, for the kinds of devices that your relay can read
+right now. The page "Devices" leads to it.
+
 | Client | Can connect | Tried with Besfort |
 |---|---|---|
 | [Claude Code](#claude-code) | yes | yes, from the sign-in to answers about a FortiGate |
