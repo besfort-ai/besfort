@@ -388,3 +388,12 @@ func (h *Hub) Devices(tenantID string) (list []link.Device, told time.Time, conn
 	list, told = o.Devices()
 	return list, told, true
 }
+
+// Tools returns what the organization's relay offers to AI clients. All of it only reads, or the relay
+// has no connection. It is empty while none is connected.
+func (h *Hub) Tools(tenantID string) []link.Tool {
+	if o := h.Open(tenantID); o != nil {
+		return o.Tools
+	}
+	return nil
+}

@@ -1,0 +1,107 @@
+package views
+
+import (
+	"strconv"
+	"strings"
+)
+
+// Ask is what the page with the example questions shows.
+type Ask struct {
+	Connected bool // a relay is
+	Told      bool // it said which devices it knows
+	Kinds     []AskKind
+	Tools     []string // the titles of what the relay offers
+}
+
+// AskKind is one kind of device, or a directory.
+type AskKind struct {
+	Title     string
+	Devices   []string
+	Silent    bool // it has devices, and none of them answers now
+	Questions []string
+}
+
+const askNames = 5
+
+func (k AskKind) names() string {
+	if n := len(k.Devices) - askNames; n > 0 {
+		return strings.Join(k.Devices[:askNames], ", ") + " and " + strconv.Itoa(n) + " more"
+	}
+	return strings.Join(k.Devices, ", ")
+}
+
+func (k AskKind) silence() string {
+	if len(k.Devices) == 1 {
+		return "It can't be read right now."
+	}
+	return "None of them can be read right now."
+}
+
+templ AskPage(p Page, u User, v Ask) {
+	@layout(p, &u) {
+		<h1 class="font-display text-3xl font-semibold">What can I ask?</h1>
+		<p class="mt-2 max-w-2xl text-sm text-mute">Examples for what your relay can read right now. Copy one into your AI client, or ask in your own words and your own language. No AI client yet? <a href="/clients" class="text-ink underline underline-offset-4">Connect one</a></p>
+		if !v.Connected {
+			@askNothing("No relay is connected", "The examples depend on what your relay can read. They show up here when it is connected.", "/relay", "See the relay")
+		} else if len(v.Kinds) == 0 && !v.Told {
+			@askNothing("Waiting for the relay", "It is connected and checks its devices. This takes a few seconds. If nothing changes, look at the relay's log. If the log says nothing about devices, update the relay.", "/questions", "Look again")
+		} else if len(v.Kinds) == 0 {
+			@askNothing("No devices yet", "The relay is connected and has no devices in its configuration. Add one there, and examples for it show up here.", "/relay", "See the relay")
+		} else {
+			if !v.Told {
+				<p class="mt-6 rounded-2xl border border-line bg-white p-4 text-sm">The relay still checks its devices. Examples for them show up here in a few seconds. <a href="/questions" class="underline underline-offset-4">Look again</a></p>
+			}
+			for i, k := range v.Kinds {
+				<section class="mt-6 rounded-2xl border border-line bg-white p-6">
+					<h2 class="font-display text-lg font-semibold break-words">{ k.Title }</h2>
+					if len(k.Devices) > 0 {
+						<p class="mt-1 text-sm break-words text-mute">{ k.names() }</p>
+					}
+					if k.Silent {
+						<p class="mt-2 text-sm">{ k.silence() } <a href="/devices" class="underline underline-offset-4">See why</a></p>
+					}
+					if len(k.Questions) == 0 {
+						<p class="mt-3 text-sm">There are no examples for this. The list below says what the relay can read.</p>
+					} else {
+						<ul class="mt-3 divide-y divide-line">
+							for j, q := range k.Questions {
+								{{ id := "ask-" + strconv.Itoa(i+1) + "-" + strconv.Itoa(j+1) }}
+								<li class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
+									<span id={ id } class="min-w-0 flex-1 basis-56 break-words">{ q }</span>
+									<button type="button" data-copy={ id } aria-describedby={ id } hidden class={ smallButton }>Copy</button>
+								</li>
+							}
+						</ul>
+					}
+				</section>
+			}
+			<div class="mt-6 grid gap-6 md:grid-cols-2">
+				<section class="rounded-2xl border border-line bg-white p-6">
+					<h2 class="font-display text-lg font-semibold">What it can read</h2>
+					<p class="mt-1 text-sm text-mute">Every tool that your relay offers to an AI client.</p>
+					<ul class="mt-3 list-disc space-y-1 pl-5 text-sm">
+						for _, t := range v.Tools {
+							<li class="break-words">{ t }</li>
+						}
+					</ul>
+				</section>
+				<section class="rounded-2xl border border-line bg-white p-6">
+					<h2 class="font-display text-lg font-semibold">What it can't do</h2>
+					<ul class="mt-3 list-disc space-y-2 pl-5 text-sm">
+						<li><strong class="font-medium">Change something.</strong> Every tool only reads. Besfort checks that, and the relay does too.</li>
+						<li><strong class="font-medium">Read more than this.</strong> What is not in the list stays out of reach, and so does every device that your relay does not know.</li>
+						<li><strong class="font-medium">Look back.</strong> It reads what a device says now. Besfort does not store the answers.</li>
+					</ul>
+				</section>
+			</div>
+		}
+	}
+}
+
+templ askNothing(title, text, url, label string) {
+	<section class="mt-6 rounded-2xl border border-line bg-white p-6">
+		<h2 class="font-display text-lg font-semibold">{ title }</h2>
+		<p class="mt-2 mb-4 max-w-2xl text-sm text-mute">{ text }</p>
+		@pageLink(url, label)
+	</section>
+}

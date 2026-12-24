@@ -48,7 +48,10 @@ templ Home(p Page, u User, v Start) {
 						AI assistants can read your devices through it again when an admin resumes AI access.
 					}
 				</p>
-				@pageLink("/devices", "See the devices")
+				<div class="flex flex-wrap gap-3">
+					@pageLink("/questions", "What can I ask?")
+					@pageLink("/devices", "See the devices")
+				</div>
 			} else if v.Relay != "" {
 				<h2 class="font-display text-lg font-semibold break-words">The relay { v.Relay } is not connected</h2>
 				<p class="mt-2 mb-4 max-w-2xl text-sm text-mute">

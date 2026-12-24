@@ -145,6 +145,7 @@ func (s *Server) routes() *http.ServeMux {
 		mux.Handle(link.EnrollPath, s.relays)
 		mux.Handle(link.LinkPath, s.relays)
 		mux.HandleFunc("GET /devices", limited(s.pageLimit, s.devicesPage))
+		mux.HandleFunc("GET /questions", limited(s.pageLimit, s.askPage))
 		mux.HandleFunc("GET /relay", limited(s.pageLimit, s.relayPage))
 		mux.HandleFunc("POST /relay/code", limited(s.pageLimit, s.relayCode))
 		mux.HandleFunc("POST /relay/disconnect", limited(s.pageLimit, s.relayDisconnect))
