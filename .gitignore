@@ -7,3 +7,4 @@
 .DS_Store
 # Backups hold personal data.
 *.dump
+*.dump.sha256
