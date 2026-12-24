@@ -47,6 +47,7 @@ import (
 	"github.com/besfort-ai/besfort/internal/auth/entratest"
 	"github.com/besfort-ai/besfort/internal/config"
 	"github.com/besfort-ai/besfort/internal/dbtest"
+	"github.com/besfort-ai/besfort/internal/extra"
 	"github.com/besfort-ai/besfort/internal/store"
 )
 
@@ -331,11 +332,13 @@ func TestPath(t *testing.T) {
 }
 
 // Calls that are only counted are in the audit trail also when the server stops within the minute,
-// and somebody else's request uses up the time for the others.
+// and somebody else's request uses up the time for the others. The work of an added part that does
+// not end changes nothing about that.
 func TestStopWritesDownTheNumberOfRefusedCalls(t *testing.T) {
 	var log bytes.Buffer // read when the server has ended
 	r := startRunWith(t, &log, func(a *app, onThisComputer *retryablehttp.Client) {
 		a.documents, a.shutdownTimeout = onThisComputer, 200*time.Millisecond
+		a.parts = []extra.Part{{Name: "stock", Work: func(context.Context, extra.Env) error { select {} }}}
 	})
 	browser, _ := r.signIn(t, r.Owner, r.Owner.OneTimeCode(time.Now()))
 	client := r.connect(t, browser, "my laptop")

@@ -10,6 +10,7 @@ type Page struct {
 
 	Section string // the entry of the menu this page belongs to: home, devices, relay, clients, audit, users
 
+	Added    []MenuLink  // entries of pages that a build added
 	Inactive []MenuEntry // greyed-out entries below the menu
 
 	Pause *Pause // nil while AI clients may work
@@ -21,6 +22,9 @@ type Pause struct {
 	At        time.Time
 	MayResume bool
 }
+
+// MenuLink is an entry of the menu that leads to a page.
+type MenuLink struct{ Path, Name string }
 
 // MenuEntry is an entry of the menu that leads nowhere.
 type MenuEntry struct {
@@ -92,6 +96,9 @@ templ layout(p Page, user *User) {
 						@menuLink("/audit", "Audit trail", p.Section == "audit")
 						if user.Role == "admin" {
 							@menuLink("/users", "Users", p.Section == "users")
+						}
+						for _, e := range p.Added {
+							@menuLink(e.Path, e.Name, p.Section == e.Path)
 						}
 					</nav>
 					if len(p.Inactive) > 0 {

@@ -36,6 +36,7 @@ func (s *Server) WithAIAccess(a AIAccess) *Server {
 func (s *Server) userPage(w http.ResponseWriter, r *http.Request, u *store.User, title, section string) (views.Page, bool) {
 	p := s.page(title)
 	p.Section = section
+	p.Added = s.extraMenu(viewUser(*u))
 	if s.ai == nil {
 		return p, true
 	}

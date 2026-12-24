@@ -1,0 +1,9 @@
+package views
+
+// ExtraPage is a page that a build added, in the frame of the app.
+templ ExtraPage(p Page, u User, content templ.Component) {
+	@layout(p, &u) {
+		<h1 class="font-display text-3xl font-semibold">{ p.Title }</h1>
+		@content
+	}
+}

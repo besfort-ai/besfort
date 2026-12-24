@@ -18,6 +18,7 @@ import (
 
 	"github.com/besfort-ai/besfort/internal/auth"
 	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/extra"
 	"github.com/besfort-ai/besfort/internal/oauth"
 	"github.com/besfort-ai/besfort/internal/store"
 	"github.com/besfort-ai/besfort/web"
@@ -53,6 +54,8 @@ type Server struct {
 	static    http.Handler
 	version   string
 	oauth     *oauth.Server // nil when AI clients can't connect
+	extra     []extra.Part  // see WithExtra
+	extraDB   Tenants
 
 	// How long a page may wait for the database and the identity provider, and how long the check
 	// of a whole chain may take. Both end before the server stops writing an answer, so a database
@@ -102,6 +105,22 @@ func limited(limit time.Duration, h http.HandlerFunc) http.HandlerFunc {
 
 // Handler returns the full handler with middleware.
 func (s *Server) Handler() http.Handler {
+	mux := s.routes()
+	s.extraRoutes(mux)
+
+	// Go's own cross-origin check on every unsafe method: blocks login CSRF
+	// and any cross-site form post, without tokens in every form.
+	cop := http.NewCrossOriginProtection()
+	h := s.smallForms(cop.Handler(mux))
+	h = s.fewAtOnce(h)
+	h = s.securityHeaders(h)
+	h = s.recoverer(h)
+	h = s.accessLog(h)
+	return h
+}
+
+// routes has the addresses of the app itself.
+func (s *Server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /readyz", s.readyz)
@@ -145,16 +164,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		s.problem(w, r, http.StatusNotFound, "Not found", "There is no page at this address.")
 	})
-
-	// Go's own cross-origin check on every unsafe method: blocks login CSRF
-	// and any cross-site form post, without tokens in every form.
-	cop := http.NewCrossOriginProtection()
-	h := s.smallForms(cop.Handler(mux))
-	h = s.fewAtOnce(h)
-	h = s.securityHeaders(h)
-	h = s.recoverer(h)
-	h = s.accessLog(h)
-	return h
+	return mux
 }
 
 func (s *Server) page(title string) views.Page {

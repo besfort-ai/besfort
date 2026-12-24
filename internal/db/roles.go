@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/extra"
 	"github.com/besfort-ai/besfort/migrations"
 )
 
@@ -40,7 +41,12 @@ var rights = map[string]string{ //nolint:gosec // names of tables, no secrets
 // Prepare brings the database up to date. With cfg.MigrateDatabaseURL the role in that address
 // owns the tables, and the role of pool, which the app works with, gets only the rights in the
 // list above.
-func Prepare(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, log *slog.Logger) error {
+//
+// parts are what a build adds. Their tables come after those of the app.
+func Prepare(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, log *slog.Logger, parts ...extra.Part) error {
+	if err := CheckParts(parts); err != nil {
+		return err
+	}
 	if cfg.MigrateDatabaseURL != "" {
 		owner, err := OpenOwner(ctx, cfg)
 		if err != nil {
@@ -57,7 +63,10 @@ func Prepare(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, log *sl
 		if err := Migrate(ctx, owner, migrations.FS, log); err != nil {
 			return err
 		}
-		return Grant(ctx, owner, app)
+		if err := migrateParts(ctx, owner, parts, log); err != nil {
+			return err
+		}
+		return Grant(ctx, owner, app, parts...)
 	}
 	owns, err := ownsTables(ctx, pool)
 	if err != nil {
@@ -66,7 +75,9 @@ func Prepare(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, log *sl
 	if owns {
 		log.Warn("the app works with a database role that owns its tables, so the app could switch off the protection of the audit trail; docs/setup.md shows how to use two roles")
 	}
-	err = Migrate(ctx, pool, migrations.FS, log)
+	if err = Migrate(ctx, pool, migrations.FS, log); err == nil {
+		err = migrateParts(ctx, pool, parts, log)
+	}
 	// No right to do it, or no tables at all.
 	if e, ok := errors.AsType[*pgconn.PgError](err); ok && !owns && (e.Code == "42501" || e.Code == "42P01") {
 		return fmt.Errorf("this version needs changes in the database: run \"besfort-server migrate\" with BESFORT_MIGRATE_DATABASE_URL first: %w", err)
@@ -128,7 +139,14 @@ func checkApp(ctx context.Context, owner *pgxpool.Pool, role string) error {
 
 // Grant gives the app's role the rights it needs and takes back all others on our tables. At the
 // end it looks whether that worked. A right can also come from somewhere else, like PUBLIC.
-func Grant(ctx context.Context, pool *pgxpool.Pool, role string) error {
+func Grant(ctx context.Context, pool *pgxpool.Pool, role string, parts ...extra.Part) error {
+	rights := maps.Clone(rights)
+	for _, p := range parts {
+		if p.Migrations != nil {
+			maps.Copy(rights, p.Rights)
+			rights[p.VersionTable()] = "SELECT"
+		}
+	}
 	to := pgx.Identifier{role}.Sanitize()
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		var schema string
