@@ -186,44 +186,67 @@ The page "AI clients" shows the address to add to your AI client.
 ## Back up
 
 ```sh
-(umask 077; docker compose exec -T db pg_dump -U postgres -Fc besfort > besfort-$(date +%F-%H%M).dump)
+backup=besfort-$(date +%F-%H%M).dump
+(umask 077; docker compose exec -T db pg_dump -U postgres -Fc besfort > "$backup") &&
+  docker compose exec -T db pg_restore -f /dev/null < "$backup" &&
+  sha256sum "$backup" > "$backup.sha256" && echo "The backup $backup is ready"
 ```
 
-You should get a file like `besfort-2027-01-15-1830.dump`. Check that it can be read to the end:
-
-```sh
-backup=besfort-2027-01-15-1830.dump # the name of your file
-docker compose exec -T db pg_restore -f /dev/null < "$backup" && echo "The backup can be read"
-```
+You should get a file like `besfort-2027-01-15-1830.dump`, and next to it its checksum, which ends in `.sha256`. If it
+does not say that the backup is ready, don't use it. Look at the error and make a new one.
 
 The file holds the names and email addresses of your people, which AI clients they connected, and the
 records of AI calls, so store it like other personal data, and not only on this server. To fetch it, run
-`scp <server>:besfort/deploy/<file> .` on your computer. Keep your copy of `.env` with it, and note how many
-records the [check below](#restore) counts.
+`scp "<server>:besfort/deploy/<file>*" .` on your computer. That brings the checksum too. Keep your copy of `.env`
+with them, and note how many records the [check below](#restore) counts.
 
 Do this before every update, and as often as you need: a restore loses everything after the last backup.
 
 ## Restore
 
-On a new server, get everything from "What you need" and clone Besfort as in step 2. Put your copy of `.env`
-and the backup into the folder `besfort/deploy`, and then run `./setup.sh`. It keeps the settings in `.env`.
+**On a new server:**
 
-This **deletes** what Besfort has on this server now. Is there anything in it that you need? Then make a new
-backup first. Besfort is away until the block ends. In the folder `besfort/deploy`:
+1. If the old server still runs, [make a new backup](#back-up) there and fetch it. Then stop it with
+   `docker compose down` in its folder `besfort/deploy`. That keeps its data.
+2. Point the DNS record to the new server.
+3. On the new server, get everything from "What you need" and clone Besfort as in step 2. Put your copy of `.env`,
+   the backup and its checksum into the folder `besfort/deploy`, and run `./setup.sh`. It keeps the settings in `.env`.
+4. **Don't start Besfort yet**, although `setup.sh` says so: the block below starts it. Until then the database is
+   empty. The relay would give up there and can stay off, and the first person who signs in would become Admin.
+
+With the same address, you change nothing in Microsoft Entra, and the relay connects again by itself. If it does not,
+start its service again.
+
+**On any server**, the block below **deletes** what Besfort has there now. Is there anything in it that you need? Then
+make a new backup first. Besfort is away until the block ends. In the folder `besfort/deploy`:
 
 ```sh
 backup=besfort-2027-01-15-1830.dump # the name of the file you want back
-docker compose run --rm -T --no-deps --entrypoint pg_restore roles -f /dev/null < "$backup" &&
+sha256sum -c "$backup.sha256" &&
+  docker compose run --rm -T --no-deps --entrypoint pg_restore roles -f /dev/null < "$backup" &&
   docker compose down &&
   docker volume rm -f besfort-server_database &&
   docker compose run --rm -T roles &&
   docker compose exec -T db pg_restore -U postgres -d besfort --exit-on-error < "$backup" &&
+  docker compose exec -T db psql -U postgres -qAtX besfort -c "SELECT count(*) FROM tenants" | grep -vx 0 &&
   docker compose up -d --build
 ```
 
-The first command reads the backup to the end. If it cannot, nothing is deleted. If a later step fails, the
-block stops there and Besfort stays off. Don't start it then: the database can be empty, and the first person
-who signs in would become Admin. Correct the reason and run the whole block again.
+The first two commands check the backup. If one of them fails, nothing is deleted. Then copy both files again from where
+you made them, or use another backup. Before Besfort starts, the block shows how many organizations came back, and stops
+when there are none.
+
+If a later step than the first two fails, Besfort stays off. Don't start it then: the database can be empty, and the
+first person who signs in would become Admin. Correct the reason, or take another backup, and run the whole block again.
+
+**An older backup without a checksum:** never leave the check out, because a damaged file can end in an empty Besfort.
+First look whether this finds `TABLE DATA public users`:
+
+```sh
+docker compose run --rm -T --no-deps --entrypoint pg_restore roles -l < "$backup" | grep users
+```
+
+If it does, make the checksum with `sha256sum "$backup" > "$backup.sha256"`.
 
 You should see `ready` at `/readyz` again. Then check the [records of AI calls](audit.md):
 
@@ -238,6 +261,10 @@ days right after the start, so with an old backup there are fewer. The guide abo
 Everything is as it was at the time of the backup. People and AI clients that somebody removed later are
 back, roles are the old ones, and whoever was signed in then still is, for up to 8 hours after they signed in.
 Look through the pages "Users" and "AI clients" and remove what should not have access.
+
+An AI client that was used after the backup usually has to sign in again, in Claude Code with
+`claude mcp login besfort`. The backup does not know its newest token. Its old line stays on the page "AI clients"
+until you remove it, or for 30 days at most.
 
 ## Update
 
@@ -405,5 +432,11 @@ certificate, sign-in with Microsoft, a relay with a simulated FortiGate, a quest
 backup, restore, a restart of the server, an update from an older version, the removal, and a change of the
 client secret. Installing Docker and starting Besfort took about 5 minutes. What it found is corrected here.
 
-Not tried: a restore on another server, going back to an older version, and a server with IPv6. If a step
-doesn't work, please [open an issue](https://github.com/besfort-ai/besfort/issues).
+On 24 December 2026 these were tried in two separate Docker environments on one computer, with a made-up
+organization, the simulated sign-in for tests and a made-up certificate: a restore on another server with the same
+address, an update from the first version with this guide, going back to it and updating again, and a restore with
+broken backup files.
+
+Not tried: a restore on another server with a real certificate, the sign-in with Microsoft and a changed DNS record; a
+restore with another address; and a server with IPv6. If a step doesn't work, please
+[open an issue](https://github.com/besfort-ai/besfort/issues).
