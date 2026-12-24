@@ -16,6 +16,16 @@ func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
 	}
 	list, told, connected := s.relays.Devices(u.TenantID)
 	v := views.Devices{MayConnect: u.Role == store.Admin, Connected: connected, Told: !told.IsZero()}
+	if !connected {
+		st, err := s.relays.Status(r.Context(), u.TenantID)
+		if err != nil {
+			s.relayFailed(w, r, err)
+			return
+		}
+		if st.Relay != nil {
+			v.Away = st.Relay.Name
+		}
+	}
 	for _, d := range list {
 		v.List = append(v.List, views.Device{Name: d.Name, Type: d.Type, Address: d.Address, Version: d.Version, Reachable: d.Reachable, Since: d.Since.UTC()})
 	}
