@@ -121,16 +121,48 @@ func TestTheRestOfAnAnsweredRequest(t *testing.T) {
 	srv.crowd.open["192.0.2.1"] = requestsAtOnce
 	app := httptest.NewServer(srv.Handler())
 	defer app.Close()
-	for visitor, want := range map[string]string{"192.0.2.1": "429", "192.0.2.2": "404"} {
+	for _, a := range []struct{ visitor, line, want string }{
+		{"192.0.2.1", "POST /nothing", "429"},
+		{"192.0.2.2", "POST /nothing", "404"},
+		{"192.0.2.2", "GET /signin", "200"}, // so large that Go sends its start before the page is complete
+		{"10.0.0.1", "GET /signin", "200"},  // nobody counts this visitor
+	} {
 		c, err := net.Dial("tcp", app.Listener.Addr().String())
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer func() { _ = c.Close() }()
 		_ = c.SetDeadline(time.Now().Add(10 * time.Second))
-		fmt.Fprintf(c, "POST /nothing HTTP/1.1\r\nHost: x\r\nX-Forwarded-For: %s\r\nContent-Length: 1000\r\n\r\n", visitor)
-		if got, err := io.ReadAll(c); err != nil || !strings.HasPrefix(string(got), "HTTP/1.1 "+want) {
-			t.Errorf("%s: %.40q, %v", visitor, got, err)
+		fmt.Fprintf(c, "%s HTTP/1.1\r\nHost: x\r\nX-Forwarded-For: %s\r\nContent-Length: 1000\r\n\r\n", a.line, a.visitor)
+		if got, err := io.ReadAll(c); err != nil || !strings.HasPrefix(string(got), "HTTP/1.1 "+a.want) {
+			t.Errorf("%s: %.40q, %v", a.line, got, err)
 		}
+	}
+}
+
+// The time for the rest of a request ends nothing that was read: an answer may take longer.
+func TestALongAnswerAfterAWholeRequest(t *testing.T) {
+	srv := crowdServer(t, config.Proxies{})
+	app := httptest.NewServer(srv.fewAtOnce(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, err := io.ReadAll(r.Body); err != nil {
+			t.Error(err)
+		}
+		fmt.Fprint(w, "first ")
+		_ = http.NewResponseController(w).Flush()
+		select {
+		case <-r.Context().Done():
+			fmt.Fprint(w, "stopped")
+		case <-time.After(restAfterAnswer + time.Second/2):
+			fmt.Fprint(w, "last")
+		}
+	})))
+	defer app.Close()
+	r, err := http.Post(app.URL, "text/plain", strings.NewReader("a whole request"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = r.Body.Close() }()
+	if got, err := io.ReadAll(r.Body); err != nil || string(got) != "first last" {
+		t.Errorf("%q, %v", got, err)
 	}
 }
