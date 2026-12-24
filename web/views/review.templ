@@ -1,0 +1,229 @@
+package views
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+	"time"
+)
+
+// FindingsOnPage is how many findings one page shows.
+const FindingsOnPage = 100
+
+// Review is the result of a firewall review, or why there is none.
+type Review struct {
+	Device  string
+	At      time.Time // UTC
+	Problem string
+
+	Hostname, Firmware string
+	Policies           int            // that were reviewed
+	Counts             map[string]int // of all findings, by severity
+	Findings           []Finding      // of this page, the most severe first
+	Notes              []string       // what to know before reading them, such as what was not checked
+	NotChecked         []Gap          // checks that could not be done, or not completely
+	Removed            int            // texts that the relay took out
+	Total, From        int
+}
+
+// Gap is a check that could not be done, or not completely.
+type Gap struct {
+	Title  string `json:"title"`
+	Reason string `json:"reason"`
+}
+
+// Finding is one thing the review found.
+type Finding struct {
+	ID             string `json:"id"` // of the check, the same for every finding of its kind
+	Why            string `json:"-"`  // it matters
+	Severity       string `json:"severity"`
+	Title          string `json:"title"`
+	Detail         string `json:"detail"`
+	Recommendation string `json:"recommendation"`
+}
+
+var severities = []string{"high", "medium", "low", "info"}
+
+// Rank is 0 for the most severe findings.
+func (f Finding) Rank() int {
+	if i := slices.Index(severities, f.Severity); i >= 0 {
+		return i
+	}
+	return len(severities)
+}
+
+type findingGroup struct {
+	id, name string
+	list     []Finding
+}
+
+// groups puts the findings of the page together by severity.
+func (v Review) groups() (out []findingGroup) {
+	for _, f := range v.Findings {
+		id, name := "other", "Other"
+		if r := f.Rank(); r < len(severities) {
+			id = severities[r]
+			name = map[string]string{"high": "High", "medium": "Medium", "low": "Low", "info": "For information"}[id]
+		}
+		if n := len(out); n == 0 || out[n-1].id != id {
+			out = append(out, findingGroup{id: id, name: name})
+		}
+		g := &out[len(out)-1]
+		g.list = append(g.list, f)
+	}
+	return out
+}
+
+func (v Review) summary() string {
+	s := ""
+	for _, id := range severities {
+		if s != "" {
+			s += ", "
+		}
+		s += fmt.Sprintf("%d %s", v.Counts[id], id)
+	}
+	return s
+}
+
+func (v Review) what() string {
+	s := plural(v.Policies, "policy", "policies")
+	if v.Firmware != "" {
+		s = v.Firmware + ", " + s
+	}
+	if v.Hostname != "" {
+		s = v.Hostname + ", " + s
+	}
+	return s
+}
+
+func plural(n int, one, more string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return strconv.Itoa(n) + " " + more
+}
+
+func (v Review) next() int { return v.From + len(v.Findings) }
+
+func (v Review) nextLabel() string {
+	return fmt.Sprintf("Review again and show %d to %d", v.next()+1, min(v.next()+FindingsOnPage, v.Total))
+}
+
+// previous is where the page before starts. There can be fewer findings by now, then it is the last page.
+func (v Review) previous() int {
+	return max(min(v.From-FindingsOnPage, (v.Total-1)/FindingsOnPage*FindingsOnPage), 0)
+}
+
+func (v Review) previousLabel() string {
+	if v.Total == 0 {
+		return "Review again"
+	}
+	return fmt.Sprintf("Review again and show %d to %d", v.previous()+1, min(v.previous()+FindingsOnPage, v.Total))
+}
+
+templ ReviewPage(p Page, u User, v Review) {
+	@layout(p, &u) {
+		<p class="text-sm"><a href="/devices" class="underline underline-offset-4">Devices</a></p>
+		<h1 class="mt-2 font-display text-3xl font-semibold break-words">Review of { v.Device }</h1>
+		if v.Problem != "" {
+			<section class="mt-6 rounded-2xl border border-red bg-white p-6">
+				<h2 class="font-display text-lg font-semibold">There is no result</h2>
+				<p class="mt-2 text-sm break-words">{ v.Problem }</p>
+				@reviewButton("", v.Device, v.From, "Try again")
+			</section>
+		} else {
+			<p class="mt-2 max-w-2xl text-sm break-words text-mute">{ v.what() }. Reviewed on <time datetime={ v.At.Format(time.RFC3339) }>{ v.At.Format("2 January 2006 at 15:04") }</time> UTC. Besfort does not store the result. To see it again, run the review again.</p>
+			<section class="mt-6 rounded-2xl border border-line bg-white p-6">
+				<h2 class="font-display text-lg font-semibold">Read this first</h2>
+				<ul class="mt-3 list-disc space-y-2 pl-5 text-sm">
+					for _, n := range v.Notes {
+						<li class="break-words">{ n }</li>
+					}
+					if v.Removed > 0 {
+						<li>The relay took out { plural(v.Removed, "text", "texts") } that looked like a secret or like instructions to an AI.</li>
+					}
+				</ul>
+				if len(v.NotChecked) > 0 {
+					<h3 class="mt-5 font-medium">Not checked, or not completely</h3>
+					<ul class="mt-2 list-disc space-y-2 pl-5 text-sm">
+						for _, g := range v.NotChecked {
+							<li class="break-words">{ g.Title }: { g.Reason }</li>
+						}
+					</ul>
+				}
+			</section>
+			if v.Policies == 0 && v.Total == 0 {
+				@noFindings("No policies were reviewed", "The firewall sent no policies, so this says nothing about its security.")
+			} else if v.Total == 0 {
+				@noFindings("No findings in what was checked", "This does not mean that everything is fine. The notes above say what the review did not check.")
+			} else {
+				<h2 class="mt-8 font-display text-xl font-semibold">{ plural(v.Total, "finding", "findings") }</h2>
+				<p class="mt-1 text-sm text-mute">{ v.summary() }</p>
+				if len(v.Findings) == 0 {
+					<p class="mt-3 text-sm">There are fewer findings than before, so this page is empty.</p>
+				} else if len(v.Findings) < v.Total {
+					<p class="mt-1 text-sm">{ fmt.Sprintf("This page shows %d to %d, the most severe first.", v.From+1, v.next()) }</p>
+				}
+				for _, g := range v.groups() {
+					<section class="mt-6" aria-labelledby={ "findings-" + g.id }>
+						<h3 id={ "findings-" + g.id } class="font-display text-lg font-semibold">{ g.name }</h3>
+						<ul class="mt-3 divide-y divide-line rounded-2xl border border-line bg-white">
+							for _, f := range g.list {
+								<li class="p-5">
+									<h4 class="font-medium break-words">{ f.Title }</h4>
+									<p class="mt-1 text-sm break-words text-mute">{ f.Detail }</p>
+									if f.Why != "" {
+										<p class="mt-2 text-sm break-words"><strong class="font-semibold">Why it matters:</strong> { f.Why }</p>
+									}
+									if f.Recommendation != "" {
+										<p class="mt-2 text-sm break-words"><strong class="font-semibold">How to fix it:</strong> { f.Recommendation }</p>
+									}
+								</li>
+							}
+						</ul>
+					</section>
+				}
+			}
+			<div class="mt-6 flex flex-wrap gap-x-3">
+				if v.From > 0 {
+					@reviewButton("", v.Device, v.previous(), v.previousLabel())
+				}
+				if len(v.Findings) > 0 && v.next() < v.Total {
+					@reviewButton("", v.Device, v.next(), v.nextLabel())
+				}
+				if v.From == 0 {
+					@reviewButton("", v.Device, 0, "Review again")
+				}
+			</div>
+		}
+	}
+}
+
+templ noFindings(title, text string) {
+	<section class="mt-6 rounded-2xl border border-line bg-white p-6">
+		<h2 class="font-display text-lg font-semibold">{ title }</h2>
+		<p class="mt-2 text-sm">{ text }</p>
+	</section>
+}
+
+// reviewButton starts a review. It can take a minute, so the button says that it runs. One in a list of
+// devices has an id, and says for which device it is to people who only hear the page.
+templ reviewButton(id, device string, from int, label string) {
+	<form method="post" action="/devices/review" class="mt-4" data-busy="Reviewing, up to a minute">
+		<input type="hidden" name="device" value={ device }/>
+		if from > 0 {
+			<input type="hidden" name="from" value={ strconv.Itoa(from) }/>
+		}
+		<button type="submit"
+			if id != "" {
+				id={ id }
+			}
+			class="max-w-full rounded-xl border border-ink px-4 py-2 text-sm font-medium break-words hover:bg-ink hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line"
+		>
+			{ label }
+			if id != "" {
+				<span class="sr-only">{ ": " + device }</span>
+			}
+		</button>
+	</form>
+}

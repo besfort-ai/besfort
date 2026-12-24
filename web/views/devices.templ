@@ -1,6 +1,9 @@
 package views
 
-import "time"
+import (
+	"strconv"
+	"time"
+)
 
 // Devices is what the page about the devices shows.
 type Devices struct {
@@ -17,6 +20,7 @@ type Device struct {
 	Name, Type, Address, Version string
 	Reachable                    bool
 	Since                        time.Time // UTC
+	Review                       bool      // the relay can review its rules
 }
 
 func (d Device) what() string {
@@ -67,7 +71,7 @@ templ deviceList(v Devices) {
 			</div>
 		} else {
 			<ul class="divide-y divide-line">
-				for _, d := range v.List {
+				for i, d := range v.List {
 					<li class="grid gap-3 p-5 md:grid-cols-[1fr_auto] md:items-start">
 						<div class="min-w-0">
 							<h2 class="font-medium break-words">{ d.Name }</h2>
@@ -87,6 +91,9 @@ templ deviceList(v Devices) {
 								<span class="inline-block rounded-full border border-red px-2.5 py-0.5 text-xs font-semibold text-red">Does not answer</span>
 							}
 							<p class="mt-1 text-sm text-mute">since <time datetime={ d.Since.Format(time.RFC3339) }>{ d.Since.Format("2 January 2006 at 15:04") }</time> UTC</p>
+							if d.Review {
+								@reviewButton("review-"+strconv.Itoa(i+1), d.Name, 0, "Review this firewall")
+							}
 						</div>
 					</li>
 				}

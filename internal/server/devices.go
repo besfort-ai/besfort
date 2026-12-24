@@ -27,7 +27,8 @@ func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	for _, d := range list {
-		v.List = append(v.List, views.Device{Name: d.Name, Type: d.Type, Address: d.Address, Version: d.Version, Reachable: d.Reachable, Since: d.Since.UTC()})
+		v.List = append(v.List, views.Device{Name: d.Name, Type: d.Type, Address: d.Address, Version: d.Version, Reachable: d.Reachable, Since: d.Since.UTC(),
+			Review: s.ai != nil && s.ai.Offers(u.TenantID, reviewTool[d.Type])})
 	}
 	v.State = fmt.Sprintf("%.8x", sha256.Sum256(fmt.Append(nil, v)))
 	if r.Header.Get("HX-Request") == "true" && r.URL.Query().Get("state") == v.State {

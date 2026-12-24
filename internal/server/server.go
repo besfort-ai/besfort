@@ -135,6 +135,8 @@ func (s *Server) Handler() http.Handler {
 	if s.ai != nil {
 		mux.HandleFunc("POST /relay/pause", limited(s.pageLimit, s.pauseAI))
 		mux.HandleFunc("POST /relay/resume", limited(s.pageLimit, s.resumeAI))
+		mux.HandleFunc("POST /devices/review", s.reviewDevice)
+		mux.Handle("GET /devices/review", http.RedirectHandler("/devices", http.StatusSeeOther)) // the result has no address
 	}
 	if _, ok := s.providers["dev"]; ok {
 		mux.HandleFunc("GET /dev/signin", s.devSignInPage)

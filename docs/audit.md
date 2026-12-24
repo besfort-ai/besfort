@@ -33,6 +33,10 @@ or `token` is removed, so harmless words can go too. Not recognized: a secret be
 word, part of a name (`password-x1`), or in a text or field that does not say it is one.
 Arguments over 4 KB are not stored; the record says so.
 
+A firewall review that somebody starts on the page "Devices" is a call too, with the same limits and
+the same record. Where the AI client stands, its record says "Besfort in the browser". While all AI
+access is paused, it does not run either. The result is only shown and not stored.
+
 If a record cannot be written, the call gets an error instead of its result. A call that was
 refused, for example because there were too many in a minute, has a record too, or is
 [counted in one](#many-refused-calls). Only a request that is over 128 KB, or that Besfort cannot

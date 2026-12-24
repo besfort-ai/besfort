@@ -60,6 +60,7 @@ func (p *portal) startRelays(t *testing.T) (hub *relays.Hub, stop func()) {
 	ts := httptest.NewUnstartedServer(p.srv.Handler())
 	_ = ts.Listener.Close()
 	ts.Listener = ln
+	ts.Config.WriteTimeout = 2 * time.Second // like the real server, shorter than a call may take
 	ts.Start()
 	var stopped atomic.Bool
 	stop = func() {
