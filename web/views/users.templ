@@ -31,7 +31,7 @@ templ UsersPage(p Page, u User, v Users) {
 		if v.FirstAdmin != "" {
 			<section class="mt-5 max-w-2xl rounded-2xl border border-line bg-white p-5">
 				<h2 class="font-medium break-words">Is { v.FirstAdmin } the right admin?</h2>
-				<p class="mt-1 text-sm text-mute break-words">{ v.FirstAdmin } signed in first and became an admin that way. Besfort cannot tell whether that is a guest of your directory, because Microsoft did not say it at their last sign-in. The app registration has to ask for the claim <code>acct</code>. The guide shows <a href="https://github.com/besfort-ai/besfort/blob/main/docs/setup.md#1-register-the-app-in-microsoft-entra" class="text-ink underline underline-offset-4">the line for it</a>. The note goes away when { v.FirstAdmin } signs in after that.</p>
+				<p class="mt-1 text-sm text-mute break-words">{ v.FirstAdmin } signed in first and became an admin that way. Besfort cannot tell whether that is a guest of your directory, because Microsoft did not say it at their last sign-in. If this is the wrong person, make somebody else an admin below, then remove { v.FirstAdmin } or make them a viewer. To let Besfort tell it, the app registration has to ask for the claim <code>acct</code>. The guide shows <a href="https://github.com/besfort-ai/besfort/blob/main/docs/setup.md#1-register-the-app-in-microsoft-entra" class="text-ink underline underline-offset-4">the line for it</a>. The note goes away when { v.FirstAdmin } signs in after that.</p>
 			</section>
 		}
 		<ul class="mt-6 divide-y divide-line rounded-2xl border border-line bg-white">
@@ -77,7 +77,7 @@ templ UsersPage(p Page, u User, v Users) {
 							}
 							<details class="max-w-xs">
 								<summary class="cursor-pointer rounded-xl border border-line px-4 py-2 text-sm font-medium hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Remove<span class="sr-only">{ " " + one.Name }</span></summary>
-								<p class="mt-3 text-sm wrap-anywhere text-mute">All sessions, AI clients and running calls end at once. { one.Name } cannot sign in again until an admin lets them.</p>
+								<p class="mt-3 text-sm wrap-anywhere text-mute">All sign-ins, AI clients and running calls end at once. { one.Name } cannot sign in again until an admin lets them.</p>
 								<div class="mt-3">
 									@userButton(one.url("remove"), "", "Yes, remove", one.Name)
 								</div>

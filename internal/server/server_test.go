@@ -682,14 +682,14 @@ func TestRefusedDirectoryShowsMessage(t *testing.T) {
 		t.Fatalf("redirect to %s", loc)
 	}
 	r, _ = c.Get(ts.URL + "/auth/callback/microsoft?" + url.Values{"state": {loc.Query().Get("state")}, "code": {"c"}}.Encode())
-	if r.StatusCode != http.StatusForbidden || !strings.Contains(body(t, r), "cannot sign in to this portal") {
+	if r.StatusCode != http.StatusForbidden || !strings.Contains(body(t, r), "may not sign in to Besfort") {
 		t.Fatalf("refused directory = %d", r.StatusCode)
 	}
 }
 
 func TestGoogleRefusalsSayWhatToDo(t *testing.T) {
 	for why, want := range map[error]string{
-		auth.ErrTenantNotAllowed: "Your organization cannot sign in",
+		auth.ErrTenantNotAllowed: "Your organization may not sign in",
 		auth.ErrPrivateAccount:   "private Google account",
 		auth.ErrNoMFA:            "Turn on 2-Step Verification",
 		auth.ErrMFAUnknown:       "Google did not say",

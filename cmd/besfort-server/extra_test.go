@@ -230,7 +230,7 @@ func TestABuildAddsItsOwnPages(t *testing.T) {
 		text   string
 	}{
 		"/stock/settings": {403, "Only an admin can do this"},
-		"/stock/crash":    {500, "internal error"},
+		"/stock/crash":    {500, "Something went wrong in Besfort"},
 		"/stock/1/item":   {200, "Item 1"},
 		"/stock/2/item":   {404, "There is nothing at this address"},
 		"/stock/none":     {404, "There is no page at this address"},

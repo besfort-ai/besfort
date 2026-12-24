@@ -41,9 +41,9 @@ func (s stopped) Error() string { return string(s) }
 const (
 	stoppedByClient     stopped = "the AI client stopped the call"
 	stoppedByPause      stopped = "all AI access of your organization is paused: an admin can resume it in Besfort"
-	stoppedByRelay      stopped = "the relay was disconnected in Besfort"
-	stoppedByConnection stopped = "the access of this AI client has ended"
-	stoppedByPerson     stopped = "this person was removed in Besfort"
+	stoppedByRelay      stopped = "the relay was disconnected in Besfort: an admin can connect one again on the page \"Relay\""
+	stoppedByConnection stopped = "the access of this AI client has ended: connect it to Besfort again"
+	stoppedByPerson     stopped = "this person was removed in Besfort: an admin can let them in again"
 )
 
 // Paused returns the pause of an organization, or nil.

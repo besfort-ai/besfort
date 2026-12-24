@@ -246,13 +246,13 @@ func isRefusal(provider string, err error) (string, bool) {
 	case google && errors.Is(err, auth.ErrNoMFA):
 		return "Google does not say that you signed in with multi-factor authentication. Turn on 2-Step Verification in your Google account. Then open a private browser window and sign in with your password and the second step. A passkey alone may not be enough.", true
 	case google && errors.Is(err, auth.ErrMFAUnknown):
-		return "Google did not say whether you used multi-factor authentication. Open a private browser window and sign in again. If this page comes back, the person who set up this portal has to verify the app at Google and turn on \"Authentication strength claims\" there.", true
+		return "Google did not say whether you used multi-factor authentication. Open a private browser window and sign in again. If this page comes back, whoever runs the server has to verify the app at Google and turn on \"Authentication strength claims\" there.", true
 	case errors.Is(err, auth.ErrTenantNotAllowed):
-		return "Your organization cannot sign in to this portal.", true
+		return "Your organization may not sign in to Besfort. Did you choose the right account? If yes, ask whoever runs the server to allow your organization.", true
 	case errors.Is(err, auth.ErrNoMFA):
-		return "Microsoft signed you in without multi-factor authentication. Open a private browser window and sign in with a passkey or the Microsoft Authenticator app. If that does not help, ask your admin to require MFA for this app.", true
+		return "Microsoft signed you in without multi-factor authentication. Open a private browser window and sign in with a passkey or the Microsoft Authenticator app. If that does not help, ask whoever manages Microsoft 365 in your organization to require MFA for Besfort.", true
 	case errors.Is(err, auth.ErrMFAUnknown):
-		return "Microsoft did not say whether you used multi-factor authentication. The person who set up this portal has to add the \"amr\" claim to its app registration.", true
+		return "Microsoft did not say whether you used multi-factor authentication. Whoever runs the server has to add the \"amr\" claim to the app registration of Besfort.", true
 	}
 	return "", false
 }

@@ -47,7 +47,7 @@ func (d Device) what() string {
 templ DevicesPage(p Page, u User, v Devices) {
 	@layout(p, &u) {
 		<h1 class="font-display text-3xl font-semibold">Devices</h1>
-		<p class="mt-2 max-w-2xl text-sm text-mute">The devices your relay can read. It checks them about once a minute. When the relay starts again, the times start again too. Besfort does not get the credentials or settings of a device. <a href="/questions" class="text-ink underline underline-offset-4">What can I ask?</a></p>
+		<p class="mt-2 max-w-2xl text-sm text-mute">The devices your relay can read. It checks them about once a minute. After a restart of the relay, the "since" times start again too. Besfort does not get the credentials or settings of a device. <a href="/questions" class="text-ink underline underline-offset-4">What can I ask?</a></p>
 		<div class="group">
 			// It shows as soon as the list below has many devices, also when that happens while the page is open.
 			<form method="get" action="/devices" role="search" class="mt-6 hidden max-w-2xl flex-wrap items-end gap-3 group-has-[[data-many]]:flex focus-within:flex">
@@ -73,7 +73,7 @@ templ deviceList(v Devices) {
 		if v.Away != "" {
 			<div class="p-6">
 				<h2 class="font-display text-lg font-semibold break-words">The relay { v.Away } has no connection to Besfort right now</h2>
-				<p class="mt-2 text-sm text-mute">Its devices show up here when it connects. After an update of Besfort this usually takes less than a minute. <a id="to-relay" href="/relay" class="text-ink underline underline-offset-4">See the relay</a></p>
+				<p class="mt-2 text-sm text-mute">Its devices show up here when it connects. After an update of Besfort this usually takes less than a minute. If it stays away, whoever runs its computer checks that it is on and that the relay runs. <a id="to-relay" href="/relay" class="text-ink underline underline-offset-4">See the relay</a></p>
 			</div>
 		} else if !v.Connected {
 			<div class="p-6">
@@ -89,12 +89,12 @@ templ deviceList(v Devices) {
 		} else if !v.Told {
 			<div class="p-6">
 				<h2 class="font-display text-lg font-semibold">Waiting for the relay</h2>
-				<p class="mt-2 text-sm text-mute">It is connected and checks its devices. This takes a few seconds. If nothing changes, look at the relay's log. If the log says nothing about devices, update the relay.</p>
+				<p class="mt-2 text-sm text-mute">It is connected and checks its devices. This takes a few seconds. If nothing changes, whoever runs the relay's computer looks at the relay's log. If the log says nothing about devices, the relay needs an update.</p>
 			</div>
 		} else if v.Total == 0 {
 			<div class="p-6">
 				<h2 class="font-display text-lg font-semibold">No devices yet</h2>
-				<p class="mt-2 text-sm text-mute">The relay is connected and has no devices in its configuration. Add one there, and it shows up here.</p>
+				<p class="mt-2 text-sm text-mute">The relay is connected, but no device is set up on it. Whoever runs the relay's computer adds one there, and it shows up here. <a id="to-guide" href="https://github.com/besfort-ai/besfort/blob/main/docs/setup.md#5-connect-a-relay" class="text-ink underline underline-offset-4">The guide shows how</a></p>
 			</div>
 		} else {
 			if v.Many {
@@ -121,8 +121,14 @@ templ deviceList(v Devices) {
 										{ "Software version " + d.Version }
 									}
 								</p>
-								if !d.Reachable && d.Problem != "" {
-									<p class="mt-3 max-w-2xl text-sm break-words"><strong class="font-medium">Why it can't be read:</strong> { d.Problem }</p>
+								if !d.Reachable {
+									<p class="mt-3 max-w-2xl text-sm break-words">
+										if d.Problem != "" {
+											<strong class="font-medium">Why it can't be read:</strong> { d.Problem }
+										} else {
+											The relay does not say why. A newer version of the relay does.
+										}
+									</p>
 									<p class="mt-1 text-sm text-mute"><a id={ "help-" + d.Name } href="https://github.com/besfort-ai/besfort/blob/main/docs/problems.md#a-device-cannot-be-read" class="text-ink underline underline-offset-4">What to do about it</a></p>
 								}
 								if d.Note != "" {
@@ -131,7 +137,7 @@ templ deviceList(v Devices) {
 							</div>
 							<div class="md:text-right">
 								if d.Reachable {
-									<span class="inline-block rounded-full bg-lime px-2.5 py-0.5 text-xs font-semibold text-ink">Answers</span>
+									<span class="inline-block rounded-full bg-lime px-2.5 py-0.5 text-xs font-semibold text-ink">Can be read</span>
 								} else {
 									<span class="inline-block rounded-full border border-red px-2.5 py-0.5 text-xs font-semibold text-red">Can't be read</span>
 								}

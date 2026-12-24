@@ -124,7 +124,7 @@ func (s *Server) recoverer(next http.Handler) http.Handler {
 					panic(v)
 				}
 				s.log.ErrorContext(r.Context(), "panic", "value", v, "stack", string(debug.Stack()))
-				http.Error(w, "internal error", http.StatusInternalServerError)
+				http.Error(w, "Something went wrong in Besfort. Go back and try again. If it happens again, whoever runs the server finds the cause in its log.", http.StatusInternalServerError)
 			}
 		}()
 		next.ServeHTTP(w, r)

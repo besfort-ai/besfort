@@ -35,8 +35,8 @@ an open port 80. After you corrected something, run `docker compose restart web`
 | The page says | What to do |
 |---|---|
 | Microsoft did not say whether you used multi-factor authentication | The claim `amr` is missing: [step 1](setup.md#1-register-the-app-in-microsoft-entra), point 4 |
-| Microsoft signed you in without multi-factor authentication | Sign in again in a private window, with a passkey or the Microsoft Authenticator app. If the page comes back, require MFA for this app in Microsoft Entra |
-| Your organization cannot sign in to this portal | The ID of your directory is not in `BESFORT_ALLOWED_TENANT_IDS` in `.env`. Correct it and run `docker compose up -d` |
+| Microsoft signed you in without multi-factor authentication | Sign in again in a private window, with a passkey or the Microsoft Authenticator app. If the page comes back, require MFA for Besfort in Microsoft Entra |
+| Your organization may not sign in to Besfort | The ID of your directory is not in `BESFORT_ALLOWED_TENANT_IDS` in `.env`. Correct it and run `docker compose up -d` |
 | Sign-in failed | Mostly the client secret: it ran out, or `.env` holds its ID and not its value. [Renew it](setup.md#renew-the-secret). `docker compose logs app` has a line `sign-in failed` with the answer of Microsoft. Does it say `token is expired` or `before the nbf`? Then [the clock is wrong](#the-clock-is-wrong) |
 | Sign-in is not available right now | The app does not reach its database: see [above](#the-address-does-not-open) |
 | Sign-in was stopped or refused | Somebody clicked "Cancel", or Microsoft refused. The line `identity provider returned an error` in the log of `app` has its short reason |
@@ -96,8 +96,9 @@ If nobody is Admin any more, or if only guests use Besfort and it says "There is
 | No relay of this organization is connected | Without a relay there are no tools | See above, then reconnect Besfort in the AI client, in Claude Code with `/mcp` |
 | All AI access of this organization is paused | An admin paused it | An admin clicks "Resume" on any page. Then reconnect Besfort in the AI client |
 | The client says that it needs a sign-in | The connection has ended. It lasts [at most 30 days](ai-clients.md#how-long-it-lasts) | Sign in again, in Claude Code with `claude mcp login besfort` |
-| "This AI client can't connect", and that the description cannot be read | The server cannot open the client's website, or this kind of client [cannot connect](ai-clients.md#for-the-person-who-runs-the-server) | Allow the server outgoing HTTPS and try again |
-| "This AI client can't connect", and that the client did not ask for this server | The client uses another address than the server knows | Add the address that stands on the page |
+| "This AI client can't connect", and that Besfort cannot read its description | The server cannot open the client's website | Allow the server outgoing HTTPS and try again |
+| "This AI client can't connect", and that Besfort cannot use its description | This kind of client [cannot connect](ai-clients.md#for-the-person-who-runs-the-server), or its description has a mistake | Update the AI client, or use another one |
+| "This AI client can't connect", and that the client did not ask for this address | The client uses another address than the server knows | Add the address that stands on the page |
 
 ## A device cannot be read
 

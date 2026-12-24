@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -352,11 +353,22 @@ func TestACallThatTakesTooLong(t *testing.T) {
 	s := newSite(t)
 	s.gate.limit = time.Second
 	s.relay(t, s.acme)
-	if text, failed, err := call(t.Context(), s.client(t, "acme/ann"), "slow", nil); err != nil || !failed || text != "the call took longer than 1 seconds and was stopped" {
+	if text, failed, err := call(t.Context(), s.client(t, "acme/ann"), "slow", nil); err != nil || !failed || text != "the call took longer than 1 seconds and was stopped: try again, or ask for less at once" {
 		t.Errorf("%q %v", text, err)
 	}
 	if r := s.records(t, s.acme, 1)[0]; r.Outcome != audit.Failed || !strings.Contains(r.Reason, "took longer") {
 		t.Errorf("record %+v", r)
+	}
+	// On a page nobody can ask for less, and no AI client reads a list of tools.
+	for tool, want := range map[string]string{
+		"slow":         "the call took longer than 1 seconds and was stopped: try again",
+		"large":        "the answer is larger than 640 KB",
+		"no_such_tool": "the relay has no such tool: look at the page \"Devices\" again",
+	} {
+		res := s.gate.FromPage(t.Context(), s.users[s.acme], func(context.Context) (bool, error) { return true, nil }, tool, nil)
+		if !res.Failed || !slices.Equal(res.Texts, []string{want}) {
+			t.Errorf("%s from a page: %q", tool, res.Texts)
+		}
 	}
 }
 
@@ -415,7 +427,7 @@ func TestARelayThatIsAway(t *testing.T) {
 	// It connects again by itself. Until then the answer says what is wrong.
 	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); {
 		if text, failed, err := call(t.Context(), c, "echo", nil); failed {
-			if err != nil || !strings.Contains(text, "not reachable") && !strings.Contains(text, "ended before it answered") {
+			if err != nil || !strings.Contains(text, "not connected") && !strings.Contains(text, "ended before it answered") {
 				t.Errorf("%q %v", text, err)
 			}
 			return

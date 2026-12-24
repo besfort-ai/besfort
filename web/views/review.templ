@@ -145,6 +145,14 @@ func (v Review) nothing() (title, why string) {
 	return "N" + list[1:] + " were reviewed", "The device sent " + list
 }
 
+// nothingStep is what to do when a review looked at nothing.
+func (v Review) nothingStep() string {
+	if len(v.Parts) == 0 {
+		return "Whoever runs the relay's computer updates the relay. Then review again."
+	}
+	return "If the device has some, check what the relay's key for the device is allowed to read."
+}
+
 func plural(n int, one, more string) string {
 	if n == 1 {
 		return "1 " + one
@@ -207,7 +215,7 @@ templ ReviewPage(p Page, u User, v Review) {
 				}
 			</section>
 			if title, why := v.nothing(); why != "" && v.Total == 0 {
-				@noFindings(title, why+", so this says nothing about its security.")
+				@noFindings(title, why+", so this says nothing about the security of the device. "+v.nothingStep())
 			} else if v.Total == 0 {
 				@noFindings("No findings in what was checked", "This does not mean that everything is fine. The notes above say what the review did not check.")
 			} else {

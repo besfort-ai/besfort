@@ -78,7 +78,11 @@ func known(description, v any) any {
 			}
 		}
 		if unknown > 0 {
-			out["[not stored]"] = fmt.Sprintf("%d arguments that the tool does not describe", unknown)
+			what := "parameters"
+			if unknown == 1 {
+				what = "parameter"
+			}
+			out["[not stored]"] = fmt.Sprintf("%d %s that the tool does not describe", unknown, what)
 		}
 		return out
 	case []any:

@@ -136,7 +136,7 @@ func (c AuditCall) Fields() []Field {
 		{Name: "Person id", Value: c.PersonID, Code: true},
 		{Name: "Role", Value: User{Role: c.Role}.recordedRole()},
 		{Name: "AI client", Value: c.Client},
-		{Name: "Connection id", Value: c.ConnectionID, Code: true},
+		{Name: "AI client id", Value: c.ConnectionID, Code: true},
 		{Name: "Relay", Value: c.Relay},
 		{Name: "Version of the relay", Value: c.RelayVersion},
 		{Name: "Device", Value: c.Device},

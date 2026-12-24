@@ -73,7 +73,7 @@ func (s *Server) reviewDevice(w http.ResponseWriter, r *http.Request) {
 // readReview turns the relay's answer into what the page shows. Everything in it can come from
 // the device, so it stays text.
 func readReview(res link.Result) views.Review {
-	const unreadable = "The relay sent an answer that Besfort cannot read. Update the relay and try again."
+	const unreadable = "The relay sent an answer that Besfort cannot read. Whoever runs the relay's computer updates the relay. Then try again."
 	if len(res.Texts) == 0 {
 		return views.Review{Problem: unreadable}
 	}

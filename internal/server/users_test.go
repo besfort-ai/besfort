@@ -33,8 +33,8 @@ func TestUsersPage(t *testing.T) {
 	if _, page := p.get(t, &bob, "/"); strings.Contains(page, ">Connect a relay<") || !strings.Contains(page, "Only an admin can connect a relay.") {
 		t.Error("the start page offers a viewer to connect a relay")
 	}
-	if _, page := p.get(t, &p.alice, "/"); !strings.Contains(page, ">Connect a relay<") {
-		t.Error("the start page doesn't offer an admin to connect a relay")
+	if _, page := p.get(t, &p.alice, "/"); !strings.Contains(page, ">Connect a relay<") || !strings.Contains(page, `href="https://besfort.ai/devices"`) {
+		t.Error("the start page doesn't offer an admin to connect a relay, or doesn't say which devices work")
 	}
 	if _, page := p.get(t, &bob, "/"); strings.Contains(page, `href="/users"`) {
 		t.Error("a viewer sees the menu entry")

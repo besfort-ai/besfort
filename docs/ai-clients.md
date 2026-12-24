@@ -18,7 +18,7 @@ right now. The page "Devices" leads to it.
 
 | Client | Can connect | Tried with Besfort |
 |---|---|---|
-| [Claude Code](#claude-code) | yes | yes, from the sign-in to answers about a FortiGate |
+| [Claude Code](#claude-code) | yes | yes, from the sign-in to answers about a firewall |
 | [Claude on the web, desktop and phone](#claude-on-the-web-desktop-and-phone) | yes | no |
 | [Codex](#codex) | yes | the sign-in and the list of tools, version 0.180.0 on Linux |
 | [Goose](#goose) | yes | the sign-in, the list of tools and one call, version 1.64.0 on Linux |

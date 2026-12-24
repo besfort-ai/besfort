@@ -52,7 +52,7 @@ func caller(ctx context.Context) (gateway.Caller, bool) {
 func (s *Server) connectPage(w http.ResponseWriter, r *http.Request) {
 	if ownPage(r.URL.RequestURI()) == "/" {
 		// The way back here after signing in would be lost, see ownPage.
-		s.problem(w, r, http.StatusBadRequest, "This does not work", "The link of the AI client is broken or too long.")
+		s.problem(w, r, http.StatusBadRequest, "This does not work", "The link of the AI client is broken or too long. Start the connection in your AI client again.")
 		return
 	}
 	u := s.needUser(w, r)
@@ -106,7 +106,7 @@ func (s *Server) connectAnswer(w http.ResponseWriter, r *http.Request) {
 	case "refuse":
 		s.oauth.Refuse(r.Context(), w, req)
 	default:
-		s.problem(w, r, http.StatusBadRequest, "This does not work", "Choose allow or refuse.")
+		s.problem(w, r, http.StatusBadRequest, "This does not work", "Go back and choose Allow or Refuse.")
 	}
 }
 

@@ -242,7 +242,7 @@ func TestPathWithRelay(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.waitForRelay(t, owner, "Not connected")
-	if answer, failed := ask(t, client, "get_device_status"); !failed || !strings.Contains(answer, `the relay "office" is not reachable`) {
+	if answer, failed := ask(t, client, "get_device_status"); !failed || !strings.Contains(answer, `the relay "office" is not connected`) {
 		t.Errorf("with a cut relay: %s", answer)
 	}
 
@@ -253,7 +253,7 @@ func TestPathWithRelay(t *testing.T) {
 		t.Errorf("a removed client: %v", err)
 	}
 	pages := ""
-	for i, want := range []string{"get_device_status", "list_firewall_rules", "is not reachable"} {
+	for i, want := range []string{"get_device_status", "list_firewall_rules", "is not connected"} {
 		_, page := r.open(t, owner, fmt.Sprintf("%s/audit/%d", r.App, i+2), nil)
 		for _, want := range []string{want, `>Person</dt>\s*<dd[^>]*>` + r.Owner.Name + `<`, "my laptop"} { // the top of each page has a name too
 			if !regexp.MustCompile(want).MatchString(page) {

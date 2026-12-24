@@ -70,7 +70,7 @@ func verifyChains(ctx context.Context, s *store.Store, w io.Writer) error {
 		_, _ = fmt.Fprintf(w, "%s %q: %s\n", t.ID, t.Name, result)
 	}
 	if bad > 0 {
-		return fmt.Errorf("%d of %d chains are broken or not checked", bad, len(tenants))
+		return fmt.Errorf("the records of %d of %d organizations are broken or not checked, see the lines above", bad, len(tenants))
 	}
 	return nil
 }

@@ -175,7 +175,7 @@ const private = "private" // of the protocol
 
 // noRelay is what an AI client can tell the person when it finds no tools.
 const noRelay = "No relay of this organization is connected right now, so Besfort has no tools and cannot read any device. " +
-	"Tell the person: check that the relay runs and reaches Besfort. An admin sees it, and can connect one, on the page \"Relay\" in Besfort."
+	"Tell the person: check that the relay runs and reaches Besfort. The page \"Relay\" in Besfort shows its state. If there is no relay yet, an admin can connect one there."
 
 // relayComes is the same for a relay that the database calls connected, but that is not connected
 // here. Mostly it is on its way to a new copy of the app. It can also be gone, when its end could
@@ -311,12 +311,15 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 			return link.Result{}, fmt.Errorf("the relay %q has no connection to Besfort right now, for example because Besfort was just updated: "+
 				"try again in a minute, and if it stays away, check that it runs and reaches Besfort", s.Relay.Name)
 		}
-		return link.Result{}, fmt.Errorf("the relay %q is not reachable: check that it runs and reaches Besfort", s.Relay.Name)
+		return link.Result{}, fmt.Errorf("the relay %q is not connected: check that it runs and reaches Besfort", s.Relay.Name)
 	}
 	rec.Relay, rec.RelayVersion = relay.Name, relay.Version
 	tool := find(relay.Tools, name)
 	if tool == nil {
-		return link.Result{}, errors.New("the relay has no such tool")
+		if who.ConnectionID == pageID {
+			return link.Result{}, errors.New("the relay has no such tool: look at the page \"Devices\" again")
+		}
+		return link.Result{}, errors.New("the relay has no such tool: restart the AI client, so that it reads the list of tools again")
 	}
 	rec.Access = tool.Access
 	rec.Args = audit.KnownArgs(tool.InputSchema, args)
@@ -333,7 +336,11 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 		Person: link.Party{ID: who.PersonID, Name: short(who.Person)}, Connection: link.Party{ID: who.ConnectionID, Name: short(who.Connection)}})
 	switch {
 	case errors.Is(err, link.ErrTimeLimit):
-		return link.Result{}, fmt.Errorf("the call took longer than %d seconds and was stopped", int(g.limit.Seconds()))
+		or := ", or ask for less at once"
+		if who.ConnectionID == pageID { // nobody can choose there what to ask
+			or = ""
+		}
+		return link.Result{}, fmt.Errorf("the call took longer than %d seconds and was stopped: try again%s", int(g.limit.Seconds()), or)
 	case errors.Is(err, link.ErrDisconnected):
 		return link.Result{}, errors.New("the connection to the relay ended before it answered: try again in a minute")
 	case err != nil:
@@ -345,7 +352,11 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 		size += len(t) // as the relay counts, so before quotes get a second character
 	}
 	if size > maxAnswer {
-		return link.Result{}, fmt.Errorf("the answer is larger than %d KB: ask for less", maxAnswer>>10)
+		less := ": ask for less"
+		if who.ConnectionID == pageID {
+			less = ""
+		}
+		return link.Result{}, fmt.Errorf("the answer is larger than %d KB%s", maxAnswer>>10, less)
 	}
 	b, err := json.Marshal(res.Texts)
 	if err != nil {

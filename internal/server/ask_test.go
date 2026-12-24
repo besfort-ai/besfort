@@ -131,7 +131,7 @@ func TestThePageWithExamples(t *testing.T) {
 		return cancel
 	}
 	stop := connect()
-	shows("Waiting for the relay", "update the relay.")
+	shows("Waiting for the relay", "the relay needs an update.")
 	directory = true
 	stop()
 	shows("No relay is connected")

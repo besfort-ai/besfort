@@ -33,7 +33,7 @@ templ Audit(p Page, u User, v AuditList) {
 				})
 				<label class="block text-sm font-medium">
 					Day (UTC)
-					<input type="date" name="day" value={ v.Day } class="mt-1 h-10 w-full rounded-lg border border-line bg-white px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line"/>
+					<input type="date" name="day" value={ v.Day } class="mt-1 h-10 w-full rounded-lg border border-line bg-white px-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-lime-line"/>
 				</label>
 				<label class="block text-sm font-medium">
 					Search tools and devices
@@ -181,12 +181,12 @@ templ AuditRecord(p Page, u User, c AuditCall, chain *AuditChain) {
 					<dd class={ "min-w-0", templ.KV("break-words", !f.Code), templ.KV("font-mono text-xs break-all sm:pt-0.5", f.Code) }>{ orDash(f.Value) }</dd>
 				}
 				if c.Change == "" {
-				<dt class="text-mute">Arguments, without secrets</dt>
+				<dt class="text-mute">Parameters, without secrets</dt>
 				<dd class="min-w-0">
 					if c.Args == "" {
 						None
 					} else {
-						<pre tabindex="0" aria-label="Arguments" class="overflow-x-auto rounded-lg bg-paper p-3 font-mono text-xs">{ c.Args }</pre>
+						<pre tabindex="0" aria-label="Parameters" class="overflow-x-auto rounded-lg bg-paper p-3 font-mono text-xs">{ c.Args }</pre>
 					}
 				</dd>
 				}
@@ -204,12 +204,12 @@ templ ChainResult(c AuditChain) {
 		<p class="rounded-2xl border border-amber bg-amber/10 p-4 text-sm">The records could not be checked right now. Open this page again in a minute.</p>
 	} else if c.Broken {
 		<p class="rounded-2xl border border-red bg-white p-4 text-sm">
-			<strong class="text-red">The chain is broken at record { strconv.FormatInt(c.BrokenAt, 10) }:</strong>
-			{ c.Reason }. Records from there on cannot be trusted. Tell the person who runs Besfort for you.
+			<strong class="text-red">Something is wrong at record { strconv.FormatInt(c.BrokenAt, 10) }:</strong>
+			{ c.Reason }. Records from there on cannot be trusted. Tell whoever runs the server.
 		</p>
 	} else {
 		<p class="rounded-2xl border border-line bg-white p-4 text-sm">
-			<strong>The chain checks out.</strong>
+			<strong>The check found no change.</strong>
 			if c.Records == 1 {
 				Your organization has one record, and it is unchanged.
 			} else {
