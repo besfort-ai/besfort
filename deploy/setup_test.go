@@ -204,11 +204,69 @@ func TestSetupSaysWhatIsWrong(t *testing.T) {
 	t.Run("behind NAT", func(t *testing.T) {
 		s := newServer(t)
 		s.addresses = "2: eth0 inet 10.0.0.4/24 scope global eth0"
+		id := func(says string) { // what the script reads from /etc/machine-id
+			s.write(t, "bin/cat", "#!/bin/sh\n[ \"$*\" != /etc/machine-id ] || exec "+says+"\nexec /usr/bin/cat \"$@\"")
+		}
+		id("echo this-one")
 		if ok, out := s.setup(t, good); ok || !strings.Contains(out, "If that is 203.0.113.7, run ./setup.sh --address-is-right") {
 			t.Error(out)
 		}
+		if out, err := exec.CommandContext(t.Context(), "git", "init", "-q", s.dir).CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+		for _, args := range [][]string{{"--address-is-right"}, nil, {"--backup-every-night"}} { // it keeps the answer
+			if ok, out := s.setup(t, "", args...); !ok {
+				t.Errorf("%v: %s", args, out)
+			} else if said := "leads to 203.0.113.7. You said that this is right."; strings.Contains(out, said) != (args == nil || args[0] != "--address-is-right") {
+				t.Errorf("%v: it says %s", args, out)
+			}
+		}
+		// A copy of the whole folder does not take the answer to another server.
+		id("echo another")
+		if ok, out := s.setup(t, ""); ok || !strings.Contains(out, "run ./setup.sh --address-is-right") {
+			t.Errorf("a copy of the folder on another server: %s", out)
+		}
+		// Without an id nobody knows which server it is, so it asks each time.
+		id("false")
 		if ok, out := s.setup(t, "", "--address-is-right"); !ok {
-			t.Error(out)
+			t.Errorf("a server without an id: %s", out)
+		}
+		if ok, out := s.setup(t, ""); ok || !strings.Contains(out, "run ./setup.sh --address-is-right") {
+			t.Errorf("a server without an id, the next time: %s", out)
+		}
+		id("echo this-one")
+		// An answer from the server's own files would hide each change in DNS.
+		public := s.dns
+		for _, own := range [][2]string{{public, public}, {"127.0.1.1 STREAM", ""}} { // the second one without a line in the file
+			s.dns, s.hosts = own[0], own[1]
+			s.setup(t, "", "--address-is-right")
+			if ok, out := s.setup(t, ""); ok || !strings.Contains(out, "because of its own settings") {
+				t.Errorf("%q from the server itself: %s", own[0], out)
+			}
+		}
+		s.dns, s.hosts = "", ""
+		s.setup(t, "", "--address-is-right")
+		if ok, out := s.setup(t, ""); ok || !strings.Contains(out, "has no address in DNS") {
+			t.Errorf("no address: %s", out)
+		}
+		s.dns, s.hosts = public, ""
+		private := s.addresses
+		s.addresses = "2: eth0 inet 198.51.100.20/24 scope global eth0"
+		if ok, out := s.setup(t, ""); ok || !strings.Contains(out, "this server has 198.51.100.20") {
+			t.Errorf("the server got a public address: %s", out)
+		}
+		s.addresses = private
+		before := s.dns
+		s.dns += "\n203.0.113.9 STREAM"
+		if ok, out := s.setup(t, ""); ok || !strings.Contains(out, "If that is 203.0.113.9, run") {
+			t.Errorf("the name got another address: %s", out)
+		}
+		// Another server has another copy of Besfort, also with the same .env.
+		moved := newServer(t)
+		moved.dns, moved.addresses = before, s.addresses
+		moved.write(t, ".env", s.env(t))
+		if ok, out := moved.setup(t, ""); ok || !strings.Contains(out, "run ./setup.sh --address-is-right") {
+			t.Errorf("on another server: %s", out)
 		}
 	})
 	t.Run("Besfort already runs", func(t *testing.T) {

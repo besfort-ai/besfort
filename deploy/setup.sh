@@ -175,13 +175,26 @@ if [ "$behind" = yes ]; then
     problem "Docker here is version $version. Before version 28, computers in the same network can reach a port that is only meant for this server, and tell Besfort a wrong address of the visitor. Update Docker."
   fi
 fi
-if [ "$address_is_right" = no ]; then
-  found=$(getent ahosts "$address" | awk '{print $1}' | sort -u || true)
-  # An answer from this server's own files says nothing about DNS.
-  local_only=$(getent -s files ahosts "$address" | awk '{print $1}' | sort -u || true)
-  own=$(ip -o addr show scope global | awk '{sub("/.*", "", $4); print $4}')
-  # A server behind NAT knows only addresses like these, and its record can still be right.
-  public=$(grep -vE '^(10\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|f[cd])' <<<"$own" || true)
+found=$(getent ahosts "$address" | awk '{print $1}' | sort -u || true)
+# An answer from this server's own files says nothing about DNS.
+local_only=$(getent -s files ahosts "$address" | awk '{print $1}' | sort -u || true)
+own=$(ip -o addr show scope global | awk '{sub("/.*", "", $4); print $4}')
+# A server behind NAT knows only addresses like these, and its record can still be right.
+public=$(grep -vE '^(10\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|f[cd])' <<<"$own" || true)
+# Somebody's "it is right" counts for this name with these addresses, on this server. A copy of the folder on another
+# server asks again. An answer from the server's own files is never kept, because it would hide each change in DNS. And
+# without an id nobody knows which server this is.
+note=$(git rev-parse --git-path besfort-address 2>/dev/null || true)
+id=$(cat /etc/machine-id 2>/dev/null || true)
+if [ -z "$found" ] || [ -n "$local_only" ] || [ -z "$id" ] || grep -qE '^(127\.|::1$)' <<<"$found"; then
+  note=
+fi
+leads="$address ${found//$'\n'/ } on $id ${public//$'\n'/ }"
+if [ "$address_is_right" = yes ]; then
+  [ -z "$note" ] || echo "$leads" 2>/dev/null >"$note" || true
+elif [ -n "$note" ] && [ "$(cat "$note" 2>/dev/null)" = "$leads" ]; then
+  echo "$address leads to ${found//$'\n'/, }. You said that this is right."
+else
   [ -n "$found" ] || problem "$address has no address in DNS. Add an A record that points to this server. A new record can take a few minutes."
   for ip in $found; do
     if [[ $ip == 127.* || $ip == ::1 ]] || grep -qxF "$ip" <<<"$local_only"; then
