@@ -123,24 +123,29 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	if u == nil {
 		return
 	}
-	connectClient := false
+	var v views.Start
 	if s.relays != nil && s.oauth != nil {
 		st, err := s.relays.Status(r.Context(), u.TenantID)
 		if err != nil {
 			s.relayFailed(w, r, err)
 			return
 		}
-		if st.Relay != nil && st.Relay.Connected {
+		if st.Relay != nil {
+			// Right after an update the database can still call it connected, before it is here.
+			_, _, here := s.relays.Devices(u.TenantID)
+			v.Relay, v.Connected = st.Relay.Name, st.Relay.Connected && here
+		}
+		if v.Connected {
 			list, err := s.oauth.Connections(r.Context(), *u)
 			if err != nil {
 				s.clientsFailed(w, r, err)
 				return
 			}
-			connectClient = len(list) == 0
+			v.Client = len(list) > 0
 		}
 	}
 	if p, ok := s.userPage(w, r, u, "Home", "home"); ok {
-		s.render(w, r, http.StatusOK, views.Home(p, viewUser(*u), connectClient))
+		s.render(w, r, http.StatusOK, views.Home(p, viewUser(*u), v))
 	}
 }
 

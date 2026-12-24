@@ -328,23 +328,26 @@ func TestOnlyAnAdminConnectsARelay(t *testing.T) {
 	}
 }
 
-func TestTheNextStepIsAnAIClient(t *testing.T) {
-	const step = ">Connect an AI client</a>"
+func TestTheStartPageSaysWhatComesNext(t *testing.T) {
+	const relay, ask, client, devices, away = ">Connect a relay</a>", "Only an admin can connect a relay.", ">Connect an AI client</a>", ">See the devices</a>", "The relay office is not connected"
 	p := newPortal(t)
 	p.startRelays(t)
 	bob := p.viewer(t)
-	wants := func(when string, admin, viewer bool) {
+	wants := func(when, admin, viewer string) {
 		t.Helper()
-		for u, want := range map[*store.User]bool{&p.alice: admin, &bob: viewer} {
-			if status, page := p.get(t, u, "/"); status != http.StatusOK || strings.Contains(page, step) != want {
-				t.Errorf("%s, the start page of the %s: %d, offers an AI client: %v, want %v", when, u.Role, status, !want, want)
+		for u, want := range map[*store.User]string{&p.alice: admin, &bob: viewer} {
+			_, page := p.get(t, u, "/")
+			for _, text := range []string{relay, ask, client, devices, away} {
+				if strings.Contains(page, text) != (text == want) {
+					t.Errorf("%s, the start page of the %s has %q: %v, want only %q", when, u.Role, text, text != want, want)
+				}
 			}
 		}
 	}
-	wants("without a relay", false, false)
+	wants("without a relay", relay, ask)
 	p.relay(t, p.code(t, p.alice), "office")
 	p.shows(t, p.alice, connected)
-	wants("with a relay", true, true)
+	wants("with a relay", client, client)
 
 	_, page := p.get(t, &bob, "/clients")
 	for id, want := range map[string]string{
@@ -357,12 +360,43 @@ func TestTheNextStepIsAnAIClient(t *testing.T) {
 		}
 	}
 
-	const laptop = "6f1c2a53-3c1e-4c53-9f5e-0d8a1f0b7a11"
 	// A viewer sees only their own clients, an admin those of everybody.
-	p.past(t, bob, `INSERT INTO ai_connections (id, tenant_id, user_id, name, client_id, client_name, resource, connected_at)
-		VALUES ('`+laptop+`', '`+bob.TenantID+`', '`+p.alice.ID+`', 'laptop', 'c', 'C', '`+publicAddress+`/mcp', now());
-		INSERT INTO ai_tokens (token_hash, tenant_id, connection_id, kind, request, expires_at) VALUES ('x', '`+bob.TenantID+`', '`+laptop+`', 'access', '{}', now() + interval '1 hour')`)
-	wants("with a client of the admin", false, true)
-	p.past(t, bob, `DELETE FROM ai_connections; UPDATE relays SET last_seen_at = now() - interval '2 minutes'`)
-	wants("with a relay that is not connected", false, false)
+	hasClient := func(u store.User, id string) {
+		p.past(t, u, `INSERT INTO ai_connections (id, tenant_id, user_id, name, client_id, client_name, resource, connected_at)
+			VALUES ('`+id+`', '`+u.TenantID+`', '`+u.ID+`', 'laptop', 'c', 'C', '`+publicAddress+`/mcp', now());
+			INSERT INTO ai_tokens (token_hash, tenant_id, connection_id, kind, request, expires_at) VALUES ('`+id+`', '`+u.TenantID+`', '`+id+`', 'access', '{}', now() + interval '1 hour')`)
+	}
+	hasClient(p.alice, "6f1c2a53-3c1e-4c53-9f5e-0d8a1f0b7a11")
+	wants("with a client of the admin", devices, client)
+	hasClient(bob, "6f1c2a53-3c1e-4c53-9f5e-0d8a1f0b7a12")
+	wants("with a client of each", devices, devices)
+
+	const works, waits = "and they cannot change them", "again when an admin resumes AI access"
+	for _, u := range []*store.User{&p.alice, &bob} {
+		if _, page := p.get(t, u, "/"); !strings.Contains(page, works) || strings.Contains(page, waits) {
+			t.Errorf("the start page of the %s doesn't say that AI assistants can read: %s", u.Role, page)
+		}
+	}
+	if status, _ := p.post(t, p.alice, "/relay/pause"); status != http.StatusSeeOther {
+		t.Fatalf("pause: %d", status)
+	}
+	wants("while AI access is paused", devices, devices)
+	for _, u := range []*store.User{&p.alice, &bob} {
+		if _, page := p.get(t, u, "/"); strings.Contains(page, works) || !strings.Contains(page, waits) {
+			t.Errorf("the start page of the %s says that AI assistants can read while it is paused: %s", u.Role, page)
+		}
+	}
+	if status, _ := p.post(t, p.alice, "/relay/resume"); status != http.StatusSeeOther {
+		t.Fatalf("resume: %d", status)
+	}
+	p.past(t, p.alice, `UPDATE relays SET last_seen_at = now() - interval '2 minutes'`)
+	wants("with a relay that is away", away, away)
+
+	// The database still calls this relay connected, but it did not come to this copy of the app yet.
+	hasClient(p.carol, "6f1c2a53-3c1e-4c53-9f5e-0d8a1f0b7a13")
+	p.past(t, p.carol, `INSERT INTO relays (tenant_id, public_key, name, version, connection, last_seen_at)
+		VALUES ('`+p.carol.TenantID+`', decode(repeat('00', 32), 'hex'), 'branch', '1', gen_random_uuid(), now())`)
+	if _, page := p.get(t, &p.carol, "/"); !strings.Contains(page, "The relay branch is not connected") || strings.Contains(page, works) || strings.Contains(page, devices) {
+		t.Errorf("the start page while the relay is on its way: %s", page)
+	}
 }

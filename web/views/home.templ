@@ -1,7 +1,13 @@
 package views
 
-// Home shows the next step connectClient once a relay is there and no AI client yet.
-templ Home(p Page, u User, connectClient bool) {
+// Start is what the first page says about the relay and the AI clients.
+type Start struct {
+	Relay     string // its name, empty without one
+	Connected bool
+	Client    bool // somebody connected an AI client: an admin sees everybody's, the others only their own
+}
+
+templ Home(p Page, u User, v Start) {
 	@layout(p, &u) {
 		<div class="flex flex-wrap items-end justify-between gap-4">
 			<div>
@@ -16,20 +22,36 @@ templ Home(p Page, u User, connectClient bool) {
 				<p class="mt-2 max-w-2xl text-sm text-mute">You signed in as a guest of another organization, and guests don't become the admin by signing in. Ask somebody who belongs to that organization to sign in. The first one becomes the admin, and can make you one too.</p>
 			</section>
 		}
-		if connectClient {
-			<section class="mt-8 -mb-3 rounded-2xl border border-line bg-white p-6">
-				<h2 class="font-display text-lg font-semibold">Next step: connect an AI client</h2>
-				<p class="mt-2 max-w-2xl text-sm text-mute">Your relay is connected. Now let Claude Code or another AI assistant in, and ask it about your devices.</p>
-				<a href="/clients" class="mt-4 inline-block rounded-xl border border-ink px-4 py-2 text-sm font-medium hover:bg-ink hover:text-white">Connect an AI client</a>
-			</section>
-		}
 		<section class="mt-8 rounded-2xl border border-line bg-white p-6">
-			<h2 class="font-display text-lg font-semibold">Connect your IT</h2>
-			<p class="mt-2 max-w-2xl text-sm text-mute">The Besfort relay runs on your own network. It lets Claude or another AI assistant read your devices, and it cannot change them. Supported devices: FortiGate, with a review that points out risky rules.</p>
-			if u.MayConnect {
-				<a href="/relay" class="mt-4 inline-block rounded-xl border border-ink px-4 py-2 text-sm font-medium hover:bg-ink hover:text-white">Connect a relay</a>
+			if v.Connected && !v.Client {
+				<h2 class="font-display text-lg font-semibold">Next step: connect an AI client</h2>
+				<p class="mt-2 mb-4 max-w-2xl text-sm break-words text-mute">The relay { v.Relay } is connected. Now let Claude Code or another AI assistant in, and ask it about your devices.</p>
+				@pageLink("/clients", "Connect an AI client")
+			} else if v.Connected {
+				<h2 class="font-display text-lg font-semibold">Ask about your devices</h2>
+				<p class="mt-2 mb-4 max-w-2xl text-sm break-words text-mute">
+					The relay { v.Relay } is connected.
+					if p.Pause == nil {
+						AI assistants can read your devices through it, and they cannot change them.
+					} else {
+						AI assistants can read your devices through it again when an admin resumes AI access.
+					}
+				</p>
+				@pageLink("/devices", "See the devices")
+			} else if v.Relay != "" {
+				<h2 class="font-display text-lg font-semibold break-words">The relay { v.Relay } is not connected</h2>
+				<p class="mt-2 mb-4 max-w-2xl text-sm text-mute">Until it is back, AI clients get no answers from your devices. Check that it runs and reaches Besfort.</p>
+				@pageLink("/relay", "See the relay")
 			} else {
-				<p class="mt-4 text-sm text-mute">Only an admin can connect a relay.</p>
+				<h2 class="font-display text-lg font-semibold">Connect your IT</h2>
+				<p class="mt-2 max-w-2xl text-sm text-mute">The Besfort relay runs on your own network. It lets Claude or another AI assistant read your devices, and it cannot change them. Supported devices: FortiGate, with a review that points out risky rules.</p>
+				<div class="mt-4">
+					if u.MayConnect {
+						@pageLink("/relay", "Connect a relay")
+					} else {
+						<p class="text-sm text-mute">Only an admin can connect a relay.</p>
+					}
+				</div>
 			}
 		</section>
 		<section class="mt-5 rounded-2xl border border-line bg-white p-6">
