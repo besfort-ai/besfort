@@ -311,7 +311,7 @@ finds the owner's password there.
 
 This does not work with `BESFORT_DB_AUTH=azure`.
 
-`/healthz` says that the process runs. `/readyz` says that the database and the sign-in are
+`/healthz` says that the process runs, and shows its version to everybody. `/readyz` says that the database and the sign-in are
 ready too. Until then every page answers "starting".
 
 ## Only one copy

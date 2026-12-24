@@ -111,7 +111,11 @@ SETTINGS
   echo "Wrote $PWD/.env. Only you can read it. Keep a copy in a safe place."
 fi
 
-every_night() { grep -qE "^COMPOSE_PROFILES=['\"]?([^'\"]*,)?backup(,[^'\"]*)?['\"]?[[:space:]]*\$" .env; }
+# Compose takes the last line. Without quotes, a comment needs a blank in front.
+every_night() {
+  sed -n 's/^COMPOSE_PROFILES=//p' .env | tail -n 1 |
+    sed -E "s/^'([^']*)'.*/\1/; t; s/^\"([^\"]*)\".*/\1/; t; s/ #.*//; s/[[:space:]]+\$//" | grep -E '(^|,)backup(,|$)' >/dev/null
+}
 if [ "$nightly" = yes ] && ! every_night; then
   if grep -q '^COMPOSE_PROFILES=' .env; then
     problem "In $PWD/.env there is a COMPOSE_PROFILES of your own."

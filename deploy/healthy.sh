@@ -159,6 +159,8 @@ else
     wrong "The newest backup, $backup, can't be read to the end. Make a new one."
   elif [ -z "$made" ]; then
     wrong "The newest backup, $backup, does not say when it was made."
+  elif [ "$made" -gt $(($(date +%s) + 600)) ]; then
+    wrong "The newest backup, $backup, says that it was made on $(date -u -d "@$made" '+%F at %H:%M') UTC, and that is still to come. The clock was wrong then, or is wrong now."
   elif [ $nightly = yes ] && [ $age -ge 2 ]; then
     wrong "The newest backup, $backup, was made $age days ago, although one should come every night. \"docker compose logs --tail 20 backup\" says why."
   elif [ $age -gt 7 ]; then
@@ -185,10 +187,19 @@ esac
 
 # Both answer this for everybody. Whether the client secret is still good, only a sign-in shows.
 asked=no
+clock=
 signin() {
+  local head date age code=0
   asked=yes
-  if curl -sf --max-time 10 -o /dev/null "$2"; then
+  head=$(curl -sf --max-time 10 --suppress-connect-headers -o /dev/null -D - "$2") || code=$?
+  if [ $code -eq 0 ]; then
     good "The sign-in service of $1 answers. Whether your client secret still works, only a sign-in shows."
+    # An answer from a cache says how old it is.
+    date=$(tr -d '\r' <<<"$head" | sed -n 's/^[Dd]ate: *//p' | tail -n 1)
+    age=$(tr -d '\r' <<<"$head" | sed -nE 's/^[Aa]ge: *([0-9]{1,9})$/\1/p' | tail -n 1)
+    [ -z "$date" ] || ! date=$(date -d "$date" +%s 2>/dev/null) || clock=${clock:-$(($(date +%s) - date - 10#${age:-0}))}
+  elif [ $code -eq 60 ]; then # to a clock that is weeks off, a good certificate looks too old or too new
+    wrong "This server does not accept the certificate of the sign-in service of $1. Is its clock far off? \"timedatectl\" shows it. If the clock is right, a firewall or proxy may open encrypted connections: make an exception there."
   else
     wrong "The sign-in service of $1 does not answer from this server. Is outgoing HTTPS allowed?"
   fi
@@ -196,6 +207,17 @@ signin() {
 [ -z "$(setting BESFORT_ENTRA_CLIENT_ID)" ] || signin Microsoft https://login.microsoftonline.com/organizations/v2.0/.well-known/openid-configuration
 [ -z "$(setting BESFORT_GOOGLE_CLIENT_ID)" ] || signin Google https://accounts.google.com/.well-known/openid-configuration
 [ $asked = yes ] || wrong "There is no client ID of Microsoft or Google in .env, so the sign-in was not checked. Run ./setup.sh."
+
+# The app deletes no old records while the clock is off by more than 10 minutes, and a sign-in can fail.
+if [ -z "$clock" ]; then
+  wrong "Nobody said what time it is, so the clock of this server was not checked."
+elif [ "${clock#-}" -gt 600 ]; then
+  side=ahead
+  [ "$clock" -gt 0 ] || side=behind
+  wrong "The clock of this server is $((${clock#-} / 60)) minutes $side. Sign-in can fail, and no old records are deleted. \"timedatectl\" shows the clock."
+else
+  good "The clock of this server is right to within 10 minutes."
+fi
 
 echo
 if [ $bad -eq 0 ]; then

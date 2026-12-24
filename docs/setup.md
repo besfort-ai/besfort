@@ -182,14 +182,16 @@ In the folder `besfort/deploy`:
 ```
 
 It says in plain sentences how your server is: the version that runs and whether there is a newer one, its parts, the
-certificate, the disk, the database, the newest backup, the relay and the sign-in service. Lines that need you begin
-with `look at`. It changes nothing and shows no password. It ends with 0 only when all is well, so your monitoring can
+certificate, the disk, the database, the newest backup, the relay, the sign-in service and the clock. Lines that need you
+begin with `look at`. It changes nothing and shows no password. It ends with 0 only when all is well, so your monitoring can
 run it. What to do about a line, [When something does not work](problems.md) says.
 
 On the first day it can say that there is no backup yet. The one of the night comes at most two hours after the first
 sign-in. Without it, [make one by hand](#back-up).
 
 It looks for backups in this folder and in `backups`. Whether the client secret is still good, only a sign-in shows.
+For the clock it takes the time from the answer of Microsoft or Google. While the clock is off by more than 10 minutes,
+Besfort deletes no old records.
 
 **With a monitoring tool**, such as Uptime Kuma: let it open `https://<your address>/readyz`, without a sign-in.
 

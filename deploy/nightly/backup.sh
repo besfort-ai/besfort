@@ -16,7 +16,8 @@ if [ -e "$today" ] || [ "$(date -u +%H)" -lt 1 ]; then
 fi
 
 # After a restart of the server, all parts start at the same time, and after a power cut the database first
-# repairs itself. So it gets up to 5 minutes. The account here has no name, so pg_isready needs one.
+# repairs itself. So it gets 60 tries, about 5 minutes when it answers and up to 8 when it
+# doesn't. The account here has no name, so pg_isready needs one.
 tries=60
 until pg_isready -q -U postgres || [ $tries -eq 0 ]; do
   tries=$((tries - 1))
