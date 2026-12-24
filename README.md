@@ -1,16 +1,8 @@
 # Besfort
 
-**Connect AI assistants to your IT, with you in control.**
+**The server for your team. People ask their AI assistant about your IT, and you stay in control.**
 
-![An AI assistant asks what to fix on a FortiGate and gets an answer. When it should change something, Besfort refuses. An admin pauses all AI access. The audit trail lists every call.](docs/how-it-works.svg)
-
-Somewhere in your firewall is a rule that was meant to be temporary. An AI assistant is good at
-finding it. But it shouldn't get your password, and it shouldn't touch anything.
-
-Besfort goes in between. Your people ask in their AI client. Besfort knows who is asking, lets the
-assistant read, refuses everything else, and writes it down.
-
-## See it
+Besfort knows who is asking, lets the assistant read, refuses everything else, and writes it down.
 
 ![Claude Code asks to come in, and a person allows it. The audit trail lists three calls that were allowed. A call that wanted to change a rule is refused. Then the person pauses all AI access with one button.](docs/tour.gif)
 
