@@ -275,6 +275,7 @@ func TestARelayComesBackAfterARestart(t *testing.T) {
 	p.past(t, p.carol, `INSERT INTO relays (tenant_id, public_key, name, version, connection, last_seen_at)
 		VALUES ('`+p.carol.TenantID+`', decode(repeat('00', 32), 'hex'), 'branch', '1', gen_random_uuid(), now())`)
 	p.shows(t, p.carol, ">Connecting<")
+	p.shows(t, p.carol, "for example because Besfort was just updated")
 	p.shows(t, p.carol, `hx-trigger="every 3s"`) // the page changes by itself when the relay is there
 }
 

@@ -23,7 +23,7 @@ type RelayStatus struct {
 	Name      string
 	Version   string
 	Connected bool
-	Comes     bool      // it was connected to the copy of the app before this one
+	Comes     bool      // the database calls it connected, but it is not connected here: mostly after an update
 	LastSeen  time.Time // zero when it was never connected
 	Devices   int       // that it told Besfort about while it is connected
 	Silent    int       // those that do not answer it
@@ -365,7 +365,7 @@ func relayState(v RelayStatus) templ.Component {
 					return templ_7745c5c3_Err
 				}
 				if v.Comes {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "Besfort was just updated or started again, and the relay is connecting to it. This usually takes less than a minute.")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "It has no connection to Besfort right now, for example because Besfort was just updated. It usually comes back in less than a minute.")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
