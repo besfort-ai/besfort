@@ -61,19 +61,31 @@ func (p *People) SetRole(ctx context.Context, by store.User, id, role string) er
 	if role != store.Admin && role != store.Viewer {
 		return errors.New("people: no such role")
 	}
-	return p.change(ctx, by, id, func(tx pgx.Tx, who Person) (*audit.Change, error) {
+	return p.change(ctx, by, id, setRole(ctx, role))
+}
+
+// MakeAdmin makes a person an admin for somebody who has access to the server itself, for example when
+// the only admin is gone. No page may call it: nobody checks here who asks.
+func (p *People) MakeAdmin(ctx context.Context, tenantID, id string) error {
+	return p.apply(ctx, tenantID, id, func(pgx.Tx) (audit.Change, error) {
+		return audit.Change{UserID: "server", User: "Command on the server"}, nil
+	}, setRole(ctx, store.Admin))
+}
+
+func setRole(ctx context.Context, role string) func(tx pgx.Tx, who Person) (*audit.Change, error) {
+	return func(tx pgx.Tx, who Person) (*audit.Change, error) {
 		if who.Removed {
 			return nil, ErrNoPerson
 		}
 		if who.Role == role {
 			return nil, nil
 		}
-		_, err := tx.Exec(ctx, `UPDATE users SET role = $2 WHERE id = $1`, id, role)
+		_, err := tx.Exec(ctx, `UPDATE users SET role = $2 WHERE id = $1`, who.ID, role)
 		if err == nil && role != store.Admin {
-			_, err = tx.Exec(ctx, `DELETE FROM relay_codes WHERE user_id = $1`, id)
+			_, err = tx.Exec(ctx, `DELETE FROM relay_codes WHERE user_id = $1`, who.ID)
 		}
 		return &audit.Change{What: audit.RoleChanged, From: who.Role, To: role}, err
-	})
+	}
 }
 
 // Remove ends the access of a person, all their sessions and the access of their AI clients. They
@@ -114,24 +126,35 @@ func (p *People) Restore(ctx context.Context, by store.User, id string) error {
 	})
 }
 
-// change runs do for the person id. do returns nil when there is nothing to change.
+// change runs do for the person id, when by is an admin. do returns nil when there is nothing to change.
 func (p *People) change(ctx context.Context, by store.User, id string, do func(tx pgx.Tx, who Person) (*audit.Change, error)) error {
-	return p.store.InTenant(ctx, by.TenantID, func(tx pgx.Tx) error {
-		// One change at a time, so that two admins cannot remove each other at the same moment.
-		if err := store.LockPeople(ctx, tx, by.TenantID); err != nil {
-			return err
-		}
+	return p.apply(ctx, by.TenantID, id, func(tx pgx.Tx) (audit.Change, error) {
 		// What by says can be old. Another admin may have removed them a moment ago.
 		var admin bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND role = $2 AND removed_at IS NULL)`,
 			by.ID, store.Admin).Scan(&admin); err != nil {
-			return err
+			return audit.Change{}, err
 		}
 		if !admin {
-			return ErrNotAdmin
+			return audit.Change{}, ErrNotAdmin
+		}
+		return audit.Change{UserID: by.ID, User: by.DisplayName, Role: store.Admin}, nil
+	}, do)
+}
+
+// apply runs do for the person id. by says who does it, or why they may not.
+func (p *People) apply(ctx context.Context, tenantID, id string, by func(tx pgx.Tx) (audit.Change, error), do func(tx pgx.Tx, who Person) (*audit.Change, error)) error {
+	return p.store.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
+		// One change at a time, so that two admins cannot remove each other at the same moment.
+		if err := store.LockPeople(ctx, tx, tenantID); err != nil {
+			return err
+		}
+		did, err := by(tx)
+		if err != nil {
+			return err
 		}
 		who := Person{ID: id}
-		err := tx.QueryRow(ctx, `SELECT display_name, email, role, removed_at IS NOT NULL FROM users WHERE id::text = $1`, id).
+		err = tx.QueryRow(ctx, `SELECT display_name, email, role, removed_at IS NOT NULL FROM users WHERE id::text = $1`, id).
 			Scan(&who.Name, &who.Email, &who.Role, &who.Removed)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNoPerson
@@ -150,8 +173,8 @@ func (p *People) change(ctx context.Context, by store.User, id string, do func(t
 		if !left {
 			return ErrLastAdmin
 		}
-		c.UserID, c.User, c.Role = by.ID, by.DisplayName, store.Admin
+		c.UserID, c.User, c.Role = did.UserID, did.User, did.Role
 		c.TargetID, c.Of = id, who.Name
-		return p.trail.AppendChange(ctx, tx, by.TenantID, *c)
+		return p.trail.AppendChange(ctx, tx, tenantID, *c)
 	})
 }

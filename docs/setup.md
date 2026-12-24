@@ -190,15 +190,19 @@ again until an admin lets them. The last admin cannot be removed or made a viewe
 ### No admin left
 
 After the first admin, nobody becomes Admin by signing in. If the only admin has left your organization, or only
-guests use Besfort, make somebody an admin on the server. They have to have signed in once. Put in their
-email address:
+guests use Besfort, make somebody an admin on the server. They have to have signed in once. In the folder
+`besfort/deploy`, with their email address:
 
-```bash
-docker compose exec -T db psql -U postgres besfort -c "UPDATE users SET role = 'admin' WHERE email = 'you@example.com' AND removed_at IS NULL RETURNING display_name, role"
+```sh
+docker compose exec app /besfort-server make-admin you@example.com
 ```
 
-It has to show the person. If it shows nobody, put `SELECT display_name, email FROM users` between the quotation
-marks and look for the right address. This change does not stand in the audit trail.
+It says who is an admin now, and who else is one. Has one of them left? Then remove them on the page "Users". The
+new admin doesn't have to sign in again. The change stands in the audit trail, as made by "Command on the server".
+
+If nobody has this address, or two people do, it changes nothing and shows who there is. With two, run it again with
+the ID from the first column in place of the address. Only somebody with access to the server can do this. No page of
+Besfort can.
 
 ### What the page "Devices" shows
 

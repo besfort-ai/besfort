@@ -55,7 +55,8 @@ only the note in the last record stays.
 
 These changes have a record too: a role, removing a person or letting them in again, removing an AI
 client, connecting or disconnecting the relay, and pausing or resuming all AI access. It holds who did it, to whom
-or what, and for a role the one before and the one after.
+or what, and for a role the one before and the one after. When somebody
+[makes an admin on the server](setup.md#no-admin-left), "Command on the server" stands there in place of a person.
 
 The record and the change are saved together. If the record cannot be written, the change does
 not happen.

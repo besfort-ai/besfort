@@ -5,6 +5,8 @@
 //	besfort-server migrate   run migrations and exit
 //	besfort-server audit verify
 //	                         check the records of AI calls and name the first broken one
+//	besfort-server make-admin <address>
+//	                         make somebody an admin who signed in before, when no admin is left
 //	besfort-server version   print the version
 package main
 
@@ -48,10 +50,20 @@ func main() {
 			break
 		}
 		err = auditVerify(ctx, os.Stdout)
+	case "make-admin":
+		// Somebody reads this in a terminal, so it is no log line.
+		err := errors.New("usage: besfort-server make-admin <email address or ID>")
+		if len(os.Args) == 3 {
+			err = makeAdmin(ctx, os.Stdout, os.Args[2])
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "besfort-server:", err)
+			os.Exit(1)
+		}
 	case "version":
 		fmt.Println(buildVersion())
 	default:
-		err = fmt.Errorf("unknown command %q (serve, migrate, audit verify, version)", cmd)
+		err = fmt.Errorf("unknown command %q (serve, migrate, audit verify, make-admin, version)", cmd)
 	}
 	if err != nil {
 		log.Error("stopped", "err", err)
