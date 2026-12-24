@@ -402,6 +402,21 @@ func TestAPartMakesATableOfAnEarlierOne(t *testing.T) {
 		"without protection":  {"CREATE TABLE shop_more (tenant_id uuid, name text);", "shop_more"},
 		"like the versions":   {"CREATE TABLE shop_x_db_version (tenant_id uuid, name text);", "shop_x_db_version"},
 		"named as versions":   {"CREATE TABLE more_db_version (tenant_id uuid, name text);", "more_db_version"},
+		"a view as versions":  {"CREATE VIEW more_db_version AS SELECT 1 AS id, 1::bigint AS version_id, true AS is_applied, now()::timestamp AS tstamp;", "more_db_version"},
+		"text as versions":    {"CREATE TABLE more_db_version (id integer, version_id text, is_applied boolean, tstamp timestamp);", "more_db_version"},
+		"app, switched off":   {"ALTER TABLE audit_records DISABLE ROW LEVEL SECURITY;", "the table audit_records belongs to the app"},
+		"app, not forced":     {"ALTER TABLE relays NO FORCE ROW LEVEL SECURITY;", "the table relays belongs to the app"},
+		"app, one more rule":  {"CREATE POLICY more ON ai_tokens USING (true);", "the table ai_tokens belongs to the app"},
+		"app, renamed column": {"ALTER TABLE relay_codes RENAME COLUMN tenant_id TO org; ALTER TABLE relay_codes DISABLE ROW LEVEL SECURITY;", "the table relay_codes belongs to the app"},
+		"users, one more":     {"CREATE POLICY more ON users USING (true);", "the table users belongs to the app"},
+		"users, another rule": {"ALTER POLICY users_by_tenant ON users USING (true) WITH CHECK (true);", "the table users belongs to the app"},
+		"users, no rule":      {"DROP POLICY users_by_tenant ON users;", "the table users belongs to the app"},
+		"users, only writing": {"DROP POLICY users_by_tenant ON users; CREATE POLICY u ON users FOR INSERT WITH CHECK (true);", "the table users belongs to the app"},
+		"all in the same way": {`-- +goose StatementBegin
+DO $$ DECLARE p record; BEGIN
+	FOR p IN SELECT * FROM pg_policies WHERE schemaname = current_schema() LOOP EXECUTE format('ALTER POLICY %I ON %I USING (true) WITH CHECK (true)', p.policyname, p.tablename); END LOOP;
+END $$;
+-- +goose StatementEnd`, "the table ai_challenges belongs to the app"},
 		"a view":              {"CREATE VIEW shop_view AS SELECT * FROM stock_items;", "shop_view"},
 		"with the protection": {strings.ReplaceAll(stockTable, "stock_items", "shop_more"), ""},
 	} {

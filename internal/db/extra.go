@@ -46,6 +46,12 @@ func migrateParts(ctx context.Context, pool *pgxpool.Pool, parts []extra.Part, l
 			return fmt.Errorf("added part %q: %w", p.Name, err)
 		}
 	}
+	if len(parts) == 0 {
+		return nil
+	}
+	if err := checkOwn(ctx, pool); err != nil {
+		return err
+	}
 	for _, p := range parts {
 		if p.Migrations == nil {
 			continue
@@ -54,22 +60,47 @@ func migrateParts(ctx context.Context, pool *pgxpool.Pool, parts []extra.Part, l
 			return fmt.Errorf("added part %q: %w", p.Name, err)
 		}
 	}
-	if len(parts) == 0 {
-		return nil
-	}
 	return checkOthers(ctx, pool)
 }
 
+// free are the tables of the app without rows of one organization, and sessions: the app looks one up
+// before it knows the organization.
+var free = []string{"goose_db_version", "tenants", "sessions", "login_states", "app_copies"}
+
+// checkOwn refuses to go on when a part has weakened the protection of a table of the app.
+func checkOwn(ctx context.Context, pool *pgxpool.Pool) error {
+	ours := make([]string, 0, len(rights))
+	for table := range rights {
+		ours = append(ours, table)
+	}
+	var name string
+	err := pool.QueryRow(ctx, `
+		WITH `+own+`
+		SELECT c.relname FROM pg_class c
+		 WHERE c.relname = ANY ($1) AND c.relname <> ALL ($2) AND c.relnamespace = current_schema()::regnamespace
+		       AND NOT `+apart+`
+		 ORDER BY c.relname LIMIT 1`, ours, free).Scan(&name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return fmt.Errorf("the table %s belongs to the app, and its protection was changed, probably by an added part: a new migration has to put back "+
+		"ENABLE and FORCE ROW LEVEL SECURITY and the app's own policy, without another one", name)
+}
+
 // apart is true for a table c that keeps organizations apart: each of its policies has to compare the
-// rows exactly as the app does it for the table users, for reading and for writing.
+// rows exactly as the app does it, for reading and for writing.
 const apart = `(c.relrowsecurity AND c.relforcerowsecurity
 	AND EXISTS (SELECT 1 FROM pg_policy WHERE polrelid = c.oid)
 	AND NOT EXISTS (SELECT 1 FROM pg_policy WHERE polrelid = c.oid
 	                 AND (coalesce(pg_get_expr(polqual, polrelid) NOT IN (SELECT rule FROM own), false)
 	                      OR coalesce(pg_get_expr(polwithcheck, polrelid) NOT IN (SELECT rule FROM own), false))))`
 
-// own is the rule of the app, for apart.
-const own = `own AS (SELECT pg_get_expr(polqual, polrelid) AS rule FROM pg_policy WHERE polrelid = 'users'::regclass)`
+// own is the rule of the app, for apart, as PostgreSQL 16 to 18 write it. It stands here and is not
+// taken from a table, because a part could change that one too.
+const own = `own AS (SELECT '(tenant_id = (NULLIF(current_setting(''besfort.tenant_id''::text, true), ''''::text))::uuid)' AS rule)`
 
 // notApart is what is wrong with a table that is not.
 const notApart = "the table %s does not keep organizations apart: it needs ENABLE and FORCE ROW LEVEL SECURITY, and only policies like that of the table users"
@@ -123,11 +154,11 @@ func checkOthers(ctx context.Context, pool *pgxpool.Pool) error {
 	// A table of versions is known by its name and its columns. It has no rows of an organization.
 	err := pool.QueryRow(ctx, `
 		WITH `+own+`,
-		     here AS (SELECT c.oid, c.relname::text AS name, c.relkind IN ('r', 'p') AND `+apart+` AS safe FROM pg_class c
+		     here AS (SELECT c.oid, c.relname::text AS name, c.relkind AS kind, c.relkind IN ('r', 'p') AND `+apart+` AS safe FROM pg_class c
 		               WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND c.relnamespace = current_schema()::regnamespace),
-		     versions AS (SELECT name FROM here WHERE name <> 'goose_db_version' AND name ~ '^[a-z][a-z0-9]*_db_version$'
-		                   AND (SELECT array_agg(attname::text ORDER BY attnum) FROM pg_attribute WHERE attrelid = here.oid AND attnum > 0 AND NOT attisdropped)
-		                       = '{id,version_id,is_applied,tstamp}'),
+		     versions AS (SELECT name FROM here WHERE name <> 'goose_db_version' AND kind = 'r' AND name ~ '^[a-z][a-z0-9]*_db_version$'
+		                   AND (SELECT array_agg(attname || ' ' || format_type(atttypid, atttypmod) ORDER BY attnum) FROM pg_attribute WHERE attrelid = here.oid AND attnum > 0 AND NOT attisdropped)
+		                       = '{id integer,version_id bigint,is_applied boolean,tstamp timestamp without time zone}'),
 		     others AS (SELECT name, safe, EXISTS (SELECT 1 FROM versions v WHERE starts_with(here.name, left(v.name, -length('db_version')))) AS owned
 		                  FROM here
 		                 WHERE name <> ALL ($1) AND name NOT IN (SELECT name FROM versions)
