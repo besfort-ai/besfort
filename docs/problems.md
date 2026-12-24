@@ -52,7 +52,7 @@ An error on Microsoft's own page has a number that begins with `AADSTS`:
 Microsoft has a [list of all numbers](https://learn.microsoft.com/entra/identity-platform/reference-error-codes).
 For Google, see [Sign in with Google](google.md#when-it-does-not-work).
 
-If nobody is Admin any more, [make somebody an admin on the server](setup.md#4-sign-in).
+If nobody is Admin any more, or if only guests use Besfort and it says "There is no admin yet", [make somebody an admin on the server](setup.md#no-admin-left).
 
 ## The relay does not connect
 

@@ -103,18 +103,7 @@ You should see `ready`, or "starting" for a moment. If it does not come within a
 docker compose logs --tail 50 app web roles migrate
 ```
 
-Some lines are normal: `lookup app` and `not ready yet` are from the first seconds, before every part was
-there. Soon you also see strangers who ask for addresses like `/.env`. Every server on the internet gets
-those, and Besfort has nothing there.
-
-The log says which address on the internet asked for which page and when, so it is personal data. Docker keeps
-at most 30 MB for each part and removes the oldest lines first. When an update or a restore replaces a
-part, its log is gone.
-
-Run only one copy of the app for a database. The compose file starts one. A relay is connected to
-one copy, and another one could not reach it. If your platform starts the new copy next to the old one
-during an update, that is fine: when the new copy is ready, the relay moves to it by itself. A call
-that runs at that moment ends with a text that says to try again.
+[When something does not work](problems.md) helps with what you find there. Some lines [are normal](#the-log).
 
 ## 4. Sign in
 
@@ -122,31 +111,11 @@ Open `https://<your address>` and choose "Sign in with Microsoft".
 
 **Sign in yourself first.** The first person who is not a guest in your directory becomes Admin, everyone
 else Viewer. You should see "You are Admin". If somebody was faster, they can make you an admin on the
-page "Users". Without the claim `acct` from step 1, Besfort does not know who is a guest, and the first
-person becomes Admin in any case.
+page "Users". If only guests use Besfort, [make one of them an admin on the server](#no-admin-left).
+[What each role may do](#who-may-do-what) is further below.
 
-| | Admin | Viewer |
-|---|---|---|
-| Read devices with an AI client | yes | yes |
-| Review a firewall | yes | yes |
-| See the devices and the audit trail | yes | yes |
-| Connect or disconnect the relay | yes | no |
-| Pause and resume all AI access | yes | no |
-| Change roles, remove people, let them in again | yes | no |
-
-The page "Users" does the last one. A removed person is signed out at once and cannot sign in
-again until an admin lets them. The last admin cannot be removed or made a viewer.
-
-Nobody becomes Admin by signing in after that. If the only admin has left your organization, or only
-guests use Besfort, make somebody an admin on the server. They have to have signed in once. Put in their
-email address:
-
-```bash
-docker compose exec -T db psql -U postgres besfort -c "UPDATE users SET role = 'admin' WHERE email = 'you@example.com' AND removed_at IS NULL RETURNING display_name, role"
-```
-
-It has to show the person. If it shows nobody, put `SELECT display_name, email FROM users` between the quotation
-marks and look for the right address. This change does not stand in the audit trail.
+Without the claim `acct` from step 1, Besfort does not know who is a guest, and the first person becomes
+Admin in any case.
 
 People can also [sign in with Google](google.md).
 
@@ -170,14 +139,6 @@ You should see "Connected" on the page "Relay".
 The relay opens an HTTPS connection to the address of this server and keeps it open. It needs no
 open port on your network.
 
-The page "Devices" shows what the relay says about its devices, about once a minute: name, type,
-address, software version, since when each one answers or not, and why the relay can't read it. It
-also says when a software version is not a tested one. When the relay starts again, these times start
-again too. Besfort does not store the list and never gets the credentials or settings of a device.
-
-An organization has one relay. A new one takes the place of the one before. "Disconnect" ends the
-connection at once, and that relay needs a new code to come back.
-
 ## 6. Connect an AI client
 
 The page "AI clients" shows the address to add to your AI client.
@@ -197,6 +158,66 @@ with `look at`. It changes nothing and shows no password. It ends with 0 only wh
 What to do about a line, [When something does not work](problems.md) says.
 
 It looks for backups in this folder only. Whether the client secret is still good, only a sign-in shows.
+
+## Good to know
+
+You can read this later. The start works without it.
+
+### The log
+
+Some lines are normal: `lookup app` and `not ready yet` are from the first seconds, before every part was
+there. Soon you also see strangers who ask for addresses like `/.env`. Every server on the internet gets
+those, and Besfort has nothing there.
+
+The log says which address on the internet asked for which page and when, so it is personal data. Docker keeps
+at most 30 MB for each part and removes the oldest lines first. When an update or a restore replaces a
+part, its log is gone.
+
+### Who may do what
+
+| | Admin | Viewer |
+|---|---|---|
+| Read devices with an AI client | yes | yes |
+| Review a firewall | yes | yes |
+| See the devices and the audit trail | yes | yes |
+| Connect or disconnect the relay | yes | no |
+| Pause and resume all AI access | yes | no |
+| Change roles, remove people, let them in again | yes | no |
+
+Roles and people are on the page "Users". A removed person is signed out at once and cannot sign in
+again until an admin lets them. The last admin cannot be removed or made a viewer.
+
+### No admin left
+
+After the first admin, nobody becomes Admin by signing in. If the only admin has left your organization, or only
+guests use Besfort, make somebody an admin on the server. They have to have signed in once. Put in their
+email address:
+
+```bash
+docker compose exec -T db psql -U postgres besfort -c "UPDATE users SET role = 'admin' WHERE email = 'you@example.com' AND removed_at IS NULL RETURNING display_name, role"
+```
+
+It has to show the person. If it shows nobody, put `SELECT display_name, email FROM users` between the quotation
+marks and look for the right address. This change does not stand in the audit trail.
+
+### What the page "Devices" shows
+
+The page "Devices" shows what the relay says about its devices, about once a minute: name, type,
+address, software version, since when each one answers or not, and why the relay can't read it. It
+also says when a software version is not a tested one. When the relay starts again, these times start
+again too. Besfort does not store the list and never gets the credentials or settings of a device.
+
+### One relay
+
+An organization has one relay. A new one takes the place of the one before. "Disconnect" ends the
+connection at once, and that relay needs a new code to come back.
+
+### Only one copy
+
+Run only one copy of the app for a database. The compose file starts one. A relay is connected to
+one copy, and another one could not reach it. If your platform starts the new copy next to the old one
+during an update, that is fine: when the new copy is ready, the relay moves to it by itself. A call
+that runs at that moment ends with a text that says to try again.
 
 ## Back up
 
