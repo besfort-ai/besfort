@@ -1,11 +1,14 @@
 package server
 
 import (
+	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -36,8 +39,12 @@ func TestClosedGate(t *testing.T) {
 	if w := ask(g, "GET", "/healthz"); w.Code != 200 || w.Body.String() != "ok abcdef123456\n" {
 		t.Errorf("healthz = %d %q", w.Code, w.Body)
 	}
-	if w := ask(g, "GET", "/readyz"); w.Code != 503 {
-		t.Errorf("readyz = %d", w.Code)
+	// Everybody can ask this. The headers are those of every page, and a new one has to be looked at first.
+	headers := []string{"Content-Security-Policy", "Content-Type", "Cross-Origin-Opener-Policy", "Cross-Origin-Resource-Policy",
+		"Permissions-Policy", "Referrer-Policy", "Strict-Transport-Security", "X-Content-Type-Options"}
+	if w := ask(g, "GET", "/readyz"); w.Code != 503 || w.Body.String() != "starting\n" || strings.Contains(fmt.Sprint(w.Header()), "abcdef") ||
+		!slices.Equal(slices.Sorted(maps.Keys(w.Header())), headers) {
+		t.Errorf("readyz = %d %q %v", w.Code, w.Body, w.Header())
 	}
 	for _, req := range []string{
 		"GET /", "GET /signin", "POST /signin/microsoft", "POST /signin/dev",
