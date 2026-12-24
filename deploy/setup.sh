@@ -6,15 +6,17 @@ set -euo pipefail
 set -f # a star in an answer is only a star
 cd "$(dirname "$0")"
 
-address_is_right=no behind=no
+address_is_right=no behind=no nightly=no
 for option in "$@"; do
   case $option in
     --address-is-right) address_is_right=yes ;;
     --behind) behind=yes ;;
+    --backup-every-night) nightly=yes ;;
     *)
-      echo "Usage: ./setup.sh [--address-is-right] [--behind]" >&2
+      echo "Usage: ./setup.sh [--address-is-right] [--behind] [--backup-every-night]" >&2
       echo "  --address-is-right  don't compare the address with this server, for a server behind NAT" >&2
       echo "  --behind            this server has a web server already, and Besfort goes behind it" >&2
+      echo "  --backup-every-night  make one in the folder \"backups\" and keep the newest seven" >&2
       exit 2
       ;;
   esac
@@ -90,6 +92,9 @@ else
   read -rp "Application (client) ID: " client
   read -rsp "Client secret (it stays invisible): " secret
   echo
+  if [ "$nightly" = no ] && read -rp "Make a backup every night, here on this server? (yes/no) " answer; then
+    case $answer in y | Y | yes | Yes | YES) nightly=yes ;; esac
+  fi
   check_settings
   stop_on_problems "Nothing was written. Run ./setup.sh again."
   umask 077
@@ -104,6 +109,28 @@ BESFORT_DB_ADMIN_PASSWORD='$(password)'
 SETTINGS
   mv .env.new .env
   echo "Wrote $PWD/.env. Only you can read it. Keep a copy in a safe place."
+fi
+
+every_night() { grep -qE "^COMPOSE_PROFILES=['\"]?([^'\"]*,)?backup(,[^'\"]*)?['\"]?[[:space:]]*\$" .env; }
+if [ "$nightly" = yes ] && ! every_night; then
+  if grep -q '^COMPOSE_PROFILES=' .env; then
+    problem "In $PWD/.env there is a COMPOSE_PROFILES of your own."
+    stop_on_problems "Add ,backup at its end and run ./setup.sh again."
+  fi
+  add "COMPOSE_PROFILES='backup'"
+  echo "Added COMPOSE_PROFILES to $PWD/.env, for a backup every night. They come into $PWD/backups."
+fi
+if every_night; then
+  # Without the folder, Docker would make one that belongs to root.
+  mkdir -p backups && chmod 700 backups && [ -w backups ] || problem "This account can't write into the folder $PWD/backups."
+  # Whoever has the folder writes the backups. After a move to another server that can be somebody else.
+  owner=$(stat -Lc %u:%g backups) # it can be a link to another disk
+  if [ -z "$(setting BESFORT_BACKUP_USER)" ]; then
+    add "BESFORT_BACKUP_USER='$owner'"
+  elif [ "$(setting BESFORT_BACKUP_USER)" != "$owner" ]; then
+    sed -i "s/^BESFORT_BACKUP_USER=.*/BESFORT_BACKUP_USER='$owner'/" .env
+    echo "Changed BESFORT_BACKUP_USER in $PWD/.env to $owner, whose folder $PWD/backups is."
+  fi
 fi
 
 # With this line, Compose reads the second file too.

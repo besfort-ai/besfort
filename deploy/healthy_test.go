@@ -194,8 +194,28 @@ func TestHealthySaysWhatIsWrong(t *testing.T) {
 		"an old certificate of another web server": {more: ends("+5 days +12 hours"), change: env("BESFORT_ENTRA_CLIENT_ID='" + client + "'\nCOMPOSE_FILE='compose.yaml:compose.behind.yaml'\n"), want: "Your own web server has it: renew it there"},
 		"another web server without a certificate": {more: map[string]string{"openssl": "exit 1"}, change: env("BESFORT_ENTRA_CLIENT_ID='" + client + "'\nCOMPOSE_FILE='compose.yaml:compose.behind.yaml'\n"), want: "Your own web server has it: look there"},
 		"a good certificate of another web server": {change: env("BESFORT_ENTRA_CLIENT_ID='" + client + "'\nCOMPOSE_FILE='compose.yaml:compose.behind.yaml'\n"), want: "Your own web server has to renew it", fine: true},
-		"no setup yet":                             {change: func(s *server) { _ = os.Remove(filepath.Join(s.dir, ".env")) }, want: "Run ./setup.sh first"},
-		"no Docker":                                {more: map[string]string{"docker": "exit 1"}, want: "Docker does not answer"},
+		"every night, and one of today":            {change: env("BESFORT_ENTRA_CLIENT_ID='" + client + "'\nCOMPOSE_PROFILES='backup'\n"), want: "All four parts are running", fine: true},
+		"every night, but not for 2 days":          {change: env("BESFORT_ENTRA_CLIENT_ID='" + client + "'\nCOMPOSE_PROFILES='backup'\n"), more: made("2 days ago 1 hour ago"), want: "was made 2 days ago, although one should come every night"},
+		"every night, and it stopped":              {change: env("BESFORT_ENTRA_CLIENT_ID='" + client + "'\nCOMPOSE_PROFILES='backup'\n"), more: docker(`*"ps -a"*" backup"`, `echo "exited "`), want: `"backup" is exited. "docker compose logs --tail 50 backup"`},
+		"every night, and none yet": {change: func(s *server) {
+			env("BESFORT_ENTRA_CLIENT_ID='" + client + "'\nCOMPOSE_PROFILES='backup'\n")(s)
+			_ = os.Remove(filepath.Join(s.dir, "besfort-2027-01-15-1830.dump"))
+		}, want: "There is no backup yet, although one should come every night"},
+		"one in the folder of every night": {change: func(s *server) {
+			_ = os.Mkdir(filepath.Join(s.dir, "backups"), 0o700)
+			for _, end := range []string{"", ".sha256"} {
+				_ = os.Rename(filepath.Join(s.dir, "besfort-2027-01-15-1830.dump"+end), filepath.Join(s.dir, "backups/besfort-nightly-2027-01-15.dump"+end))
+			}
+		}, want: "The newest backup, backups/besfort-nightly-2027-01-15.dump, was made in the last 24 hours and can be read.", fine: true},
+		"that folder is a link to another disk": {change: func(s *server) {
+			disk := t.TempDir()
+			_ = os.Symlink(disk, filepath.Join(s.dir, "backups"))
+			for _, end := range []string{"", ".sha256"} {
+				_ = os.Rename(filepath.Join(s.dir, "besfort-2027-01-15-1830.dump"+end), filepath.Join(disk, "besfort-nightly-2027-01-15.dump"+end))
+			}
+		}, want: "The newest backup, backups/besfort-nightly-2027-01-15.dump, was made in the last 24 hours and can be read.", fine: true},
+		"no setup yet": {change: func(s *server) { _ = os.Remove(filepath.Join(s.dir, ".env")) }, want: "Run ./setup.sh first"},
+		"no Docker":    {more: map[string]string{"docker": "exit 1"}, want: "Docker does not answer"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ok, out := healthy(t, c.more, c.change)
@@ -219,8 +239,11 @@ func TestHealthySaysWhatItCannotRead(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("root reads everything")
 	}
-	for name, want := range map[string]string{".env": "This account can't read", "besfort-2027-01-15-1830.dump": "This account can't read the newest backup", "besfort-2027-01-15-1830.dump.sha256": "or its checksum"} {
-		if ok, out := healthy(t, nil, func(s *server) { _ = os.Chmod(filepath.Join(s.dir, name), 0) }); ok || !strings.Contains(out, want) {
+	for name, want := range map[string]string{".env": "This account can't read", "besfort-2027-01-15-1830.dump": "This account can't read the newest backup", "besfort-2027-01-15-1830.dump.sha256": "or its checksum", "backups": "This account can't look into the folder \"backups\""} {
+		if ok, out := healthy(t, nil, func(s *server) {
+			_ = os.Mkdir(filepath.Join(s.dir, "backups"), 0o700)
+			_ = os.Chmod(filepath.Join(s.dir, name), 0)
+		}); ok || !strings.Contains(out, want) {
 			t.Errorf("%s: %s", name, out)
 		}
 	}

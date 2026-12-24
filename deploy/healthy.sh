@@ -59,7 +59,9 @@ else
 fi
 
 up=yes
-for name in app db web; do
+nightly=no
+[[ ,$(setting COMPOSE_PROFILES), != *,backup,* ]] || nightly=yes
+for name in app db web $([ $nightly = no ] || echo backup); do
   state=$(within 20 docker compose ps -a --format '{{.State}} {{.Health}}' "$name" 2>/dev/null </dev/null) || state=unknown
   state=${state% }
   logs=$name
@@ -73,7 +75,11 @@ for name in app db web; do
     *) up=no; wrong "\"$name\" is ${state:-not there}. \"docker compose logs --tail 50 $logs\" shows why. If somebody stopped it, \"docker compose up -d\" starts it." ;;
   esac
 done
-[ $up = no ] || good "All three parts are running: the app, the database and the web server."
+if [ $up = yes ] && [ $nightly = yes ]; then
+  good "All four parts are running: the app, the database, the web server and the backup every night."
+elif [ $up = yes ]; then
+  good "All three parts are running: the app, the database and the web server."
+fi
 
 says=$(curl -sS --max-time 10 "https://$address/readyz" 2>&1 | head -n 1)
 if [ "$says" = ready ]; then
@@ -125,8 +131,14 @@ disk "$(within 20 docker compose exec -T db df -Pk /var/lib/postgresql </dev/nul
 size=$(ask "SELECT pg_size_pretty(pg_database_size('besfort'))")
 [ -z "$size" ] || good "The database has $size."
 
-backup=$(find . -maxdepth 1 -name 'besfort-*.dump' -printf '%T@ %f\n' 2>/dev/null | sort -n | tail -n 1 | cut -d' ' -f2-)
-if [ -z "$backup" ]; then
+# Those made by hand or by an update lie here, those of every night in "backups".
+backup=$(find . backups/ -maxdepth 1 -name 'besfort-*.dump' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -n 1 | cut -d' ' -f2-)
+backup=${backup#./}
+if [ -d backups ] && [ ! -r backups ]; then
+  wrong "This account can't look into the folder \"backups\". Run this as \"$(stat -c %U backups)\"."
+elif [ -z "$backup" ] && [ $nightly = yes ]; then
+  wrong "There is no backup yet, although one should come every night. \"docker compose logs --tail 20 backup\" says why."
+elif [ -z "$backup" ]; then
   wrong "There is no backup in this folder. If you keep them elsewhere, look there. If not, see \"Back up\" in the guide."
 elif [ ! -r "$backup" ] || { [ -e "$backup.sha256" ] && [ ! -r "$backup.sha256" ]; }; then
   wrong "This account can't read the newest backup, $backup, or its checksum. Run this as \"$(stat -c %U "$backup")\"."
@@ -147,6 +159,8 @@ else
     wrong "The newest backup, $backup, can't be read to the end. Make a new one."
   elif [ -z "$made" ]; then
     wrong "The newest backup, $backup, does not say when it was made."
+  elif [ $nightly = yes ] && [ $age -ge 2 ]; then
+    wrong "The newest backup, $backup, was made $age days ago, although one should come every night. \"docker compose logs --tail 20 backup\" says why."
   elif [ $age -gt 7 ]; then
     wrong "The newest backup here, $backup, was made $age days ago."
   elif [ $age -gt 0 ]; then
