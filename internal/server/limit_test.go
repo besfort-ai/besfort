@@ -140,6 +140,32 @@ func TestTheRestOfAnAnsweredRequest(t *testing.T) {
 	}
 }
 
+// It is the same while the server starts, and when a page fails before it has written anything.
+func TestTheRestOfARequestWithoutAPage(t *testing.T) {
+	gate, err := NewGate(config.Config{Stage: config.StageLocal, PublicURL: &url.URL{Scheme: "http", Host: "localhost:8080"}, DevSignIn: true}, slog.New(slog.DiscardHandler), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := crowdServer(t, config.Proxies{})
+	for want, h := range map[string]http.Handler{
+		"503": gate,
+		"500": srv.recoverer(srv.fewAtOnce(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("a page that fails") }))),
+	} {
+		app := httptest.NewServer(h)
+		defer app.Close()
+		c, err := net.Dial("tcp", app.Listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = c.Close() }()
+		_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+		fmt.Fprint(c, "GET / HTTP/1.1\r\nHost: x\r\nContent-Length: 1000\r\n\r\n")
+		if got, err := io.ReadAll(c); err != nil || !strings.HasPrefix(string(got), "HTTP/1.1 "+want) {
+			t.Errorf("%s: %.40q, %v", want, got, err)
+		}
+	}
+}
+
 // The time for the rest of a request ends nothing that was read: an answer may take longer.
 func TestALongAnswerAfterAWholeRequest(t *testing.T) {
 	srv := crowdServer(t, config.Proxies{})
