@@ -32,14 +32,19 @@ func TestRestoreChecksTheBackupFirst(t *testing.T) {
 		cannot  string // the command of Docker that fails
 		deletes bool
 		none    bool // no organization came back
+		rename  bool // both files got another name, and one with the old name is there too
 	}{
 		"a good backup":     {deletes: true},
 		"nothing came back": {deletes: true, none: true},
 		"one other byte": {damage: func(s *server, backup string) {
 			_ = os.WriteFile(filepath.Join(s.dir, backup), []byte("the bbckup"), 0o600)
 		}},
-		"no checksum":      {damage: func(s *server, backup string) { _ = os.Remove(filepath.Join(s.dir, backup+".sha256")) }},
-		"no backup":        {damage: func(s *server, backup string) { _ = os.Remove(filepath.Join(s.dir, backup)) }},
+		"no checksum":  {damage: func(s *server, backup string) { _ = os.Remove(filepath.Join(s.dir, backup+".sha256")) }},
+		"no backup":    {damage: func(s *server, backup string) { _ = os.Remove(filepath.Join(s.dir, backup)) }},
+		"both renamed": {deletes: true, rename: true},
+		"renamed, and one other byte": {rename: true, damage: func(s *server, backup string) {
+			_ = os.WriteFile(filepath.Join(s.dir, backup), []byte("the bbckup"), 0o600)
+		}},
 		"it can't be read": {cannot: "compose run --rm -T --no-deps --entrypoint pg_restore"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -58,6 +63,16 @@ func TestRestoreChecksTheBackupFirst(t *testing.T) {
 			if err != nil || backup == "" || !strings.Contains(out, "is ready") {
 				t.Fatalf("no backup: %v %s", err, out)
 			}
+			if c.rename {
+				for _, end := range []string{"", ".sha256"} {
+					data, err := os.ReadFile(filepath.Join(s.dir, backup+end))
+					if err != nil {
+						t.Fatal(err)
+					}
+					_ = os.WriteFile(filepath.Join(s.dir, "monday.dump"+end), data, 0o600)
+				}
+				backup = "monday.dump"
+			}
 			if c.damage != nil {
 				c.damage(s, backup)
 			}
@@ -72,5 +87,21 @@ func TestRestoreChecksTheBackupFirst(t *testing.T) {
 				t.Errorf("it ended with %v after\n%s\n%s", err, did, out)
 			}
 		})
+	}
+}
+
+// The commands of the guide for a backup call it ready, and write its checksum, only when it can be read.
+func TestABackupThatCannotBeReadIsNotReady(t *testing.T) {
+	for _, cannot := range []string{"pg_dump", "pg_restore"} {
+		s := newServer(t)
+		s.write(t, "bin/docker", "#!/bin/sh\ncase \"$*\" in *"+cannot+"*) exit 1;; *pg_dump*) printf 'the backup';; esac")
+		cmd := exec.CommandContext(t.Context(), "bash", "-c", block(t, "Back up"))
+		cmd.Dir = s.dir
+		cmd.Env = append(os.Environ(), "PATH="+filepath.Join(s.dir, "bin")+":"+os.Getenv("PATH"))
+		out, err := cmd.CombinedOutput()
+		sums, _ := filepath.Glob(filepath.Join(s.dir, "*.sha256"))
+		if err == nil || strings.Contains(string(out), "is ready") || len(sums) != 0 {
+			t.Errorf("without %s: %v, checksums %v: %s", cannot, err, sums, out)
+		}
 	}
 }
