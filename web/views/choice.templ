@@ -1,0 +1,93 @@
+package views
+
+import (
+	"fmt"
+	"strings"
+)
+
+// DeviceChoice is what a person can choose from for an AI client.
+type DeviceChoice struct {
+	Some      bool // only some devices are chosen now
+	Connected bool // a relay is connected
+	OldRelay  bool // it can't keep an AI client to some devices
+	List      []ChoiceDevice
+}
+
+// ChoiceDevice is one device to choose.
+type ChoiceDevice struct {
+	Name, Type string
+	Chosen     bool
+	Gone       bool // chosen before, but the relay doesn't report it now
+}
+
+// MayRead says which devices an AI client may read.
+func MayRead(devices []string) string {
+	const most = 5
+	switch n := len(devices); {
+	case devices == nil:
+		return "Every device"
+	case n > most:
+		return fmt.Sprintf("%s and %d more", strings.Join(devices[:most], ", "), n-most)
+	}
+	return strings.Join(devices, ", ")
+}
+
+// chooseDevices are the fields of a form. The list shows only with "Only these devices".
+templ chooseDevices(c DeviceChoice) {
+	<fieldset class="group min-w-0">
+		<legend class="text-sm font-medium">Which devices may it read?</legend>
+		<label class="mt-2 flex items-start gap-2 text-sm">
+			<input type="radio" name="which" value="all" checked?={ !c.Some } class="mt-0.5 size-4 accent-ink"/>
+			<span>Every device, also one that is added later</span>
+		</label>
+		if len(c.List) > 0 && !c.OldRelay {
+			<label class="mt-2 flex items-start gap-2 text-sm">
+				<input type="radio" name="which" value="some" checked?={ c.Some } class="which-some mt-0.5 size-4 accent-ink"/>
+				<span>Only these devices</span>
+			</label>
+			<div class="mt-2 ml-6 hidden group-has-[.which-some:checked]:block">
+				<p class="text-xs text-mute">A device that is added or gets a new name later is not included until you choose it here.</p>
+				<ul aria-label="Devices" class="mt-2 max-h-72 divide-y divide-line overflow-y-auto rounded-lg border border-line">
+					for _, d := range c.List {
+						<li>
+							<label class="flex items-start gap-2 px-3 py-2 text-sm hover:bg-paper">
+								<input type="checkbox" name="device" value={ d.Name } checked?={ d.Chosen } class="mt-0.5 size-4 shrink-0 accent-ink"/>
+								<span class="min-w-0 break-words">
+									{ d.Name }
+									if d.Gone {
+										<span class="block text-xs text-mute">not reported by the relay right now</span>
+									} else {
+										<span class="block text-xs text-mute">{ d.Type }</span>
+									}
+								</span>
+							</label>
+						</li>
+					}
+				</ul>
+			</div>
+		} else if c.OldRelay {
+			<p class="mt-2 text-xs text-mute">To choose single devices, an admin has to update the relay first.</p>
+		} else if c.Connected {
+			<p class="mt-2 text-xs text-mute">The relay has not reported a device yet. You can choose single devices later, under "AI clients".</p>
+		} else {
+			<p class="mt-2 text-xs text-mute">No relay is connected right now, so there is no list of devices. You can choose single devices later, under "AI clients".</p>
+		}
+	</fieldset>
+}
+
+// ClientDevices is the page where a person chooses the devices of an AI client.
+templ ClientDevices(p Page, u User, id, name string, c DeviceChoice) {
+	@layout(p, &u) {
+		<section class="mx-auto mt-6 max-w-lg rounded-2xl border border-line bg-white p-8 shadow-sm">
+			<h1 class="font-display text-2xl font-semibold break-words">Devices for { name }</h1>
+			<p class="mt-2 text-sm text-mute">This counts from the next question on. You don't have to connect the AI client again.</p>
+			<form method="post" action={ templ.SafeURL("/clients/" + id + "/devices") } class="mt-6">
+				@chooseDevices(c)
+				<div class="mt-6 flex flex-col gap-3 sm:flex-row">
+					<button type="submit" class="flex-1 rounded-xl bg-lime px-4 py-3 font-semibold text-ink hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Save</button>
+					<a href="/clients" class="flex-1 rounded-xl border border-line px-4 py-3 text-center font-medium hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Cancel</a>
+				</div>
+			</form>
+		</section>
+	}
+}

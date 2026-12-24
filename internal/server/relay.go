@@ -20,6 +20,7 @@ type Relays interface {
 	NewCode(ctx context.Context, by store.User, token string) (string, error)
 	Disconnect(ctx context.Context, by store.User) error
 	Devices(tenantID string) (list []link.Device, told time.Time, connected bool)
+	Open(tenantID string) *relays.Open
 	Tools(tenantID string) []link.Tool
 }
 

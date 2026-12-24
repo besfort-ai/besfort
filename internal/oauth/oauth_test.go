@@ -203,7 +203,7 @@ func (w *world) ask(verifier string) url.Values {
 
 func (p *person) answer(ask url.Values, answer, name string) (int, url.Values) {
 	p.t.Helper()
-	res, err := p.http.PostForm(p.authorize, url.Values{"request": {ask.Encode()}, "answer": {answer}, "name": {name}})
+	res, err := p.http.PostForm(p.authorize, url.Values{"request": {ask.Encode()}, "answer": {answer}, "name": {name}, "which": {"all"}})
 	if err != nil {
 		p.t.Fatal(err)
 	}

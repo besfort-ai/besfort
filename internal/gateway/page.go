@@ -30,7 +30,7 @@ func (g *Gateway) FromPage(ctx context.Context, by store.User, signedIn func(con
 	who := Caller{TenantID: by.TenantID, PersonID: by.ID, Person: by.DisplayName, Role: by.Role, ConnectionID: pageID, Connection: pageName,
 		connected: func(ctx context.Context, _ Caller) (Access, bool, error) {
 			ok, err := signedIn(ctx)
-			return Access{}, ok, err
+			return Access{}, ok, err // a person sees every device of the organization
 		}}
 	ctx, end := g.start(ctx, who, "")
 	defer end()

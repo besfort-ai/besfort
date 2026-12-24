@@ -46,13 +46,14 @@ type AuditCall struct {
 	RelayVersion                 string
 	ReadOnly, Canceled           bool
 	Change                       string // empty for a call
-	Target, TargetID, From, To   string // whom or what it was done to, and the roles
+	Target, TargetID, From, To   string // whom or what it was done to, and the roles or devices before and after
 }
 
 // changes says in words what was changed.
 var changes = map[string]string{
 	"role_changed": "Role changed", "person_removed": "Person removed", "person_restored": "Person let in again", "person_signed_out": "Person signed out",
-	"client_removed": "AI client removed", "client_limits_changed": "Limits of an AI client changed", "relay_connected": "Relay connected", "relay_disconnected": "Relay disconnected",
+	"client_removed": "AI client removed", "client_limits_changed": "Limits of an AI client changed", "client_devices_changed": "Devices of an AI client changed",
+	"relay_connected": "Relay connected", "relay_disconnected": "Relay disconnected",
 	"ai_paused": "AI access paused", "ai_resumed": "AI access resumed",
 }
 
@@ -79,7 +80,7 @@ func (c AuditCall) Subject() string {
 		return c.Device
 	}
 	if c.To != "" {
-		if c.Change == "client_limits_changed" {
+		if c.Change == "client_limits_changed" || c.Change == "client_devices_changed" {
 			return c.Target + ": now " + c.To + " (before: " + c.From + ")"
 		}
 		return c.Target + ": " + User{Role: c.From}.RoleLabel() + " to " + User{Role: c.To}.RoleLabel()
@@ -108,8 +109,11 @@ func (c AuditCall) Fields() []Field {
 	}
 	if c.Change != "" {
 		what, from, to := "Role", User{Role: c.From}.recordedRole(), User{Role: c.To}.recordedRole()
-		if c.Change == "client_limits_changed" {
+		switch c.Change {
+		case "client_limits_changed":
 			what, from, to = "Limits", c.From, c.To
+		case "client_devices_changed":
+			what, from, to = "Devices", c.From, c.To
 		}
 		return []Field{
 			{Name: "Time (UTC)", Value: at},

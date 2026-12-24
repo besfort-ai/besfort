@@ -33,9 +33,11 @@ func (s *Server) clientRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+clientsPath+"/{id}/rename", limited(s.pageLimit, s.clientRename))
 	mux.HandleFunc("POST "+clientsPath+"/{id}/remove", limited(s.pageLimit, s.clientRemove))
 	mux.HandleFunc("POST "+clientsPath+"/{id}/limits", limited(s.pageLimit, s.clientLimits))
+	mux.HandleFunc("GET "+clientsPath+"/{id}/devices", limited(s.pageLimit, s.clientDevicesPage))
+	mux.HandleFunc("POST "+clientsPath+"/{id}/devices", limited(s.pageLimit, s.clientDevices))
 	mux.Handle(oauth.MCPPath, s.oauth.Protect(letIn(s.ai.Handler(caller, func(ctx context.Context, c gateway.Caller) (gateway.Access, bool, error) {
-		l, there, err := s.oauth.Connected(ctx, c.TenantID, c.ConnectionID)
-		return gateway.Access(l), there, err
+		a, there, err := s.oauth.Connected(ctx, c.TenantID, c.ConnectionID)
+		return gateway.Access{PerMinute: a.PerMinute, AtOnce: a.AtOnce, Devices: a.Devices}, there, err
 	}))))
 }
 
@@ -68,6 +70,11 @@ func (s *Server) connectPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	last, err := s.oauth.LastDevices(r.Context(), *u, req)
+	if err != nil {
+		s.connectProblem(w, r, err)
+		return
+	}
 	s.mayGoTo(w, req.ReturnTo)
 	s.render(w, r, http.StatusOK, views.Connect(p, viewUser(*u), views.Client{
 		Name:     req.ClientName,
@@ -75,6 +82,7 @@ func (s *Server) connectPage(w http.ResponseWriter, r *http.Request) {
 		ReturnTo: req.ReturnTo.Scheme + "://" + req.ReturnTo.Host,
 		Local:    req.OnlyLocal,
 		Request:  r.URL.RawQuery,
+		Devices:  s.deviceChoice(u.TenantID, last),
 	}))
 }
 
@@ -98,7 +106,17 @@ func (s *Server) connectAnswer(w http.ResponseWriter, r *http.Request) {
 	s.mayGoTo(w, req.ReturnTo)
 	switch r.PostFormValue("answer") {
 	case "allow":
-		if err := s.oauth.Allow(r.Context(), w, *u, req, r.PostFormValue("name")); err != nil {
+		last, err := s.oauth.LastDevices(r.Context(), *u, req)
+		if err != nil {
+			s.connectProblem(w, r, err)
+			return
+		}
+		devices, wrong := s.chosenDevices(r, u.TenantID, last)
+		if wrong != "" {
+			s.problem(w, r, http.StatusBadRequest, "The AI client is not connected", wrong+" Go back and choose again.")
+			return
+		}
+		if err := s.oauth.Allow(r.Context(), w, *u, req, r.PostFormValue("name"), devices); err != nil {
 			s.connectProblem(w, r, err)
 			return
 		}

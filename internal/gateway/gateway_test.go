@@ -43,6 +43,11 @@ type site struct {
 	access       map[string]Access     // the limits of the connection of a person
 	away         map[string]error      // what the list of connections answers for a person
 	device       string                // which device the relay says it asked, set before it connects
+
+	limits bool // the relay can keep a call to some devices
+	mu     sync.Mutex
+	only   map[string][]string // the devices a person's AI client may read
+	got    [][]string          // what the relay heard about that, by call
 }
 
 func newSite(t *testing.T) *site {
@@ -50,7 +55,7 @@ func newSite(t *testing.T) *site {
 	pool, owner := dbtest.Pools(t)
 	st := store.New(pool)
 	s := &site{st: st, own: store.New(owner), trail: audit.New(st), started: make(chan struct{}, 10), stopped: make(chan error, 10),
-		users: map[string]store.User{}, access: map[string]Access{}, away: map[string]error{"unknown": errors.New("database away")}}
+		users: map[string]store.User{}, access: map[string]Access{}, only: map[string][]string{}, limits: true, away: map[string]error{"unknown": errors.New("database away")}}
 	for name, id := range map[string]*string{"acme": &s.acme, "globex": &s.globex} {
 		u, err := st.UpsertUser(t.Context(), store.Identity{IdP: "dev", IdPTenantID: name, Subject: name, Name: name, TenantName: name})
 		if err != nil {
@@ -77,7 +82,11 @@ func newSite(t *testing.T) *site {
 		return Caller{TenantID: map[string]string{"acme": s.acme, "globex": s.globex}[org], PersonID: person, Person: "Name of " + person + long[person],
 			Role: "viewer", ConnectionID: "connection-of-" + connection, Connection: "Claude"}, ok
 	}, func(_ context.Context, c Caller) (Access, bool, error) {
-		return s.access[strings.TrimPrefix(c.ConnectionID, "connection-of-")], c.PersonID != "removed" && c.PersonID != "unknown", s.away[c.PersonID]
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		a := s.access[strings.TrimPrefix(c.ConnectionID, "connection-of-")]
+		a.Devices = s.only[c.PersonID]
+		return a, c.PersonID != "removed" && c.PersonID != "unknown", s.away[c.PersonID]
 	})
 	mux := http.NewServeMux()
 	mux.Handle("/relay/", hub)
@@ -107,13 +116,16 @@ func (s *site) relay(t *testing.T, tenantID string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &link.Relay{Server: s.url, ID: id, Key: key, Version: "v1.2.3", Tools: []link.Tool{
+	r := &link.Relay{Server: s.url, ID: id, Key: key, Version: "v1.2.3", Limits: s.limits, Tools: []link.Tool{
 		{Name: "echo", Title: "Echo", Description: "Says what it got", Access: link.ReadOnly, InputSchema: json.RawMessage(schema)},
 		{Name: "slow", Access: link.ReadOnly}, {Name: "fails", Access: link.ReadOnly}, {Name: "large", Access: link.ReadOnly},
 		{Name: "full", Access: link.ReadOnly},
 	}, Devices: func(context.Context) []link.Device {
 		return []link.Device{{Name: "fw1", Type: "FortiGate", Since: time.Now()}, {Name: "core", Type: "FortiGate", Since: time.Now()}, {Name: "old password=canary-8", Type: "FortiGate", Since: time.Now()}}
 	}, Run: func(ctx context.Context, c link.Call) link.Result {
+		s.mu.Lock()
+		s.got = append(s.got, c.Only)
+		s.mu.Unlock()
 		switch c.Tool {
 		case "slow":
 			s.started <- struct{}{}

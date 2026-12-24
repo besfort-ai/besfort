@@ -64,7 +64,9 @@ type Change struct {
 	What               string // one of the changes below
 	TargetID, Target   string // the thing it was done to
 	Of                 string // the person that thing belongs to, or the person it was done to
-	From, To           string // for a role, or in words for limits
+	From, To           string // for a role, or in words for the limits of an AI client
+
+	DevicesBefore, DevicesAfter []string // for ClientDevices, in place of From and To. Nil means every device
 }
 
 // Changes by people.
@@ -74,6 +76,7 @@ const (
 	PersonRestored    = "person_restored"
 	SignedOut         = "person_signed_out"
 	ClientRemoved     = "client_removed"
+	ClientDevices     = "client_devices_changed" // the record says in words what the client may read
 	ClientLimits      = "client_limits_changed"
 	RelayConnected    = "relay_connected"
 	RelayDisconnected = "relay_disconnected"
@@ -178,9 +181,13 @@ func (l *Log) AppendChange(ctx context.Context, tx pgx.Tx, tenantID string, c Ch
 		target += " of "
 	}
 	target += c.Of
+	from, to := hideSecrets(c.From), hideSecrets(c.To)
+	if c.What == ClientDevices {
+		from, to = deviceWords(c.DevicesBefore, c.DevicesAfter)
+	}
 	r := Record{
 		UserID: clean(c.UserID), User: clean(c.User), Role: clean(c.Role), Change: c.What, TargetID: clean(c.TargetID),
-		Target: clean(target), From: clean(c.From), To: clean(c.To), Decision: Allowed, Outcome: OK,
+		Target: clean(target), From: clean(from), To: clean(to), Decision: Allowed, Outcome: OK,
 	}
 	if err := l.append(ctx, tx, tenantID, &r); err != nil {
 		return fmt.Errorf("audit: record not written: %w", err)

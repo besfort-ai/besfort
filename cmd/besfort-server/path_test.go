@@ -185,7 +185,7 @@ func (r *run) connect(t *testing.T, browser *http.Client, name string) *mcp.Clie
 			if request == nil || !strings.Contains(page, "Path test") {
 				t.Fatalf("no page that asks: %s", page)
 			}
-			at, _ := r.open(t, browser, r.App+"/oauth/authorize", url.Values{"request": {html.UnescapeString(request[1])}, "name": {name}, "answer": {"allow"}})
+			at, _ := r.open(t, browser, r.App+"/oauth/authorize", url.Values{"request": {html.UnescapeString(request[1])}, "name": {name}, "answer": {"allow"}, "which": {"all"}})
 			return &mcpauth.AuthorizationResult{Code: at.Query().Get("code"), State: at.Query().Get("state"), Iss: at.Query().Get("iss")}, nil
 		},
 	})

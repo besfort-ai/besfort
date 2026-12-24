@@ -497,6 +497,17 @@ func TestPlantedPasswordIsNotStored(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	if err := f.s.InTenant(t.Context(), f.a, func(tx pgx.Tx) error {
+		return f.log.AppendChange(t.Context(), tx, f.a, audit.Change{UserID: "u", What: audit.ClientLimits, Target: "laptop", From: "fw --token=" + planted, To: "password=" + planted})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.InTenant(t.Context(), f.a, func(tx pgx.Tx) error {
+		return f.log.AppendChange(t.Context(), tx, f.a, audit.Change{UserID: "u", What: audit.ClientDevices, Target: "laptop",
+			DevicesBefore: []string{"fw --token=" + planted, "office"}, DevicesAfter: []string{"office", "password=" + planted}})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	row := f.row(t, f.a)
 	if strings.Contains(row, "canary") {
 		t.Errorf("the password was stored: %s", row)
@@ -507,7 +518,7 @@ func TestPlantedPasswordIsNotStored(t *testing.T) {
 	if !strings.Contains(string(r.Args), `"user":"admin"`) {
 		t.Errorf("harmless arguments must stay: %s", r.Args)
 	}
-	f.intact(t, f.a, 2)
+	f.intact(t, f.a, 4)
 }
 
 func TestOddTextStillGivesARecord(t *testing.T) {

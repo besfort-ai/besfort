@@ -7,6 +7,7 @@ type Client struct {
 	ReturnTo string // where the browser goes next
 	Local    bool   // a program on a computer, so nobody can check who made it
 	Request  string // what it sent, checked again when the person answers
+	Devices  DeviceChoice
 }
 
 // Connect asks the person whether an AI client may connect.
@@ -18,7 +19,7 @@ templ Connect(p Page, u User, c Client) {
 			<dl class="mt-6 space-y-3 text-sm">
 				<div>
 					<dt class="font-medium">It may</dt>
-					<dd class="text-mute">read what Besfort can read at { u.TenantName }. It can't change anything on your devices.</dd>
+					<dd class="text-mute">read the devices of { u.TenantName } that you choose below. It can't change anything on your devices.</dd>
 				</div>
 				<div>
 					<dt class="font-medium">Its description comes from</dt>
@@ -39,6 +40,9 @@ templ Connect(p Page, u User, c Client) {
 					<input name="name" value={ c.Name } maxlength="60" autocomplete="off" aria-describedby="name-help" class="mt-1 w-full rounded-lg border border-line px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line"/>
 				</label>
 				<p id="name-help" class="mt-1 text-xs text-mute">So that you recognize it later, for example "{ c.Name } on my laptop". You can remove it at any time under "AI clients".</p>
+				<div class="mt-6">
+					@chooseDevices(c.Devices)
+				</div>
 				<div class="mt-6 flex flex-col gap-3 sm:flex-row">
 					<button type="submit" name="answer" value="allow" class="flex-1 rounded-xl bg-lime px-4 py-3 font-semibold text-ink hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Allow</button>
 					<button type="submit" name="answer" value="refuse" class="flex-1 rounded-xl border border-line px-4 py-3 font-medium hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Refuse</button>

@@ -193,6 +193,12 @@ func (s *Server) withToken(ctx context.Context, r *http.Request, kind, token str
 	return result
 }
 
+// Access is what one connection may do. Devices are the only ones it may read, or nil for every device.
+type Access struct {
+	Limits
+	Devices []string
+}
+
 // Connection is a client that a person has let in.
 type Connection struct {
 	ID         string
@@ -242,15 +248,15 @@ func (s *Server) Check(ctx context.Context, token string) (Connection, error) {
 }
 
 // Connected reports whether a connection is still there, and its limits right now.
-func (s *Server) Connected(ctx context.Context, tenantID, id string) (l Limits, there bool, err error) {
+func (s *Server) Connected(ctx context.Context, tenantID, id string) (a Access, there bool, err error) {
 	err = s.db.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT coalesce(calls_per_minute, 0), coalesce(calls_at_once, 0) FROM ai_connections WHERE id = $1`, id).
-			Scan(&l.PerMinute, &l.AtOnce)
+		return tx.QueryRow(ctx, `SELECT coalesce(calls_per_minute, 0), coalesce(calls_at_once, 0), devices FROM ai_connections WHERE id = $1`, id).
+			Scan(&a.PerMinute, &a.AtOnce, &a.Devices)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Limits{}, false, nil
+		return Access{}, false, nil
 	}
-	return l, err == nil, err
+	return a, err == nil, err
 }
 
 // OnEnd sets what is told when a connection has ended: a person removed it, the client signed out,

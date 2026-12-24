@@ -5,10 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/besfort-ai/relay/pkg/link"
 
 	"github.com/besfort-ai/besfort/internal/audit"
 	"github.com/besfort-ai/besfort/internal/gateway"
@@ -34,6 +37,7 @@ func (s *Server) clientList(w http.ResponseWriter, r *http.Request) {
 	for i, c := range list {
 		const minute = "2 January 2006, 15:04"
 		v := views.Connection{ID: c.ID, Name: c.Name, Client: c.ClientName, Host: c.ClientHost, Since: c.Since.UTC().Format(minute), LastUsed: "Never",
+			Devices:   views.MayRead(c.Devices),
 			PerMinute: cmp.Or(c.Limits.PerMinute, gateway.CallsPerMinute), AtOnce: cmp.Or(c.Limits.AtOnce, gateway.CallsAtOnce),
 			Lowered: c.Limits != oauth.Limits{}}
 		if !c.LastUsed.IsZero() {
@@ -54,6 +58,111 @@ func (s *Server) clientRename(w http.ResponseWriter, r *http.Request) {
 		return s.oauth.Rename(r.Context(), u, id, r.PostFormValue("name"))
 	})
 }
+
+// deviceChoice is what a person can choose from: the devices that the relay reports, and those that
+// were chosen before.
+func (s *Server) deviceChoice(tenantID string, chosen []string) views.DeviceChoice {
+	list, _, connected := s.relays.Devices(tenantID)
+	c := views.DeviceChoice{Some: chosen != nil, Connected: connected}
+	if relay := s.relays.Open(tenantID); relay != nil {
+		c.OldRelay = !relay.Limits
+	}
+	for _, d := range list {
+		c.List = append(c.List, views.ChoiceDevice{Name: d.Name, Type: d.Type, Chosen: slices.Contains(chosen, d.Name)})
+	}
+	for _, name := range chosen {
+		if !slices.ContainsFunc(list, func(d link.Device) bool { return d.Name == name }) {
+			c.List = append(c.List, views.ChoiceDevice{Name: name, Chosen: true, Gone: true})
+		}
+	}
+	return c
+}
+
+// chosenDevices reads the choice from a form. Nil means every device. Only names that the page offered
+// count: a device that is there, or one that was chosen before. wrong says what is not right.
+func (s *Server) chosenDevices(r *http.Request, tenantID string, before []string) (devices []string, wrong string) {
+	if err := r.ParseForm(); err != nil {
+		return nil, "The form is too large or broke off."
+	}
+	switch r.PostForm.Get("which") {
+	case "all":
+		return nil, ""
+	case "some":
+	default:
+		return nil, "Besfort needs to know which devices it may read."
+	}
+	list, _, _ := s.relays.Devices(tenantID)
+	for _, name := range r.PostForm["device"] {
+		if !slices.Contains(before, name) && !slices.ContainsFunc(list, func(d link.Device) bool { return d.Name == name }) {
+			return nil, "The list of devices has changed since you opened the page."
+		}
+		if !slices.Contains(devices, name) {
+			devices = append(devices, name)
+		}
+	}
+	slices.Sort(devices)
+	if len(devices) == 0 {
+		return nil, "No device was chosen."
+	}
+	if len(devices) > link.MaxDevices {
+		return nil, fmt.Sprintf("At most %d devices can be chosen one by one.", link.MaxDevices)
+	}
+	return devices, ""
+}
+
+// ownClient finds a connection of the person.
+func (s *Server) ownClient(r *http.Request, u store.User) (oauth.Listed, error) {
+	list, err := s.oauth.Connections(r.Context(), u)
+	for _, c := range list {
+		if c.ID == r.PathValue("id") && c.UserID == u.ID {
+			return c, err
+		}
+	}
+	return oauth.Listed{}, cmp.Or(err, oauth.ErrNoConnection)
+}
+
+func (s *Server) clientDevicesPage(w http.ResponseWriter, r *http.Request) {
+	u := s.needUser(w, r)
+	if u == nil {
+		return
+	}
+	c, err := s.ownClient(r, *u)
+	if errors.Is(err, oauth.ErrNoConnection) {
+		s.problem(w, r, http.StatusNotFound, "Not found", "This AI client is not connected, or it is not yours to change.")
+		return
+	}
+	if err != nil {
+		s.clientsFailed(w, r, err)
+		return
+	}
+	if p, ok := s.userPage(w, r, u, "Devices of an AI client", "clients"); ok {
+		s.render(w, r, http.StatusOK, views.ClientDevices(p, viewUser(*u), c.ID, c.Name, s.deviceChoice(u.TenantID, c.Devices)))
+	}
+}
+
+func (s *Server) clientDevices(w http.ResponseWriter, r *http.Request) {
+	s.clientChange(w, r, "may read other devices", func(u store.User, id string) error {
+		c, err := s.ownClient(r, u)
+		if err != nil {
+			return err
+		}
+		devices, wrong := s.chosenDevices(r, u.TenantID, c.Devices)
+		if wrong != "" {
+			return wrongChoice(wrong)
+		}
+		return s.oauth.SetDevices(r.Context(), u, id, devices, func(tx pgx.Tx, name string, before []string) error {
+			return s.audit.AppendChange(r.Context(), tx, u.TenantID, audit.Change{
+				UserID: u.ID, User: u.DisplayName, Role: u.Role, What: audit.ClientDevices, TargetID: id, Target: name, Of: u.DisplayName,
+				DevicesBefore: before, DevicesAfter: devices,
+			})
+		})
+	})
+}
+
+// wrongChoice says what is not right with a choice of devices.
+type wrongChoice string
+
+func (w wrongChoice) Error() string { return string(w) }
 
 func (s *Server) clientRemove(w http.ResponseWriter, r *http.Request) {
 	s.clientChange(w, r, "removed", func(u store.User, id string) error {
@@ -116,6 +225,8 @@ func (s *Server) clientChange(w http.ResponseWriter, r *http.Request, what strin
 	case errors.Is(err, oauth.ErrNoConnection):
 		// The same answer for a connection of somebody else, so that nobody learns that it exists.
 		s.problem(w, r, http.StatusNotFound, "Not found", "This AI client is not connected anymore, or it is not yours to change. Look at the page \"AI clients\" again.")
+	case errors.As(err, new(wrongChoice)):
+		s.problem(w, r, http.StatusBadRequest, "Nothing was changed", err.Error()+" Go back and choose again.")
 	case errors.Is(err, oauth.ErrNotAdmin):
 		s.problem(w, r, http.StatusForbidden, "Only an admin can do this", "Nothing was changed. Ask an admin of your organization.")
 	case errors.Is(err, errLimits):
