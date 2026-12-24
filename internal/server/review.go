@@ -101,7 +101,7 @@ func readReview(res link.Result) views.Review {
 		return views.Review{Problem: unreadable}
 	}
 	if a.Truncated {
-		return views.Review{Problem: "The result is larger than the relay may send. On the relay's computer, \"besfort review --device\" with its name shows all of it."}
+		return views.Review{Problem: "The result is larger than the relay may send. On the relay's computer, \"besfort review --device NAME\" shows all of it. NAME is the name of this device."}
 	}
 	// Without the notes nobody would know what was not checked.
 	if a.Findings == nil || len(a.Notes) == 0 || a.Total == nil || *a.Total < a.Offset+len(a.Findings) && len(a.Findings) > 0 {
