@@ -164,7 +164,7 @@ func Relay(p Page, u User, v RelayStatus) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			} else if v.Exists {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "<section class=\"mt-5 grid gap-6 rounded-2xl border border-line bg-white p-6 md:grid-cols-2\"><div><h2 class=\"font-display text-lg font-semibold\">Replace it</h2><p class=\"mt-2 text-sm text-mute\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "<section class=\"mt-5 grid gap-6 rounded-2xl border border-line bg-white p-6 md:grid-cols-2\"><div class=\"min-w-0\"><h2 class=\"font-display text-lg font-semibold\">Replace it</h2><p class=\"mt-2 text-sm text-mute\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -198,7 +198,7 @@ func Relay(p Page, u User, v RelayStatus) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "</div><div><h2 class=\"font-display text-lg font-semibold\">Disconnect it</h2><p class=\"mt-2 text-sm text-mute\">The connection ends at once and ")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "</div><div class=\"min-w-0\"><h2 class=\"font-display text-lg font-semibold\">Disconnect it</h2><p class=\"mt-2 text-sm text-mute\">The connection ends at once and ")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

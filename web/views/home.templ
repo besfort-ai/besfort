@@ -10,7 +10,7 @@ type Start struct {
 templ Home(p Page, u User, v Start) {
 	@layout(p, &u) {
 		<div class="flex flex-wrap items-end justify-between gap-4">
-			<div>
+			<div class="min-w-0">
 				<p class="text-sm text-mute">{ u.TenantName }</p>
 				<h1 class="font-display text-3xl font-semibold">Welcome, { u.Name }</h1>
 			</div>

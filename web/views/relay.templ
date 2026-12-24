@@ -61,12 +61,12 @@ templ Relay(p Page, u User, v RelayStatus) {
 			<p class="mt-5 text-sm text-mute">Only an admin can connect or disconnect the relay.</p>
 		} else if v.Exists {
 			<section class="mt-5 grid gap-6 rounded-2xl border border-line bg-white p-6 md:grid-cols-2">
-				<div>
+				<div class="min-w-0">
 					<h2 class="font-display text-lg font-semibold">Replace it</h2>
 					<p class="mt-2 text-sm text-mute">{ u.TenantName } has one relay. When a new one connects, it takes the place of { v.Name }, which stops working.</p>
 					@relayButton("/relay/code", "Get a code for a new relay")
 				</div>
-				<div>
+				<div class="min-w-0">
 					<h2 class="font-display text-lg font-semibold">Disconnect it</h2>
 					<p class="mt-2 text-sm text-mute">The connection ends at once and { v.Name } cannot come back by itself. To use it again, connect it with a new code.</p>
 					@relayButton("/relay/disconnect", "Disconnect "+v.Name)
