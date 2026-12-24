@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/hashicorp/go-retryablehttp"
@@ -14,6 +15,7 @@ import (
 	"github.com/besfort-ai/besfort/internal/auth"
 	"github.com/besfort-ai/besfort/internal/config"
 	"github.com/besfort-ai/besfort/internal/db"
+	"github.com/besfort-ai/besfort/internal/extra"
 	"github.com/besfort-ai/besfort/internal/gateway"
 	"github.com/besfort-ai/besfort/internal/oauth"
 	"github.com/besfort-ai/besfort/internal/people"
@@ -50,6 +52,7 @@ type app struct {
 	google  *auth.GoogleConfig // nil when Google sign-in is off
 	hub     *relays.Hub        // set by prepare, like gateway
 	gateway *gateway.Gateway
+	parts   []extra.Part // what this build adds
 
 	migrate              func(context.Context) error // tests replace it
 	documents            *retryablehttp.Client       // only tests set it, see oauth.New
@@ -75,10 +78,16 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	return a.run(ctx, ln)
 }
 
+// registered returns what this build adds. A test puts other parts here.
+var registered = extra.Registered
+
 // newApp does everything that needs no network. An error here is a wrong setting that
 // waiting cannot heal, so the process stops at once.
 func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, error) {
-	a := &app{cfg: cfg, log: log, firstPause: firstPause, maxPause: maxPause, cleanUpEvery: cleanUpEvery, shutdownTimeout: shutdownTimeout}
+	a := &app{cfg: cfg, log: log, firstPause: firstPause, maxPause: maxPause, cleanUpEvery: cleanUpEvery, shutdownTimeout: shutdownTimeout, parts: registered()}
+	if err := db.CheckParts(a.parts); err != nil {
+		return nil, err
+	}
 	if cfg.InactiveMenuIgnored {
 		log.Warn("BESFORT_INACTIVE_MENU is ignored on the prod stage")
 	}
@@ -137,7 +146,7 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, err
 		}
 		mctx, cancel := context.WithTimeout(ctx, migrateTimeout)
 		defer cancel()
-		return db.Prepare(mctx, cfg, pool, log)
+		return db.Prepare(mctx, cfg, pool, log, a.parts...)
 	}
 	return a, nil
 }
@@ -166,6 +175,7 @@ func (a *app) run(ctx context.Context, ln net.Listener) error {
 	pctx, stopPrepare := context.WithCancel(ctx)
 	defer stopPrepare()
 	prepared := make(chan struct{})
+	var added sync.WaitGroup // the work of added parts
 	go func() {
 		defer close(prepared)
 		h, err := a.prepare(pctx)
@@ -174,6 +184,7 @@ func (a *app) run(ctx context.Context, ln net.Listener) error {
 			gate.Open(h)
 			a.log.Info("ready")
 			a.hub.Ready() // not before: a copy that never gets ready must not take the relays
+			added.Go(func() { extra.Run(pctx, a.parts, store.New(a.pool), a.log, a.maxPause) })
 			a.cleanUp(pctx)
 		case pctx.Err() == nil:
 			failed <- err
@@ -199,8 +210,15 @@ func (a *app) run(ctx context.Context, ln net.Listener) error {
 				break // the pool would wait too
 			}
 		}
-		if err == nil {
-			a.closePool()
+		ended := make(chan struct{})
+		go func() { added.Wait(); close(ended) }()
+		select {
+		case <-ended:
+			if err == nil {
+				a.closePool()
+			}
+		case <-sctx.Done():
+			a.log.Warn("the work of an added part did not end in time")
 		}
 	case <-sctx.Done():
 		// Closing the pool would wait for the stuck connection. The process ends anyway.
@@ -299,6 +317,9 @@ func (a *app) prepare(ctx context.Context) (http.Handler, error) {
 		return nil, err
 	}
 	srv.WithRelays(hub).WithAIAccess(a.gateway).WithPeople(people.New(store.New(a.pool), trail)).ConnectClients(clients)
+	if err := srv.WithExtra(a.parts, store.New(a.pool)); err != nil {
+		return nil, err
+	}
 	return srv.Handler(), nil
 }
 

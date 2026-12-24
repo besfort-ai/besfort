@@ -94,5 +94,5 @@ func migrateOnly(ctx context.Context, log *slog.Logger) error {
 		return err
 	}
 	defer pool.Close()
-	return db.Prepare(ctx, cfg, pool, log)
+	return db.Prepare(ctx, cfg, pool, log, registered()...)
 }

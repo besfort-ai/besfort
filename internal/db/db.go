@@ -83,15 +83,15 @@ var ErrNewer = errors.New("db: a newer version of Besfort has already changed th
 func Migrate(ctx context.Context, pool *pgxpool.Pool, migrations fs.FS, log *slog.Logger) error {
 	sqlDB := stdlib.OpenDBFromPool(pool)
 	defer func() { _ = sqlDB.Close() }()
-	return migrate(ctx, sqlDB, migrations, log)
+	return migrate(ctx, sqlDB, migrations, goose.DefaultTablename, log)
 }
 
-func migrate(ctx context.Context, sqlDB *sql.DB, migrations fs.FS, log *slog.Logger) error {
+func migrate(ctx context.Context, sqlDB *sql.DB, migrations fs.FS, versions string, log *slog.Logger) error {
 	locker, err := lock.NewPostgresSessionLocker()
 	if err != nil {
 		return err
 	}
-	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations, goose.WithSessionLocker(locker))
+	p, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations, goose.WithSessionLocker(locker), goose.WithTableName(versions))
 	if err != nil {
 		return fmt.Errorf("db: migrations: %w", err)
 	}
