@@ -64,12 +64,13 @@ func TestDevicesPage(t *testing.T) {
 	}
 
 	list.Store(&[]link.Device{
-		{Name: "fw <b>one</b>", Type: "FortiGate", Address: "10.0.0.1", Version: "v8.0.1", Reachable: true, Since: since},
-		{Name: "fw-two", Type: "FortiGate", Address: "10.0.0.2", Since: since},
+		{Name: "fw <b>one</b>", Type: "FortiGate", Address: "10.0.0.1", Version: "v8.0.1", Reachable: true, Since: since, Note: "v8.0.1 is <i>untested</i>"},
+		{Name: "fw-two", Type: "FortiGate", Address: "10.0.0.2", Since: since, Problem: "the key was <i>refused</i>"},
 	})
 	_, empty := p.get(t, &bob, "/devices")
 	stop = connect()
-	devices("fw &lt;b&gt;one", "FortiGate at 10.0.0.1", "Software version v8.0.1", ">Answers<", "3 December 2026 at 04:05", "fw-two", ">Does not answer<", "Software version not known")
+	devices("fw &lt;b&gt;one", "FortiGate at 10.0.0.1", "Software version v8.0.1", ">Answers<", "3 December 2026 at 04:05", "fw-two", ">Can't be read<", "Software version not known",
+		"Why it can't be read:</strong> the key was &lt;i&gt;refused", "Good to know:</strong> v8.0.1 is &lt;i&gt;untested")
 	// What the open page asks for: nothing new keeps it as it is, a change brings the new list.
 	_, page := p.get(t, &bob, "/devices")
 	again := regexp.MustCompile(`/devices\?state=\w{16}`)
@@ -80,27 +81,32 @@ func TestDevicesPage(t *testing.T) {
 		t.Errorf("the open page does not get the new list: %s", part)
 	}
 	// The page about the relay says it too, because "Connected" alone looks as if all were well.
-	shows("/relay", ">Connected<", "1 of its 2 devices does not answer.", `<a id="to-devices" href="/devices" class="underline underline-offset-4">See the devices</a>`)
+	shows("/relay", ">Connected<", "It can&#39;t read 1 of its 2 devices.", `<a id="to-devices" href="/devices" class="underline underline-offset-4">See the devices</a>`)
 	if _, page := p.get(t, &p.carol, "/devices"); strings.Contains(page, "fw-two") || !strings.Contains(page, "No relay is connected") {
 		t.Errorf("another organization sees the devices: %s", page)
 	}
 	stop()
 	devices(away)
-	for want, n := range map[string]int{"Its device does not answer.": 1, "2 of its 2 devices do not answer.": 2} {
+	for want, n := range map[string]int{"It can&#39;t read its device.": 1, "It can&#39;t read 2 of its 2 devices.": 2} {
 		silent := []link.Device{{Name: "fw-one", Type: "FortiGate", Since: since}, {Name: "fw-two", Type: "FortiGate", Since: since}}[:n]
 		list.Store(&silent)
 		stop = connect()
 		shows("/relay", want)
+		if page := shows("/devices", ">Can't be read<"); strings.Contains(page, "Why it can't") || strings.Contains(page, "Good to know") { // an older relay sends neither
+			t.Errorf("a line without its text: %s", page)
+		}
 		stop()
 		devices(away)
 	}
-	if page := shows("/relay", "Not connected"); strings.Contains(page, "not answer") || strings.Contains(page, "See its devices") {
+	if page := shows("/relay", "Not connected"); strings.Contains(page, "It can&#39;t read") || strings.Contains(page, "See its devices") {
 		t.Errorf("the page about the relay judges devices without a relay: %s", page)
 	}
-	list.Store(&[]link.Device{{Name: "fw", Type: "FortiGate", Reachable: true, Since: since}})
+	list.Store(&[]link.Device{{Name: "fw", Type: "FortiGate", Reachable: true, Since: since, Problem: "old"}})
 	stop = connect()
-	devices(">Answers<")
-	if page := shows("/relay", "See its devices"); strings.Contains(page, "not answer") {
+	if page := shows("/devices", ">Answers<"); strings.Contains(page, "Why it can't") || strings.Contains(page, "Good to know") {
+		t.Errorf("a device that answers, without a note: %s", page)
+	}
+	if page := shows("/relay", "See its devices"); strings.Contains(page, "It can&#39;t read") {
 		t.Errorf("the page about the relay with a device that answers: %s", page)
 	}
 	if err := hub.Disconnect(t.Context(), p.alice); err != nil {

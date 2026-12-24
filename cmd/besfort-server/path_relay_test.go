@@ -90,7 +90,6 @@ func (r *run) newSite(t *testing.T) *site {
 	t.Cleanup(fortigate.Close)
 	s.write(t, "config.json", map[string]any{"fortigate": []any{map[string]any{"name": "office", "url": fortigate.URL, "vdom": "root",
 		"credential": "env:PATH_FIREWALL_TOKEN", "pin_sha256": fmt.Sprintf("%x", sha256.Sum256(fortigate.Certificate().Raw))}}})
-	s.write(t, "ca.pem", r.CA)
 	s.env = append(os.Environ(), "PATH_FIREWALL_TOKEN="+token)
 	return s
 }
@@ -126,7 +125,7 @@ func (r *run) connectRelay(t *testing.T, owner *http.Client, s *site) *exec.Cmd 
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.write(t, "server.json", map[string]string{"server": r.App, "ca_file": filepath.Join(filepath.Dir(s.config), "ca.pem"), "relay": id, "name": "office", "key": "env:PATH_RELAY_KEY"})
+	s.write(t, "server.json", map[string]string{"server": r.App, "ca": r.CA, "relay": id, "name": "office", "key": "env:PATH_RELAY_KEY"})
 	relay := exec.CommandContext(t.Context(), s.program, "--config", s.config, "run")
 	seed := base64.StdEncoding.EncodeToString(key.Seed())
 	s.secrets = append(s.secrets, seed, line[2])
