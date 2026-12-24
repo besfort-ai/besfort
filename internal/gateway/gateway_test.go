@@ -40,6 +40,7 @@ type site struct {
 	stop         func()                // the server stops, as in an update
 	stopped      chan error            // why it ended there
 	away         map[string]error      // what the list of connections answers for a person
+	device       string                // which device the relay says it asked, set before it connects
 }
 
 func newSite(t *testing.T) *site {
@@ -106,6 +107,8 @@ func (s *site) relay(t *testing.T, tenantID string) {
 		{Name: "echo", Title: "Echo", Description: "Says what it got", Access: link.ReadOnly, InputSchema: json.RawMessage(schema)},
 		{Name: "slow", Access: link.ReadOnly}, {Name: "fails", Access: link.ReadOnly}, {Name: "large", Access: link.ReadOnly},
 		{Name: "full", Access: link.ReadOnly},
+	}, Devices: func(context.Context) []link.Device {
+		return []link.Device{{Name: "fw1", Type: "FortiGate", Since: time.Now()}, {Name: "core", Type: "FortiGate", Since: time.Now()}, {Name: "old password=canary-8", Type: "FortiGate", Since: time.Now()}}
 	}, Run: func(ctx context.Context, c link.Call) link.Result {
 		switch c.Tool {
 		case "slow":
@@ -114,18 +117,21 @@ func (s *site) relay(t *testing.T, tenantID string) {
 			s.stopped <- context.Cause(ctx)
 			return link.Result{}
 		case "fails":
-			return link.Result{Texts: []string{"the device said no"}, Failed: true}
+			return link.Result{Texts: []string{"the device said no"}, Failed: true, Device: s.device}
 		case "large":
-			return link.Result{Texts: []string{strings.Repeat("x", maxAnswer+1)}}
+			return link.Result{Texts: []string{strings.Repeat("x", maxAnswer+1)}, Device: s.device}
 		case "full": // the most a relay sends, with characters that JSON writes as two
 			return link.Result{Texts: []string{strings.Repeat(`"`, 512<<10), strings.Repeat("x", 15<<10)}}
 		}
-		return link.Result{Texts: []string{string(c.Args), c.Person.ID + " " + c.Person.Name + " " + c.Connection.ID + " " + c.Connection.Name}}
+		return link.Result{Texts: []string{string(c.Args), c.Person.ID + " " + c.Person.Name + " " + c.Connection.ID + " " + c.Connection.Name}, Device: s.device}
 	}}
 	go func() { _ = r.Connect(t.Context()) }()
-	for end := time.Now().Add(10 * time.Second); s.hub.Open(tenantID) == nil; time.Sleep(10 * time.Millisecond) {
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if list, _, _ := s.hub.Devices(tenantID); len(list) > 0 {
+			return
+		}
 		if time.Now().After(end) {
-			t.Fatal("the relay does not connect")
+			t.Fatal("the relay does not connect, or does not tell its devices")
 		}
 	}
 }
@@ -238,6 +244,40 @@ func TestACallAndItsRecord(t *testing.T) {
 	for i, want := range []string{"allowed ok", "allowed error", "allowed error", "denied error", "allowed ok", "allowed ok", "allowed ok"} {
 		if got := r[i].Decision + " " + r[i].Outcome; got != want {
 			t.Errorf("record %d: %s, want %s", i+1, got, want)
+		}
+	}
+}
+
+// An AI client leaves the device out when there is only one, or writes any text there. The relay
+// knows which one it asked. Without a word from the relay, only a device that it has counts.
+func TestWhichDeviceItWas(t *testing.T) {
+	const hidden = "old password=[removed: secret]" // a relay can choose any name, but no secret gets into the record
+	for says, want := range map[string]string{
+		"core":                  "core core core core core  fw1 (unknown device) (unknown device) " + hidden,
+		"":                      " fw1 (unknown device)    fw1 (unknown device) (unknown device) " + hidden,
+		"old password=canary-9": strings.Repeat(hidden+" ", 5) + " fw1 (unknown device) (unknown device) " + hidden,
+	} {
+		s := newSite(t)
+		s.device = says
+		s.relay(t, s.acme)
+		c := s.client(t, "acme/ann")
+		_, _, _ = call(t.Context(), c, "echo", nil)
+		_, _, _ = call(t.Context(), c, "echo", map[string]string{"device": "fw1"})
+		_, _, _ = call(t.Context(), c, "echo", map[string]string{"device": "made up"})
+		_, _, _ = call(t.Context(), c, "fails", nil)
+		_, _, _ = call(t.Context(), c, "large", nil)
+		// The relay has no such tool and is not asked.
+		_, _, _ = call(t.Context(), c, "no_tool", nil)
+		_, _, _ = call(t.Context(), c, "no_tool", map[string]string{"device": "fw1"})
+		_, _, _ = call(t.Context(), c, "no_tool", map[string]string{"device": "made up"})
+		_, _, _ = call(t.Context(), c, "no_tool", map[string]int{"device": 3})
+		_, _, _ = call(t.Context(), c, "no_tool", map[string]string{"device": "old password=canary-8"})
+		var got []string
+		for _, r := range s.records(t, s.acme, 10) {
+			got = append(got, r.Device)
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("the relay says %q: devices %q in the records, want %q", says, got, want)
 		}
 	}
 }
