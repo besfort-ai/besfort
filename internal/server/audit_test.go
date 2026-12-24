@@ -205,6 +205,7 @@ func TestAuditShowsMarkupAsText(t *testing.T) {
 func cells(page, number string) (texts []string) {
 	_, row, _ := strings.Cut(page, `<tr id="call-`+number+`"`)
 	row, _, _ = strings.Cut(row, "</tr>")
+	row = strings.ReplaceAll(row, "<wbr>", "") // only a place where a line may end
 	for _, cell := range strings.Split(row, "<td")[1:] {
 		texts = append(texts, strings.Join(strings.Fields(regexp.MustCompile(`^[^>]*>|<[^>]*>`).ReplaceAllString(cell, " ")), " "))
 	}
@@ -226,6 +227,9 @@ func TestAuditRowsSayWhatHappened(t *testing.T) {
 		if got := cells(page, number); !slices.Equal(got, want) {
 			t.Errorf("row %s = %q, want %q", number, got, want)
 		}
+	}
+	if !strings.Contains(page, "list_<wbr>policies</a>") {
+		t.Error("the name of a tool can break in the middle of a word")
 	}
 	if !strings.Contains(page, `<option value="id-bob">id-bob</option>`) {
 		t.Error("a person without a name is shown by id in the filter too")
@@ -427,6 +431,9 @@ func TestAuditRecordShowsAllFieldsAndTheChain(t *testing.T) {
 		"Role": "Approver", "Connection id": "connection-7", "Version of the relay": "v0.9.1", "Access": "Only reads",
 		"Tool": "list_policies", "Decision": "Refused", "Reason": "rate limit", "Outcome": "The call did not run", "Duration": "1.234s", "Size of the result": "4 bytes", "SHA-256 of the result": r.ResultSHA256,
 		"Organization id": r.Organization, "Hash of the record before": r.PrevHash, "Hash of this record": r.Hash, "Arguments, without secrets": `{ "limit": 50 }`}
+	if !strings.Contains(page, "list_<wbr>policies</h1>") {
+		t.Error("the name of the tool in the heading can break in the middle of a word")
+	}
 	if got := fields(page); !maps.Equal(got, want) || !strings.Contains(page, `hx-get="/audit/2/chain"`) {
 		t.Errorf("record 2 = %q, want %q and its check", got, want)
 	}
