@@ -7,6 +7,8 @@ import (
 	"io"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/besfort-ai/besfort/internal/audit"
 	"github.com/besfort-ai/besfort/internal/config"
 	"github.com/besfort-ai/besfort/internal/store"
@@ -25,12 +27,30 @@ func auditVerify(ctx context.Context, w io.Writer) error {
 	return verifyChains(ctx, store.New(pool), w)
 }
 
+// errNoTables is what a person reads when the app's role finds no tables. They can be there all the same,
+// when the role may not see them or the address leads to another schema.
+var errNoTables = errors.New("the app's database role sees no tables of Besfort: it never started with this database, the address or the rights of the role are wrong, or the tables are gone. " +
+	"First check that the address of the database (BESFORT_DATABASE_URL) is right, then run \"besfort-server migrate\"")
+
+func noTables(err error) bool {
+	e, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && e.Code == "42P01"
+}
+
 // verifyChains checks every organization's chain and writes one line for each. It returns
 // an error when one is broken or could not be checked, so the command ends with exit code 1.
 func verifyChains(ctx context.Context, s *store.Store, w io.Writer) error {
 	tenants, err := s.Tenants(ctx)
+	if noTables(err) {
+		return errNoTables
+	}
 	if err != nil {
 		return err
+	}
+	if len(tenants) == 0 {
+		// Not a good result: a database that lost everything looks the same, and so does a wrong one.
+		return errors.New("there are no records to check, because nobody has signed in to this database yet; if somebody has, " +
+			"check that its address (BESFORT_DATABASE_URL) is right, before you put a backup back")
 	}
 	log := audit.New(s)
 	bad := 0

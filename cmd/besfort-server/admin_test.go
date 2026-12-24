@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 
@@ -110,7 +111,7 @@ func TestMakeAdminWhenTheOnlyOneIsGone(t *testing.T) {
 	if _, err := owner.Exec(t.Context(), `ALTER TABLE tenants RENAME TO away`); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := run(sam.ID); err == nil || !strings.Contains(err.Error(), "start Besfort first") || out != "" {
+	if out, err := run(sam.ID); err == nil || !errors.Is(err, errNoTables) || out != "" {
 		t.Errorf("before the first start: %v\n%s", err, out)
 	}
 	if _, err := owner.Exec(t.Context(), `ALTER TABLE away RENAME TO tenants`); err != nil {

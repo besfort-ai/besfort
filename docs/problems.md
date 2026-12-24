@@ -17,11 +17,11 @@ only prepare the database.
 | You see | Why | What to do |
 |---|---|---|
 | The browser finds no such address | The DNS record is missing or new | Run `./setup.sh`. It compares the record with this server |
-| The browser waits, then gives up | Something in front of the server blocks ports 80 and 443 | Open both in the firewall of your provider and on the server |
+| The browser waits, then gives up | The server is off, or something in front of it blocks ports 80 and 443 | If you can't sign in to the server either, start it at your provider. Otherwise open both ports in the firewall of your provider and on the server |
 | A warning about the certificate, or an error about a secure connection | There is no certificate yet | Look for `could not get certificate` in `docker compose logs web`. The reason stands behind it |
-| `502`, or an empty page | The app is not running | Look at `docker compose ps -a` and at the log of `app`, `roles` and `migrate` |
+| `502`, or an empty page | The app is not running. [Behind your own web server](setup.md#behind-your-own-web-server), the page can also say that `X-Real-IP` is missing | Look at `docker compose ps -a` and at the log of `app`, `roles` and `migrate` |
 | Not available right now, on every page, and `database not reachable` at `/readyz` | The database stopped while the app ran | `docker compose logs db` says why, for example [a full disk](#the-disk-is-full). Then `docker compose restart db` |
-| Besfort is starting, for more than a minute, and `starting` at `/readyz` | The app cannot reach the database or Microsoft | `docker compose logs app` has a line `not ready yet` with the reason |
+| Besfort is starting, for more than a minute, and `starting` at `/readyz` | The app cannot reach the database, or the sign-in service of Microsoft or Google | `docker compose logs app` has a line `not ready yet` with the reason |
 
 Is Besfort [behind your own web server](setup.md#behind-your-own-web-server)? Then that one has the certificate,
 so look there. Caddy and Traefik write into their log why they can't get one. With nginx, look at the program that renews

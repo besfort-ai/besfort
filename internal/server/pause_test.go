@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -31,8 +32,9 @@ func TestPausingAIAccess(t *testing.T) {
 	if status, _ := p.post(t, p.alice, "/relay/pause"); status != http.StatusSeeOther {
 		t.Fatalf("pause: %d", status)
 	}
+	pausedOn := regexp.MustCompile(` paused it on <time [^>]*>\d+ [A-Z][a-z]+ 20\d\d at \d\d:\d\d</time> UTC`)
 	for _, path := range []string{"/", "/audit", "/audit/1", "/relay"} {
-		if _, page := p.get(t, &p.alice, path); !strings.Contains(page, paused) || !strings.Contains(page, p.alice.DisplayName+" paused it on") || !strings.Contains(page, resumeButton) || strings.Contains(page, pauseButton) {
+		if _, page := p.get(t, &p.alice, path); !strings.Contains(page, paused) || !strings.Contains(page, p.alice.DisplayName+" paused it on") || !pausedOn.MatchString(page) || !strings.Contains(page, resumeButton) || strings.Contains(page, pauseButton) {
 			t.Errorf("%s for the admin while it is paused: %s", path, page)
 		}
 		if _, page := p.get(t, &bob, path); !strings.Contains(page, paused) || strings.Contains(page, resumeButton) {

@@ -3,11 +3,13 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/besfort-ai/besfort/internal/audit"
 	"github.com/besfort-ai/besfort/internal/dbtest"
@@ -19,6 +21,19 @@ func TestAuditVerifyNamesTheFirstBrokenRecord(t *testing.T) {
 	pool, owner := dbtest.Pools(t)
 	s := store.New(pool)
 	log := audit.New(s)
+	var none bytes.Buffer
+	if err := verifyChains(ctx, s, &none); err == nil || !strings.Contains(err.Error(), "nobody has signed in to this database yet") || !strings.Contains(err.Error(), "BESFORT_DATABASE_URL") || none.Len() > 0 {
+		t.Errorf("without an organization: %v %s", err, &none)
+	}
+	dsn, _ := dbtest.Schema(t)
+	empty, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer empty.Close()
+	if err := verifyChains(ctx, store.New(empty), &none); !errors.Is(err, errNoTables) || none.Len() > 0 {
+		t.Errorf("without tables: %v", err)
+	}
 	var ids []string
 	for _, name := range []string{"acme", "globex"} {
 		u, err := s.UpsertUser(ctx, store.Identity{IdP: "dev", IdPTenantID: name, Subject: "s", TenantName: name})
@@ -36,7 +51,7 @@ func TestAuditVerifyNamesTheFirstBrokenRecord(t *testing.T) {
 	if err := verifyChains(ctx, s, &out); err != nil || strings.Count(out.String(), ": ok, 3 records\n") != 2 {
 		t.Fatalf("intact chains: %v\n%s", err, &out)
 	}
-	err := store.New(owner).InTenant(ctx, ids[0], func(tx pgx.Tx) error {
+	err = store.New(owner).InTenant(ctx, ids[0], func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `ALTER TABLE audit_records DISABLE TRIGGER audit_update; UPDATE audit_records SET device = 'x' WHERE seq > 1`)
 		return err
 	})
