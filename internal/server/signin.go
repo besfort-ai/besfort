@@ -129,7 +129,7 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 }
 
 func viewUser(u store.User) views.User {
-	return views.User{Name: u.DisplayName, Email: u.Email, Role: u.Role, TenantName: u.TenantName, NoAdmin: u.NoAdmin}
+	return views.User{Name: u.DisplayName, Email: u.Email, Role: u.Role, TenantName: u.TenantName, NoAdmin: u.NoAdmin, MayConnect: u.Role == store.Admin}
 }
 
 func (s *Server) signInPage(w http.ResponseWriter, r *http.Request) {

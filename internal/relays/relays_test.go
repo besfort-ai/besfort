@@ -130,6 +130,54 @@ func TestSignOfLife(t *testing.T) {
 	wait("two minutes later")
 }
 
+// Whoever still has to show who they are can't take all connections to the database.
+func TestManyStrangersAtOnce(t *testing.T) {
+	s := store.New(dbtest.Pool(t))
+	u, err := s.UpsertUser(t.Context(), store.Identity{IdP: "dev", IdPTenantID: "acme", Subject: "a", Name: "a", TenantName: "acme"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub, err := New(t.Context(), s, audit.New(s), "http://127.0.0.1", slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for what, ask := range map[string]func(context.Context) error{
+		"wrong codes":    func(ctx context.Context) error { _, err := hub.Enroll(ctx, u.TenantID+".wrong", nil, "x"); return err },
+		"unknown relays": func(ctx context.Context) error { _, err := hub.Key(ctx, u.TenantID+".wrong"); return err },
+	} {
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		asked := make(chan error, 20)
+		// The database is slow for them as long as this holds both tables.
+		err := s.InTenant(ctx, u.TenantID, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `LOCK TABLE relay_codes, relays IN ACCESS EXCLUSIVE MODE`); err != nil {
+				return err
+			}
+			for range cap(asked) {
+				go func() { asked <- ask(ctx) }()
+			}
+			for range 10 { // while they come in
+				time.Sleep(20 * time.Millisecond)
+				ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+				err := s.Ping(ctx)
+				cancel()
+				if err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Errorf("%s: nobody else gets to the database: %v", what, err)
+		}
+		for range cap(asked) { // each still gets its answer
+			if err := <-asked; !errors.Is(err, link.ErrBadCode) && !errors.Is(err, link.ErrUnknownRelay) {
+				t.Errorf("%s: %v", what, err)
+			}
+		}
+		cancel()
+	}
+}
+
 // The newest copy that is ready has the relays. Two copies don't push each other away in turns, and
 // an older one gets them back when the newer one stops or crashes.
 func TestTheNewestCopyHasTheRelays(t *testing.T) {
