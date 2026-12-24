@@ -107,6 +107,15 @@ func TestMakeAdminWhenTheOnlyOneIsGone(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("without a record", after, 2)
+	if _, err := owner.Exec(t.Context(), `ALTER TABLE tenants RENAME TO away`); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := run(sam.ID); err == nil || !strings.Contains(err.Error(), "start Besfort first") || out != "" {
+		t.Errorf("before the first start: %v\n%s", err, out)
+	}
+	if _, err := owner.Exec(t.Context(), `ALTER TABLE away RENAME TO tenants`); err != nil {
+		t.Fatal(err)
+	}
 	// They have the rights at once, also to remove the one who left.
 	if err := people.New(s, trail).Remove(t.Context(), bob, ann.ID); err != nil {
 		t.Errorf("the new admin: %v", err)

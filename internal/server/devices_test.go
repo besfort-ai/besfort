@@ -133,6 +133,19 @@ func TestDevicesPage(t *testing.T) {
 	}
 }
 
+// closedEarly says whether the div that this text begins with ends inside the text.
+func closedEarly(text string) bool {
+	depth := 0
+	for _, tag := range regexp.MustCompile(`</?div\b`).FindAllString(text, -1) {
+		if tag == "<div" {
+			depth++
+		} else if depth--; depth == 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // With many devices there is a search, those that can't be read come first, and the rest is by kind.
 func TestManyDevices(t *testing.T) {
 	p := newPortal(t)
@@ -238,7 +251,7 @@ func TestManyDevices(t *testing.T) {
 	// The field shows only through this style, beside a list with that mark. It stands in front of the list and
 	// not in it, or what somebody types would be gone at the next update.
 	group, form, list0 := strings.Index(open, `<div class="group">`), strings.Index(open, `<form method="get" action="/devices"`), strings.Index(open, `<section id="devices"`)
-	if group < 0 || form < group || list0 < form || !regexp.MustCompile(`^<form [^>]*class="[^"]*group-has-\[\[data-many\]\]:flex[ "]`).MatchString(open[form:]) || strings.Contains(open[group:list0], "</div></div>") {
+	if group < 0 || form < group || list0 < form || !regexp.MustCompile(`^<form [^>]*class="[^"]*group-has-\[\[data-many\]\]:flex[ "]`).MatchString(open[form:]) || closedEarly(open[group:list0]) {
 		t.Errorf("the search field is not where it can show and stay: %d %d %d", group, form, list0)
 	}
 	if css, err := os.ReadFile("../../web/static/app.css"); err != nil || !strings.Contains(string(css), `:has([data-many])`) {

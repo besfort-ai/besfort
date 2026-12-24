@@ -7,6 +7,8 @@ import (
 	"io"
 	"strings"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/besfort-ai/besfort/internal/audit"
 	"github.com/besfort-ai/besfort/internal/config"
 	"github.com/besfort-ai/besfort/internal/people"
@@ -36,6 +38,9 @@ type found struct {
 // has the address, it changes nobody and lists them.
 func makeAdminIn(ctx context.Context, s *store.Store, w io.Writer, who string) error {
 	tenants, err := s.Tenants(ctx)
+	if e, ok := errors.AsType[*pgconn.PgError](err); ok && e.Code == "42P01" { // there are no tables yet
+		return errors.New("the database is still empty: start Besfort first, and let the person sign in once")
+	}
 	if err != nil {
 		return err
 	}

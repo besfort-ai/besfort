@@ -82,10 +82,14 @@ func (s *Server) clientLimits(w http.ResponseWriter, r *http.Request) {
 				*x.to = n
 			}
 		}
-		return s.oauth.SetLimits(r.Context(), u, id, to, func(tx pgx.Tx, name, person string, before oauth.Limits) error {
+		return s.oauth.SetLimits(r.Context(), u, id, to, func(tx pgx.Tx, name, person string, before oauth.Limits, onlyNext bool) error {
+			whose := ""
+			if onlyNext { // this connection had the new ones already
+				whose = ", for the next connection"
+			}
 			return s.audit.AppendChange(r.Context(), tx, u.TenantID, audit.Change{
 				UserID: u.ID, User: u.DisplayName, Role: u.Role, What: audit.ClientLimits, TargetID: id, Target: name, Of: person,
-				From: limitWords(before), To: limitWords(to),
+				From: limitWords(before) + whose, To: limitWords(to) + whose,
 			})
 		})
 	})

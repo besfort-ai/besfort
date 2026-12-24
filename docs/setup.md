@@ -182,7 +182,8 @@ part, its log is gone.
 | See the devices and the audit trail | yes | yes |
 | Connect or disconnect the relay | yes | no |
 | Pause and resume all AI access | yes | no |
-| Change roles, remove people, let them in again | yes | no |
+| Lower the limits of an AI client | yes | no |
+| Change roles, sign people out, remove them, let them in again | yes | no |
 
 Roles and people are on the page "Users". A removed person is signed out at once and cannot sign in
 again until an admin lets them. The last admin cannot be removed or made a viewer.
@@ -210,6 +211,9 @@ The page "Devices" shows what the relay says about its devices, about once a min
 address, software version, since when each one answers or not, and why the relay can't read it. It
 also says when a software version is not a tested one. When the relay starts again, these times start
 again too. Besfort does not store the list and never gets the credentials or settings of a device.
+
+With more than 10 devices, the page has a search by name, type, address or version. The devices that
+the relay can't read come first, and the others are grouped by type.
 
 ### One relay
 
