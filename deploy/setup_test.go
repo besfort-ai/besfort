@@ -286,7 +286,8 @@ func TestOnlyTheWebServerCanBeReached(t *testing.T) {
 	}
 	s := newServer(t)
 	s.setup(t, good)
-	settings := s.env(t) + "BESFORT_STAGE='local'\nBESFORT_DEV_SIGNIN='1'\n" // somebody tries to turn it on
+	settings := s.env(t) + "BESFORT_STAGE='local'\nBESFORT_DEV_SIGNIN='1'\n" + // somebody tries to turn it on
+		"BESFORT_GOOGLE_CLIENT_ID='id'\nBESFORT_GOOGLE_CLIENT_SECRET='secret'\nBESFORT_GOOGLE_DOMAINS='example.com'\n"
 	env := filepath.Join(t.TempDir(), "env")
 	if err := os.WriteFile(env, []byte(settings), 0o600); err != nil {
 		t.Fatal(err)
@@ -352,6 +353,9 @@ func TestOnlyTheWebServerCanBeReached(t *testing.T) {
 	}
 	if !strings.Contains(config.Services["migrate"].Environment["BESFORT_MIGRATE_DATABASE_URL"], owner) {
 		t.Error("nothing can bring the tables up to date")
+	}
+	if e := app.Environment; e["BESFORT_GOOGLE_CLIENT_ID"] != "id" || e["BESFORT_GOOGLE_CLIENT_SECRET"] != "secret" || e["BESFORT_GOOGLE_DOMAINS"] != "example.com" {
+		t.Error("the settings for Google do not reach the app")
 	}
 	if !app.ReadOnly || len(app.CapDrop) != 1 || app.CapDrop[0] != "ALL" || !slices.Contains(app.SecurityOpt, "no-new-privileges:true") {
 		t.Error("the app has more rights than it needs")

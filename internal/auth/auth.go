@@ -7,6 +7,12 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/coreos/go-oidc/v3/oidc"
+	"golang.org/x/oauth2"
 
 	"github.com/besfort-ai/besfort/internal/store"
 )
@@ -28,7 +34,42 @@ type Provider interface {
 // message for these and logs the detail.
 var (
 	ErrTenantNotAllowed = errors.New("auth: this directory may not sign in here")
+	ErrPrivateAccount   = errors.New("auth: a private account, which belongs to no organization")
 	ErrNoMFA            = errors.New("auth: the identity provider says no MFA was used")
-	ErrMFAUnknown       = errors.New("auth: the identity token has no amr claim, so MFA is not proven (add the optional claim amr to the app registration's ID token)")
+	ErrMFAUnknown       = errors.New("auth: the identity token has no amr claim, so MFA is not proven (the setup guide says how to switch the claim on)")
 	ErrBadToken         = errors.New("auth: identity token failed checks")
 )
+
+// exchange turns the code from the callback into the checked claims of an ID token.
+func exchange(ctx context.Context, o oauth2.Config, v *oidc.IDTokenVerifier, code, verifier, nonce string, claims any, opts ...oauth2.AuthCodeOption) error {
+	tok, err := o.Exchange(ctx, code, append(opts, oauth2.VerifierOption(verifier))...)
+	if err != nil {
+		return fmt.Errorf("auth: code exchange: %w", err)
+	}
+	raw, ok := tok.Extra("id_token").(string)
+	if !ok || raw == "" {
+		return fmt.Errorf("%w: no id_token", ErrBadToken)
+	}
+	idt, err := v.Verify(ctx, raw)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrBadToken, err)
+	}
+	if idt.Nonce != nonce {
+		return fmt.Errorf("%w: nonce mismatch", ErrBadToken)
+	}
+	if err := idt.Claims(claims); err != nil {
+		return fmt.Errorf("%w: %w", ErrBadToken, err)
+	}
+	return nil
+}
+
+// checkMFA refuses a sign-in unless the token's amr claim says that MFA was used.
+func checkMFA(amr []string) error {
+	if len(amr) == 0 {
+		return ErrMFAUnknown
+	}
+	if !slices.Contains(amr, "mfa") {
+		return fmt.Errorf("%w (methods: %s)", ErrNoMFA, strings.Join(amr, ", "))
+	}
+	return nil
+}

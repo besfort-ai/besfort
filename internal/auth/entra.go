@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -105,7 +104,7 @@ type entraClaims struct {
 
 // Exchange implements Provider.
 func (e *Entra) Exchange(ctx context.Context, code, verifier, nonce string) (store.Identity, error) {
-	opts := []oauth2.AuthCodeOption{oauth2.VerifierOption(verifier)}
+	var opts []oauth2.AuthCodeOption
 	if e.cfg.Assertion != nil {
 		assertion, err := e.cfg.Assertion(ctx)
 		if err != nil {
@@ -115,24 +114,9 @@ func (e *Entra) Exchange(ctx context.Context, code, verifier, nonce string) (sto
 			oauth2.SetAuthURLParam("client_assertion_type", "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"),
 			oauth2.SetAuthURLParam("client_assertion", assertion))
 	}
-	tok, err := e.oauth.Exchange(ctx, code, opts...)
-	if err != nil {
-		return store.Identity{}, fmt.Errorf("auth: code exchange: %w", err)
-	}
-	raw, ok := tok.Extra("id_token").(string)
-	if !ok || raw == "" {
-		return store.Identity{}, fmt.Errorf("%w: no id_token", ErrBadToken)
-	}
-	idt, err := e.verifier.Verify(ctx, raw)
-	if err != nil {
-		return store.Identity{}, fmt.Errorf("%w: %w", ErrBadToken, err)
-	}
-	if idt.Nonce != nonce {
-		return store.Identity{}, fmt.Errorf("%w: nonce mismatch", ErrBadToken)
-	}
 	var c entraClaims
-	if err := idt.Claims(&c); err != nil {
-		return store.Identity{}, fmt.Errorf("%w: %w", ErrBadToken, err)
+	if err := exchange(ctx, e.oauth, e.verifier, code, verifier, nonce, &c, opts...); err != nil {
+		return store.Identity{}, err
 	}
 	// Our own issuer check: it must be the directory the token says it is from.
 	if c.TenantID == "" || c.ObjectID == "" || c.Issuer != e.cfg.Authority+"/"+c.TenantID+"/v2.0" {
@@ -148,11 +132,8 @@ func (e *Entra) Exchange(ctx context.Context, code, verifier, nonce string) (sto
 	}
 	// Entra sends amr only when the app registration asks for it (optional claim "amr" on
 	// the ID token). A token without it proves nothing about MFA, so it is refused too.
-	if len(c.AMR) == 0 {
-		return store.Identity{}, ErrMFAUnknown
-	}
-	if !slices.Contains(c.AMR, "mfa") {
-		return store.Identity{}, fmt.Errorf("%w (methods: %s)", ErrNoMFA, strings.Join(c.AMR, ", "))
+	if err := checkMFA(c.AMR); err != nil {
+		return store.Identity{}, err
 	}
 	email := c.Email
 	if email == "" {

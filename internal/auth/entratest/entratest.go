@@ -1,4 +1,4 @@
-// Package entratest is a tiny stand-in for the Microsoft sign-in. Only tests import it: the
+// Package entratest is a tiny stand-in for the Microsoft sign-in, and for the one of Google. Only tests import it: the
 // server has no setting that would make it trust this one.
 package entratest
 
@@ -38,6 +38,7 @@ type Server struct {
 	Claims    map[string]any
 	GotForm   url.Values // the last request for a token
 	TokenFail bool
+	WrongKey  bool // somebody else signs the tokens
 
 	t     testing.TB
 	key   *rsa.PrivateKey
@@ -112,6 +113,15 @@ func newServer(t testing.TB) (*Server, http.Handler) {
 			"id_token_signing_alg_values_supported": []string{"RS256"},
 		})
 	})
+	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) { // as Google has it
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"issuer":                                s.URL,
+			"authorization_endpoint":                s.URL + "/o/oauth2/v2/auth",
+			"token_endpoint":                        s.URL + "/organizations/oauth2/v2.0/token",
+			"jwks_uri":                              s.URL + "/organizations/discovery/v2.0/keys",
+			"id_token_signing_alg_values_supported": []string{"RS256"},
+		})
+	})
 	mux.HandleFunc("GET /organizations/discovery/v2.0/keys", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &key.PublicKey, KeyID: "k1", Algorithm: "RS256", Use: "sig"}}})
 	})
@@ -177,7 +187,15 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) sign(claims map[string]any) string {
-	sig, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: s.key}, (&jose.SignerOptions{}).WithHeader("kid", "k1"))
+	key := s.key
+	if s.WrongKey {
+		var err error
+		if key, err = rsa.GenerateKey(rand.Reader, 2048); err != nil {
+			s.t.Error(err)
+			return ""
+		}
+	}
+	sig, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: key}, (&jose.SignerOptions{}).WithHeader("kid", "k1"))
 	if err != nil {
 		s.t.Error(err)
 		return ""

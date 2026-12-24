@@ -162,10 +162,14 @@ func TestStartWithoutDatabase(t *testing.T) {
 	}
 }
 
-// pingStore answers Ping only. Any other store call would panic on the nil Store.
+// pingStore answers Ping and starts a sign-in. Any other store call would panic on the nil Store.
 type pingStore struct{ server.Store }
 
 func (pingStore) Ping(context.Context) error { return nil }
+
+func (pingStore) SaveLoginState(context.Context, store.LoginState) (string, error) {
+	return "state", nil
+}
 
 // The database comes first, Microsoft's discovery later. The app opens only after both.
 func TestOpensAfterMigrationsAndDiscovery(t *testing.T) {
@@ -363,6 +367,52 @@ func (q quiet) Write(b []byte) (int, error) {
 		return len(b), nil
 	}
 	return q.Writer.Write(b)
+}
+
+func TestGoogleSignInFollowsTheSettings(t *testing.T) {
+	google := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		base := "http://" + r.Host
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"issuer": base, "authorization_endpoint": base + "/authorize", "token_endpoint": base + "/token", "jwks_uri": base + "/keys",
+		})
+	}))
+	defer google.Close()
+	cfg := testConfig("postgres://u@127.0.0.1:1/d")
+	cfg.GoogleClientID, cfg.GoogleClientSecret, cfg.GoogleDomains = "the-app", "test-only", []string{"example.com"}
+	a := testApp(t, cfg)
+	a.store, a.migrate = pingStore{}, func(context.Context) error { return nil }
+	if a.google.ClientSecret != "test-only" || !a.google.Allowed("example.com") || a.google.Allowed("other.example") {
+		t.Error("the secret or the list of organizations is not the one from the settings")
+	}
+	a.google.Issuer = google.URL
+	base, _ := start(t, a)
+	waitReady(t, base, 5*time.Second)
+	res, err := noRedirect.Post(base+"/signin/google", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	to, err := res.Location()
+	if err != nil {
+		t.Fatalf("status %d: %v", res.StatusCode, err)
+	}
+	if q := to.Query(); "http://"+to.Host != google.URL || q.Get("client_id") != "the-app" || q.Get("hd") != "example.com" || q.Get("redirect_uri") != "http://localhost:8080/auth/callback/google" {
+		t.Errorf("the sign-in leads to %s", to)
+	}
+
+	// Without hd Google doesn't name the organization of an account, and then nobody gets in.
+	for _, domains := range [][]string{{"example.com", "second.example"}, {config.AnyTenant}} {
+		cfg.GoogleDomains = domains
+		a := testApp(t, cfg)
+		a.google.Issuer = google.URL
+		g, err := auth.NewGoogle(t.Context(), *a.google)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if to, _ := url.Parse(g.AuthURL("s", "n", "v")); to.Query().Get("hd") != "*" {
+			t.Errorf("the sign-in for %v leads to %s", domains, to)
+		}
+	}
 }
 
 func TestInactiveMenuOnProdIsIgnoredWithALine(t *testing.T) {

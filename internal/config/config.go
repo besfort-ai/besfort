@@ -30,7 +30,8 @@ const (
 	StageProd  = "prod"
 )
 
-// AnyTenant in BESFORT_ALLOWED_TENANT_IDS lets every Entra directory sign in.
+// AnyTenant in BESFORT_ALLOWED_TENANT_IDS lets every Entra directory sign in, and in
+// BESFORT_GOOGLE_DOMAINS every Google organization.
 const AnyTenant = "*"
 
 // Config holds every setting the service reads at start.
@@ -68,6 +69,12 @@ type Config struct {
 	// forgotten setting never lets a stranger in. AnyTenant ("*") is the explicit way to let
 	// every directory in, each with its own workspace, and works only on prod.
 	AllowedTenantIDs []string
+
+	// Sign in with Google, off without GoogleClientID. GoogleDomains limits it to these
+	// organizations, by the main domain of their Google account, with the same rules as above.
+	GoogleClientID     string
+	GoogleClientSecret string
+	GoogleDomains      []string
 
 	// DevSignIn turns on a fake identity provider for local runs. Refused on any other stage.
 	DevSignIn bool
@@ -113,11 +120,11 @@ func parse(get func(string) string) (Config, error) {
 		DevSignIn:          get("BESFORT_DEV_SIGNIN") == "1",
 
 		EntraClientSecret: get("BESFORT_ENTRA_CLIENT_SECRET"),
-	}
-	for _, t := range strings.Split(get("BESFORT_ALLOWED_TENANT_IDS"), ",") {
-		if t = strings.TrimSpace(t); t != "" {
-			c.AllowedTenantIDs = append(c.AllowedTenantIDs, strings.ToLower(t))
-		}
+		AllowedTenantIDs:  list(get("BESFORT_ALLOWED_TENANT_IDS")),
+
+		GoogleClientID:     get("BESFORT_GOOGLE_CLIENT_ID"),
+		GoogleClientSecret: get("BESFORT_GOOGLE_CLIENT_SECRET"),
+		GoogleDomains:      list(get("BESFORT_GOOGLE_DOMAINS")),
 	}
 
 	var errs []error
@@ -172,17 +179,21 @@ func parse(get func(string) string) (Config, error) {
 	if c.EntraClientSecret != "" && c.EntraClientID == "" {
 		errs = append(errs, errors.New("BESFORT_ENTRA_CLIENT_SECRET is set but BESFORT_ENTRA_CLIENT_ID is not"))
 	}
-	if c.EntraClientID == "" && !c.DevSignIn {
-		errs = append(errs, errors.New("no sign-in method: set BESFORT_ENTRA_CLIENT_ID, or BESFORT_DEV_SIGNIN=1 on a local run"))
+	if (c.GoogleClientID == "") != (c.GoogleClientSecret == "") {
+		errs = append(errs, errors.New("BESFORT_GOOGLE_CLIENT_ID and BESFORT_GOOGLE_CLIENT_SECRET need each other"))
+	}
+	if c.EntraClientID == "" && c.GoogleClientID == "" && !c.DevSignIn {
+		errs = append(errs, errors.New("no sign-in method: set BESFORT_ENTRA_CLIENT_ID or BESFORT_GOOGLE_CLIENT_ID, or BESFORT_DEV_SIGNIN=1 on a local run"))
 	}
 	if c.EntraClientID != "" {
-		switch all := slices.Contains(c.AllowedTenantIDs, AnyTenant); {
-		case len(c.AllowedTenantIDs) == 0:
-			errs = append(errs, errors.New("BESFORT_ALLOWED_TENANT_IDS is required: the ids of the Entra directories that may sign in"))
-		case all && c.Stage != StageProd:
-			errs = append(errs, errors.New("BESFORT_ALLOWED_TENANT_IDS=* is only allowed on the prod stage"))
-		case all && len(c.AllowedTenantIDs) > 1:
-			errs = append(errs, errors.New("BESFORT_ALLOWED_TENANT_IDS must be * or a list of ids, not both"))
+		errs = append(errs, c.checkAllowed("BESFORT_ALLOWED_TENANT_IDS", "the ids of the Entra directories that may sign in", c.AllowedTenantIDs))
+	}
+	if c.GoogleClientID != "" {
+		errs = append(errs, c.checkAllowed("BESFORT_GOOGLE_DOMAINS", "the main domains of the Google organizations that may sign in", c.GoogleDomains))
+		for _, d := range c.GoogleDomains {
+			if d != AnyTenant && (strings.ContainsAny(d, "@/: ") || !strings.Contains(d, ".")) {
+				errs = append(errs, fmt.Errorf("BESFORT_GOOGLE_DOMAINS must be domains like example.com, separated with commas, got %q", d))
+			}
 		}
 	}
 	if c.DBConnections, err = strconv.Atoi(or(get("BESFORT_DB_CONNECTIONS"), "5")); err != nil || c.DBConnections < 2 || c.DBConnections > 100 {
@@ -191,10 +202,10 @@ func parse(get func(string) string) (Config, error) {
 	if c.Proxies, err = proxies(get("BESFORT_PROXIES")); err != nil {
 		errs = append(errs, err)
 	}
-	if list := strings.TrimSpace(get("BESFORT_INACTIVE_MENU")); list != "" && c.Stage == StageProd {
+	if menu := strings.TrimSpace(get("BESFORT_INACTIVE_MENU")); menu != "" && c.Stage == StageProd {
 		c.InactiveMenuIgnored = true
-	} else if list != "" {
-		if c.InactiveMenu, err = inactiveMenu(list); err != nil {
+	} else if menu != "" {
+		if c.InactiveMenu, err = inactiveMenu(menu); err != nil {
 			errs = append(errs, fmt.Errorf(`BESFORT_INACTIVE_MENU must look like [{"name":"Example","text":"One sentence."}]: %w`, err))
 		}
 	}
@@ -222,6 +233,28 @@ func proxies(list string) (p Proxies, err error) {
 		}
 	}
 	return p, nil
+}
+
+// list reads values that are separated with commas.
+func list(s string) (out []string) {
+	for v := range strings.SplitSeq(s, ",") {
+		if v = strings.TrimSpace(v); v != "" {
+			out = append(out, strings.ToLower(v))
+		}
+	}
+	return out
+}
+
+func (c Config) checkAllowed(setting, what string, allowed []string) error {
+	switch all := slices.Contains(allowed, AnyTenant); {
+	case len(allowed) == 0:
+		return fmt.Errorf("%s is required: %s", setting, what)
+	case all && c.Stage != StageProd:
+		return fmt.Errorf("%s=* is only allowed on the prod stage", setting)
+	case all && len(allowed) > 1:
+		return fmt.Errorf("%s must be * or a list, not both", setting)
+	}
+	return nil
 }
 
 func inactiveMenu(list string) ([]MenuEntry, error) {
@@ -257,15 +290,23 @@ func (c Config) TenantAllowed(tid string) bool {
 		slices.Contains(c.AllowedTenantIDs, strings.ToLower(tid))
 }
 
+// GoogleAllowed reports whether a Google organization may sign in. An empty list allows none.
+func (c Config) GoogleAllowed(domain string) bool {
+	return slices.Contains(c.GoogleDomains, AnyTenant) || slices.Contains(c.GoogleDomains, strings.ToLower(domain))
+}
+
 func relayCanUse(address string) bool {
 	_, err := link.Address(address)
 	return err == nil
 }
 
 // StillAllowed reports whether people of an organization may still use what they connected
-// earlier. idp and tid are what the organization came in with.
+// earlier. idp and tid are what the organization came in with. Nobody may once their way to sign in
+// is switched off, also while its list of organizations is still there.
 func (c Config) StillAllowed(idp, tid string) bool {
-	return idp == "entra" && c.TenantAllowed(tid) || idp == "dev" && c.DevSignIn
+	return idp == "entra" && c.EntraClientID != "" && c.TenantAllowed(tid) ||
+		idp == "google" && c.GoogleClientID != "" && c.GoogleAllowed(tid) ||
+		idp == "dev" && c.DevSignIn
 }
 
 // SecureCookies is false only for a local run over plain http.

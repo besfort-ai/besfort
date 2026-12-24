@@ -21,6 +21,9 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 		// button posts to us and is redirected to Microsoft.
 		formAction += " https://login.microsoftonline.com"
 	}
+	if _, ok := s.providers["google"]; ok {
+		formAction += " https://accounts.google.com"
+	}
 	csp := strings.Join([]string{
 		"default-src 'none'",
 		"script-src 'self'",

@@ -122,6 +122,18 @@ func (m *memStore) TakeLoginState(_ context.Context, st string) (store.LoginStat
 	return ls, nil
 }
 
+// refusingGoogle stands in for Google and always gives the same reason.
+type refusingGoogle struct{ why error }
+
+func (refusingGoogle) ID() string    { return "google" }
+func (refusingGoogle) Label() string { return "Sign in with Google" }
+func (refusingGoogle) AuthURL(state, _, _ string) string {
+	return auth.GoogleIssuer + "/?state=" + state
+}
+func (g refusingGoogle) Exchange(context.Context, string, string, string) (store.Identity, error) {
+	return store.Identity{}, g.why
+}
+
 // refusingProvider stands in for Microsoft and refuses every directory.
 type refusingProvider struct{}
 
@@ -264,7 +276,7 @@ func TestSessionOfAnOrganizationThatIsNoLongerAllowed(t *testing.T) {
 	}
 	for _, allowed := range [][]string{{"stays", "goes"}, {"stays"}} {
 		cfg := p.srv.cfg
-		cfg.AllowedTenantIDs = allowed
+		cfg.EntraClientID, cfg.AllowedTenantIDs = "e", allowed
 		srv, err := New(cfg, p.st, p.trail, p.srv.log, "test")
 		if err != nil {
 			t.Fatal(err)
@@ -630,6 +642,30 @@ func TestRefusedDirectoryShowsMessage(t *testing.T) {
 	r, _ = c.Get(ts.URL + "/auth/callback/microsoft?" + url.Values{"state": {loc.Query().Get("state")}, "code": {"c"}}.Encode())
 	if r.StatusCode != http.StatusForbidden || !strings.Contains(body(t, r), "cannot sign in to this portal") {
 		t.Fatalf("refused directory = %d", r.StatusCode)
+	}
+}
+
+func TestGoogleRefusalsSayWhatToDo(t *testing.T) {
+	for why, want := range map[error]string{
+		auth.ErrTenantNotAllowed: "Your organization cannot sign in",
+		auth.ErrPrivateAccount:   "private Google account",
+		auth.ErrNoMFA:            "Turn on 2-Step Verification",
+		auth.ErrMFAUnknown:       "Google did not say",
+	} {
+		ts, _ := newTestServer(t, refusingGoogle{why: why})
+		c := client(t, false)
+		r, err := c.Post(ts.URL+"/signin/google", "application/x-www-form-urlencoded", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		loc, _ := url.Parse(r.Header.Get("Location"))
+		if policy := r.Header.Get("Content-Security-Policy"); !strings.Contains(policy, "form-action 'self' https://"+loc.Host+";") {
+			t.Errorf("the browser refuses the way to %s: %s", loc.Host, policy)
+		}
+		r, _ = c.Get(ts.URL + "/auth/callback/google?" + url.Values{"state": {loc.Query().Get("state")}, "code": {"c"}}.Encode())
+		if page := body(t, r); r.StatusCode != http.StatusForbidden || !strings.Contains(page, want) || strings.Contains(page, "Microsoft") {
+			t.Errorf("%v = %d: %s", why, r.StatusCode, page)
+		}
 	}
 }
 

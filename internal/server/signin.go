@@ -207,7 +207,7 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := p.Exchange(r.Context(), q.Get("code"), ls.Verifier, ls.Nonce)
 	if err != nil {
-		if msg, refused := isRefusal(err); refused {
+		if msg, refused := isRefusal(p.ID(), err); refused {
 			s.log.WarnContext(r.Context(), "sign-in refused", "provider", p.ID(), "err", err)
 			s.renderSignIn(w, r, http.StatusForbidden, ownPage(ls.Next), msg)
 			return
