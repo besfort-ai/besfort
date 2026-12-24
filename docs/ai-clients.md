@@ -4,7 +4,10 @@ Add this address to your AI client as a remote (HTTP) MCP server:
 
     https://<your address>/mcp
 
-In Claude Code:
+`<your address>` is the name of your Besfort server, like `besfort.example.com`. The page "AI clients" in
+Besfort shows the whole line. It is not the address of a firewall or another device: only the relay needs those.
+
+For Claude Code, type this in a terminal on your own computer:
 
 ```sh
 claude mcp add --transport http besfort https://<your address>/mcp

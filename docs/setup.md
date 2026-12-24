@@ -1,6 +1,10 @@
 # Set up Besfort on your own server
 
-From an empty Linux server to a signed-in portal with HTTPS. Besfort runs in three containers:
+From an empty Linux server to a signed-in portal with HTTPS. This is the part that you host, for example
+on a small cloud server. The relay, which reads your devices, goes on a computer in your network
+([step 5](#5-connect-a-relay)). [How Besfort is secured](security.md) says what each of them can and can't do.
+
+Besfort runs in three containers:
 the app, PostgreSQL and a small web server ([Caddy](https://caddyserver.com)) that gets the
 certificate by itself. Two more prepare the database at every `docker compose up`, and end. When the
 server restarts, Besfort comes back by itself.
@@ -145,7 +149,8 @@ marks and look for the right address. This change does not stand in the audit tr
 
 ## 5. Connect a relay
 
-The [relay](https://github.com/besfort-ai/relay) runs on your own network and reads your devices.
+The [relay](https://github.com/besfort-ai/relay) runs on a computer in your network, not on this server, and reads
+your devices.
 
 1. [Install it](https://github.com/besfort-ai/relay#install) there. On Linux, copy the program to
    `/usr/local/bin` and do steps 2, 4 and 5 as root. Otherwise the service in step 5 does not find

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 386" width="920" height="386" role="img" aria-labelledby="t d" font-family="Inter,-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif">
+<title id="t">Where each part runs</title>
+<desc id="d">Claude Code runs on your people’s computers and connects to your server. On the server runs besfort. It checks who asks and writes down every call. The relay runs in your network, reads your devices, keeps their keys and connects out to the server.</desc>
+<rect width="920" height="386" rx="28" fill="#FFFFFF"/>
+<rect x="24" y="28" width="252" height="330" rx="24" fill="#F2F2EE"/>
+<text x="46" y="70" font-size="23" font-weight="700" fill="#0A0A0A" text-anchor="start">Your computers</text>
+<rect x="334" y="28" width="252" height="330" rx="24" fill="#F2F2EE"/>
+<text x="356" y="70" font-size="23" font-weight="700" fill="#0A0A0A" text-anchor="start">Your server</text>
+<rect x="644" y="28" width="252" height="330" rx="24" fill="#F2F2EE"/>
+<text x="666" y="70" font-size="23" font-weight="700" fill="#0A0A0A" text-anchor="start">Your network</text>
+<text x="356" y="98" font-size="17" font-weight="400" fill="#4A4A45" text-anchor="start">in the cloud, for example</text>
+<rect x="46" y="136" width="208" height="60" rx="14" fill="#FFFFFF" stroke="#0A0A0A" stroke-width="2.5"/>
+<text x="150.0" y="174.0" font-size="23" font-weight="700" fill="#0A0A0A" text-anchor="middle">Claude Code</text>
+<rect x="356" y="136" width="208" height="60" rx="14" fill="#C6F432" stroke="none" stroke-width="2.5"/>
+<text x="460.0" y="174.0" font-size="23" font-weight="700" fill="#0A0A0A" text-anchor="middle">besfort</text>
+<rect x="666" y="136" width="208" height="60" rx="14" fill="#C6F432" stroke="none" stroke-width="2.5"/>
+<text x="770.0" y="174.0" font-size="23" font-weight="700" fill="#0A0A0A" text-anchor="middle">relay</text>
+<rect x="666" y="246" width="208" height="60" rx="14" fill="#0A0A0A" stroke="none" stroke-width="2.5"/>
+<text x="770.0" y="284.0" font-size="23" font-weight="700" fill="#FFFFFF" text-anchor="middle">Your devices</text>
+<path d="M254 166H352" stroke="#0A0A0A" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M342 156L354 166L342 176" stroke="#0A0A0A" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M666 166H568" stroke="#0A0A0A" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M578 156L566 166L578 176" stroke="#0A0A0A" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M770 196V242M760 232L770 244L780 232" stroke="#0A0A0A" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="46" y="234" font-size="19" font-weight="400" fill="#0A0A0A" text-anchor="start">People ask here.</text>
+<text x="356" y="234" font-size="19" font-weight="400" fill="#0A0A0A" text-anchor="start">Checks who asks and</text>
+<text x="356" y="260" font-size="19" font-weight="400" fill="#0A0A0A" text-anchor="start">writes down every call.</text>
+<text x="666" y="336" font-size="19" font-weight="400" fill="#0A0A0A" text-anchor="start">The keys stay here.</text>
+</svg>
