@@ -10,15 +10,16 @@ import (
 
 // AuditList is the page with the calls of the last 7 days.
 type AuditList struct {
-	Calls                  []AuditCall
-	Empty                  bool // there is no call at all, whatever the filter
-	Filtered               bool
-	Cut                    bool     // the lists of the filters do not hold every value
-	Notes                  []string // what was wrong in the address
-	People, Devices, Tools []Option
-	Decision, Search, Day  string
-	Kind                   string // "calls", "changes" or both
-	OlderURL, NewestURL    string // empty when there is no such page
+	Calls                 []AuditCall
+	Empty                 bool // there is no call at all, whatever the filter
+	Filtered              bool
+	Cut                   bool     // the lists of the filters do not hold every value
+	Notes                 []string // what was wrong in the address
+	People, Clients       []Option
+	Devices, Tools        []Option
+	Decision, Search, Day string
+	Kind                  string // "calls", "changes" or both
+	OlderURL, NewestURL   string // empty when there is no such page
 }
 
 // Option is one entry of a select field.

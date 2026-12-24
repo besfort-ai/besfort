@@ -63,9 +63,10 @@ not happen.
 ## See the calls and changes
 
 The page "Audit trail" lists the calls and changes of the last 7 days, newest first. Everyone who is signed
-in can read those of their own organization. Filter by calls or changes, person, device, tool,
-decision and day, or search for a part of a tool or device name. The filters are in the address of the page,
-so a link shows the same view. Days and times are in UTC.
+in can read those of their own organization. Filter by calls or changes, person, AI client, device, tool,
+decision and day, or search for a part of a tool or device name. An AI client is found by the
+name it had at the time of the call. Two with the same name are shown together. The filters are in the address of the page, so a link shows the same view.
+Days and times are in UTC.
 
 A click on one opens it with everything its record holds, and says whether the chain
 of your organization checks out. That check can be up to a minute old.

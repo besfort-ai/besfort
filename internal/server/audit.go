@@ -48,7 +48,7 @@ func auditFilter(query string) (f audit.Filter, notes []string) {
 		}
 		return v
 	}
-	f = audit.Filter{UserID: text("person"), Device: text("device"), Tool: text("tool"), Search: strings.TrimSpace(text("q"))}
+	f = audit.Filter{UserID: text("person"), Client: text("client"), Device: text("device"), Tool: text("tool"), Search: strings.TrimSpace(text("q"))}
 	switch d := text("decision"); d {
 	case "", audit.Allowed, audit.Denied:
 		f.Decision = d
@@ -83,7 +83,7 @@ func auditFilter(query string) (f audit.Filter, notes []string) {
 // auditQuery is the address of a filtered list, without the page.
 func auditQuery(f audit.Filter) url.Values {
 	q := url.Values{}
-	for name, v := range map[string]string{"person": f.UserID, "device": f.Device, "tool": f.Tool, "decision": f.Decision, "kind": f.Kind, "q": f.Search} {
+	for name, v := range map[string]string{"person": f.UserID, "client": f.Client, "device": f.Device, "tool": f.Tool, "decision": f.Decision, "kind": f.Kind, "q": f.Search} {
 		if v != "" {
 			q.Set(name, v)
 		}
@@ -132,6 +132,7 @@ func (s *Server) auditList(w http.ResponseWriter, r *http.Request) {
 		Notes:    notes,
 		Filtered: len(q) > 0,
 		People:   options(choices.Users, f.UserID, choices.Cut),
+		Clients:  options(choices.Clients, f.Client, choices.Cut),
 		Devices:  options(choices.Devices, f.Device, choices.Cut),
 		Tools:    options(choices.Tools, f.Tool, choices.Cut),
 		Decision: f.Decision,

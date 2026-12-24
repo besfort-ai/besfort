@@ -20,6 +20,7 @@ templ Audit(p Page, u User, v AuditList) {
 		} else {
 			<form method="get" action="/audit" role="search" aria-label="Filter the records" class="mt-6 grid gap-3 rounded-2xl border border-line bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
 				@choose("person", "Person", "Everyone", v.People)
+				@choose("client", "AI client", "All AI clients", v.Clients)
 				@choose("device", "Device", "All devices", v.Devices)
 				@choose("tool", "Tool", "All tools", v.Tools)
 				@choose("decision", "Allowed or refused", "Both", []Option{
@@ -34,7 +35,7 @@ templ Audit(p Page, u User, v AuditList) {
 					Day (UTC)
 					<input type="date" name="day" value={ v.Day } class="mt-1 h-10 w-full rounded-lg border border-line bg-white px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line"/>
 				</label>
-				<label class="block text-sm font-medium lg:col-span-2">
+				<label class="block text-sm font-medium">
 					Search tools and devices
 					<input type="search" name="q" value={ v.Search } maxlength="200" class="mt-1 h-10 w-full rounded-lg border border-line bg-white px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line"/>
 				</label>
@@ -45,7 +46,7 @@ templ Audit(p Page, u User, v AuditList) {
 					}
 				</div>
 				if v.Cut {
-					<p class="col-span-full text-sm text-mute">The lists above show the first 200 people, devices or tools. The search finds every tool and device.</p>
+					<p class="col-span-full text-sm text-mute">The lists above show the first 200 people, AI clients, devices or tools. The search finds every tool and device.</p>
 				}
 			</form>
 			if len(v.Calls) == 0 {
