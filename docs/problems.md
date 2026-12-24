@@ -33,7 +33,7 @@ an open port 80. After you corrected something, run `docker compose restart web`
 | Microsoft did not say whether you used multi-factor authentication | The claim `amr` is missing: [step 1](setup.md#1-register-the-app-in-microsoft-entra), point 4 |
 | Microsoft signed you in without multi-factor authentication | Sign in again in a private window, with a passkey or the Microsoft Authenticator app. If the page comes back, require MFA for this app in Microsoft Entra |
 | Your organization cannot sign in to this portal | The ID of your directory is not in `BESFORT_ALLOWED_TENANT_IDS` in `.env`. Correct it and run `docker compose up -d` |
-| Sign-in failed | Mostly the client secret: it ran out, or `.env` holds its ID and not its value. [Renew it](setup.md#renew-the-secret). `docker compose logs app` has a line `sign-in failed` with the answer of Microsoft |
+| Sign-in failed | Mostly the client secret: it ran out, or `.env` holds its ID and not its value. [Renew it](setup.md#renew-the-secret). `docker compose logs app` has a line `sign-in failed` with the answer of Microsoft. Does it say `token is expired` or `before the nbf`? Then [the clock is wrong](#the-clock-is-wrong) |
 | Sign-in is not available right now | The app does not reach its database: see [above](#the-address-does-not-open) |
 | Sign-in was stopped or refused | Somebody clicked "Cancel", or Microsoft refused. The line `identity provider returned an error` in the log of `app` has its short reason |
 | This sign-in link is not from this browser or has expired | Start again at the address of your server, not from a bookmark of Microsoft's page. The browser has to accept cookies |
@@ -101,6 +101,23 @@ The page "Devices" says why, behind "Why it can't be read:". It is the text of t
 computer asks the devices again. On Linux, [systemd starts the check](https://github.com/besfort-ai/relay/blob/main/docs/connect.md#linux),
 because only it can read the keys. For a FortiGate, most reasons are the token, its trusted hosts or the profile of the API admin:
 see [Set up your FortiGate](https://github.com/besfort-ai/relay/blob/main/docs/fortigate-setup.md).
+
+## The clock is wrong
+
+The records in the audit trail get a wrong time. When the clock is off by more than some minutes, often nobody can
+sign in. When it runs ahead by 8 hours or more, everybody is signed out. Compare the clock of the server with your own:
+
+```sh
+timedatectl
+```
+
+If it is wrong, `sudo timedatectl set-ntp true` lets the server set it by itself. Was it days behind? Then the records
+from that time look older than they are, and Besfort can delete them early.
+
+Every hour, Besfort deletes records that are older than 7 days. A clock that runs days ahead makes every record look
+old, so Besfort first compares it with the time in an answer of Microsoft or Google. Is it off by more than 10
+minutes, or does nobody answer? Then it deletes nothing, and `docker compose logs app` has a line `nothing old was
+deleted` with the reason.
 
 ## The disk is full
 
