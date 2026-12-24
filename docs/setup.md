@@ -13,7 +13,8 @@ server restarts, Besfort comes back by itself.
 
 - A Linux server with a public address, 2 GB of memory and 10 GB of free disk space. Ports 80 and
   443 have to be reachable from the internet, because the certificate comes from Let's Encrypt.
-  Cloud providers often have a firewall of their own, where you open them.
+  Cloud providers often have a firewall of their own, where you open them. Does another web server use
+  these ports already? Then Besfort goes [behind it](#behind-your-own-web-server).
   The server's processor is Intel, AMD or 64-bit ARM, as in a Raspberry Pi 5. ARM is only tried in a simulator, see
   [What was tried](#what-was-tried).
 - A name for it, like `besfort.example.com`, with a DNS record that points to the server.
@@ -175,6 +176,116 @@ so let the tool warn you after two or three misses. [The address does not open](
 what to do then.
 
 This address does not notice a relay that is away, an old backup or a client secret that ran out. For the relay and the backup, let `./healthy.sh` run once a day.
+
+## Behind your own web server
+
+Does nginx, Traefik or Caddy already serve other pages on this server? Then it keeps the ports 80 and 443 and the
+certificate, and passes everything for the address of Besfort on. In step 2, run this in place of `./setup.sh`:
+
+```sh
+./setup.sh --behind
+```
+
+Then Besfort listens on `127.0.0.1:8080`, which only programs on this server can reach. This needs Docker 28 or newer:
+before, other computers in the same network could reach it too. For another port, put a
+line like `BESFORT_PORT='8081'` into `.env`. All other steps of this guide stay the same.
+
+Your web server has to do four things:
+
+- send the address of the visitor in the header `X-Real-IP`, and replace one that the visitor sent. Without it,
+  Besfort answers with an error that says so. Besfort believes this header.
+- let WebSockets through on `/relay/link`, or no relay can connect
+- wait at least 100 seconds for an answer, because a firewall review can take 90
+- keep what stands behind the question mark of an address out of its log. During a sign-in, that is a secret code.
+
+**nginx:** put this into the `http` part of its settings, with your address and certificate:
+
+```nginx
+server {
+  listen 443 ssl;
+  server_name besfort.example.com;
+  ssl_certificate /etc/letsencrypt/live/besfort.example.com/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/besfort.example.com/privkey.pem;
+  # The logs would have the codes of sign-ins, the one for errors while Besfort is away.
+  access_log off;
+  error_log /var/log/nginx/error.log crit;
+
+  location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_read_timeout 120s;
+    proxy_buffering off;
+  }
+
+  # The relay keeps this connection open.
+  location = /relay/link {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_read_timeout 120s;
+  }
+}
+```
+
+**Caddy:** add this to its `Caddyfile`. It gets the certificate by itself. The first block belongs at the top of the
+file. If there is one already, put its `log` part into that one:
+
+```caddy
+{
+	# Errors go into the log with the address, and it can have the code of a sign-in.
+	log {
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp \?.* ?...
+				request>headers delete
+			}
+		}
+	}
+}
+
+besfort.example.com {
+	reverse_proxy 127.0.0.1:8080 {
+		header_up X-Real-IP {remote_host}
+	}
+}
+```
+
+**Traefik 3.3 or newer**, with settings in a file. An older one doesn't know `observability` and then ignores the whole
+file, also what it says about your other pages. Traefik sends `X-Real-IP` and lets WebSockets through by itself. If your
+settings have `forwardedHeaders`, it keeps the `X-Real-IP` of everybody whom they trust. With `insecure: true` that is
+every visitor, and Besfort then believes a made-up address. In place of `https`, write the name that you gave the entry
+point for port 443. Put your own certificate or `certResolver` under `tls`:
+
+```yaml
+http:
+  routers:
+    besfort:
+      rule: Host(`besfort.example.com`)
+      entryPoints: [https]
+      service: besfort
+      tls: {}
+      observability:
+        accessLogs: false # the log would have the codes of sign-ins
+  services:
+    besfort:
+      loadBalancer:
+        servers:
+          - url: http://127.0.0.1:8080
+```
+
+Does your web server run in a container? Then it needs the network of the server (`--network host`), or it can't reach
+`127.0.0.1`.
+
+If you [restore](#restore) Besfort on a new server with this `.env`, it needs your web server there too.
+
+Is something else in front of your web server, such as a load balancer? Then `X-Real-IP` needs the address of the visitor and
+not that of the load balancer. We have not tried this.
 
 ## Good to know
 

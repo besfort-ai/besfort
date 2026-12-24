@@ -15,8 +15,13 @@ database() {
 last_change() { git ls-tree --full-tree --name-only "$1:migrations" | sed -n 's/^0*\([0-9][0-9]*\).*\.sql$/\1/p' | sort -n | tail -n 1; }
 # Whether the database with the number $1 is still one that the version $2 knows.
 knows() { [ -n "$1" ] && [ "$1" -le "$(last_change "$2")" ] 2>/dev/null; }
-# What this server itself answers, so without looking at the certificate and without a proxy.
-ready() { [ "$(curl -sk --noproxy '*' --max-time 5 --resolve "$address:443:127.0.0.1" "https://$address/readyz" 2>/dev/null)" = ready ]; }
+# What this server itself answers, so without looking at the certificate and without a proxy. Behind another
+# web server, that one may listen elsewhere, so this asks Besfort's own.
+ready() {
+  local own=(--resolve "$address:443:127.0.0.1" "https://$address/readyz")
+  [ -z "$port" ] || own=(-H "X-Real-IP: 127.0.0.1" "http://127.0.0.1:$port/readyz")
+  [ "$(curl -sk --noproxy '*' --max-time 5 "${own[@]}" 2>/dev/null)" = ready ]
+}
 
 make_backup() {
   backup=besfort-$(date +%F-%H%M).dump
@@ -96,6 +101,11 @@ The new version could not be fetched from GitHub, so nothing was changed."
   local old new now works address
   old=$(git rev-parse HEAD) new=$(git rev-parse origin/main)
   address=$(sed -n "s/^BESFORT_ADDRESS=[\"']\{0,1\}\([^\"' ]*\).*/\1/p" .env | tail -n 1)
+  port= # only behind another web server
+  if grep -q '^COMPOSE_FILE=.*compose\.behind\.yaml' .env; then
+    port=$(sed -n "s/^BESFORT_PORT=[\"']\{0,1\}\([0-9]*\).*/\1/p" .env | tail -n 1)
+    port=${port:-8080}
+  fi
   git merge-base --is-ancestor "$old" "$new" ||
     stop "This folder has changes of its own that GitHub does not have, so there is no simple update. \"git log origin/main..\" shows them."
   look
@@ -190,7 +200,7 @@ back() {
   local is file go="git checkout ${1:0:12}" readable=
   is=$(database)
   # Docker reads these as another account, and Git gives them the rights that this account likes.
-  for file in Caddyfile database.sh; do
+  for file in Caddyfile Caddyfile.behind database.sh; do
     ! git cat-file -e "$1:./$file" 2>/dev/null || readable+=" $file"
   done
   go+="${readable:+ && chmod a+r$readable}"

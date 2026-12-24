@@ -1,0 +1,25 @@
+# For a server that has a web server already, see "Behind your own web server" in docs/setup.md. That one
+# has the certificate, and compose.behind.yaml lets only this computer reach this one.
+{
+	admin off
+	auto_https off
+	servers {
+		trusted_proxies static private_ranges
+		client_ip_headers X-Real-IP
+	}
+	# An address can hold a sign-in code after the question mark. It never goes into the log.
+	log {
+		format filter {
+			request>uri regexp \?.* ?...
+			request>headers delete
+		}
+	}
+}
+
+:80 {
+	@unknown not header X-Real-IP *
+	respond @unknown "The web server in front of Besfort does not send X-Real-IP, the address of the visitor. See docs/setup.md, Behind your own web server." 502
+	reverse_proxy app:8080 {
+		header_up X-Forwarded-For {client_ip}
+	}
+}

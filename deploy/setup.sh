@@ -6,16 +6,19 @@ set -euo pipefail
 set -f # a star in an answer is only a star
 cd "$(dirname "$0")"
 
-address_is_right=no
-case "${1:-}" in
-  "") ;;
-  --address-is-right) address_is_right=yes ;;
-  *)
-    echo "Usage: ./setup.sh [--address-is-right]" >&2
-    echo "  --address-is-right  don't compare the address with this server, for a server behind NAT" >&2
-    exit 2
-    ;;
-esac
+address_is_right=no behind=no
+for option in "$@"; do
+  case $option in
+    --address-is-right) address_is_right=yes ;;
+    --behind) behind=yes ;;
+    *)
+      echo "Usage: ./setup.sh [--address-is-right] [--behind]" >&2
+      echo "  --address-is-right  don't compare the address with this server, for a server behind NAT" >&2
+      echo "  --behind            this server has a web server already, and Besfort goes behind it" >&2
+      exit 2
+      ;;
+  esac
+done
 
 problems=0
 problem() {
@@ -57,6 +60,12 @@ check_settings() {
   fi
 }
 
+# Adds a line to the settings. A last line without an end would swallow it.
+add() {
+  [ -z "$(tail -c 1 .env)" ] || echo >> .env
+  echo "$1" >> .env
+}
+
 password() { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 
 if [ -f .env ]; then
@@ -72,8 +81,7 @@ if [ -f .env ]; then
   done
   stop_on_problems "Correct this in $PWD/.env and run ./setup.sh again. Every value stands in single quotes."
   if [ -z "$(setting BESFORT_DB_APP_PASSWORD)" ]; then # an older version did not have it
-    [ -z "$(tail -c 1 .env)" ] || echo >> .env
-    echo "BESFORT_DB_APP_PASSWORD='$(password)'" >> .env
+    add "BESFORT_DB_APP_PASSWORD='$(password)'"
     echo "Added the password of a new database role to $PWD/.env. Keep a new copy of the file."
   fi
 else
@@ -98,8 +106,24 @@ SETTINGS
   echo "Wrote $PWD/.env. Only you can read it. Keep a copy in a safe place."
 fi
 
+# With this line, Compose reads the second file too.
+if [ "$behind" = yes ] && ! grep -q '^COMPOSE_FILE=.*compose\.behind\.yaml' .env; then
+  if grep -q '^COMPOSE_FILE=' .env; then
+    problem "In $PWD/.env there is a COMPOSE_FILE of your own."
+    stop_on_problems "Add :compose.behind.yaml at its end and run ./setup.sh again."
+  fi
+  add "COMPOSE_FILE='compose.yaml:compose.behind.yaml'"
+  echo "Added COMPOSE_FILE to $PWD/.env, for a web server in front. Keep a new copy of the file."
+fi
+ports="80 443"
+if grep -q '^COMPOSE_FILE=.*compose\.behind\.yaml' .env; then
+  behind=yes
+  ports=$(sed -n "s/^BESFORT_PORT=[\"']\{0,1\}\([0-9]*\).*/\1/p" .env | tail -n 1)
+  ports=${ports:-8080}
+fi
+
 # The containers read these files as other users. They hold no secrets.
-chmod a+r Caddyfile database.sh
+chmod a+r Caddyfile Caddyfile.behind database.sh
 
 echo "Checking this server"
 if ! docker compose version >/dev/null 2>&1; then
@@ -109,10 +133,20 @@ elif ! docker_says=$(docker version 2>&1 >/dev/null) && [[ $docker_says == *"per
 elif ! docker version >/dev/null 2>&1; then # this one asks the service
   problem "Docker is installed, but does not answer. Start it with \"sudo systemctl start docker\"."
 elif [ -z "$(docker compose ps -q web 2>/dev/null)" ]; then # otherwise Besfort itself has the ports
-  for port in 80 443; do
+  for port in $ports; do
     [ -z "$(ss -Hltn "sport = :$port")" ] ||
-      problem "Port $port is in use. Stop the web server that uses it. \"ss -ltnp 'sport = :$port'\" shows which one."
+      if [ "$ports" = "80 443" ]; then
+        problem "Port $port is in use. \"ss -ltnp 'sport = :$port'\" shows by what. Stop that web server, or let Besfort go behind it: ./setup.sh --behind"
+      else
+        problem "Port $port is in use. \"ss -ltnp 'sport = :$port'\" shows by what. Choose another one for Besfort with a line like BESFORT_PORT='8081' in .env."
+      fi
   done
+fi
+if [ "$behind" = yes ]; then
+  version=$(docker version --format '{{.Server.Version}}' 2>/dev/null || true)
+  if [[ $version =~ ^([0-9]+)\. ]] && [ "${BASH_REMATCH[1]}" -lt 28 ]; then
+    problem "Docker here is version $version. Before version 28, computers in the same network can reach a port that is only meant for this server, and tell Besfort a wrong address of the visitor. Update Docker."
+  fi
 fi
 if [ "$address_is_right" = no ]; then
   found=$(getent ahosts "$address" | awk '{print $1}' | sort -u || true)

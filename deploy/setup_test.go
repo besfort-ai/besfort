@@ -4,7 +4,9 @@ package deploy
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +14,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -37,6 +40,7 @@ func newServer(t *testing.T) *server {
 	}
 	s.write(t, "setup.sh", string(script))
 	s.write(t, "Caddyfile", "")
+	s.write(t, "Caddyfile.behind", "")
 	s.write(t, "database.sh", "")
 	return s
 }
@@ -79,7 +83,7 @@ func (s *server) env(t *testing.T) string {
 
 func (s *server) containersCanRead(t *testing.T, after string) {
 	t.Helper()
-	for _, name := range []string{"Caddyfile", "database.sh"} {
+	for _, name := range []string{"Caddyfile", "Caddyfile.behind", "database.sh"} {
 		if info, err := os.Stat(filepath.Join(s.dir, name)); err != nil || info.Mode().Perm()&0o044 != 0o044 {
 			t.Errorf("the containers cannot read %s after %s: %v", name, after, err)
 		}
@@ -111,7 +115,7 @@ func TestSetupWritesTheSettingsOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	// An update writes files again that only their owner can read.
-	for _, name := range []string{"Caddyfile", "database.sh"} {
+	for _, name := range []string{"Caddyfile", "Caddyfile.behind", "database.sh"} {
 		if err := os.Chmod(filepath.Join(s.dir, name), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -279,6 +283,126 @@ func TestTheWebServerLogsNoCodes(t *testing.T) {
 	}
 }
 
+// With a web server that has the ports already, setup.sh turns on the second file for Compose.
+func TestSetupBehindAnotherWebServer(t *testing.T) {
+	const line = "COMPOSE_FILE='compose.yaml:compose.behind.yaml'\n"
+	s := newServer(t)
+	s.ports = "443"
+	if ok, out := s.setup(t, good); ok || !strings.Contains(out, "let Besfort go behind it: ./setup.sh --behind") || strings.Contains(s.env(t), "COMPOSE_FILE") {
+		t.Errorf("without the option: %s", out)
+	}
+	before := s.env(t)
+	for _, args := range [][]string{{"--behind"}, {"--behind", "--address-is-right"}, nil} { // later, without the option, it stays so
+		if ok, out := s.setup(t, "", args...); !ok || s.env(t) != before+line {
+			t.Errorf("%q: %s", args, out)
+		}
+	}
+	s.ports = "8080"
+	if ok, out := s.setup(t, ""); ok || !strings.Contains(out, "Port 8080 is in use") || !strings.Contains(out, "BESFORT_PORT='8081'") {
+		t.Errorf("the port that Besfort wants is in use: %s", out)
+	}
+	s.write(t, ".env", s.env(t)+"BESFORT_PORT='8081'\n")
+	if ok, out := s.setup(t, ""); !ok {
+		t.Errorf("another port: %s", out)
+	}
+
+	// Somebody wrote the port by hand, without quotes, and the last line has no end.
+	hand := newServer(t)
+	hand.setup(t, good)
+	hand.write(t, ".env", hand.env(t)+"BESFORT_PORT=8081")
+	hand.ports = "8080"
+	if ok, out := hand.setup(t, "", "--behind"); !ok || !strings.HasSuffix(hand.env(t), "\nBESFORT_PORT=8081\n"+line) {
+		t.Errorf("a last line without an end: %s", out)
+	}
+	hand.ports = "8081"
+	if ok, out := hand.setup(t, ""); ok || !strings.Contains(out, "Port 8081 is in use") {
+		t.Errorf("a port without quotes: %s", out)
+	}
+
+	// An older Docker opens the port for the neighbors too. Without another web server that does not matter.
+	for version, old := range map[string]bool{"27.5.1": true, "9.0.0": true, "28.0.0": false, "29.1.2-ce": false, "": false, "strange": false} {
+		s := newServer(t)
+		s.docker = `case "$*" in *Server.Version*) echo '` + version + `';; esac`
+		if ok, out := s.setup(t, good); !ok {
+			t.Errorf("Docker %q without the option: %s", version, out)
+		}
+		if ok, out := s.setup(t, "", "--behind"); ok == old || strings.Contains(out, "Docker here is version "+version+". ") != old {
+			t.Errorf("Docker %q: %s", version, out)
+		}
+		// Later runs don't need the option, also those of update.sh.
+		if ok, out := s.setup(t, ""); ok == old || strings.Contains(out, "Docker here is version "+version+". ") != old {
+			t.Errorf("Docker %q, once more: %s", version, out)
+		}
+	}
+
+	own := newServer(t)
+	own.setup(t, good)
+	own.write(t, ".env", own.env(t)+"COMPOSE_FILE='compose.yaml:mine.yaml'\n")
+	before = own.env(t)
+	if ok, out := own.setup(t, "", "--behind"); ok || !strings.Contains(out, "Add :compose.behind.yaml at its end") || own.env(t) != before {
+		t.Errorf("a COMPOSE_FILE of their own: %s", out)
+	}
+	if ok, out := own.setup(t, "", "--below"); ok || !strings.Contains(out, "Usage:") {
+		t.Errorf("an unknown option: %s", out)
+	}
+}
+
+// Behind another web server, the address of the visitor comes from one header, and nothing else counts.
+func TestBehindAnotherWebServerTheVisitorIsKnown(t *testing.T) {
+	if _, err := exec.LookPath("caddy"); err != nil {
+		t.Skip("needs Caddy")
+	}
+	var seen atomic.Value
+	app := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		seen.Store(strings.Join(r.Header.Values("X-Forwarded-For"), " and "))
+	}))
+	defer app.Close()
+	text, err := os.ReadFile("Caddyfile.behind")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newServer(t)
+	s.write(t, "Caddyfile", strings.NewReplacer("app:8080", app.Listener.Addr().String(), "\n:80 {", "\nhttp://127.0.0.1:18098 {").Replace(string(text)))
+	cmd := exec.CommandContext(t.Context(), "caddy", "run", "--config", filepath.Join(s.dir, "Caddyfile"))
+	cmd.Env = append(os.Environ(), "HOME="+s.dir, "XDG_DATA_HOME="+s.dir, "XDG_CONFIG_HOME="+s.dir)
+	var log bytes.Buffer
+	cmd.Stderr = &log
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	get := func(headers map[string]string) (status int, body string) {
+		for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+			req, _ := http.NewRequestWithContext(t.Context(), "GET", "http://127.0.0.1:18098/auth/callback/microsoft?code=canary", nil)
+			for name, value := range headers {
+				req.Header.Set(name, value)
+			}
+			if r, err := http.DefaultClient.Do(req); err == nil {
+				b, _ := io.ReadAll(r.Body)
+				_ = r.Body.Close()
+				return r.StatusCode, string(b)
+			}
+		}
+		return 0, "no answer"
+	}
+	if status, body := get(map[string]string{"X-Forwarded-For": "203.0.113.9"}); status != http.StatusBadGateway || !strings.Contains(body, "does not send X-Real-IP") || seen.Load() != nil {
+		t.Errorf("a web server that does not say who the visitor is: %d %s", status, body)
+	}
+	for _, visitor := range []string{"198.51.100.4", "10.1.2.3", "2001:db8::7"} {
+		if status, _ := get(map[string]string{"X-Real-IP": visitor, "X-Forwarded-For": "203.0.113.9"}); status != http.StatusOK || seen.Load() != visitor {
+			t.Errorf("the visitor %s reaches the app as %v, status %d", visitor, seen.Load(), status)
+		}
+	}
+	app.Close() // it logs an address when the app is away
+	if status, _ := get(map[string]string{"X-Real-IP": "198.51.100.4", "Referer": "https://besfort.example.com/?code=canary"}); status != http.StatusBadGateway {
+		t.Errorf("without the app: %d", status)
+	}
+	_ = cmd.Process.Signal(os.Interrupt)
+	_ = cmd.Wait()
+	if !strings.Contains(log.String(), "/auth/callback/microsoft") || strings.Contains(log.String(), "canary") {
+		t.Errorf("the log: %s", &log)
+	}
+}
+
 // Compose itself says what it would start.
 func TestOnlyTheWebServerCanBeReached(t *testing.T) {
 	if exec.CommandContext(t.Context(), "docker", "compose", "version").Run() != nil {
@@ -302,7 +426,10 @@ func TestOnlyTheWebServerCanBeReached(t *testing.T) {
 		Services map[string]struct {
 			DependsOn   map[string]struct{ Condition string } `json:"depends_on"`
 			Environment map[string]string
-			Ports       []struct{ Published string }
+			Ports       []struct {
+				Published string
+				HostIP    string `json:"host_ip"`
+			}
 			ReadOnly    bool     `json:"read_only"`
 			CapDrop     []string `json:"cap_drop"`
 			SecurityOpt []string `json:"security_opt"`
@@ -370,5 +497,28 @@ func TestOnlyTheWebServerCanBeReached(t *testing.T) {
 	}
 	if strings.Join(open, " ") != "80 443" {
 		t.Errorf("open ports: %v", open)
+	}
+
+	// Behind another web server, only programs on the same computer reach it.
+	for port, line := range map[string]string{"8080": "", "8081": "BESFORT_PORT='8081'\n"} {
+		if err := os.WriteFile(env, []byte(settings+line), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		out, err = exec.CommandContext(t.Context(), "docker", "compose", "--env-file", env, "-f", "compose.yaml", "-f", "compose.behind.yaml", "config", "--format", "json").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		config.Services = nil
+		if err := json.Unmarshal(out, &config); err != nil {
+			t.Fatal(err)
+		}
+		for name, service := range config.Services {
+			if name != "web" && len(service.Ports) != 0 {
+				t.Errorf("%s has open ports", name)
+			}
+		}
+		if p := config.Services["web"].Ports; len(p) != 1 || p[0].HostIP != "127.0.0.1" || p[0].Published != port {
+			t.Errorf("behind another web server, open ports: %+v, want %s", p, port)
+		}
 	}
 }
