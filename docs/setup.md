@@ -170,7 +170,7 @@ It looks for backups in this folder and in `backups`. Whether the client secret 
 |---|---|
 | 200 | Besfort runs and reaches its database |
 | 503 | It can't reach its database, or it is starting. The start waits until the database and your sign-in service, Microsoft or Google, answer |
-| 502 | Besfort itself does not run |
+| 502 | Besfort itself does not run. [Behind your own web server](#behind-your-own-web-server) it can also mean that `X-Real-IP` is missing: open the address in a browser, it says so |
 | no answer | The server, its web server, the network or the certificate has a problem |
 
 Nobody learns a version, a name or an address of yours there. Once a minute is often enough. An update makes it fail for a moment,
@@ -208,6 +208,7 @@ server {
   server_name besfort.example.com;
   ssl_certificate /etc/letsencrypt/live/besfort.example.com/fullchain.pem;
   ssl_certificate_key /etc/letsencrypt/live/besfort.example.com/privkey.pem;
+  server_tokens off; # so nobody learns the version of nginx
   # The logs would have the codes of sign-ins, the one for errors while Besfort is away.
   access_log off;
   error_log /var/log/nginx/error.log crit;
@@ -259,10 +260,11 @@ besfort.example.com {
 ```
 
 **Traefik 3.3 or newer**, with settings in a file. An older one doesn't know `observability` and then ignores the whole
-file, also what it says about your other pages. Traefik sends `X-Real-IP` and lets WebSockets through by itself. If your
-settings have `forwardedHeaders`, it keeps the `X-Real-IP` of everybody whom they trust. With `insecure: true` that is
-every visitor, and Besfort then believes a made-up address. In place of `https`, write the name that you gave the entry
-point for port 443. Put your own certificate or `certResolver` under `tls`:
+file, also what it says about your other pages. When Traefik reads a folder of settings, it ignores all files in it
+then. Traefik sends `X-Real-IP` and lets WebSockets through by itself. If your settings have `forwardedHeaders`, it
+keeps the `X-Real-IP` of everybody whom they trust. With `insecure: true` that is every visitor, and Besfort then
+believes a made-up address. In place of `https`, write the name that you gave the entry point for port 443. Put your own
+certificate or `certResolver` under `tls`:
 
 ```yaml
 http:

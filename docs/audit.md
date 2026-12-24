@@ -98,7 +98,8 @@ docker compose exec app /besfort-server audit verify
 ```
 
 Run this in the folder `deploy`. It prints one line for each organization and names the first broken record. The exit code is
-1 if a chain is broken or could not be checked.
+1 if a chain is broken or could not be checked. It is 1 too when nobody has signed in yet, because a database that lost
+everything looks the same, and when the command finds no tables.
 
 ```
 6f0c… "Acme": ok, 1204 records

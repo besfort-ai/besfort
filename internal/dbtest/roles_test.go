@@ -21,6 +21,11 @@ func TestOneOrTwoRoles(t *testing.T) {
 	if err := db.Prepare(t.Context(), config.Config{}, app, log); err == nil || !strings.Contains(err.Error(), "besfort-server migrate") {
 		t.Errorf("without the tables: %v", err)
 	}
+	// The same when there is no schema that the app's role may use.
+	nowhere := open(t, strings.Replace(dsn, "search_path="+schema, "search_path=nowhere", 1), AppRole)
+	if err := db.Prepare(t.Context(), config.Config{}, nowhere, log); err == nil || !strings.Contains(err.Error(), "besfort-server migrate") {
+		t.Errorf("without a schema: %v", err)
+	}
 	if err := db.Prepare(t.Context(), two, owner, log); err == nil || !strings.Contains(err.Error(), "use a role of its own") {
 		t.Errorf("the owner as the app's role: %v", err)
 	}

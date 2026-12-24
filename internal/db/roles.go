@@ -79,8 +79,8 @@ func Prepare(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, log *sl
 	if err = Migrate(ctx, pool, migrations.FS, log); err == nil {
 		err = migrateParts(ctx, pool, parts, log)
 	}
-	// No right to do it, or no tables at all.
-	if e, ok := errors.AsType[*pgconn.PgError](err); ok && !owns && (e.Code == "42501" || e.Code == "42P01") {
+	// No right to do it, no tables at all, or no schema that this role may use.
+	if e, ok := errors.AsType[*pgconn.PgError](err); ok && !owns && slices.Contains([]string{"42501", "42P01", "3F000"}, e.Code) {
 		return fmt.Errorf("this version needs changes in the database: run \"besfort-server migrate\" with BESFORT_MIGRATE_DATABASE_URL first: %w", err)
 	}
 	return err

@@ -31,7 +31,7 @@ var nexts = []struct {
 	{regexp.MustCompile(`^the relay "`), Next{"Relay away", "Whoever runs the computer with the relay checks that it is on, that the relay runs, and that it reaches this server.", "/relay", "See if it is back"}},
 	{regexp.MustCompile(`^the connection to the relay ended`), Next{"Relay away", "Ask again in a minute. If the relay stays away, whoever runs its computer checks that it is on and that the relay runs.", "/relay", "See if it is back"}},
 	{regexp.MustCompile(`^the relay was disconnected`), Next{"Relay disconnected", "An admin did this on purpose, and an admin can connect a relay again.", "/relay", "Go to the relay"}},
-	{regexp.MustCompile(`^the relay has no such tool`), Next{"No such tool", "The AI client asked for a tool that the relay does not offer. Restart the AI client, so that it reads the list of tools again. A newer version of the relay may have more tools.", "", ""}},
+	{regexp.MustCompile(`^the relay has no such tool`), Next{"No such tool", "The AI client asked for a tool that the relay does not offer. Restart the AI client, so that it reads the list of tools again. A newer version of the relay may have more tools.", "/questions", "See what the relay can read"}},
 	{regexp.MustCompile(`^too many calls: at most .* for each person`), Next{"Too many calls", "Wait a minute and go on. This limit is the same for everybody, and it covers all AI clients of a person together.", "", ""}},
 	{regexp.MustCompile(`^too many calls: an admin allows this AI client`), Next{"Too many calls", "Wait a minute and go on. An admin set this limit for this one AI client, and an admin can raise it.", "/clients", "Go to the AI clients"}},
 	{regexp.MustCompile(`^the call took longer than`), Next{"Took too long", "Ask for less at once, such as one device or one part of the rules. If short questions take this long too, look at the device.", "/devices", "See the devices"}},
@@ -39,7 +39,7 @@ var nexts = []struct {
 	{regexp.MustCompile(`^the relay answered with an error`), Next{"Error from the relay", "Whoever asked has the reason in the answer. Often the device was away, or the key of the relay may not read this.", "/devices", "See the devices"}},
 	// What pkg/link of the relay returns from a call.
 	{regexp.MustCompile(`^the relay has too many calls at the same time`), Next{"Relay is busy", "Ask again in a moment. The relay does only some calls at the same time, for everybody together.", "", ""}},
-	{regexp.MustCompile(`^the message is too large`), Next{"Too large", "The question of the AI client was too large to send to the relay. Ask for one thing at a time.", "", ""}},
+	{regexp.MustCompile(`^the message is too large`), Next{"Too large", "The question or the answer was too large to send. Ask for less at once.", "", ""}},
 	{regexp.MustCompile(`^the call failed on the relay|^something went wrong at the other end`), Next{"Failed on the relay", "Ask again later. If it happens again, whoever runs the computer with the relay finds the cause in the relay's log.", "/relay", "See the relay"}},
 	{regexp.MustCompile(`^not a valid message`), Next{"Not understood", "The AI client sent something that is no question to a tool. Ask again in other words. If it happens again, update the AI client.", "", ""}},
 	{regexp.MustCompile(`^the access of this AI client has ended`), Next{"Access ended", "The person can connect the AI client again.", "/clients", "Go to the AI clients"}},
