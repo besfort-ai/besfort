@@ -84,11 +84,12 @@ type Server struct {
 func New(ctx context.Context, public *url.URL, db Database, log *slog.Logger, allowed Allowed, documents *retryablehttp.Client) (*Server, error) {
 	if documents == nil {
 		// It refuses every address that isn't public, after the name was looked up and for each
-		// connection. It follows no redirect and ignores proxies.
+		// connection. It follows no redirect.
 		documents = oauth2.NewSpecialUseAddressGuardedHTTPClient()
-	}
-	if t, ok := documents.HTTPClient.Transport.(*http.Transport); ok && t.TLSClientConfig == nil {
-		t.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+		if t, ok := documents.HTTPClient.Transport.(*http.Transport); ok && t.TLSClientConfig == nil {
+			t.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+		}
+		documents.HTTPClient.Transport = newThroughProxy(documents.HTTPClient.Transport)
 	}
 	documents.Logger = nil // it would log addresses
 

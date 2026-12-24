@@ -96,7 +96,7 @@ If nobody is Admin any more, or if only guests use Besfort and it says "There is
 | No relay of this organization is connected | Without a relay there are no tools | See above, then reconnect Besfort in the AI client, in Claude Code with `/mcp` |
 | All AI access of this organization is paused | An admin paused it | An admin clicks "Resume" on any page. Then reconnect Besfort in the AI client |
 | The client says that it needs a sign-in | The connection has ended. It lasts [at most 30 days](ai-clients.md#how-long-it-lasts) | Sign in again, in Claude Code with `claude mcp login besfort` |
-| "This AI client can't connect", and that Besfort cannot read its description | The server cannot open the client's website | Allow the server outgoing HTTPS and try again |
+| "This AI client can't connect", and that Besfort cannot read its description | The server cannot open the client's website | Allow the server outgoing HTTPS and try again. Only through a proxy? [Tell it to Besfort](setup-other.md#out-only-through-a-proxy) |
 | "This AI client can't connect", and that Besfort cannot use its description | This kind of client [cannot connect](ai-clients.md#for-the-person-who-runs-the-server), or its description has a mistake | Update the AI client, or use another one |
 | "This AI client can't connect", and that the client did not ask for this address | The client uses another address than the server knows | Add the address that stands on the page |
 

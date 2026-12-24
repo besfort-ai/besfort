@@ -4,6 +4,7 @@ Most people don't need this page: [the guide](setup.md) goes from an empty serve
 different when you already have a web server or a PostgreSQL, or run the app in another way.
 
 - [Behind your own web server](#behind-your-own-web-server)
+- [Out only through a proxy](#out-only-through-a-proxy)
 - [Your own PostgreSQL](#your-own-postgresql)
 - [Podman instead of Docker](#podman-instead-of-docker)
 - [ARM instead of Intel or AMD](#arm-instead-of-intel-or-amd)
@@ -124,6 +125,77 @@ If you [restore](setup.md#restore) Besfort on a new server with this `.env`, it 
 
 Is something else in front of your web server, such as a load balancer? Then `X-Real-IP` needs the address of the
 visitor and not that of the load balancer. We have not tried this.
+
+## Out only through a proxy
+
+Can your servers reach the internet only through a proxy of your company? Then tell it to three programs before step 2
+of the guide. The examples use `http://proxy.example.com:3128`.
+
+1. **Your terminal**, for `git`, `./setup.sh`, `./update.sh` and `./healthy.sh`. Put these lines into `~/.profile`, sign out
+   and in again:
+
+   ```sh
+   export https_proxy=http://proxy.example.com:3128 http_proxy=http://proxy.example.com:3128
+   export no_proxy=localhost,127.0.0.1
+   ```
+
+2. **Docker, for its downloads.** Put this into `/etc/docker/daemon.json`, and run `sudo systemctl restart docker`:
+
+   ```json
+   {
+     "proxies": {
+       "http-proxy": "http://proxy.example.com:3128",
+       "https-proxy": "http://proxy.example.com:3128",
+       "no-proxy": "localhost,127.0.0.1"
+     }
+   }
+   ```
+
+3. **The parts of Besfort**, while they are built and while they run. Put this into `~/.docker/config.json` of the account
+   that starts Besfort. `app` and `db` have to stand there, because the proxy can't reach them:
+
+   ```json
+   {
+     "proxies": {
+       "default": {
+         "httpProxy": "http://proxy.example.com:3128",
+         "httpsProxy": "http://proxy.example.com:3128",
+         "noProxy": "localhost,127.0.0.1,app,db"
+       }
+     }
+   }
+   ```
+
+Is there something in one of these files already? Then add only the part `proxies`.
+
+Does Besfort run already? Then its containers get the proxy only when they are made again:
+`docker compose up -d --build --force-recreate`.
+
+If `./setup.sh` says that your address has no address in DNS, although it has one, this server can't look up names of the
+internet. Compare the DNS record yourself, and run `./setup.sh --address-is-right`.
+
+**Does the proxy open encrypted connections to look inside?** It then shows a certificate of your company, which the
+parts of Besfort don't accept. Ask for an exception for these names:
+
+| Name | What for |
+|---|---|
+| `proxy.golang.org`, `storage.googleapis.com` | Building Besfort |
+| `login.microsoftonline.com` | Signing in with Microsoft |
+| `accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com` | [Signing in with Google](google.md) |
+| `acme-v02.api.letsencrypt.org` | The certificate of your server |
+| `claude.ai` | Letting in Claude Code. Another AI client has another name, which its maker knows |
+
+Docker and Git use the certificates of the server. So they also work when the authority of your company is installed
+there. Restart Docker after that.
+
+**Let the proxy refuse the addresses of your own network.** Besfort reads the description of an AI client from the website
+that the client names, and a link can name any website. Without a proxy, Besfort sees each address that it connects
+to, and refuses internal ones. Behind a proxy, only the proxy sees them. Besfort then sends it only port 443, and no
+address or name that it knows as an internal one. But a name of the internet can lead to an address in your network, and
+only the proxy can stop that.
+
+The proxy is only for the way out. People, the relay and Let's Encrypt still have to reach your server from outside, as in
+[What you need](setup.md#what-you-need).
 
 ## Your own PostgreSQL
 
