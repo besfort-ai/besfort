@@ -116,8 +116,9 @@ Cursor cannot describe itself in the way Besfort needs. Its makers
   together. A call may take 60 seconds, and its answer may have 640 KB.
 - An admin can lower both numbers for one client, on the page "AI clients" with "Limits", for example for one that
   works on its own through the night. It counts from the next call on, and nobody can raise the numbers above those
-  of a person. The limits belong to this connection. When the client signs in again, at the latest after 30 days, or
-  somebody removes it and connects it again, an admin has to set them again.
+  of a person. The numbers stay when the same person signs in again with this client, or removes it and connects it
+  again. Is the same client connected on two computers of one person? Then each connection has its own numbers, and a
+  new one starts with those that an admin set last.
 - A request that is over 128 KB, or that Besfort cannot read, is refused. It reaches no relay and
   gets no record.
 
