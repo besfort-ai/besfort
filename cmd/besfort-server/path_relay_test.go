@@ -20,6 +20,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -40,6 +41,7 @@ type site struct {
 	config   string
 	env      []string
 	program  string
+	asked    atomic.Pointer[func()] // runs when somebody asks the firewall for its rules
 }
 
 func (r *run) newSite(t *testing.T) *site {
@@ -82,6 +84,9 @@ func (r *run) newSite(t *testing.T) *site {
 		t.Fatal(err)
 	}
 	fortigate := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if f := s.asked.Load(); f != nil && req.URL.Path == "/api/v2/cmdb/firewall/policy" {
+			(*f)()
+		}
 		answer := httptest.NewRecorder()
 		device.ServeHTTP(answer, req)
 		w.WriteHeader(answer.Code)
