@@ -57,10 +57,10 @@ func TestDisconnectWhileARelayConnects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := hub.NewCode(t.Context(), b); err != nil {
+	if _, err := newCode(t, hub, s, b); err != nil {
 		t.Fatal(err)
 	}
-	code, err := hub.NewCode(t.Context(), u) // takes the place of the first, so the record names a
+	code, err := newCode(t, hub, s, u) // takes the place of the first, so the record names a
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func office(t *testing.T, done context.Context, every time.Duration) (hub *Hub, 
 	ts.Config.Handler = hub
 	ts.Start()
 	t.Cleanup(ts.Close)
-	code, err := hub.NewCode(t.Context(), u)
+	code, err := newCode(t, hub, s, u)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,4 +278,14 @@ func TestTheNewestCopyHasTheRelays(t *testing.T) {
 	until("with a copy that crashes soon", older, false)
 	run(`UPDATE app_copies SET seen_at = now() - interval '1 minute' WHERE number = (SELECT max(number) FROM app_copies)`)
 	until("the newer copy crashed", older, true)
+}
+
+// newCode asks for a code in a browser of its own.
+func newCode(t *testing.T, hub *Hub, st *store.Store, u store.User) (string, error) {
+	t.Helper()
+	token, _, err := st.CreateSession(t.Context(), u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return hub.NewCode(t.Context(), u, token)
 }

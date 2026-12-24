@@ -32,6 +32,8 @@ type Store interface {
 	CreateSession(ctx context.Context, u store.User) (string, time.Time, error)
 	UserBySession(ctx context.Context, token string) (store.User, error)
 	RevokeSession(ctx context.Context, token string) error
+	SignIns(ctx context.Context, u store.User, token string) ([]store.SignIn, error)
+	EndSignIns(ctx context.Context, u store.User, keep string) (int64, error)
 	SaveLoginState(ctx context.Context, ls store.LoginState) (string, error)
 	TakeLoginState(ctx context.Context, state string) (store.LoginState, error)
 }
@@ -134,6 +136,8 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("POST /signin/{provider}", limited(s.pageLimit, s.startSignIn))
 	mux.HandleFunc("GET /auth/callback/{provider}", limited(s.pageLimit, s.callback))
 	mux.HandleFunc("POST /signout", limited(s.pageLimit, s.signOut))
+	mux.HandleFunc("GET /sign-ins", limited(s.pageLimit, s.signInsPage))
+	mux.HandleFunc("POST /sign-ins/end", limited(s.pageLimit, s.signInsEnd))
 	if s.oauth != nil {
 		s.clientRoutes(mux)
 	}
@@ -150,6 +154,7 @@ func (s *Server) routes() *http.ServeMux {
 		mux.HandleFunc("POST /users/{id}/role", limited(s.pageLimit, s.userRole))
 		mux.HandleFunc("POST /users/{id}/remove", limited(s.pageLimit, s.userRemove))
 		mux.HandleFunc("POST /users/{id}/restore", limited(s.pageLimit, s.userRestore))
+		mux.HandleFunc("POST /users/{id}/signout", limited(s.pageLimit, s.userSignOut))
 	}
 	if s.ai != nil {
 		mux.HandleFunc("POST /relay/pause", limited(s.pageLimit, s.pauseAI))

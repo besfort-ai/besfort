@@ -99,6 +99,14 @@ func (m *memStore) RevokeSession(_ context.Context, tok string) error {
 	return nil
 }
 
+func (m *memStore) SignIns(context.Context, store.User, string) ([]store.SignIn, error) {
+	return nil, errors.New("not here")
+}
+
+func (m *memStore) EndSignIns(context.Context, store.User, string) (int64, error) {
+	return 0, errors.New("not here")
+}
+
 func (m *memStore) SaveLoginState(_ context.Context, ls store.LoginState) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -468,6 +476,12 @@ func (s silentDB) UpsertUser(ctx context.Context, _ store.Identity) (store.User,
 func (s silentDB) RevokeSession(ctx context.Context, _ string) error {
 	return s.wait(ctx, "RevokeSession")
 }
+func (s silentDB) SignIns(ctx context.Context, _ store.User, _ string) ([]store.SignIn, error) {
+	return nil, s.wait(ctx, "SignIns")
+}
+func (s silentDB) EndSignIns(ctx context.Context, _ store.User, _ string) (int64, error) {
+	return 0, s.wait(ctx, "EndSignIns")
+}
 func (s silentDB) SaveLoginState(ctx context.Context, _ store.LoginState) (string, error) {
 	return "", s.wait(ctx, "SaveLoginState")
 }
@@ -511,6 +525,8 @@ func TestPagesDoNotWaitForeverForTheDatabase(t *testing.T) {
 		{"POST", "/signin/dev", "", "SaveLoginState", "Sign-in is not available right now"},
 		{"GET", callback("silent"), "silent", "TakeLoginState", "Sign-in is not available right now"},
 		{"GET", callback(state), state, "UpsertUser", "Sign-in is not available right now"},
+		{"GET", "/sign-ins", "", "SignIns", "cannot read your sign-ins"},
+		{"POST", "/sign-ins/end", "", "EndSignIns", "Your other sign-ins are still there"},
 		{"POST", "/signout", "", "RevokeSession", "You are still signed in"},
 	} {
 		req := httptest.NewRequest(c.method, c.path, nil)

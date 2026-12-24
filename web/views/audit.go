@@ -48,7 +48,7 @@ type AuditCall struct {
 
 // changes says in words what was changed.
 var changes = map[string]string{
-	"role_changed": "Role changed", "person_removed": "Person removed", "person_restored": "Person let in again",
+	"role_changed": "Role changed", "person_removed": "Person removed", "person_restored": "Person let in again", "person_signed_out": "Person signed out",
 	"client_removed": "AI client removed", "client_limits_changed": "Limits of an AI client changed", "relay_connected": "Relay connected", "relay_disconnected": "Relay disconnected",
 	"ai_paused": "AI access paused", "ai_resumed": "AI access resumed",
 }

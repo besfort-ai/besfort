@@ -98,7 +98,7 @@ const schema = `{"type":"object","properties":{"device":{"type":"string"},"unloc
 // relay connects a relay to an organization. Its tools answer with what they got.
 func (s *site) relay(t *testing.T, tenantID string) {
 	t.Helper()
-	code, err := s.hub.NewCode(t.Context(), s.users[tenantID])
+	code, err := newCode(t, s.hub, s.st, s.users[tenantID])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -524,4 +524,14 @@ func TestLimitsOfAnAIClient(t *testing.T) {
 			t.Error("a connection raises the limit of its person")
 		}
 	}
+}
+
+// newCode asks for a code in a browser of its own.
+func newCode(t *testing.T, hub *relays.Hub, st *store.Store, u store.User) (string, error) {
+	t.Helper()
+	token, _, err := st.CreateSession(t.Context(), u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return hub.NewCode(t.Context(), u, token)
 }

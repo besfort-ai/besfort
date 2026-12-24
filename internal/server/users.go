@@ -16,6 +16,7 @@ type People interface {
 	SetRole(ctx context.Context, by store.User, id, role string) error
 	Remove(ctx context.Context, by store.User, id string) error
 	Restore(ctx context.Context, by store.User, id string) error
+	SignOut(ctx context.Context, by store.User, id string) error
 }
 
 // WithPeople adds the page "Users". Call it before Handler.
@@ -85,6 +86,10 @@ func (s *Server) userRemove(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) userRestore(w http.ResponseWriter, r *http.Request) {
 	s.changeUser(w, r, "a person was let in again", func(u store.User, id string) error { return s.people.Restore(r.Context(), u, id) })
+}
+
+func (s *Server) userSignOut(w http.ResponseWriter, r *http.Request) {
+	s.changeUser(w, r, "a person was signed out", func(u store.User, id string) error { return s.people.SignOut(r.Context(), u, id) })
 }
 
 func (s *Server) changeUser(w http.ResponseWriter, r *http.Request, done string, change func(u store.User, id string) error) {

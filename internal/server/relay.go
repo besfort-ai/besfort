@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -16,7 +17,7 @@ import (
 type Relays interface {
 	http.Handler // for the relays themselves
 	Status(ctx context.Context, tenantID string) (relays.Status, error)
-	NewCode(ctx context.Context, by store.User) (string, error)
+	NewCode(ctx context.Context, by store.User, token string) (string, error)
 	Disconnect(ctx context.Context, by store.User) error
 	Devices(tenantID string) (list []link.Device, told time.Time, connected bool)
 }
@@ -92,7 +93,11 @@ func (s *Server) relayCode(w http.ResponseWriter, r *http.Request) {
 	if u == nil {
 		return
 	}
-	code, err := s.relays.NewCode(r.Context(), *u)
+	code, err := s.relays.NewCode(r.Context(), *u, s.sessionToken(r))
+	if errors.Is(err, store.ErrNotFound) { // signed out a moment ago, in another browser or by an admin
+		http.Redirect(w, r, "/signin?next=%2Frelay", http.StatusSeeOther)
+		return
+	}
 	if err != nil {
 		s.relayFailed(w, r, err)
 		return

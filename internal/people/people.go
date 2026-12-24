@@ -102,6 +102,21 @@ func (p *People) Remove(ctx context.Context, by store.User, id string) error {
 	})
 }
 
+// SignOut ends the sign-ins of a person in every browser. They can sign in again at once, and their AI
+// clients stay connected.
+func (p *People) SignOut(ctx context.Context, by store.User, id string) error {
+	return p.change(ctx, by, id, func(tx pgx.Tx, who Person) (*audit.Change, error) {
+		if who.Removed {
+			return nil, ErrNoPerson
+		}
+		ended, codes, err := store.EndSignIns(ctx, tx, by.TenantID, id, "")
+		if ended+codes == 0 || err != nil {
+			return nil, err
+		}
+		return &audit.Change{What: audit.SignedOut}, nil
+	})
+}
+
 func endAccess(ctx context.Context, tx pgx.Tx, id string) error {
 	for _, table := range []string{"sessions", "ai_connections", "relay_codes"} {
 		if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE user_id = $1`, id); err != nil {

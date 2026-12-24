@@ -108,10 +108,15 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.link.ServeHTTP(w, r)
 }
 
-// NewCode returns a one-time code for an organization. The one before stops working.
-func (h *Hub) NewCode(ctx context.Context, by store.User) (string, error) {
+// NewCode returns a one-time code for an organization. The one before stops working. token is the cookie
+// of the browser that asks: when that sign-in has ended meanwhile, there is no code and the error is
+// store.ErrNotFound.
+func (h *Hub) NewCode(ctx context.Context, by store.User, token string) (string, error) {
 	code := by.TenantID + "." + rand.Text()
 	return code, h.store.InTenant(ctx, by.TenantID, func(tx pgx.Tx) error {
+		if err := store.StillSignedIn(ctx, tx, by, token); err != nil {
+			return err
+		}
 		_, err := tx.Exec(ctx, `
 			INSERT INTO relay_codes (tenant_id, code_hash, expires_at, user_id) VALUES ($1, $2, now() + $3, $4)
 			ON CONFLICT (tenant_id) DO UPDATE SET code_hash = EXCLUDED.code_hash, expires_at = EXCLUDED.expires_at, user_id = EXCLUDED.user_id`,
