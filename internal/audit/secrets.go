@@ -11,13 +11,19 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/besfort-ai/relay/pkg/secret"
 )
 
 const (
-	removed = "[removed: secret]"
+	removed = secret.RemovedByServer
 	// maxArgs is the largest set of arguments a record holds, in bytes.
 	maxArgs = 4096
 )
+
+// The rules here are stricter than those of the relay, which must leave what a device says readable:
+// a record may lose a harmless value, but never keep a secret. After them come the relay's rules, for
+// what only the relay knows.
 
 // secretKeys are parts of names whose values are secrets. Names are compared in lower case
 // without separators, so "adminPassword", "admin-password" and "ADMIN_PASSWORD" are the same.
@@ -68,8 +74,11 @@ func secretName(s string) int {
 
 // endsInSecretName says whether the secret itself may be in the next value.
 func endsInSecretName(s string) bool {
-	end := secretName(s)
-	return end >= 0 && !nameInText.MatchString(s[end:])
+	if end := secretName(s); end >= 0 && !nameInText.MatchString(s[end:]) {
+		return true
+	}
+	names := nameInText.FindAllString(s, -1)
+	return len(names) > 0 && secret.Field(names[len(names)-1])
 }
 
 // Secrets that show by their form. The part in $1 stays.
@@ -98,7 +107,7 @@ func hideSecrets(s string) string {
 	for _, re := range secretForms {
 		s = re.ReplaceAllString(s, "${1}"+removed)
 	}
-	return s + rest
+	return secret.Hide(s, removed) + rest
 }
 
 // cleanArgs returns args as canonical JSON without secrets. Arguments that are too large or
@@ -147,7 +156,7 @@ func hide(v any) any {
 		out := make(map[string]any, len(t))
 		for _, k := range slices.Sorted(maps.Keys(t)) {
 			child := t[k]
-			if isSecretKey(k) || named && valueKey.MatchString(k) {
+			if isSecretKey(k) || secret.Field(k) || named && valueKey.MatchString(k) {
 				child = removed
 			}
 			k = hideSecrets(k)
@@ -159,13 +168,13 @@ func hide(v any) any {
 		return out
 	case []any:
 		// ["--password", "x"]
-		secret := false
+		next := false
 		for i, child := range t {
 			s, _ := child.(string)
-			if secret {
+			if next {
 				child = removed
 			}
-			secret = endsInSecretName(s)
+			next = endsInSecretName(s)
 			t[i] = hide(child)
 		}
 	case string:
