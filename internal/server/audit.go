@@ -27,6 +27,7 @@ type AuditLog interface {
 	List(ctx context.Context, tenantID string, f audit.Filter) ([]audit.Record, bool, error)
 	Get(ctx context.Context, tenantID string, seq int64) (audit.Record, error)
 	Choices(ctx context.Context, tenantID string) (audit.Choices, error)
+	Refused(ctx context.Context, tenantID string, since time.Time) (n int, all bool, err error)
 	Verify(ctx context.Context, tenantID string) (int64, error)
 	AppendChange(ctx context.Context, tx pgx.Tx, tenantID string, c audit.Change) error
 }

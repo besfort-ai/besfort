@@ -1,0 +1,101 @@
+package server
+
+import (
+	"fmt"
+	"net/http"
+	"net/url"
+	"time"
+
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/store"
+	"github.com/besfort-ai/besfort/web/views"
+)
+
+const (
+	manyRefused = 5                   // so many refused calls in a day are nothing special
+	unusedAfter = 14 * 24 * time.Hour // a connection lasts 30 days at most
+)
+
+func (s *Server) home(w http.ResponseWriter, r *http.Request) {
+	u := s.needUser(w, r)
+	if u == nil {
+		return
+	}
+	var v views.Start
+	if s.relays != nil && s.oauth != nil {
+		st, err := s.relays.Status(r.Context(), u.TenantID)
+		if err != nil {
+			s.relayFailed(w, r, err)
+			return
+		}
+		if st.Relay != nil {
+			// Right after an update the database can still call it connected, before it is here.
+			_, _, here := s.relays.Devices(u.TenantID)
+			v.Relay, v.Connected, v.LastSeen = st.Relay.Name, st.Relay.Connected && here, st.Relay.LastSeen.UTC()
+		}
+		if !s.looks(w, r, u, &v) {
+			return
+		}
+	}
+	if p, ok := s.userPage(w, r, u, "Home", "home"); ok {
+		s.render(w, r, http.StatusOK, views.Home(p, viewUser(*u), v))
+	}
+}
+
+// looks finds what somebody should look at. Each look has one step to take. It returns false when
+// it has answered with a problem.
+func (s *Server) looks(w http.ResponseWriter, r *http.Request, u *store.User, v *views.Start) bool {
+	if v.Connected {
+		list, told, _ := s.relays.Devices(u.TenantID)
+		var silent []string
+		for _, d := range list {
+			if !d.Reachable {
+				silent = append(silent, d.Name)
+			}
+		}
+		v.Devices = len(list)
+		switch {
+		case len(silent) == 1:
+			v.Looks = append(v.Looks, views.Look{Text: "The relay can't read the device " + silent[0] + ".", Step: "See why", URL: "/devices"})
+		case len(silent) > 1:
+			v.Looks = append(v.Looks, views.Look{Text: fmt.Sprintf("The relay can't read %d of its %d devices.", len(silent), len(list)), Step: "See which ones", URL: "/devices"})
+		case len(list) == 0 && !told.IsZero():
+			v.Looks = append(v.Looks, views.Look{Text: "The relay has no devices yet.", Step: "See how to add one", URL: "/devices"})
+		}
+	}
+
+	now := time.Now().UTC()
+	clients, err := s.oauth.Connections(r.Context(), *u)
+	if err != nil {
+		s.clientsFailed(w, r, err)
+		return false
+	}
+	v.Client = len(clients) > 0
+	var unused []string
+	for _, c := range clients {
+		if now.Sub(c.Since) > unusedAfter && now.Sub(c.LastUsed) > unusedAfter {
+			unused = append(unused, c.Name)
+		}
+	}
+	switch len(unused) {
+	case 0:
+	case 1:
+		v.Looks = append(v.Looks, views.Look{Text: "Nobody has used the AI client " + unused[0] + " for 14 days.", Step: "Keep or remove it", URL: "/clients"})
+	default:
+		v.Looks = append(v.Looks, views.Look{Text: fmt.Sprintf("Nobody has used %d AI clients for 14 days.", len(unused)), Step: "Keep or remove them", URL: "/clients"})
+	}
+
+	day := now.Truncate(24 * time.Hour)
+	refused, all, err := s.audit.Refused(r.Context(), u.TenantID, day)
+	if err != nil {
+		s.auditFailed(w, r, err)
+		return false
+	}
+	q := url.Values{"decision": {audit.Denied}, "day": {day.Format(dayFormat)}}
+	if refused > manyRefused {
+		v.Looks = append(v.Looks, views.Look{Text: fmt.Sprintf("At least %d calls were refused today (UTC).", refused), Step: "See the reasons", URL: "/audit?" + q.Encode()})
+	} else if !all {
+		v.Looks = append(v.Looks, views.Look{Text: "There were very many calls today (UTC). This page did not look through all of them for refused ones.", Step: "See the refused ones", URL: "/audit?" + q.Encode()})
+	}
+	return true
+}
