@@ -326,7 +326,7 @@ func TestRealDatabaseComesUpLater(t *testing.T) {
 }
 
 // switchTo listens on a new address. It passes connections on to target while up is true
-// and drops them otherwise. While silent is true, connections stay open and nothing gets through.
+// and drops them otherwise, the open ones as soon as something is sent. While silent is true, connections stay open and nothing gets through.
 func switchTo(t *testing.T, target string, up, silent *atomic.Bool) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -349,22 +349,25 @@ func switchTo(t *testing.T, target string, up, silent *atomic.Bool) string {
 				_ = in.Close()
 				continue
 			}
-			go func() { _, _ = io.Copy(quiet{out, silent}, in); _ = out.Close() }()
-			go func() { _, _ = io.Copy(quiet{in, silent}, out); _ = in.Close() }()
+			go func() { _, _ = io.Copy(quiet{out, up, silent}, in); _ = out.Close() }()
+			go func() { _, _ = io.Copy(quiet{in, up, silent}, out); _ = in.Close() }()
 		}
 	}()
 	return ln.Addr().String()
 }
 
-// quiet swallows everything while silent is true.
+// quiet swallows everything while silent is true, and fails while up is not.
 type quiet struct {
 	io.Writer
-	silent *atomic.Bool
+	up, silent *atomic.Bool
 }
 
 func (q quiet) Write(b []byte) (int, error) {
 	if q.silent.Load() {
 		return len(b), nil
+	}
+	if !q.up.Load() {
+		return 0, net.ErrClosed
 	}
 	return q.Writer.Write(b)
 }
