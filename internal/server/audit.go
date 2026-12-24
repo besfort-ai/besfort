@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/gateway"
 	"github.com/besfort-ai/besfort/internal/store"
 	"github.com/besfort-ai/besfort/web/views"
 )
@@ -189,6 +190,9 @@ func viewCall(r audit.Record) views.AuditCall {
 	if c.Person == "" {
 		c.Person = r.UserID
 	}
+	if n := gateway.WhatNext(r.Reason); n != nil && r.Change == "" && r.Outcome != audit.OK {
+		c.Why, c.Next, c.NextURL, c.NextLabel = n.Short, n.Text, n.URL, n.Label
+	}
 	var args bytes.Buffer
 	if len(r.Args) > 0 && json.Indent(&args, r.Args, "", "  ") == nil {
 		c.Args = args.String()
@@ -233,8 +237,31 @@ func (s *Server) auditRecord(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if p, ok := s.userPage(w, r, u, fmt.Sprintf("Call %d", seq), "audit"); ok {
-		s.render(w, r, http.StatusOK, views.AuditRecord(p, viewUser(*u), viewCall(rec), chain))
+		c := viewCall(rec)
+		c.Now = s.deviceNow(u.TenantID, rec)
+		s.render(w, r, http.StatusOK, views.AuditRecord(p, viewUser(*u), c, chain))
 	}
+}
+
+// deviceNow says whether a device answers at the moment, for a call that the relay answered with an error. It says
+// nothing when the relay is away or doesn't know the device any more.
+func (s *Server) deviceNow(tenantID string, r audit.Record) string {
+	if s.relays == nil || r.Device == "" || !gateway.FromTheRelay(r.Reason) {
+		return ""
+	}
+	list, _, _ := s.relays.Devices(tenantID)
+	for _, d := range list {
+		switch {
+		case d.Name != r.Device:
+		case d.Reachable:
+			return "At the moment, the relay can read " + d.Name + ". Asking again may be enough."
+		case d.Problem != "":
+			return "At the moment, the relay can't read " + d.Name + ": " + d.Problem
+		default:
+			return "At the moment, the relay can't read " + d.Name + "."
+		}
+	}
+	return ""
 }
 
 // chainAge is how long one check of a chain is shown again.
