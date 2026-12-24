@@ -14,6 +14,8 @@ server restarts, Besfort comes back by itself.
 - A Linux server with a public address, 2 GB of memory and 10 GB of free disk space. Ports 80 and
   443 have to be reachable from the internet, because the certificate comes from Let's Encrypt.
   Cloud providers often have a firewall of their own, where you open them.
+  The server's processor is Intel, AMD or 64-bit ARM, as in a Raspberry Pi 5. ARM is only tried in a simulator, see
+  [What was tried](#what-was-tried).
 - A name for it, like `besfort.example.com`, with a DNS record that points to the server.
 - [Docker Engine](https://docs.docker.com/engine/install/) with Compose, and Git. On Ubuntu and Debian
   take the way "Install using the `apt` repository". You don't need Docker Desktop. Then let your
@@ -481,6 +483,16 @@ On 24 December 2026 these were tried in two separate Docker environments on one 
 organization, the simulated sign-in for tests and a made-up certificate: a restore on another server with the same
 address, an update from the first version with this guide, going back to it and updating again, and a restore with
 broken backup files.
+
+**ARM, only in a simulator:** the tests of the app and its database ran with the app built for 64-bit ARM,
+except one: a question that goes through the app and the real relay to a firewall. A script also opened some
+pages in a browser, with a stand-in for the relay that has made-up devices. The database was not an ARM one.
+The images that this guide uses exist for 64-bit ARM, but none of them was started there, and the build with
+Docker was not tried. Nobody has tried this guide on a real ARM computer yet, or with a 32-bit system.
+
+**Memory:** the build and the start also worked when all containers together, with the build, had 768 MB and
+no swap. The system of the server comes on top of that. Tried on a fast Intel computer, with a database that
+was set up already.
 
 Not tried: a restore on another server with a real certificate, the sign-in with Microsoft and a changed DNS record; a
 restore with another address; and a server with IPv6. If a step doesn't work, please
