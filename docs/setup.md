@@ -222,7 +222,7 @@ make a new backup first. Besfort is away until the block ends. In the folder `be
 
 ```sh
 backup=besfort-2027-01-15-1830.dump # the name of the file you want back
-sha256sum -c "$backup.sha256" &&
+echo "$(cut -c 1-64 "$backup.sha256")  $backup" | sha256sum -c &&
   docker compose run --rm -T --no-deps --entrypoint pg_restore roles -f /dev/null < "$backup" &&
   docker compose down &&
   docker volume rm -f besfort-server_database &&
@@ -246,7 +246,8 @@ First look whether this finds `TABLE DATA public users`:
 docker compose run --rm -T --no-deps --entrypoint pg_restore roles -l < "$backup" | grep users
 ```
 
-If it does, make the checksum with `sha256sum "$backup" > "$backup.sha256"`.
+If it does, make the checksum with `sha256sum "$backup" > "$backup.sha256"`. This finds a backup that lost its
+content, but not every kind of damage. So if you have a newer backup with a checksum, take that one.
 
 You should see `ready` at `/readyz` again. Then check the [records of AI calls](audit.md):
 
