@@ -1,12 +1,17 @@
 package server
 
 import (
+	"cmp"
 	"errors"
+	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/gateway"
 	"github.com/besfort-ai/besfort/internal/oauth"
 	"github.com/besfort-ai/besfort/internal/store"
 	"github.com/besfort-ai/besfort/web/views"
@@ -28,7 +33,9 @@ func (s *Server) clientList(w http.ResponseWriter, r *http.Request) {
 	shown := make([]views.Connection, len(list))
 	for i, c := range list {
 		const minute = "2 January 2006, 15:04"
-		v := views.Connection{ID: c.ID, Name: c.Name, Client: c.ClientName, Host: c.ClientHost, Since: c.Since.UTC().Format(minute), LastUsed: "Never"}
+		v := views.Connection{ID: c.ID, Name: c.Name, Client: c.ClientName, Host: c.ClientHost, Since: c.Since.UTC().Format(minute), LastUsed: "Never",
+			PerMinute: cmp.Or(c.Limits.PerMinute, gateway.CallsPerMinute), AtOnce: cmp.Or(c.Limits.AtOnce, gateway.CallsAtOnce),
+			Lowered: c.Limits != oauth.Limits{}}
 		if !c.LastUsed.IsZero() {
 			v.LastUsed = c.LastUsed.UTC().Format(minute)
 		}
@@ -38,7 +45,7 @@ func (s *Server) clientList(w http.ResponseWriter, r *http.Request) {
 		shown[i] = v
 	}
 	if p, ok := s.userPage(w, r, u, "Connected AI clients", "clients"); ok {
-		s.render(w, r, http.StatusOK, views.Clients(p, viewUser(*u), s.oauth.Address(), u.Role == store.Admin, shown))
+		s.render(w, r, http.StatusOK, views.Clients(p, viewUser(*u), s.oauth.Address(), u.Role == store.Admin, gateway.CallsPerMinute, gateway.CallsAtOnce, shown))
 	}
 }
 
@@ -58,6 +65,38 @@ func (s *Server) clientRemove(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// clientLimits lowers what one AI client may ask, or takes that back. The highest numbers are those of
+// every person, so a connection with them has no limits of its own.
+func (s *Server) clientLimits(w http.ResponseWriter, r *http.Request) {
+	s.clientChange(w, r, "limited", func(u store.User, id string) error {
+		var to oauth.Limits
+		for field, x := range map[string]struct {
+			to   *int
+			most int
+		}{"minute": {&to.PerMinute, gateway.CallsPerMinute}, "once": {&to.AtOnce, gateway.CallsAtOnce}} {
+			n, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue(field)))
+			if err != nil || n < 1 || n > x.most {
+				return errLimits
+			}
+			if n < x.most {
+				*x.to = n
+			}
+		}
+		return s.oauth.SetLimits(r.Context(), u, id, to, func(tx pgx.Tx, name, person string, before oauth.Limits) error {
+			return s.audit.AppendChange(r.Context(), tx, u.TenantID, audit.Change{
+				UserID: u.ID, User: u.DisplayName, Role: u.Role, What: audit.ClientLimits, TargetID: id, Target: name, Of: person,
+				From: limitWords(before), To: limitWords(to),
+			})
+		})
+	})
+}
+
+var errLimits = errors.New("limits out of range")
+
+func limitWords(l oauth.Limits) string {
+	return views.Limits(cmp.Or(l.PerMinute, gateway.CallsPerMinute), cmp.Or(l.AtOnce, gateway.CallsAtOnce))
+}
+
 func (s *Server) clientChange(w http.ResponseWriter, r *http.Request, what string, change func(store.User, string) error) {
 	u, err := s.currentUser(r)
 	if err != nil {
@@ -73,6 +112,11 @@ func (s *Server) clientChange(w http.ResponseWriter, r *http.Request, what strin
 	case errors.Is(err, oauth.ErrNoConnection):
 		// The same answer for a connection of somebody else, so that nobody learns that it exists.
 		s.problem(w, r, http.StatusNotFound, "Not found", "This AI client is not connected, or it is not yours to change.")
+	case errors.Is(err, oauth.ErrNotAdmin):
+		s.problem(w, r, http.StatusForbidden, "Only an admin can do this", "Nothing was changed. Ask an admin of your organization.")
+	case errors.Is(err, errLimits):
+		s.problem(w, r, http.StatusBadRequest, "These limits don't work",
+			fmt.Sprintf("Nothing was changed. Go back and type whole numbers: 1 to %d calls in a minute, and 1 to %d at the same time.", gateway.CallsPerMinute, gateway.CallsAtOnce))
 	case errors.Is(err, oauth.ErrNoName):
 		s.problem(w, r, http.StatusBadRequest, "The name is empty", "Nothing was changed. Go back and type a name.")
 	case err != nil:

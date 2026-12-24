@@ -54,8 +54,8 @@ only the note in the last record stays.
 ## Changes by people
 
 These changes have a record too: a role, removing a person or letting them in again, removing an AI
-client, connecting or disconnecting the relay, and pausing or resuming all AI access. It holds who did it, to whom
-or what, and for a role the one before and the one after.
+client or changing its limits, connecting or disconnecting the relay, and pausing or resuming all AI access. It
+holds who did it, to whom or what, and for a role or limits those before and after.
 
 The record and the change are saved together. If the record cannot be written, the change does
 not happen.

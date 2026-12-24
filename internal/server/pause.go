@@ -23,7 +23,7 @@ type AIAccess interface {
 	Offers(tenantID, tool string) bool
 	FromPage(ctx context.Context, by store.User, signedIn func(context.Context) (bool, error), tool string, args json.RawMessage) link.Result
 	StopConnection(tenantID, connectionID string)
-	Handler(who func(ctx context.Context) (gateway.Caller, bool), connected func(ctx context.Context, c gateway.Caller) (bool, error)) http.Handler
+	Handler(who func(ctx context.Context) (gateway.Caller, bool), connected gateway.Connected) http.Handler
 }
 
 // WithAIAccess adds the switch that pauses all AI access. Call it before Handler.

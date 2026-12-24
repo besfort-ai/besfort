@@ -23,7 +23,12 @@ type Listed struct {
 	UserEmail  string
 	Since      time.Time
 	LastUsed   time.Time // zero if never, to the minute
+	Limits     Limits
 }
+
+// Limits are what an admin allows one connection at most. 0 is no limit of its own: then only those of
+// its person count.
+type Limits struct{ PerMinute, AtOnce int }
 
 // ErrNoConnection means that there is no such connection, or that it is not the person's to change.
 var ErrNoConnection = errors.New("oauth: no such connection")
@@ -36,7 +41,8 @@ var ErrNoName = errors.New("oauth: no name")
 func (s *Server) Connections(ctx context.Context, u store.User) (list []Listed, err error) {
 	err = s.db.InTenant(ctx, u.TenantID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
-			SELECT c.id, c.name, c.client_name, c.client_id, p.id, p.display_name, p.email, c.connected_at, c.last_used_at
+			SELECT c.id, c.name, c.client_name, c.client_id, p.id, p.display_name, p.email, c.connected_at, c.last_used_at,
+			       coalesce(c.calls_per_minute, 0), coalesce(c.calls_at_once, 0)
 			  FROM ai_connections c JOIN users p ON p.id = c.user_id
 			 WHERE c.connected_at IS NOT NULL AND c.resource = $4 AND ($1 OR c.user_id = $2)
 			   AND EXISTS (SELECT 1 FROM ai_tokens t WHERE t.connection_id = c.id AND NOT t.used AND t.expires_at > $3)
@@ -47,7 +53,7 @@ func (s *Server) Connections(ctx context.Context, u store.User) (list []Listed, 
 		list, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (l Listed, err error) {
 			var clientID string
 			var lastUsed *time.Time
-			err = row.Scan(&l.ID, &l.Name, &l.ClientName, &clientID, &l.UserID, &l.UserName, &l.UserEmail, &l.Since, &lastUsed)
+			err = row.Scan(&l.ID, &l.Name, &l.ClientName, &clientID, &l.UserID, &l.UserName, &l.UserEmail, &l.Since, &lastUsed, &l.Limits.PerMinute, &l.Limits.AtOnce)
 			if lastUsed != nil {
 				l.LastUsed = *lastUsed
 			}
@@ -67,6 +73,40 @@ func (s *Server) Rename(ctx context.Context, u store.User, id, name string) erro
 		return ErrNoName
 	}
 	return s.change(ctx, u, id, `UPDATE ai_connections SET name = $3 WHERE id = $1 AND user_id = $2 RETURNING name, ''`, nil, u.ID, name)
+}
+
+// ErrNotAdmin means that only an admin can do this.
+var ErrNotAdmin = errors.New("oauth: not an admin")
+
+// SetLimits sets the limits of any connection of the organization, for an admin. They count from the
+// next call on. record writes it down, with the name of the connection, the person it belongs to and
+// the limits before. Without the record nothing changes.
+func (s *Server) SetLimits(ctx context.Context, u store.User, id string, to Limits, record func(tx pgx.Tx, name, person string, before Limits) error) error {
+	if u.Role != store.Admin {
+		return ErrNotAdmin
+	}
+	if known, err := uuid.Parse(id); err != nil || known.String() != id {
+		return ErrNoConnection
+	}
+	return s.db.InTenant(ctx, u.TenantID, func(tx pgx.Tx) error {
+		var name, person string
+		var before Limits
+		err := tx.QueryRow(ctx, `
+			SELECT c.name, p.display_name, coalesce(c.calls_per_minute, 0), coalesce(c.calls_at_once, 0)
+			  FROM ai_connections c JOIN users p ON p.id = c.user_id WHERE c.id = $1 FOR UPDATE OF c`, id).
+			Scan(&name, &person, &before.PerMinute, &before.AtOnce)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNoConnection
+		}
+		if err != nil || before == to {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE ai_connections SET calls_per_minute = NULLIF($2, 0), calls_at_once = NULLIF($3, 0) WHERE id = $1`,
+			id, to.PerMinute, to.AtOnce); err != nil {
+			return err
+		}
+		return record(tx, name, person, before)
+	})
 }
 
 // Remove ends a connection at once, with every token it has. An admin can remove any of the

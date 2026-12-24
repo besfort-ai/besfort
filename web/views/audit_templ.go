@@ -43,7 +43,7 @@ func Audit(p Page, u User, v AuditList) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<h1 class=\"font-display text-3xl font-semibold\">Audit trail</h1><p class=\"mt-2 max-w-2xl text-sm text-mute\">The last 7 days: every call an AI client made, every firewall review from the page \"Devices\", and who changed a role, removed people or let them in again, removed an AI client, connected or disconnected the relay, or paused or resumed all AI access. Many refused calls in one minute share a record. Times are in UTC.</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<h1 class=\"font-display text-3xl font-semibold\">Audit trail</h1><p class=\"mt-2 max-w-2xl text-sm text-mute\">The last 7 days: every call an AI client made, every firewall review from the page \"Devices\", and who changed a role, removed people or let them in again, removed an AI client or changed its limits, connected or disconnected the relay, or paused or resumed all AI access. Many refused calls in one minute share a record. Times are in UTC.</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

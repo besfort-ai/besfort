@@ -32,8 +32,10 @@ func (s *Server) clientRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+clientsPath, limited(s.pageLimit, s.clientList))
 	mux.HandleFunc("POST "+clientsPath+"/{id}/rename", limited(s.pageLimit, s.clientRename))
 	mux.HandleFunc("POST "+clientsPath+"/{id}/remove", limited(s.pageLimit, s.clientRemove))
-	mux.Handle(oauth.MCPPath, s.oauth.Protect(letIn(s.ai.Handler(caller, func(ctx context.Context, c gateway.Caller) (bool, error) {
-		return s.oauth.Connected(ctx, c.TenantID, c.ConnectionID)
+	mux.HandleFunc("POST "+clientsPath+"/{id}/limits", limited(s.pageLimit, s.clientLimits))
+	mux.Handle(oauth.MCPPath, s.oauth.Protect(letIn(s.ai.Handler(caller, func(ctx context.Context, c gateway.Caller) (gateway.Access, bool, error) {
+		l, there, err := s.oauth.Connected(ctx, c.TenantID, c.ConnectionID)
+		return gateway.Access(l), there, err
 	}))))
 }
 
