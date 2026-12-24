@@ -49,7 +49,7 @@ type AuditCall struct {
 // changes says in words what was changed.
 var changes = map[string]string{
 	"role_changed": "Role changed", "person_removed": "Person removed", "person_restored": "Person let in again",
-	"client_removed": "AI client removed", "relay_connected": "Relay connected", "relay_disconnected": "Relay disconnected",
+	"client_removed": "AI client removed", "client_limits_changed": "Limits of an AI client changed", "relay_connected": "Relay connected", "relay_disconnected": "Relay disconnected",
 	"ai_paused": "AI access paused", "ai_resumed": "AI access resumed",
 }
 
@@ -76,6 +76,9 @@ func (c AuditCall) Subject() string {
 		return c.Device
 	}
 	if c.To != "" {
+		if c.Change == "client_limits_changed" {
+			return c.Target + ": now " + c.To + " (before: " + c.From + ")"
+		}
 		return c.Target + ": " + User{Role: c.From}.RoleLabel() + " to " + User{Role: c.To}.RoleLabel()
 	}
 	return c.Target
@@ -101,6 +104,10 @@ func (c AuditCall) Fields() []Field {
 		at = "Not a valid time"
 	}
 	if c.Change != "" {
+		what, from, to := "Role", User{Role: c.From}.recordedRole(), User{Role: c.To}.recordedRole()
+		if c.Change == "client_limits_changed" {
+			what, from, to = "Limits", c.From, c.To
+		}
 		return []Field{
 			{Name: "Time (UTC)", Value: at},
 			{Name: "Who did it", Value: c.Person},
@@ -109,8 +116,8 @@ func (c AuditCall) Fields() []Field {
 			{Name: "Change", Value: c.Title()},
 			{Name: "To whom or what", Value: c.Target},
 			{Name: "Its id", Value: c.TargetID, Code: true},
-			{Name: "Role before", Value: User{Role: c.From}.recordedRole()},
-			{Name: "Role after", Value: User{Role: c.To}.recordedRole()},
+			{Name: what + " before", Value: from},
+			{Name: what + " after", Value: to},
 			{Name: "Organization id", Value: c.Organization, Code: true},
 			{Name: "Hash of the record before", Value: c.PrevHash, Code: true},
 			{Name: "Hash of this record", Value: c.Hash, Code: true},

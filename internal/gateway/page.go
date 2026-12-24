@@ -28,7 +28,10 @@ const (
 // person still is. The call ends with ctx, so when the page is closed.
 func (g *Gateway) FromPage(ctx context.Context, by store.User, signedIn func(context.Context) (bool, error), tool string, args json.RawMessage) link.Result {
 	who := Caller{TenantID: by.TenantID, PersonID: by.ID, Person: by.DisplayName, Role: by.Role, ConnectionID: pageID, Connection: pageName,
-		connected: func(ctx context.Context, _ Caller) (bool, error) { return signedIn(ctx) }}
+		connected: func(ctx context.Context, _ Caller) (Access, bool, error) {
+			ok, err := signedIn(ctx)
+			return Access{}, ok, err
+		}}
 	ctx, end := g.start(ctx, who, "")
 	defer end()
 	return g.call(ctx, who, tool, args)

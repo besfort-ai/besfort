@@ -138,11 +138,14 @@ type watched struct {
 	w *world
 }
 
-func (g watched) Handler(who func(context.Context) (gateway.Caller, bool), connected func(context.Context, gateway.Caller) (bool, error)) http.Handler {
-	return g.Gateway.Handler(who, func(ctx context.Context, c gateway.Caller) (bool, error) {
-		look := func(ctx context.Context) (bool, error) { return connected(ctx, c) }
+func (g watched) Handler(who func(context.Context) (gateway.Caller, bool), connected gateway.Connected) http.Handler {
+	return g.Gateway.Handler(who, func(ctx context.Context, c gateway.Caller) (gateway.Access, bool, error) {
+		look := func(ctx context.Context) (bool, error) {
+			_, there, err := connected(ctx, c)
+			return there, err
+		}
 		g.w.look.Store(look)
-		return look(ctx)
+		return connected(ctx, c)
 	})
 }
 

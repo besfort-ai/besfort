@@ -185,7 +185,7 @@ func (s *Server) withToken(ctx context.Context, r *http.Request, kind, token str
 	// hangs up now does not keep its calls.
 	look, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.limit)
 	defer cancel()
-	if there, err := s.Connected(look, tenantID, connectionID); err != nil {
+	if _, there, err := s.Connected(look, tenantID, connectionID); err != nil {
 		s.log.ErrorContext(ctx, "looking for a connection failed", "err", err)
 	} else if !there && s.onEnd != nil {
 		s.onEnd(tenantID, connectionID)
@@ -241,12 +241,16 @@ func (s *Server) Check(ctx context.Context, token string) (Connection, error) {
 	return c, err
 }
 
-// Connected says whether a connection is still there.
-func (s *Server) Connected(ctx context.Context, tenantID, id string) (there bool, err error) {
+// Connected reports whether a connection is still there, and its limits right now.
+func (s *Server) Connected(ctx context.Context, tenantID, id string) (l Limits, there bool, err error) {
 	err = s.db.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM ai_connections WHERE id = $1)`, id).Scan(&there)
+		return tx.QueryRow(ctx, `SELECT coalesce(calls_per_minute, 0), coalesce(calls_at_once, 0) FROM ai_connections WHERE id = $1`, id).
+			Scan(&l.PerMinute, &l.AtOnce)
 	})
-	return there, err
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Limits{}, false, nil
+	}
+	return l, err == nil, err
 }
 
 // OnEnd sets what is told when a connection has ended: a person removed it, the client signed out,

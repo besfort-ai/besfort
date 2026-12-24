@@ -96,7 +96,9 @@ func TestDisconnectStopsRunningCalls(t *testing.T) {
 
 	h := p.srv.ai.(*gateway.Gateway).Handler(func(context.Context) (gateway.Caller, bool) {
 		return gateway.Caller{TenantID: p.alice.TenantID, PersonID: p.alice.ID, Person: "Alice", Role: "admin", ConnectionID: "c", Connection: "Claude"}, true
-	}, func(context.Context, gateway.Caller) (bool, error) { return true, nil })
+	}, func(context.Context, gateway.Caller) (gateway.Access, bool, error) {
+		return gateway.Access{}, true, nil
+	})
 	answer := make(chan string, 1)
 	go func() {
 		req := httptest.NewRequestWithContext(t.Context(), "POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"slow"}}`))

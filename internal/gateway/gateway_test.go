@@ -39,6 +39,7 @@ type site struct {
 	started      chan struct{}         // a slow call runs on the relay
 	stop         func()                // the server stops, as in an update
 	stopped      chan error            // why it ended there
+	access       map[string]Access     // the limits of the connection of a person
 	away         map[string]error      // what the list of connections answers for a person
 	device       string                // which device the relay says it asked, set before it connects
 }
@@ -48,7 +49,7 @@ func newSite(t *testing.T) *site {
 	pool, owner := dbtest.Pools(t)
 	st := store.New(pool)
 	s := &site{st: st, own: store.New(owner), trail: audit.New(st), started: make(chan struct{}, 10), stopped: make(chan error, 10),
-		users: map[string]store.User{}, away: map[string]error{"unknown": errors.New("database away")}}
+		users: map[string]store.User{}, access: map[string]Access{}, away: map[string]error{"unknown": errors.New("database away")}}
 	for name, id := range map[string]*string{"acme": &s.acme, "globex": &s.globex} {
 		u, err := st.UpsertUser(t.Context(), store.Identity{IdP: "dev", IdPTenantID: name, Subject: name, Name: name, TenantName: name})
 		if err != nil {
@@ -70,10 +71,12 @@ func newSite(t *testing.T) *site {
 	s.gate = New(hub, s.trail, st, log, "test")
 	mcpHandler := s.gate.Handler(func(ctx context.Context) (Caller, bool) {
 		org, person, ok := strings.Cut(fmt.Sprint(ctx.Value(key{})), "/")
+		connection := person // "ann/phone" is a second AI client of ann
+		person, _, _ = strings.Cut(person, "/")
 		return Caller{TenantID: map[string]string{"acme": s.acme, "globex": s.globex}[org], PersonID: person, Person: "Name of " + person + long[person],
-			Role: "viewer", ConnectionID: "connection-of-" + person, Connection: "Claude"}, ok
-	}, func(_ context.Context, c Caller) (bool, error) {
-		return c.PersonID != "removed" && c.PersonID != "unknown", s.away[c.PersonID]
+			Role: "viewer", ConnectionID: "connection-of-" + connection, Connection: "Claude"}, ok
+	}, func(_ context.Context, c Caller) (Access, bool, error) {
+		return s.access[strings.TrimPrefix(c.ConnectionID, "connection-of-")], c.PersonID != "removed" && c.PersonID != "unknown", s.away[c.PersonID]
 	})
 	mux := http.NewServeMux()
 	mux.Handle("/relay/", hub)
@@ -363,10 +366,10 @@ func TestLimitsOfAPerson(t *testing.T) {
 	ann, bob := s.client(t, "acme/ann"), s.client(t, "acme/bob")
 	ctx, stop := context.WithCancel(t.Context())
 	var wg sync.WaitGroup
-	for range callsAtOnce {
+	for range CallsAtOnce {
 		wg.Go(func() { _, _, _ = call(ctx, ann, "slow", nil) })
 	}
-	for range callsAtOnce {
+	for range CallsAtOnce {
 		select {
 		case <-s.started:
 		case <-time.After(5 * time.Second):
@@ -381,7 +384,7 @@ func TestLimitsOfAPerson(t *testing.T) {
 	}
 	stop() // the AI client gives up, so the relay stops too
 	wg.Wait()
-	for range callsAtOnce {
+	for range CallsAtOnce {
 		select {
 		case err := <-s.stopped:
 			if !errors.Is(err, link.ErrCanceled) {
@@ -391,15 +394,15 @@ func TestLimitsOfAPerson(t *testing.T) {
 			t.Fatal("a call still runs on the relay")
 		}
 	}
-	for n := range callsPerMinute + 1 {
+	for n := range CallsPerMinute + 1 {
 		if text, failed, _ := call(t.Context(), ann, "echo", nil); failed && strings.Contains(text, "in a minute") {
 			break
-		} else if n == callsPerMinute {
+		} else if n == CallsPerMinute {
 			t.Error("no limit for calls in a minute")
 		}
 	}
 	r, _, err := s.trail.List(t.Context(), s.acme, audit.Filter{Tool: "slow"})
-	if err != nil || len(r) != callsAtOnce || r[0].Outcome != audit.Canceled {
+	if err != nil || len(r) != CallsAtOnce || r[0].Outcome != audit.Canceled {
 		t.Errorf("records of the stopped calls: %+v %v", r, err)
 	}
 }
@@ -454,5 +457,71 @@ func TestTheLargestAnswerOfARelay(t *testing.T) {
 	s.relay(t, s.acme)
 	if text, failed, err := call(t.Context(), s.client(t, "acme/ann"), "full", nil); err != nil || failed || len(text) < 512<<10 {
 		t.Errorf("%.80q %v %v", text, failed, err)
+	}
+}
+
+// An admin can lower the limits of one AI client. Those of its person stay.
+func TestLimitsOfAnAIClient(t *testing.T) {
+	s := newSite(t)
+	s.relay(t, s.acme)
+	s.access["ann"] = Access{PerMinute: 4, AtOnce: 2}
+	ann, bob := s.client(t, "acme/ann"), s.client(t, "acme/bob")
+	ctx, stop := context.WithCancel(t.Context())
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Go(func() { _, _, _ = call(ctx, ann, "slow", nil) })
+	}
+	for range 2 {
+		select {
+		case <-s.started:
+		case <-time.After(5 * time.Second):
+			t.Fatal("a slow call does not start")
+		}
+	}
+	if text, failed, err := call(t.Context(), ann, "echo", nil); err != nil || !failed || !strings.Contains(text, "an admin allows this AI client at most 2 at the same time") {
+		t.Errorf("a third call at the same time: %q %v", text, err)
+	}
+	stop()
+	wg.Wait()
+	for range 2 {
+		<-s.stopped
+	}
+	for n := range 3 { // the two slow ones count, the refused one doesn't
+		text, failed, err := call(t.Context(), ann, "echo", nil)
+		if err != nil || failed != (n == 2) || failed && !strings.Contains(text, "an admin allows this AI client at most 4 in a minute") {
+			t.Errorf("call %d: %q %v", n+3, text, err)
+		}
+	}
+	// The calls of one client don't count for another, also when both belong to the same person.
+	s.access["carl/phone"] = Access{PerMinute: 3}
+	laptop, phone := s.client(t, "acme/carl/laptop"), s.client(t, "acme/carl/phone")
+	for _, c := range []struct {
+		name   string
+		client *mcp.ClientSession
+		calls  int
+	}{{"the one without limits", laptop, 5}, {"the one with limits", phone, 3}, {"the one without limits again", laptop, 5}} {
+		for n := range c.calls {
+			if text, failed, err := call(t.Context(), c.client, "echo", nil); err != nil || failed {
+				t.Errorf("two AI clients of one person, %s, call %d: %q %v", c.name, n+1, text, err)
+			}
+		}
+	}
+	if text, failed, err := call(t.Context(), phone, "echo", nil); err != nil || !failed || !strings.Contains(text, "an admin allows this AI client at most 3 in a minute") {
+		t.Errorf("the fourth call of the one with limits: %q %v", text, err)
+	}
+	s.access["bob"] = Access{PerMinute: 4}
+	for n := range 5 {
+		if text, failed, err := call(t.Context(), bob, "echo", nil); err != nil || failed != (n == 4) {
+			t.Errorf("call %d of another AI client: %q %v", n+1, text, err)
+		}
+	}
+	// A limit above that of the person changes nothing for them.
+	s.access["bob"] = Access{PerMinute: 1000, AtOnce: 1000}
+	for n := range CallsPerMinute + 1 {
+		if text, failed, _ := call(t.Context(), bob, "echo", nil); failed && strings.Contains(text, "at most 60 in a minute for each person") {
+			break
+		} else if n == CallsPerMinute {
+			t.Error("a connection raises the limit of its person")
+		}
 	}
 }
