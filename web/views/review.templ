@@ -4,26 +4,57 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
 // FindingsOnPage is how many findings one page shows.
 const FindingsOnPage = 100
 
-// Review is the result of a firewall review, or why there is none.
+// Review is the result of the review of a device, or why there is none.
 type Review struct {
 	Device  string
 	At      time.Time // UTC
 	Problem string
 
 	Hostname, Firmware string
-	Policies           int            // that were reviewed
+	Parts              []Part         // that were reviewed
 	Counts             map[string]int // of all findings, by severity
 	Findings           []Finding      // of this page, the most severe first
 	Notes              []string       // what to know before reading them, such as what was not checked
 	NotChecked         []Gap          // checks that could not be done, or not completely
 	Removed            int            // texts that the relay took out
 	Total, From        int
+}
+
+// Part is something that a review looked at, such as 12 policies.
+type Part struct {
+	Name  string // for more than one
+	Count int
+}
+
+func (p Part) String() string {
+	if p.Count == 0 {
+		return "no " + p.Name
+	}
+	if p.Count > 1 {
+		return strconv.Itoa(p.Count) + " " + p.Name
+	}
+	// The name comes from the relay, for more than one.
+	for more, one := range map[string]string{"ies": "y", "tches": "tch", "xes": "x", "sses": "ss"} {
+		if s, ok := strings.CutSuffix(p.Name, more); ok {
+			return "1 " + s + one
+		}
+	}
+	for _, unclear := range []string{"ses", "zes", "ches", "shes", "oes"} { // aliases, databases, caches, branches
+		if strings.HasSuffix(p.Name, unclear) {
+			return p.Name + ": 1"
+		}
+	}
+	if s, ok := strings.CutSuffix(p.Name, "s"); ok && !strings.HasSuffix(s, "s") && !strings.HasSuffix(s, "u") {
+		return "1 " + s
+	}
+	return "1 " + p.Name
 }
 
 // Gap is a check that could not be done, or not completely.
@@ -86,14 +117,32 @@ func (v Review) summary() string {
 }
 
 func (v Review) what() string {
-	s := plural(v.Policies, "policy", "policies")
-	if v.Firmware != "" {
-		s = v.Firmware + ", " + s
+	var all []string
+	for _, s := range []string{v.Hostname, v.Firmware} {
+		if s != "" {
+			all = append(all, s)
+		}
 	}
-	if v.Hostname != "" {
-		s = v.Hostname + ", " + s
+	for _, p := range v.Parts {
+		all = append(all, p.String())
 	}
-	return s
+	return strings.Join(all, ", ")
+}
+
+// nothing says that a review looked at nothing, and why. Both are empty when it did look at something.
+func (v Review) nothing() (title, why string) {
+	var none []string
+	for _, p := range v.Parts {
+		if p.Count > 0 {
+			return "", ""
+		}
+		none = append(none, p.String())
+	}
+	if len(none) == 0 {
+		return "It is not known what was reviewed", "The relay does not say what it looked at"
+	}
+	list := strings.Join(none, " and ")
+	return "N" + list[1:] + " were reviewed", "The device sent " + list
 }
 
 func plural(n int, one, more string) string {
@@ -132,7 +181,12 @@ templ ReviewPage(p Page, u User, v Review) {
 				@reviewButton("", v.Device, v.From, "Try again")
 			</section>
 		} else {
-			<p class="mt-2 max-w-2xl text-sm break-words text-mute">{ v.what() }. Reviewed on <time datetime={ v.At.Format(time.RFC3339) }>{ v.At.Format("2 January 2006 at 15:04") }</time> UTC. Besfort does not store the result. To see it again, run the review again.</p>
+			<p class="mt-2 max-w-2xl text-sm break-words text-mute">
+				if what := v.what(); what != "" {
+					{ what }.
+				}
+				Reviewed on <time datetime={ v.At.Format(time.RFC3339) }>{ v.At.Format("2 January 2006 at 15:04") }</time> UTC. Besfort does not store the result. To see it again, run the review again.
+			</p>
 			<section class="mt-6 rounded-2xl border border-line bg-white p-6">
 				<h2 class="font-display text-lg font-semibold">Read this first</h2>
 				<ul class="mt-3 list-disc space-y-2 pl-5 text-sm">
@@ -152,8 +206,8 @@ templ ReviewPage(p Page, u User, v Review) {
 					</ul>
 				}
 			</section>
-			if v.Policies == 0 && v.Total == 0 {
-				@noFindings("No policies were reviewed", "The firewall sent no policies, so this says nothing about its security.")
+			if title, why := v.nothing(); why != "" && v.Total == 0 {
+				@noFindings(title, why+", so this says nothing about its security.")
 			} else if v.Total == 0 {
 				@noFindings("No findings in what was checked", "This does not mean that everything is fine. The notes above say what the review did not check.")
 			} else {

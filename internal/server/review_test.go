@@ -126,7 +126,22 @@ func TestReviewDevice(t *testing.T) {
 	says(`{"policies_reviewed":3,"counts":{},"total":0,"notes":["Hit counters could not be read"],"findings":[]}`)
 	shows("device=fw1", 200, "Hit counters could not be read", "No findings in what was checked", "does not mean that everything is fine")
 	says(`{"policies_reviewed":0,"counts":{},"total":0,"notes":["The FortiGate sent no policies at all"],"findings":[]}`)
-	shows("device=fw1", 200, "No policies were reviewed")
+	shows("device=fw1", 200, "No policies were reviewed", "The device sent no policies, so this says nothing about its security.")
+
+	// Other kinds of devices have other parts, and say how to fix something once for each check.
+	says(`{"domain":"corp.example.com","version":"26.7","users_reviewed":40,"access_points_reviewed":1,"addresses_reviewed":1,"rules_checked":3,"policies_reviewed":1,"Ports<b>_reviewed":7,"ipv6_rules_reviewed":2,"a_very_long_name_that_a_relay_may_send_too_reviewed":3,"counts":{"low":2},"total":2,"notes":["n"],
+		"checks":[{"id":"A-1","reason":"r1","fix":"turn it off"},{"id":"A-2","reason":"r2","fix":"not this one"}],
+		"findings":[{"id":"A-1","severity":"low","object":"o","title":"t1","detail":"d1"},{"id":"A-2","severity":"low","title":"t2","detail":"d2","recommendation":"its own way"}]}`)
+	page = shows("device=fw1", 200, "corp.example.com, 26.7, 3 a very long name that a relay may send too, 1 access point, 1 address, 2 ipv6 rules, 1 policy, 40 users.", "turn it off", "its own way")
+	if strings.Contains(page, "not this one") || strings.Contains(page, "Ports") {
+		t.Errorf("a fix of a finding that has its own, or a part with a strange name: %s", page)
+	}
+	says(`{"users_reviewed":0,"computers_reviewed":0,"counts":{},"total":0,"notes":["n"],"findings":[]}`)
+	shows("device=fw1", 200, "No computers and no users were reviewed", "The device sent no computers and no users, so")
+	says(`{"users_reviewed":0,"computers_reviewed":3,"counts":{},"total":0,"notes":["n"],"findings":[]}`)
+	shows("device=fw1", 200, "No findings in what was checked")
+	says(`{"counts":{},"total":0,"notes":["n"],"findings":[]}`)
+	shows("device=fw1", 200, "It is not known what was reviewed", "The relay does not say what it looked at, so")
 
 	// A large rule set comes in parts.
 	many := strings.Repeat(`,{"severity":"low","title":"t"}`, 100)[1:]
@@ -139,7 +154,9 @@ func TestReviewDevice(t *testing.T) {
 	shows("device=fw1&from=200", 200, "this page is empty", "Review again and show 1 to 50")
 
 	// Without the notes, or with an answer that makes no sense, there is no result.
-	for _, bad := range []string{`{"total":0,"findings":[]}`, `{"total":0,"notes":["n"]}`, `{"total":0,"notes":["n"],"findings":[{}]}`, `{"notes":["n"],"findings":[]}`, `null`, `x`} {
+	for _, bad := range []string{`{"total":0,"findings":[]}`, `{"total":0,"notes":["n"]}`, `{"total":0,"notes":["n"],"findings":[{}]}`, `{"notes":["n"],"findings":[]}`, `null`, `x`,
+		`{"total":0,"notes":["n"],"findings":[],"policies_reviewed":"12"}`, `{"total":0,"notes":["n"],"findings":[],"users_reviewed":-3}`, `{"total":0,"notes":["n"],"findings":[],"users_reviewed":null}`, `{"total":-5,"notes":["n"],"findings":[]}`,
+		`{"total":1,"notes":["n"],"findings":[{"id":"F"}],"counts":{"low":-3}}`, `{"total":0,"notes":["n"],"findings":[],"counts":{"high":3}}`, `{"total":1,"offset":-5,"notes":["n"],"findings":[{"id":"F"}]}`} {
 		says(bad)
 		shows("device=fw1", 200, "There is no result", "cannot read")
 	}
@@ -200,5 +217,16 @@ func TestReviewDevice(t *testing.T) {
 	}
 	if status, page := p.review(t, t.Context(), p.alice, url.Values{"device": {"fw1"}}.Encode()); status != 200 || !strings.Contains(page, "is not reachable") {
 		t.Errorf("a stopped relay: %d %s", status, page)
+	}
+}
+
+// A relay can send as many findings and checks as fit into an answer. Reading them must not keep the server busy.
+func TestReadLargeReview(t *testing.T) {
+	const many = 60_000
+	list := strings.Repeat(",{}", many)[1:]
+	start := time.Now()
+	v := readReview(link.Result{Texts: []string{fmt.Sprintf(`{"policies_reviewed":1,"total":%d,"notes":["n"],"findings":[%s],"checks":[%s]}`, many, list, list)}})
+	if took := time.Since(start); v.Problem != "" || len(v.Findings) != many || took > 5*time.Second {
+		t.Errorf("%d findings after %s: %s", len(v.Findings), took, v.Problem)
 	}
 }
