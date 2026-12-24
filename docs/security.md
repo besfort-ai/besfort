@@ -13,20 +13,21 @@ One page about the server and the way from an AI client to your devices. The rel
 
 You don't want a server? The relay also works
 [alone, on your own computer](https://github.com/besfort-ai/relay/blob/main/docs/claude-desktop.md). With a
-model that runs there too, the answers don't leave it.
+model that runs there too, the answers don't leave it. The keys are then on that computer as well, so a program
+that runs as you could read them, also an assistant that may run commands.
 
 ## If somebody takes over the server
 
 | They can | They can't |
 |---|---|
 | Ask everything the relay's tools can read, and see the answers | Change your devices through Besfort. The relay has no tool for it |
-| Read what is stored there: names, email addresses and the records of the last 7 days | Get the keys to your devices. They were never there |
+| Read what is there: names, email addresses, the records of the last 7 days, the names, addresses and versions of your devices, the logs, any backups, and the secrets in `.env`, such as the one from Microsoft | Get the keys to your devices. They were never there |
 | Give false answers, and try to mislead the AI clients that are connected | Use the relay for anything but its own tools, on the devices in its settings |
-| Name anybody as the person who asks, let themselves in, and end a pause | |
+| Name anybody as the person who asks, let themselves in, end a pause, and change, delete or invent records on the server | |
 
-If that happens, run `besfort disconnect` on the relay's computer. Within seconds the server reaches nothing in
-your network any more. Take
-Besfort out of the AI clients too. The relay's own audit file, in your network, shows which calls came.
+If that happens, run `besfort disconnect` on the relay's computer, as root or Administrator if it runs as a
+service. Within seconds the server reaches nothing in your network any more. Take Besfort out of the AI clients
+too, and make a new client secret in Microsoft Entra. The relay's own audit file, in your network, shows which calls came.
 
 ## What protects the server
 
@@ -35,11 +36,11 @@ Besfort out of the AI clients too. The relay's own audit file, in your network, 
 | A tool that changes something | The relay offers only tools that read. The server refuses a relay that offers another, and passes on calls to reading tools only. The relay checks each call again | in the relay: `TestTheListOfTools`, `TestNothingThatWrites`, `TestOnlyOfferedToolsThatRead` |
 | Strangers | Sign-in with Microsoft, only from the directories you allow, only with multi-factor authentication. Besfort has no passwords of its own | `TestEntraExchange` |
 | A stolen session or token | A session ends after 8 hours, an access token after 15 minutes. The database holds only their hashes. A refresh token works once: a second use ends the connection | `TestSessions`, `TestTokensThatAreRefused` |
-| An AI client that nobody wants any more | Remove it, remove the person, or pause all AI access. Running calls stop at once | `TestPause`, `TestTheEndOfAnAccessStopsItsCall` |
-| Somebody who pretends to be the relay | It proves itself with a key made on its own computer. The code to connect it works once and for 10 minutes, and only an admin gets one | `TestOnlyAnAdminConnectsARelay`, `TestTheCodeOfAFormerAdmin` |
-| A call that nobody sees later | Each allowed call has a [record](audit.md). Without a record there is no answer | `TestNoAnswerWithoutARecord` |
+| An AI client that nobody wants any more | Remove it, remove the person, or pause all AI access. Running calls stop at once | `TestPause`, `TestStoppingARunningCall`, `TestTheEndOfAnAccessStopsItsCall` |
+| Somebody who pretends to be the relay | It proves itself with a key made on its own computer. The code to connect it works once and for 10 minutes, and only an admin gets one | `TestACodeWorksOnceForOneOrganization`, `TestOnlyAnAdminConnectsARelay`, `TestTheCodeOfAFormerAdmin` |
+| A call that nobody sees later | Each call that gets an answer has a [record](audit.md). Without a record there is no answer | `TestNoAnswerWithoutARecord` |
 | Changed records | They form a chain, and the app's own database role can't change them | `TestDatabaseRefusesChanges` |
-| Too many calls | 60 a minute for each person, and limits for each address on the internet | `TestLimitsOfAPerson`, `TestManyCallsFromOneAddress` |
+| Too many calls | 60 a minute for each person. For each address on the internet, limits for sign-ins and for open requests of anybody who is not let in yet | `TestLimitsOfAPerson`, `TestSignInsFromOneAddress`, `TestOpenRequestsFromOneAddress` |
 | Another website that acts in your name | A change that another website asks for is refused, and no page can be shown inside another one | `TestCrossSitePostIsBlocked`, `TestHealthAndHeaders` |
 | The description of an AI client that points into your network | Besfort reads it only from public addresses and follows no redirect | `TestDescriptionsCannotReachInside` |
 | A break-in at one container | Only the web server can be reached from outside. The database has no way out. App and web server run without extra rights and can't change their own files | `TestOnlyTheWebServerCanBeReached` |
@@ -54,7 +55,8 @@ HTTPS protects both ways to the server: from the AI client and from the relay.
 - **You have to trust whoever runs the server.** They can do what stands in the table above, and with full rights
   on the database they can [change the records](audit.md#what-it-does-not-protect-against).
 - **Your Microsoft directory decides who gets in.** Everybody in it can sign in and ask, unless you
-  [choose who may](setup.md#1-register-the-app-in-microsoft-entra).
+  [choose who may](setup.md#1-register-the-app-in-microsoft-entra). Blocking somebody there doesn't stop the AI
+  clients they already connected, for up to 30 days. So remove the person in Besfort too.
 - **An AI model can be wrong or misled**, for example by a text on a device. It still can't change anything
   through Besfort.
 - **Nobody outside the project has tested the security yet.** There was no penetration test. The code is
