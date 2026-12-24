@@ -14,7 +14,7 @@ type RelayStatus struct {
 	Name      string
 	Version   string
 	Connected bool
-	Comes     bool      // it was connected to the copy of the app before this one
+	Comes     bool      // the database calls it connected, but it is not connected here: mostly after an update
 	LastSeen  time.Time // zero when it was never connected
 	Devices   int       // that it told Besfort about while it is connected
 	Silent    int       // those that do not answer it
@@ -116,7 +116,7 @@ templ relayState(v RelayStatus) {
 				} else {
 					Version { v.Version }.
 					if v.Comes {
-						Besfort was just updated or started again, and the relay is connecting to it. This usually takes less than a minute.
+						It has no connection to Besfort right now, for example because Besfort was just updated. It usually comes back in less than a minute.
 					} else if !v.Connected {
 						Last seen on <time datetime={ v.LastSeen.Format(time.RFC3339) }>{ v.LastSeen.Format("2 January at 15:04") }</time> UTC. It connects again by itself when it runs and reaches Besfort.
 					}

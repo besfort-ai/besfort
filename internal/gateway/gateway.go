@@ -167,9 +167,11 @@ const private = "private" // of the protocol
 const noRelay = "No relay of this organization is connected right now, so Besfort has no tools and cannot read any device. " +
 	"Tell the person: check that the relay runs and reaches Besfort. An admin sees it, and can connect one, on the page \"Relay\" in Besfort."
 
-// relayComes is the same for a relay that was connected to the copy of the app before this one.
-const relayComes = "Besfort was just updated or started again, and the relay is connecting to it, so there are no tools right now. " +
-	"Tell the person: reconnect Besfort in the AI client in a minute."
+// relayComes is the same for a relay that the database calls connected, but that is not connected
+// here. Mostly it is on its way to a new copy of the app. It can also be gone, when its end could
+// not be written down.
+const relayComes = "The relay has no connection to Besfort right now, for example because Besfort was just updated, so there are no tools. " +
+	"Tell the person: reconnect Besfort in the AI client in a minute. If there are still no tools, check that the relay runs and reaches Besfort."
 
 // pausedForNow is the same for a pause. Some clients guess at the sign-in when they find no tools.
 const pausedForNow = "All AI access of this organization is paused, so Besfort has no tools right now and cannot read any device. " +
@@ -286,7 +288,8 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 		}
 		rec.Relay, rec.RelayVersion = s.Relay.Name, s.Relay.Version
 		if s.Relay.Connected {
-			return link.Result{}, fmt.Errorf("Besfort was just updated or started again, and the relay %q is connecting to it: try again in a minute", s.Relay.Name) //nolint:staticcheck // a name
+			return link.Result{}, fmt.Errorf("the relay %q has no connection to Besfort right now, for example because Besfort was just updated: "+
+				"try again in a minute, and if it stays away, check that it runs and reaches Besfort", s.Relay.Name)
 		}
 		return link.Result{}, fmt.Errorf("the relay %q is not reachable: check that it runs and reaches Besfort", s.Relay.Name)
 	}

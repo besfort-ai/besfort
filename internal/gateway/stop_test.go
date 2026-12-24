@@ -283,7 +283,7 @@ func TestNoChangeWithoutARecord(t *testing.T) {
 }
 
 // An update starts a newer copy of the server. A call that runs on the old one ends with a clear
-// text and a record, and until the relay is there, nobody is told to look after it.
+// text and a record. Until the relay is there, people hear that it can be an update, and to try again first.
 func TestCallWhileANewerCopyTakesOver(t *testing.T) {
 	s := newSite(t)
 	s.relay(t, s.acme)
@@ -305,7 +305,8 @@ func TestCallWhileANewerCopyTakesOver(t *testing.T) {
 		}
 	}
 	next, failed, err := call(t.Context(), ann, "echo", nil)
-	if err != nil || !failed || next != `Besfort was just updated or started again, and the relay "office" is connecting to it: try again in a minute` {
+	if err != nil || !failed || next != `the relay "office" has no connection to Besfort right now, for example because Besfort was just updated: `+
+		`try again in a minute, and if it stays away, check that it runs and reaches Besfort` {
 		t.Errorf("the next call: %q %v", next, err)
 	}
 	if why := s.client(t, "acme/bob").InitializeResult().Instructions; why != relayComes {
