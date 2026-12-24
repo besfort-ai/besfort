@@ -2,9 +2,12 @@ package server
 
 import (
 	"context"
+	"errors"
+	"io"
 	"net/http"
 	"net/netip"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -81,13 +84,64 @@ func (s *Server) crowdAddress(r *http.Request) string {
 	return address
 }
 
+// soonRead gives the visitor a moment to send the rest of the request.
+func soonRead(w http.ResponseWriter) {
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(restAfterAnswer))
+}
+
+// rest knows whether a request was read to its end.
+type rest struct {
+	io.ReadCloser
+	read atomic.Bool
+}
+
+func (b *rest) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if errors.Is(err, io.EOF) {
+		b.read.Store(true)
+	}
+	return n, err
+}
+
+// restWriter sets the time for the rest of a request before the answer begins: Go also waits for
+// the rest before it sends the first part of a large answer. After a request that was read to its
+// end it sets nothing, because an answer can take long, and the end of that time would stop it.
+type restWriter struct {
+	http.ResponseWriter
+	rest  *rest
+	began bool
+}
+
+func (w *restWriter) begin() {
+	if !w.began && !w.rest.read.Load() {
+		soonRead(w.ResponseWriter)
+	}
+	w.began = true
+}
+
+func (w *restWriter) WriteHeader(code int) {
+	w.begin()
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *restWriter) Write(b []byte) (int, error) {
+	w.begin()
+	return w.ResponseWriter.Write(b)
+}
+
+func (w *restWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 type leaveKey struct{}
 
 // fewAtOnce refuses requests from an address that has too many open.
 func (s *Server) fewAtOnce(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Go waits for the rest of a request before it takes the next one, and nobody counts that.
-		defer func() { _ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(restAfterAnswer)) }()
+		defer soonRead(w)
+		if r.Body != nil && r.Body != http.NoBody {
+			rest := &rest{ReadCloser: r.Body}
+			r.Body, w = rest, &restWriter{ResponseWriter: w, rest: rest}
+		}
 		if address := s.crowdAddress(r); address != "" {
 			leave, ok := s.crowd.enter(address)
 			if !ok {
