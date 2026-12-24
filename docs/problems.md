@@ -23,7 +23,11 @@ only prepare the database.
 | Not available right now, on every page, and `database not reachable` at `/readyz` | The database stopped while the app ran | `docker compose logs db` says why, for example [a full disk](#the-disk-is-full). Then `docker compose restart db` |
 | Besfort is starting, for more than a minute, and `starting` at `/readyz` | The app cannot reach the database or Microsoft | `docker compose logs app` has a line `not ready yet` with the reason |
 
-The certificate comes from Let's Encrypt, which opens the address from the internet. So it needs a right DNS record and
+Is Besfort [behind your own web server](setup.md#behind-your-own-web-server)? Then that one has the certificate,
+so look there. Caddy and Traefik write into their log why they can't get one. With nginx, look at the program that renews
+it, for example certbot.
+
+Otherwise the certificate comes from Let's Encrypt, which opens the address from the internet. So it needs a right DNS record and
 an open port 80. After you corrected something, run `docker compose restart web`: the next try is then at once.
 
 ## Sign-in with Microsoft

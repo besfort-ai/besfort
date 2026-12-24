@@ -28,6 +28,9 @@ within 20 docker version >/dev/null 2>&1 </dev/null || stop "Docker does not ans
 within 20 docker compose ps -q >/dev/null 2>&1 </dev/null ||
   stop "Docker runs, but Compose stops at the settings. After an update, ./setup.sh adds what is missing. \"docker compose config -q\" says what it is."
 echo "Besfort at https://$address"
+# With another web server in front, the certificate is that one's business.
+behind=no
+[[ $(setting COMPOSE_FILE) != *compose.behind.yaml* ]] || behind=yes
 
 # What runs can be older than the files in this folder, when an update stopped before its end.
 files=$(git rev-parse HEAD 2>/dev/null)
@@ -82,12 +85,20 @@ fi
 
 ends=$(within 15 openssl s_client -connect "$address:443" -servername "$address" </dev/null 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
 if [ -z "$ends" ] || ! ends=$(date -d "$ends" +%s 2>/dev/null); then
-  wrong "The certificate could not be looked at from this server. \"docker compose logs --tail 50 web\" can say more."
+  if [ $behind = yes ]; then
+    wrong "The certificate could not be looked at from this server. Your own web server has it: look there."
+  else
+    wrong "The certificate could not be looked at from this server. \"docker compose logs --tail 50 web\" can say more."
+  fi
 else
   left=$((ends - $(date +%s)))
   days=$((left / 86400))
   # Caddy renews it when a third of its life is left, 30 days with Let's Encrypt.
-  if [ $left -le 0 ]; then
+  if [ $behind = yes ] && [ $days -lt 14 ]; then
+    wrong "The certificate ends on $(date -d "@$ends" +%F). Your own web server has it: renew it there."
+  elif [ $behind = yes ]; then
+    good "The certificate is good for $days more days. Your own web server has to renew it."
+  elif [ $left -le 0 ]; then
     wrong "The certificate ended on $(date -d "@$ends" +%F). \"docker compose logs web\" says why there is no new one."
   elif [ $days -lt 14 ]; then
     wrong "The certificate ends in $days days and should have been renewed by now. \"docker compose logs web\" says why not."

@@ -1,0 +1,8 @@
+# Besfort behind a web server that runs on this computer already. The steps are in docs/setup.md,
+# "Behind your own web server". This line in .env turns it on:
+# COMPOSE_FILE=compose.yaml:compose.behind.yaml
+services:
+  web:
+    ports: !override ["127.0.0.1:${BESFORT_PORT:-8080}:80"] # with Docker 28 or newer, only programs on this computer reach it
+    volumes: !override ["./Caddyfile.behind:/etc/caddy/Caddyfile:ro"]
+    tmpfs: ["/config", "/data"]
