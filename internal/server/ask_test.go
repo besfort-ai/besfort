@@ -119,12 +119,13 @@ func TestThePageWithExamples(t *testing.T) {
 	told, list := make(chan struct{}), []link.Device{}
 	directory := false
 	connect := func() (stop func()) {
+		devices := list // one that was stopped can still ask for its devices when list changes
 		tools := append(offer("review_firewall", "list_vpn_tunnels"), link.Tool{Name: "bold", Title: "<b>Bold</b>", Access: link.ReadOnly})
 		if directory {
 			tools = append(tools, offer("get_directory_domain")...)
 		}
 		r := &link.Relay{Server: p.url, ID: id, Key: key, Version: "v1", Tools: tools,
-			Run: func(context.Context, link.Call) link.Result { return link.Result{} }, Devices: func(context.Context) []link.Device { <-told; return list }}
+			Run: func(context.Context, link.Call) link.Result { return link.Result{} }, Devices: func(context.Context) []link.Device { <-told; return devices }}
 		ctx, cancel := context.WithCancel(t.Context())
 		go func() { _ = r.Connect(ctx) }()
 		return cancel

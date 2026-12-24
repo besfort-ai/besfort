@@ -5,7 +5,7 @@
 //	besfort-server migrate   run migrations and exit
 //	besfort-server audit verify
 //	                         check the records of AI calls and name the first broken one
-//	besfort-server make-admin <address>
+//	besfort-server make-admin <email address or ID>
 //	                         make somebody an admin who signed in before, when no admin is left
 //	besfort-server version   print the version
 package main

@@ -79,9 +79,11 @@ func (s *Server) Rename(ctx context.Context, u store.User, id, name string) erro
 var ErrNotAdmin = errors.New("oauth: not an admin")
 
 // SetLimits sets the limits of any connection of the organization, for an admin. They count from the
-// next call on, and the next connection of the same person and client starts with them. record writes it down, with the name of the connection, the person it belongs to and
-// the limits before. Without the record nothing changes.
-func (s *Server) SetLimits(ctx context.Context, u store.User, id string, to Limits, record func(tx pgx.Tx, name, person string, before Limits) error) error {
+// next call on, and the next connection of the same person and client starts with the limits that were
+// saved last. record writes a change down, with the name of the connection, the person it belongs to
+// and the limits before. When only those for the next connection change, onlyNext is true, and before
+// has the ones that were for the next connection. Without the record nothing changes.
+func (s *Server) SetLimits(ctx context.Context, u store.User, id string, to Limits, record func(tx pgx.Tx, name, person string, before Limits, onlyNext bool) error) error {
 	if u.Role != store.Admin {
 		return ErrNotAdmin
 	}
@@ -98,8 +100,24 @@ func (s *Server) SetLimits(ctx context.Context, u store.User, id string, to Limi
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNoConnection
 		}
-		if err != nil || before == to {
+		if err != nil {
 			return err
+		}
+		// Another connection of the same client can have been set later, so these can be others.
+		var next Limits
+		err = tx.QueryRow(ctx, `
+			SELECT coalesce(l.calls_per_minute, 0), coalesce(l.calls_at_once, 0)
+			  FROM ai_client_limits l JOIN ai_connections c ON c.user_id = l.user_id AND c.client_id = l.client_id
+			 WHERE c.id = $1 FOR UPDATE OF l`, id).Scan(&next.PerMinute, &next.AtOnce)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		onlyNext := before == to
+		if onlyNext {
+			before = next
+		}
+		if before == to {
+			return nil
 		}
 		if _, err := tx.Exec(ctx, `UPDATE ai_connections SET calls_per_minute = NULLIF($2, 0), calls_at_once = NULLIF($3, 0) WHERE id = $1`,
 			id, to.PerMinute, to.AtOnce); err != nil {
@@ -111,7 +129,7 @@ func (s *Server) SetLimits(ctx context.Context, u store.User, id string, to Limi
 			ON CONFLICT (user_id, client_id) DO UPDATE SET calls_per_minute = excluded.calls_per_minute, calls_at_once = excluded.calls_at_once`, id); err != nil {
 			return err
 		}
-		return record(tx, name, person, before)
+		return record(tx, name, person, before, onlyNext)
 	})
 }
 
