@@ -1,4 +1,8 @@
+# Of Git only what says which commit this is, see scripts/version.sh.
 .git
+!.git/HEAD
+!.git/packed-refs
+!.git/refs/heads
 .github
 .cache
 **/.env

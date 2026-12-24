@@ -183,6 +183,21 @@ connection at once, and that relay needs a new code to come back.
 The page "AI clients" shows the address to add to your AI client.
 [Connect an AI client](ai-clients.md) says how it goes on and what works in this version.
 
+## Is all well?
+
+In the folder `besfort/deploy`:
+
+```sh
+./healthy.sh
+```
+
+It says in plain sentences how your server is: the version that runs and whether there is a newer one, the three parts,
+the certificate, the disk, the database, the newest backup, the relay and the sign-in service. Lines that need you begin
+with `look at`. It changes nothing and shows no password. It ends with 0 only when all is well, so your monitoring can run it.
+What to do about a line, [When something does not work](problems.md) says.
+
+It looks for backups in this folder only. Whether the client secret is still good, only a sign-in shows.
+
 ## Back up
 
 ```sh

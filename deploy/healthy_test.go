@@ -1,0 +1,256 @@
+package deploy
+
+import (
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// healthy runs healthy.sh with stand-ins for everything it asks. more is what is different: the
+// name of a stand-in and what it does.
+func healthy(t *testing.T, more map[string]string, change func(s *server)) (ok bool, out string) {
+	t.Helper()
+	s := newServer(t)
+	script, err := os.ReadFile("healthy.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.write(t, "healthy.sh", string(script))
+	s.write(t, ".env", "BESFORT_ADDRESS='besfort.example.com'\nBESFORT_ENTRA_CLIENT_ID='"+client+"'\nBESFORT_ENTRA_CLIENT_SECRET='"+secret+"'\n")
+	s.write(t, "besfort-2027-01-15-1830.dump", "a backup")
+	s.write(t, "besfort-2027-01-15-1830.dump.sha256", "a968d5c50a922d27bb0b3bd6ae2a844277ecaf681d1ca081fd5306603cdb5111  besfort-2027-01-15-1830.dump\n")
+	const df = `printf 'Filesystem 1024-blocks Used Available Capacity Mounted\nx 52428800 1 41943040 20%% /\n'`
+	for name, does := range map[string]string{
+		"docker": `case "$*" in *"ps -a"*) echo "running healthy";; *" version") echo abc1234def56;; *pg_size_pretty*) echo "12 MB";; *"FROM relays"*) echo "1|1";;
+			*"pg_restore -l") cat >/dev/null; echo ";"; echo "; Archive created at $(LC_ALL=C date -u -d "${MADE:-1 hour ago}" '+%F %T UTC')";; *pg_restore*) cat >/dev/null;; *" df "*) ` + df + `;; esac`,
+		"curl":    `case "$*" in */readyz*) echo ready;; esac`,
+		"openssl": `case "$1" in x509) echo "notAfter=$(LC_ALL=C date -u -d '+60 days +12 hours' '+%b %e %T %Y GMT')";; esac`,
+		"git":     `case "$1" in ls-remote) printf 'abc1234def567890\trefs/heads/main\n';; rev-parse) echo abc1234def567890;; esac`,
+		"df":      df,
+		"timeout": `[ "$1 $2" = "-k 5" ] || exit 1; shift 3; LIMIT=yes exec "$@"`,
+	} {
+		if d, there := more[name]; there {
+			does = d + "\n" + does
+		}
+		s.write(t, "bin/"+name, "#!/bin/sh\necho \"${LIMIT:-no limit:} "+name+" $*\" >> \"$ASKED\"\n"+does)
+	}
+	if change != nil {
+		change(s)
+	}
+	cmd := exec.CommandContext(t.Context(), "bash", filepath.Join(s.dir, "healthy.sh"))
+	cmd.Dir = t.TempDir()
+	list := filepath.Join(cmd.Dir, "asked")
+	cmd.Env = append(os.Environ(), "PATH="+filepath.Join(s.dir, "bin")+":"+os.Getenv("PATH"), "ASKED="+list)
+	s.write(t, "input", "a list that the monitoring still needs")
+	input, inErr := os.Open(filepath.Join(s.dir, "input"))
+	if inErr != nil {
+		t.Fatal(inErr)
+	}
+	defer func() { _ = input.Close() }()
+	cmd.Stdin = input
+	b, err := cmd.CombinedOutput()
+	if at, _ := input.Seek(0, io.SeekCurrent); at != 0 {
+		t.Errorf("it read %d bytes that were for whoever called it", at)
+	}
+	if strings.Contains(string(b), secret) {
+		t.Errorf("the client secret is on the screen: %s", b)
+	}
+	all, _ := os.ReadFile(list)
+	for line := range strings.Lines(string(all)) {
+		onlyLooks(t, strings.TrimSpace(line))
+	}
+	return err == nil, string(b)
+}
+
+// onlyLooks fails when a command could change something, or could wait forever.
+func onlyLooks(t *testing.T, line string) {
+	t.Helper()
+	limit, command, _ := strings.Cut(strings.TrimPrefix(line, "no limit: "), " ")
+	if strings.HasPrefix(line, "no limit: ") {
+		limit, command = "", strings.TrimPrefix(line, "no limit: ")
+	}
+	name, args, _ := strings.Cut(command, " ")
+	switch name {
+	case "docker":
+		if !slices.Contains([]string{"version", "compose ps -q", "compose exec -T app /besfort-server version", "compose exec -T db df -Pk /var/lib/postgresql",
+			"compose exec -T db pg_restore -l", "compose exec -T db pg_restore -f /dev/null"}, args) &&
+			!strings.HasPrefix(args, "compose ps -a --format ") && !strings.HasPrefix(args, "compose exec -T db psql -U postgres -qAtX besfort -c SELECT ") {
+			t.Errorf("it runs docker %s", args)
+		}
+	case "git":
+		if args == "rev-parse HEAD" {
+			return // reads one small file
+		}
+		if args != "ls-remote origin refs/heads/main" {
+			t.Errorf("it runs git %s", args)
+		}
+	case "curl":
+		if !strings.Contains(args, "--max-time 10 ") {
+			t.Errorf("without a limit: curl %s", args)
+		}
+		return
+	case "openssl":
+		if strings.HasPrefix(args, "x509 ") {
+			return // reads what the other one said
+		}
+	case "timeout":
+		return
+	}
+	if limit == "" {
+		t.Errorf("without a limit: %s", command)
+	}
+}
+
+func TestHealthyWhenAllIsWell(t *testing.T) {
+	ok, out := healthy(t, nil, nil)
+	if !ok || strings.Contains(out, "look at") {
+		t.Fatal(out)
+	}
+	for _, want := range []string{
+		"Version abc1234def56 runs. It is the newest.", "All three parts are running", "The address answers", "good for 60 more days",
+		"40 GB of disk space are free in this folder", "40 GB of disk space are free for the database", "The database has 12 MB", "besfort-2027-01-15-1830.dump, was made in the last 24 hours and can be read",
+		"The relay is connected", "The sign-in service of Microsoft answers", "All is well.",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in\n%s", want, out)
+		}
+	}
+}
+
+func TestHealthySaysWhatIsWrong(t *testing.T) {
+	env := func(text string) func(*server) {
+		return func(s *server) { s.write(t, ".env", "BESFORT_ADDRESS='besfort.example.com'\n"+text) }
+	}
+	docker := func(part, does string) map[string]string {
+		return map[string]string{"docker": `case "$*" in ` + part + `) ` + does + `; exit;; esac`}
+	}
+	made := func(ago string) map[string]string { return map[string]string{"docker": `MADE="` + ago + `"`} }
+	ends := func(in string) map[string]string {
+		return map[string]string{"openssl": `[ "$1" != x509 ] || { echo "notAfter=$(LC_ALL=C date -u -d '` + in + `' '+%b %e %T %Y GMT')"; exit; }`}
+	}
+	for name, c := range map[string]struct {
+		more   map[string]string
+		change func(*server)
+		want   string
+		fine   bool // it says so, but nothing is wrong
+	}{
+		"a newer version":       {more: map[string]string{"git": `[ "$1" != ls-remote ] || { echo "def5678 refs/heads/main"; exit; }`}, want: "There is a newer one", fine: true},
+		"no answer from GitHub": {more: map[string]string{"git": `[ "$1" != ls-remote ] || exit 128`}, want: "GitHub did not say"},
+		"the app is down":       {more: map[string]string{"docker": `case "$*" in *"ps -a"*" app") echo "exited "; exit;; esac`}, want: `"app" is exited. "docker compose logs --tail 50 app roles migrate"`},
+		"no database":           {more: map[string]string{"docker": `case "$*" in *"ps -a"*" db") exit;; *exec*) exit 1;; esac`}, want: `"db" is not there`},
+		"a sick database":       {more: map[string]string{"docker": `case "$*" in *"ps -a"*" db") echo "running unhealthy"; exit;; esac`}, want: `"db" is running unhealthy`},
+		"a stopped database that Docker calls running": {more: map[string]string{"docker": `case "$*" in *"ps -a"*" db") echo "running "; exit;; esac`}, want: `Try "docker compose restart db"`},
+		"just started":         {more: map[string]string{"docker": `case "$*" in *"ps -a"*" db") echo "running starting"; exit;; esac`}, want: `"db" is still starting`},
+		"without the database": {more: map[string]string{"docker": `case "$*" in *exec*) exit 1;; esac`}, want: "nobody can say whether the newest backup"},
+		"another backup": {change: func(s *server) {
+			_ = os.WriteFile(filepath.Join(s.dir, "besfort-2027-01-15-1830.dump"), []byte("b backup"), 0o600)
+		}, want: "is not what it was"},
+		"no checksum": {change: func(s *server) { _ = os.Remove(filepath.Join(s.dir, "besfort-2027-01-15-1830.dump.sha256")) }, want: "its checksum is missing"},
+		"a renamed backup": {change: func(s *server) {
+			_ = os.Rename(filepath.Join(s.dir, "besfort-2027-01-15-1830.dump"), filepath.Join(s.dir, "besfort-before.dump"))
+			_ = os.Rename(filepath.Join(s.dir, "besfort-2027-01-15-1830.dump.sha256"), filepath.Join(s.dir, "besfort-before.dump.sha256"))
+		}, want: "besfort-before.dump, was made in the last 24 hours and can be read", fine: true},
+		"another answer":                {more: map[string]string{"curl": `case "$*" in */readyz*) echo "database not reachable"; exit;; esac`}, want: "does not answer as it should: database not reachable"},
+		"no certificate":                {more: map[string]string{"openssl": "exit 1"}, want: "The certificate could not be looked at"},
+		"an old certificate":            {more: ends("+5 days +12 hours"), want: "ends in 5 days"},
+		"a full disk":                   {more: map[string]string{"df": `printf 'Filesystem\nx 52428800 1 1048576 98%% /\n'; exit`}, want: "Only 1 GB of disk space are free in this folder (98% are used)"},
+		"a broken backup":               {more: map[string]string{"docker": `case "$*" in *pg_restore*) exit 139;; esac`}, want: "can't be read to the end"},
+		"an old backup":                 {more: made("9 days ago 1 hour ago"), want: "was made 9 days ago."},
+		"no backup":                     {change: func(s *server) { _ = os.Remove(filepath.Join(s.dir, "besfort-2027-01-15-1830.dump")) }, want: "There is no backup in this folder"},
+		"the relay is away":             {more: map[string]string{"docker": `case "$*" in *"FROM relays"*) echo "1|0"; exit;; esac`}, want: "The relay is not connected"},
+		"no relay yet":                  {more: map[string]string{"docker": `case "$*" in *"FROM relays"*) echo "0|0"; exit;; esac`}, want: "No relay is set up yet", fine: true},
+		"no way to Microsoft":           {more: map[string]string{"curl": `case "$*" in *microsoftonline*) exit 28;; esac`}, want: "Microsoft does not answer from this server"},
+		"an older app runs":             {more: docker(`*" version"`, "echo 0123456789ab"), want: "Version 0123456789ab runs, but the files in this folder are abc1234def56"},
+		"an app without a version":      {more: docker(`*" version"`, "echo dev"), want: "The app does not know its version"},
+		"an app that does not answer":   {more: docker(`*"server version"`, "exit 1"), want: "The app does not say which version it is"},
+		"a folder of another account":   {more: map[string]string{"git": "exit 128"}, want: "Git can't read which version is in this folder"},
+		"a Docker that stops answering": {more: docker(`*"ps -a"*" db"`, "exit 124"), want: `Docker did not say how "db" is.`},
+		"no web server":                 {more: docker(`*"ps -a"*" web"`, `echo "exited "`), want: `"web" is exited. "docker compose logs --tail 50 web"`},
+		"nobody answers":                {more: map[string]string{"curl": `case "$*" in */readyz*) exit 28;; esac`}, want: "as it should: no answer"},
+		"an ended certificate":          {more: ends("2026-01-02 12:00"), want: "The certificate ended on 2026-01-02"},
+		"a strange date":                {more: map[string]string{"openssl": `[ "$1" != x509 ] || { echo "notAfter=soon"; exit; }`}, want: "The certificate could not be looked at"},
+		"a full disk of Docker":         {more: docker(`*" df "*`, `printf 'Filesystem\nx 52428800 1 1048576 98%% /\n'`), want: "Only 1 GB of disk space are free for the database"},
+		"no size of a disk":             {more: map[string]string{"df": "exit 1"}, want: "in this folder could not be measured"},
+		"a df that says something else": {more: map[string]string{"df": `printf 'one\ntwo words here and more\n'; exit`}, want: "in this folder could not be measured"},
+		"a backup copied today":         {more: made("400 days ago"), want: "was made 400 days ago"},
+		"a backup without a date":       {more: docker(`*"pg_restore -l"`, "cat >/dev/null"), want: "does not say when it was made"},
+		"a backup that takes too long":  {more: docker(`*"pg_restore -f"*`, "cat >/dev/null; exit 124"), want: "takes longer than 5 minutes"},
+		"some relays are away":          {more: docker(`*"FROM relays"*`, `echo "3|2"`), want: "Only 2 of 3 relays are connected"},
+		"several relays":                {more: docker(`*"FROM relays"*`, `echo "3|3"`), want: "All 3 relays are connected", fine: true},
+		"the relays are not known":      {more: docker(`*"FROM relays"*`, "exit 1"), want: "did not say whether a relay is connected"},
+		"the ID in double quotes":       {change: env(`BESFORT_ENTRA_CLIENT_ID="` + client + `" # ours` + "\n"), more: map[string]string{"curl": `case "$*" in *microsoftonline*) exit 28;; esac`}, want: "Microsoft does not answer"},
+		"the ID without quotes":         {change: env("BESFORT_ENTRA_CLIENT_ID=" + client + "\n"), more: map[string]string{"curl": `case "$*" in *microsoftonline*) exit 28;; esac`}, want: "Microsoft does not answer"},
+		"the address in double quotes":  {change: env(`BESFORT_ADDRESS="besfort.example.org" # new` + "\nBESFORT_ENTRA_CLIENT_ID='" + client + "'\n"), want: "Besfort at https://besfort.example.org\n", fine: true},
+		"no way to Google":              {change: env("BESFORT_GOOGLE_CLIENT_ID='x.apps.googleusercontent.com'\n"), more: map[string]string{"curl": `case "$*" in *accounts.google*) exit 28;; esac`}, want: "Google does not answer"},
+		"only Google":                   {change: env("BESFORT_GOOGLE_CLIENT_ID='x.apps.googleusercontent.com'\n"), want: "The sign-in service of Google answers", fine: true},
+		"no sign-in service":            {change: env("BESFORT_ENTRA_CLIENT_ID=''\n"), want: "so the sign-in was not checked"},
+		"a new setting is missing":      {more: docker(`"compose ps -q"`, "exit 1"), want: "Docker runs, but Compose stops at the settings"},
+		"no setup yet":                  {change: func(s *server) { _ = os.Remove(filepath.Join(s.dir, ".env")) }, want: "Run ./setup.sh first"},
+		"no Docker":                     {more: map[string]string{"docker": "exit 1"}, want: "Docker does not answer"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ok, out := healthy(t, c.more, c.change)
+			if ok != c.fine || !strings.Contains(out, c.want) || c.fine != strings.Contains(out, "All is well.") {
+				t.Errorf("ended well: %v\n%s", ok, out)
+			}
+		})
+	}
+}
+
+// It asks for connections only a running relay keeps: one that was seen in the last 90 seconds.
+func TestHealthyAsksForRunningRelays(t *testing.T) {
+	script, err := os.ReadFile("healthy.sh")
+	if err != nil || !strings.Contains(string(script), "connection IS NOT NULL AND last_seen_at > now() - interval '90 seconds'") {
+		t.Error("a relay counts as connected without having been seen", err)
+	}
+}
+
+// What this account can't read is not called broken.
+func TestHealthySaysWhatItCannotRead(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root reads everything")
+	}
+	for name, want := range map[string]string{".env": "This account can't read", "besfort-2027-01-15-1830.dump": "This account can't read the newest backup", "besfort-2027-01-15-1830.dump.sha256": "or its checksum"} {
+		if ok, out := healthy(t, nil, func(s *server) { _ = os.Chmod(filepath.Join(s.dir, name), 0) }); ok || !strings.Contains(out, want) {
+			t.Errorf("%s: %s", name, out)
+		}
+	}
+}
+
+// The build of the image has no Git, so a script reads the version from Git's files.
+func TestVersion(t *testing.T) {
+	dir := t.TempDir()
+	version := func() string {
+		out, err := exec.CommandContext(t.Context(), "sh", "../scripts/version.sh", dir).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git := func(args ...string) string {
+		cmd := exec.CommandContext(t.Context(), "git", append([]string{"-C", dir, "-c", "user.name=A", "-c", "user.email=a@example.com", "-c", "commit.gpgsign=false"}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null", "GIT_DEFAULT_REF_FORMAT=files")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	if v := version(); v != "dev" {
+		t.Errorf("without Git: %q", v)
+	}
+	git("init", "-q", "-b", "main")
+	if v := version(); v != "dev" {
+		t.Errorf("without a commit: %q", v)
+	}
+	for _, step := range [][]string{{"commit", "-q", "--allow-empty", "-m", "one"}, {"pack-refs", "--all"}, {"commit", "-q", "--allow-empty", "-m", "two"}, {"checkout", "-q", "--detach", "HEAD~1"}, {"checkout", "-q", "-b", "a/b"}} {
+		git(step...)
+		if v, want := version(), git("rev-parse", "HEAD")[:12]; v != want {
+			t.Errorf("after git %v: %q, not %q", step, v, want)
+		}
+	}
+}

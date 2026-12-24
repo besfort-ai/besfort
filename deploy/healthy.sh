@@ -1,0 +1,178 @@
+#!/usr/bin/env bash
+# Says whether this Besfort server is healthy, in plain sentences. It only looks and changes nothing.
+# It ends with 0 when all is well, and with 1 when something needs you.
+set -uo pipefail
+cd "$(dirname "$0")" || exit 2
+[ $# -eq 0 ] || { echo "Usage: ./healthy.sh" >&2; exit 2; }
+
+bad=0
+good() { echo "  ok       $1"; }
+wrong() { echo "  look at  $1"; bad=$((bad + 1)); }
+stop() { echo "$1" >&2; exit 1; }
+# Nothing here may wait forever: a monitoring needs an answer most when something hangs.
+within() { timeout -k 5 "$@"; }
+# A setting can stand in single quotes, in double quotes or in none.
+setting() {
+  sed -nE "s/^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=[[:space:]]*//p" .env | tail -n 1 |
+    sed -E "s/^'([^']*)'.*/\1/; t; s/^\"([^\"]*)\".*/\1/; t; s/[[:space:]]+#.*//; s/[[:space:]]+\$//"
+}
+# Only this script's own fixed questions, read as the database's administrator.
+ask() { within 20 docker compose exec -T db psql -U postgres -qAtX besfort -c "$1" </dev/null 2>/dev/null; }
+
+owner=$(stat -c %U .)
+[ -e .env ] || stop "There is no $PWD/.env. Run ./setup.sh first."
+[ -r .env ] || stop "This account can't read $PWD/.env. Run this as \"$(stat -c %U .env)\"."
+address=$(setting BESFORT_ADDRESS)
+[ -n "$address" ] || stop "There is no address in $PWD/.env. Run ./setup.sh first."
+within 20 docker version >/dev/null 2>&1 </dev/null || stop "Docker does not answer. Is it running, and may your account use it?"
+within 20 docker compose ps -q >/dev/null 2>&1 </dev/null ||
+  stop "Docker runs, but Compose stops at the settings. After an update, ./setup.sh adds what is missing. \"docker compose config -q\" says what it is."
+echo "Besfort at https://$address"
+
+# What runs can be older than the files in this folder, when an update stopped before its end.
+files=$(git rev-parse HEAD 2>/dev/null)
+runs=$(within 20 docker compose exec -T app /besfort-server version </dev/null 2>/dev/null)
+# ls-remote asks GitHub and writes nothing down here.
+newest=$(within 20 git ls-remote origin refs/heads/main 2>/dev/null </dev/null | cut -f1)
+if [ -z "$files" ]; then
+  why="Was it made with \"git clone\"?"
+  [ "$owner" = "$(id -un)" ] || why="Run this as \"$owner\", the account that the folder belongs to."
+  wrong "Git can't read which version is in this folder. $why"
+elif [ -z "$runs" ]; then
+  wrong "The app does not say which version it is. The files in this folder are ${files:0:12}."
+elif [ "$runs" = dev ]; then
+  wrong "The app does not know its version, so it can be older than the files in this folder. \"docker compose up -d --build\" builds it again."
+elif [ "${files#"$runs"}" = "$files" ]; then
+  wrong "Version $runs runs, but the files in this folder are ${files:0:12}. An update probably stopped before its end. Do it again, see \"Update\" in the guide."
+elif [ -z "$newest" ]; then
+  wrong "Version $runs runs. GitHub did not say whether there is a newer one."
+elif [ "$newest" = "$files" ]; then
+  good "Version $runs runs. It is the newest."
+else
+  good "Version $runs runs. There is a newer one, see \"Update\" in the guide."
+fi
+
+up=yes
+for name in app db web; do
+  state=$(within 20 docker compose ps -a --format '{{.State}} {{.Health}}' "$name" 2>/dev/null </dev/null) || state=unknown
+  state=${state% }
+  logs=$name
+  [ $name != app ] || logs="app roles migrate" # the app only starts when the other two have done their work
+  case $name,$state in
+    db,running) # it always says how it is. After a full disk, Docker can call one running that is not.
+      up=no; wrong "\"db\" does not work, although Docker says that it runs. Try \"docker compose restart db\"." ;;
+    *,running | *,"running healthy") ;;
+    *,unknown) up=no; wrong "Docker did not say how \"$name\" is. It answers too slowly or not at all." ;;
+    *,"running starting") up=no; wrong "\"$name\" is still starting. Try again in a minute." ;;
+    *) up=no; wrong "\"$name\" is ${state:-not there}. \"docker compose logs --tail 50 $logs\" shows why. If somebody stopped it, \"docker compose up -d\" starts it." ;;
+  esac
+done
+[ $up = no ] || good "All three parts are running: the app, the database and the web server."
+
+says=$(curl -sS --max-time 10 "https://$address/readyz" 2>&1 | head -n 1)
+if [ "$says" = ready ]; then
+  good "The address answers, and the app reaches its database."
+else
+  says=${says:-no answer}
+  wrong "From this server, the address does not answer as it should: ${says:0:200}. Try it from another computer too, because some networks only let it be reached from outside."
+fi
+
+ends=$(within 15 openssl s_client -connect "$address:443" -servername "$address" </dev/null 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
+if [ -z "$ends" ] || ! ends=$(date -d "$ends" +%s 2>/dev/null); then
+  wrong "The certificate could not be looked at from this server. \"docker compose logs --tail 50 web\" can say more."
+else
+  left=$((ends - $(date +%s)))
+  days=$((left / 86400))
+  # Caddy renews it when a third of its life is left, 30 days with Let's Encrypt.
+  if [ $left -le 0 ]; then
+    wrong "The certificate ended on $(date -d "@$ends" +%F). \"docker compose logs web\" says why there is no new one."
+  elif [ $days -lt 14 ]; then
+    wrong "The certificate ends in $days days and should have been renewed by now. \"docker compose logs web\" says why not."
+  else
+    good "The certificate is good for $days more days and renews itself."
+  fi
+fi
+
+# Docker can have a disk of its own, so both are measured: this folder's and the database's.
+disk() { # what df says, and where that is
+  local free part
+  read -r free part < <(awk 'NR == 2 && $4 ~ /^[0-9]+$/ {print int($4 / 1048576), $5}' <<<"$1")
+  if [ -z "${free:-}" ]; then
+    wrong "The free disk space $2 could not be measured."
+  elif [ "$free" -lt 3 ]; then
+    wrong "Only $free GB of disk space are free $2 ($part are used). \"docker builder prune\" deletes what is left of old updates."
+  else
+    good "$free GB of disk space are free $2."
+  fi
+}
+disk "$(within 20 df -Pk . 2>/dev/null)" "in this folder"
+disk "$(within 20 docker compose exec -T db df -Pk /var/lib/postgresql </dev/null 2>/dev/null)" "for the database"
+
+size=$(ask "SELECT pg_size_pretty(pg_database_size('besfort'))")
+[ -z "$size" ] || good "The database has $size."
+
+backup=$(find . -maxdepth 1 -name 'besfort-*.dump' -printf '%T@ %f\n' 2>/dev/null | sort -n | tail -n 1 | cut -d' ' -f2-)
+if [ -z "$backup" ]; then
+  wrong "There is no backup in this folder. If you keep them elsewhere, look there. If not, see \"Back up\" in the guide."
+elif [ ! -r "$backup" ] || { [ -e "$backup.sha256" ] && [ ! -r "$backup.sha256" ]; }; then
+  wrong "This account can't read the newest backup, $backup, or its checksum. Run this as \"$(stat -c %U "$backup")\"."
+elif [ -z "$size" ]; then
+  wrong "Without the database, nobody can say whether the newest backup, $backup, can be read."
+elif ! echo "$(cut -c 1-64 "$backup.sha256" 2>/dev/null)  $backup" | sha256sum --status -c 2>/dev/null; then # the file can have a new name
+  wrong "The newest backup, $backup, is not what it was, or its checksum is missing. Make a new one."
+else
+  # The date of the file is that of the last copy. The backup itself says when it was made.
+  made=$(within 60 docker compose exec -T db pg_restore -l <"$backup" 2>/dev/null | sed -n 's/^; *Archive created at //p' | head -n 1)
+  made=$([ -z "$made" ] || date -d "$made" +%s 2>/dev/null)
+  within 300 docker compose exec -T db pg_restore -f /dev/null <"$backup" >/dev/null 2>&1
+  read=$?
+  age=$((($(date +%s) - ${made:-0}) / 86400))
+  if [ $read -eq 124 ] || [ $read -eq 137 ]; then
+    wrong "Reading the newest backup, $backup, takes longer than 5 minutes, so it was not checked to the end."
+  elif [ $read -ne 0 ]; then
+    wrong "The newest backup, $backup, can't be read to the end. Make a new one."
+  elif [ -z "$made" ]; then
+    wrong "The newest backup, $backup, does not say when it was made."
+  elif [ $age -gt 7 ]; then
+    wrong "The newest backup here, $backup, was made $age days ago."
+  elif [ $age -gt 0 ]; then
+    good "The newest backup, $backup, was made $age days ago and can be read."
+  else
+    good "The newest backup, $backup, was made in the last 24 hours and can be read."
+  fi
+fi
+
+relays=$(ask "SELECT count(*), count(*) FILTER (WHERE connection IS NOT NULL AND last_seen_at > now() - interval '90 seconds') FROM relays")
+case $relays in
+  "") wrong "The database did not say whether a relay is connected." ;;
+  "0|0") good "No relay is set up yet." ;;
+  "1|1") good "The relay is connected." ;;
+  "1|0") wrong "The relay is not connected. Look at the computer it runs on." ;;
+  *) if [ "${relays%|*}" = "${relays#*|}" ]; then
+      good "All ${relays%|*} relays are connected."
+    else
+      wrong "Only ${relays#*|} of ${relays%|*} relays are connected. The page \"Relay\" of each organization says which one is not."
+    fi ;;
+esac
+
+# Both answer this for everybody. Whether the client secret is still good, only a sign-in shows.
+asked=no
+signin() {
+  asked=yes
+  if curl -sf --max-time 10 -o /dev/null "$2"; then
+    good "The sign-in service of $1 answers. Whether your client secret still works, only a sign-in shows."
+  else
+    wrong "The sign-in service of $1 does not answer from this server. Is outgoing HTTPS allowed?"
+  fi
+}
+[ -z "$(setting BESFORT_ENTRA_CLIENT_ID)" ] || signin Microsoft https://login.microsoftonline.com/organizations/v2.0/.well-known/openid-configuration
+[ -z "$(setting BESFORT_GOOGLE_CLIENT_ID)" ] || signin Google https://accounts.google.com/.well-known/openid-configuration
+[ $asked = yes ] || wrong "There is no client ID of Microsoft or Google in .env, so the sign-in was not checked. Run ./setup.sh."
+
+echo
+if [ $bad -eq 0 ]; then
+  echo "All is well."
+else
+  echo "Not all is well: see \"look at\" above. The guide \"When something does not work\" helps: ../docs/problems.md"
+  exit 1
+fi

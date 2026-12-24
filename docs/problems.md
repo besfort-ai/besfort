@@ -1,7 +1,8 @@
 # When something does not work
 
 What you see on your own Besfort server, why, and what to do, in the order of the [setup](setup.md). All
-commands run on the server in the folder `besfort/deploy`. These two show the most:
+commands run on the server in the folder `besfort/deploy`. Begin with `./healthy.sh`. It says
+[in plain sentences](setup.md#is-all-well) what is fine and what needs you. These two show more:
 
 ```sh
 docker compose ps -a
@@ -19,7 +20,7 @@ only prepare the database.
 | The browser waits, then gives up | Something in front of the server blocks ports 80 and 443 | Open both in the firewall of your provider and on the server |
 | A warning about the certificate, or an error about a secure connection | There is no certificate yet | Look for `could not get certificate` in `docker compose logs web`. The reason stands behind it |
 | `502`, or an empty page | The app is not running | Look at `docker compose ps -a` and at the log of `app`, `roles` and `migrate` |
-| Not available right now, on every page, and `database not reachable` at `/readyz` | The database stopped while the app ran | `docker compose logs db` says why, for example [a full disk](#the-disk-is-full). Then `docker compose up -d` |
+| Not available right now, on every page, and `database not reachable` at `/readyz` | The database stopped while the app ran | `docker compose logs db` says why, for example [a full disk](#the-disk-is-full). Then `docker compose restart db` |
 | Besfort is starting, for more than a minute, and `starting` at `/readyz` | The app cannot reach the database or Microsoft | `docker compose logs app` has a line `not ready yet` with the reason |
 
 The certificate comes from Let's Encrypt, which opens the address from the internet. So it needs a right DNS record and
@@ -73,8 +74,8 @@ If nobody is Admin any more, [make somebody an admin on the server](setup.md#4-s
 - **The relay runs and tries again:** the reason stands behind "trying again". Mostly the server or the way to it is
   gone, and the relay connects by itself when it is back. With "another relay connected with the same key", the relay runs
   twice, for example in a terminal and as a service. The two take turns, so the page mostly says "Connected". An
-  organization has one relay, so stop one of them and leave it off. If you can't reach the other one, connect the one you
-  keep with a new code: that shuts the other one out.
+  organization has one relay, so stop one of them and leave it off. If you can't reach the other one, run
+  `besfort disconnect` on the one you keep and connect it with a new code: that shuts the other one out.
 - **The relay is not running:** [its messages](https://github.com/besfort-ai/relay/blob/main/docs/connect.md#where-the-relay-writes-what-happens)
   say why it stopped. After one of these it does not try again:
 
@@ -104,7 +105,7 @@ see [Set up your FortiGate](https://github.com/besfort-ai/relay/blob/main/docs/f
 ## The disk is full
 
 Pages can still open for a while. But a new AI client cannot connect, and the others get no answers, because Besfort
-gives an answer only when it can write a record of it. If the database restarts, it does not come up again, and every
+gives an answer only when it can write a record of it. If the database restarts, it often does not come up again, and every
 page says "Not available right now". The log of `db` has `No space left on device`, and an update stops with it. Look with
 `df -h /`. Most of it is usually left over from building:
 
@@ -112,7 +113,14 @@ page says "Not available right now". The log of `db` has `No space left on devic
 docker builder prune
 ```
 
-Then run `docker compose up -d`. Old backups in `besfort/deploy` need space too. Move them to another computer.
+When there is space again, start the database anew. Docker can believe that it still runs, so `up` alone is not enough:
+
+```sh
+docker compose restart db
+docker compose up -d
+```
+
+An update and a restore build the app again and need about 3 GB of free space for it. Old backups in `besfort/deploy` need space too. Move them to another computer.
 Never delete the volume `besfort-server_database`: it holds everything.
 
 ## After an update
@@ -121,6 +129,7 @@ Never delete the volume `besfort-server_database`: it holds everything.
 |---|---|
 | `docker compose up` ends with an error about `BESFORT_DB_APP_PASSWORD` | Run `./setup.sh`. It adds what the new version needs. Then start again |
 | `a newer version of Besfort has already changed this database` in the log of `migrate` | You started an older version. Go back to the newer one, or [restore the backup](setup.md#restore) from before the update |
+| `git pull` ends with "Please move or remove them before you merge" or "Please commit your changes or stash them before you merge", after an update that ran out of space | [Make space](#the-disk-is-full). Git lists the files that are in the way: if one of them is your own, or you changed it, keep a copy first. Then run `git fetch && git reset --hard origin/main`, which writes over them, and go on with `./setup.sh` as in the [guide](setup.md#update). `.env` and your backups stay |
 | An AI client finds no tools for a moment | The relay is on its way to the new version. Reconnect Besfort in the AI client after a minute |
 
 ## Nothing of this fits
