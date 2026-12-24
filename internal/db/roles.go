@@ -74,7 +74,7 @@ func Prepare(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, log *sl
 		return err
 	}
 	if owns {
-		log.Warn("the app works with a database role that owns its tables, so the app could switch off the protection of the audit trail; docs/setup.md shows how to use two roles")
+		log.Warn("the app works with a database role that owns its tables, so the app could switch off the protection of the audit trail; docs/setup-other.md shows how to use two roles")
 	}
 	if err = Migrate(ctx, pool, migrations.FS, log); err == nil {
 		err = migrateParts(ctx, pool, parts, log)
@@ -132,7 +132,7 @@ func checkApp(ctx context.Context, owner *pgxpool.Pool, role string) error {
 			in = append(in, pgx.Identifier{s}.Sanitize())
 		}
 		from := " FROM PUBLIC, " + pgx.Identifier{role}.Sanitize() + ";"
-		return fmt.Errorf("db: the role %q in BESFORT_DATABASE_URL may create things in this database, and the app must not: see \"Two database roles\" in docs/setup.md, or run this as an administrator: REVOKE CREATE ON SCHEMA %s%s REVOKE CREATE ON DATABASE %s%s",
+		return fmt.Errorf("db: the role %q in BESFORT_DATABASE_URL may create things in this database, and the app must not: see \"Two database roles\" in docs/setup-other.md, or run this as an administrator: REVOKE CREATE ON SCHEMA %s%s REVOKE CREATE ON DATABASE %s%s",
 			role, strings.Join(in, ", "), from, pgx.Identifier{database}.Sanitize(), from)
 	}
 	return nil

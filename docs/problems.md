@@ -10,7 +10,7 @@ docker compose logs --tail 50 app web roles migrate
 ```
 
 In the first list, `app`, `db` and `web` are up, and `roles` and `migrate` have ended with 0. That is right: those two
-only prepare the database.
+only prepare the database. With the backup every night, `backup` is up too.
 
 ## The address does not open
 

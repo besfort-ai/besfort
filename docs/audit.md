@@ -117,6 +117,6 @@ Someone with full rights on the database can switch the protection off. They can
 
 The check does not notice this. The role that owns the tables has these rights too: keep its password
 safe, and give nobody else access to the database. The app works with
-[a role of its own](setup.md#two-database-roles) that does not have them. It can still add records, so
+[a role of its own](setup-other.md#two-database-roles) that does not have them. It can still add records, so
 whoever takes over the app can add false ones. In a setup with only one role, the app has all these
 rights.

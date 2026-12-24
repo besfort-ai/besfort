@@ -1,4 +1,4 @@
-# For a server that has a web server already, see "Behind your own web server" in docs/setup.md. That one
+# For a server that has a web server already, see "Behind your own web server" in docs/setup-other.md. That one
 # has the certificate, and compose.behind.yaml lets only this computer reach this one.
 {
 	admin off
@@ -18,7 +18,7 @@
 
 :80 {
 	@unknown not header X-Real-IP *
-	respond @unknown "The web server in front of Besfort does not send X-Real-IP, the address of the visitor. See docs/setup.md, Behind your own web server." 502
+	respond @unknown "The web server in front of Besfort does not send X-Real-IP, the address of the visitor. See docs/setup-other.md, Behind your own web server." 502
 	reverse_proxy app:8080 {
 		header_up X-Forwarded-For {client_ip}
 	}
