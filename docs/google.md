@@ -19,9 +19,18 @@ For the verification [Google asks](https://support.google.com/cloud/answer/13464
 - **Proof that the domain is yours**, in the [Google Search Console](https://search.google.com/search-console),
   with a Google account that is owner or editor of the project.
 
-Google's check often takes a few minutes, otherwise 2 to 3 business days. Google does not say whether
-an "Internal" app, which is only for your own organization, gets the proof without it, and we could
-not find out.
+Google's check often takes a few minutes, otherwise 2 to 3 business days.
+
+**Only for your own organization?** Then you can try the user type "Internal" first. The project has to
+belong to your organization at Google. Google [asks for no
+verification](https://support.google.com/cloud/answer/15549049) there. But it gives the proof to verified
+apps, and names no exception for an internal one. We have not tried it.
+
+- In step 1 choose "Internal" instead of "External", and leave out the three links, the publishing status
+  and "Verify Branding". Turn on "Authentication strength claims" all the same.
+- If Besfort then says "Google did not say whether you used multi-factor authentication", check that
+  setting and sign in again in a private window. If the message comes back, you probably need "External"
+  and the verification.
 
 ## Who gets in
 
