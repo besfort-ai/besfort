@@ -43,7 +43,7 @@ too, and make a new client secret in Microsoft Entra. The relay's own audit file
 | Too many calls | 60 a minute for each person. For each address on the internet, limits for sign-ins and for open requests of anybody who is not let in yet | `TestLimitsOfAPerson`, `TestSignInsFromOneAddress`, `TestOpenRequestsFromOneAddress` |
 | Another website that acts in your name | A change that another website asks for is refused, and no page can be shown inside another one | `TestCrossSitePostIsBlocked`, `TestHealthAndHeaders` |
 | The description of an AI client that points into your network | Besfort reads it only from public addresses and follows no redirect | `TestDescriptionsCannotReachInside` |
-| A break-in at one container | Only the web server can be reached from outside. The database has no way out. App and web server run without extra rights and can't change their own files | `TestOnlyTheWebServerCanBeReached` |
+| A break-in at one container | Only the web server can be reached from outside. The database has no way out. App and web server can't change their own program files. The app has no special rights, the web server only the one to open ports 80 and 443 | `TestOnlyTheWebServerCanBeReached` |
 
 HTTPS protects both ways to the server: from the AI client and from the relay.
 
