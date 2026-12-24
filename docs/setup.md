@@ -555,7 +555,7 @@ the app registration in Microsoft Entra as well.
 ## All settings of the app
 
 `deploy/compose.yaml` sets these. You need them only if you run the app in another way, for example
-with your own PostgreSQL (16 or newer) and a web server that ends HTTPS and passes on to port 8080.
+without Docker, with your own PostgreSQL and a web server that ends HTTPS and passes on to port 8080.
 That web server has to let WebSockets through on `/relay/link`, or no relay can connect.
 
 If you set `BESFORT_PROXIES`, that web server has to write the address of the visitor into the header
@@ -608,6 +608,73 @@ managed identity. For the database, set `BESFORT_DB_AUTH=azure`, `PGHOST`, `PGDA
 and `PGUSER`. For the sign-in, trust the identity with a federated credential on the app
 registration and leave `BESFORT_ENTRA_CLIENT_SECRET` empty.
 
+### Your own PostgreSQL
+
+Do you already run PostgreSQL 16 or newer, with backups and updates of your own? Then Besfort can use a database there.
+This is for a new Besfort. It does not bring over what you have in the database of this guide.
+
+As an administrator of your database, run this in `psql`:
+
+```sql
+CREATE ROLE besfort LOGIN;
+CREATE ROLE besfort_app LOGIN;
+CREATE DATABASE besfort OWNER besfort;
+```
+
+At a cloud provider, where the administrator is no superuser, run `GRANT besfort TO CURRENT_USER;` before the last line.
+
+Then give both roles a new password, with `\password besfort` and after it `\password besfort_app`. Enter them one at a
+time. Each asks for the password twice and doesn't show it. Take letters and digits only, because both go into an
+address below.
+
+Run `./setup.sh` as in step 2, but don't start Besfort yet. Put the certificate of the authority that made the one of your
+database server into `besfort/deploy/database-ca.pem`, and run `chmod a+r database-ca.pem`. Next to it, make the file
+`own-database.yaml`. This needs Docker Compose 2.24.4 or newer:
+
+```yaml
+services:
+  db: !reset null
+  roles: !reset null
+  backup: !reset null
+  migrate:
+    depends_on: !reset null
+    networks: !override [outside]
+    environment:
+      BESFORT_DATABASE_URL: ${APP_DATABASE_URL}
+      BESFORT_MIGRATE_DATABASE_URL: ${OWNER_DATABASE_URL}
+    volumes: ["./database-ca.pem:/database-ca.pem:ro"]
+  app:
+    networks: !override [outside, web]
+    environment:
+      BESFORT_DATABASE_URL: ${APP_DATABASE_URL}
+    volumes: ["./database-ca.pem:/database-ca.pem:ro"]
+```
+
+Add these lines to `.env`, with the name of your database server and the two passwords. Is there a `COMPOSE_FILE` already,
+because Besfort is [behind your own web server](#behind-your-own-web-server)? Then add no second one: write
+`:own-database.yaml` at the end of that one.
+
+```sh
+COMPOSE_FILE='compose.yaml:own-database.yaml'
+APP_DATABASE_URL='postgres://besfort_app:<password of besfort_app>@db.example.com:5432/besfort?sslmode=verify-full&sslrootcert=/database-ca.pem'
+OWNER_DATABASE_URL='postgres://besfort:<password of besfort>@db.example.com:5432/besfort?sslmode=verify-full&sslrootcert=/database-ca.pem'
+```
+
+Then start it with `docker compose up -d --build`. What is different from now on:
+
+- **You make the backups**, with the tools that you have for your database, as a superuser or a role with `BYPASSRLS`.
+  The role `besfort` can't read all rows. A restore on another database server needs both roles first. The parts "Back
+  up" and "Restore" don't work, and a backup every night from `./setup.sh` doesn't either. Keep a copy of
+  `own-database.yaml` and `database-ca.pem` together with that of `.env`.
+- **There is no `db` and no `roles` any more.** Leave out `roles` when you look at the logs:
+  `docker compose logs --tail 50 app web migrate`.
+- **`./update.sh` stops**, because it asks the database of this guide. For an update, make a backup of your own, then run
+  the block in [Update](#update) that begins with `git pull`.
+- **`./healthy.sh` can't be used**, also not for monitoring: it always finds something wrong, and it doesn't know whether
+  the relay is connected or how your backup is. Watch `/readyz`, and look at the page "Relay".
+- **"Remove" doesn't delete your database.** The names, email addresses and records stay in it, until an administrator
+  runs `DROP DATABASE besfort;`, `DROP ROLE besfort_app;` and `DROP ROLE besfort;` there.
+
 ### Two database roles
 
 One role owns the tables and changes them when a new version needs it. The app works with another
@@ -620,16 +687,17 @@ To change over an app that runs in another way, keep the role that you have. It 
 The example calls it `besfort`:
 
 1. Make a backup.
-2. Create a role for the app, as an administrator of the database:
+2. Create a role for the app, as an administrator of the database, in `psql`:
 
    ```sql
-   CREATE ROLE besfort_app LOGIN PASSWORD '<a new password>';
+   CREATE ROLE besfort_app LOGIN;
    REVOKE CREATE ON SCHEMA public FROM PUBLIC;
    GRANT CREATE ON SCHEMA public TO besfort;
    ```
 
-   The last two lines are for a database that comes from PostgreSQL 14 or older. There everybody may
-   create things. They change nothing in a newer one. Don't add the new role to another role.
+   Then enter `\password besfort_app`. It asks for a new password and doesn't show it. The last two
+   lines above are for a database that comes from PostgreSQL 14 or older. There everybody may create
+   things. They change nothing in a newer one. Don't add the new role to another role.
 
 3. Stop the app. Put the old address into `BESFORT_MIGRATE_DATABASE_URL`, and the address with the new
    role into `BESFORT_DATABASE_URL`. Run `besfort-server migrate` once with both. It gives the new role
@@ -667,6 +735,23 @@ except one: a question that goes through the app and the real relay to a firewal
 pages in a browser, with a stand-in for the relay that has made-up devices. The database was not an ARM one.
 The images that this guide uses exist for 64-bit ARM, but none of them was started there, and the build with
 Docker was not tried. Nobody has tried this guide on a real ARM computer yet, or with a 32-bit system.
+
+**Podman instead of Docker:** this guide is made for Docker. With Podman 5.7.0 as the administrator, its command `docker`
+and Compose from Docker, these worked on 24 December 2026 in a simulated server: setup, build, start, `./healthy.sh`, a
+relay, questions from a script that stands in for two AI clients, backup and restore. The certificate was a made-up one.
+Know these before you choose it:
+
+- **After a restart of the server**, Besfort does not come back by itself with Podman 5.7: its service `podman-restart`
+  starts only containers with the rule `always`, and this guide uses `unless-stopped`. From 5.8 on it should start those
+  too, when the service is switched on. We read this in the source of Podman and did not try it. `docker compose up -d`
+  starts Besfort.
+- Podman lets systemd do its health checks. The simulated server has no systemd, so a script did them there.
+- Compose needs the socket of Podman to be on. If you call `docker-compose` directly, `DOCKER_HOST` has to name it.
+- `./setup.sh --behind` stops, because it takes the version of Podman for an old one of Docker. That is read, not tried.
+- Not tried: Podman without an administrator's rights, `podman-compose`, `./update.sh` and the backup every night.
+
+**Your own PostgreSQL:** the steps [above](#your-own-postgresql) were tried on 24 December 2026 with PostgreSQL 16 and 18,
+each in a container that stands for another server. Not tried: one on another computer, or at a cloud provider.
 
 **Memory:** the build and the start also worked when all containers together, with the build, had 768 MB and
 no swap. The system of the server comes on top of that. Tried on a fast Intel computer, with a database that
