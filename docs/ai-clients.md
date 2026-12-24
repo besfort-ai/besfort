@@ -1,25 +1,109 @@
 # Connect an AI client
 
-The page "AI clients" in Besfort shows these lines with your address filled in. For Claude Code, run
-the two commands in a terminal on your own computer, one after the other:
+Every client gets the same address, as a remote (HTTP) MCP server:
+
+    https://<your address>/mcp
+
+`<your address>` is the name of your Besfort server, like `besfort.example.com`. It is not the address of a
+firewall or another device: only the relay needs those. The page "AI clients" in Besfort shows the address
+filled in.
+
+You register nothing and need no key. Leave fields for a client ID or a client secret empty. The first time, your
+browser opens: sign in with your normal account, check which client asks, give the connection a name and choose
+Allow. The client then finds the tools of your organization's [relay](setup.md#5-connect-a-relay), and can ask your
+devices. Without a connected relay it finds no tools.
+
+| Client | Can connect | Tried with Besfort |
+|---|---|---|
+| [Claude Code](#claude-code) | yes | yes, from the sign-in to answers about a FortiGate |
+| [Claude on the web, desktop and phone](#claude-on-the-web-desktop-and-phone) | yes | no |
+| [Codex](#codex) | yes | the sign-in and the list of tools, version 0.180.0 on Linux |
+| [Goose](#goose) | yes | the sign-in, the list of tools and one call, version 1.64.0 on Linux |
+| [VS Code with GitHub Copilot](#vs-code-with-github-copilot) | yes | no |
+| [Open WebUI](#open-webui) | [version 0.14.0](https://github.com/open-webui/open-webui/releases/tag/v0.14.0) or newer, with a public address | no |
+| [Cursor](#cursor) | not yet | |
+
+Where it says "no", the steps come from the page of the maker, and Besfort was only checked to accept how the client
+describes itself, except for Open WebUI. Did one work or not? [Tell us](https://github.com/besfort-ai/besfort/issues).
+
+## Steps for each client
+
+### Claude Code
+
+Run the two commands in a terminal on your own computer, one after the other:
 
 ```sh
 claude mcp add --transport http besfort https://<your address>/mcp
 claude mcp login besfort
 ```
 
-Your browser opens. Sign in with your normal account, check which client asks, give the
-connection a name and choose Allow. The terminal then says `Authenticated with "besfort"`.
+The terminal then says `Authenticated with "besfort"`.
+[Page of the maker](https://code.claude.com/docs/en/mcp)
 
-Any other client gets this address as a remote (HTTP) MCP server:
+### Claude on the web, desktop and phone
 
-    https://<your address>/mcp
+Claude connects from the computers of Anthropic and not from yours. So your server has to be reachable from the
+internet, also when you use the program on your desktop, and on port 443, as in our guide.
 
-`<your address>` is the name of your Besfort server, like `besfort.example.com`. It is not the address of a
-firewall or another device: only the relay needs those.
+**On your own, with Pro, Max or Ultra:**
 
-The client then finds the tools of your organization's [relay](setup.md#5-connect-a-relay), and can
-ask your devices. Without a connected relay it finds no tools.
+1. Open the [connectors page](https://claude.ai/customize/connectors) of Claude. Click "+ Add", then "Add custom connector".
+2. Enter the address and click "Continue".
+3. The sign-in method is "OAuth". Choose "Claude's OAuth client (CIMD)", then click "Add".
+
+**With Team or Enterprise,** an owner does this first, under Organization settings > Connectors > Add > Custom > Web, with
+the same choices. Then everybody opens the [connectors page](https://claude.ai/customize/connectors), finds Besfort there and
+clicks "Connect", to sign in with their own account.
+
+**In a chat,** switch it on with the "+" on the lower left, under "Connectors".
+
+With the Free plan you can have one custom connector. The page of the maker names no steps of its own for it.
+
+[Page of the maker](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
+
+### Codex
+
+```sh
+codex mcp add besfort --url https://<your address>/mcp
+```
+
+It shows a link and starts the sign-in at once. To sign in again later, run `codex mcp login besfort`.
+[Page of the maker](https://learn.chatgpt.com/docs/extend/mcp)
+
+### Goose
+
+Run `goose configure`, choose "Add Extension" and "Remote Extension (Streamable HTTP)", and enter the address. The
+browser opens when you start the next session. Goose signs in only to a server whose name leads to a public address.
+With a name that leads into your own network it says "Auth required" and goes on without Besfort.
+[Page of the maker](https://goose-docs.ai/docs/getting-started/using-extensions)
+
+### VS Code with GitHub Copilot
+
+Open the Command Palette, run "MCP: Add Server", choose HTTP and enter the address. VS Code also asks for a name, such
+as `besfort`, and where to save it. Then it can ask whether you trust this server, and it asks you to sign in.
+[Page of the maker](https://code.visualstudio.com/docs/agent-customization/mcp-servers)
+
+### Open WebUI
+
+Besfort reads the description of the client from your Open WebUI, so that one needs a public `https` address too. An
+Open WebUI that only your own network reaches cannot connect. An admin of Open WebUI does this once:
+
+1. Settings > General (admin section): put the public address of your Open WebUI into "WebUI URL".
+2. Settings > Integrations (admin section), in the part "Tools": click "+" and choose "MCP".
+3. Enter the address of Besfort, choose "OAuth 2.1 (CIMD)" as "Auth", and give it a "Connection ID", such as `besfort`.
+4. Click "Access" at the top. Choose the people or groups with "Add Access", or "Public" for everybody. Without this only
+   admins see Besfort.
+5. Click "Register Client", then "Save".
+
+Then each person switches it on in a chat, with "+" and "Tools". The first time, the sign-in opens. Don't add it to the
+default tools of a model: the sign-in can't open there, and whoever has not signed in yet gets an error.
+[Page of the maker](https://docs.openwebui.com/features/tools/mcp)
+
+### Cursor
+
+Cursor cannot describe itself in the way Besfort needs. Its makers
+[are looking at it](https://forum.cursor.com/t/mcp-oauth-cimd-support-plans-and-timelines/148096) and name no date
+(as of December 2026).
 
 ## What a client can do
 
@@ -80,4 +164,5 @@ Every sign-in is a connection of its own. Signing out in one client leaves the o
 
 Built to the [MCP specification of 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization):
 OAuth 2.1 with PKCE, Client ID Metadata Documents, RFC 8414, RFC 8707, RFC 9207 and RFC 9728.
-Access tokens live 15 minutes. A refresh token works once.
+Access tokens live 15 minutes. A refresh token works once. Clients that speak the version of 2025-11-25 can connect too.
+Besfort offers tools that answer with text, and no resources, prompts or long-running tasks.
