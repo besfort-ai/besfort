@@ -29,7 +29,7 @@ func TestAnAdminLowersTheLimitsOfAnAIClient(t *testing.T) {
 	read := &mcp.CallToolParams{Name: "list_firewall_rules", Arguments: map[string]any{"device": "lab"}}
 	const lowered = "3 calls in a minute, 1 at the same time"
 
-	if !strings.Contains(pat.open("/clients"), "These limits end with this connection") {
+	if !strings.Contains(pat.open("/clients"), "They stay when this person signs in again with the same AI client") {
 		t.Error("the form does not say how long the limits hold")
 	}
 	if ann.offers(id, "limits") || !pat.offers(id, "limits") || strings.Contains(pat.open("/clients"), ">Limits</dt>") {
@@ -103,4 +103,79 @@ func TestAnAdminLowersTheLimitsOfAnAIClient(t *testing.T) {
 	if page := pat.open(record[1]); !strings.Contains(page, "Limits before") || !strings.Contains(page, "Limits after") || strings.Contains(page, "Role before") {
 		t.Error("the record does not say what the limits were")
 	}
+}
+
+func TestTheNextConnectionKeepsTheLimits(t *testing.T) {
+	w := newWorld(t, nil)
+	pat, ann := w.signIn("pat@example.com"), w.signIn("ann@example.com") // the first one is the admin
+	pat.relay(t.Context())
+	// The card of a connection, from its name to its own form for removing it.
+	card := func(who *person, name string) (id, text string) {
+		t.Helper()
+		_, page, _ := strings.Cut(who.open("/clients"), ">"+name+"<")
+		m := regexp.MustCompile(`(?s)^(.*?)/clients/([^/"]+)/remove`).FindStringSubmatch(page)
+		if m == nil {
+			t.Fatalf("no %q on the page", name)
+		}
+		return m[2], m[1]
+	}
+	send := func(who *person, path string, form url.Values) {
+		t.Helper()
+		res, err := who.http.PostForm(w.app+path, form)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("%s: %d", path, res.StatusCode)
+		}
+	}
+	set := func(name, minute, once string) {
+		t.Helper()
+		id, _ := card(pat, name)
+		send(pat, "/clients/"+id+"/limits", url.Values{"minute": {minute}, "once": {once}})
+	}
+	remove := func(name string) {
+		t.Helper()
+		id, _ := card(ann, name)
+		send(ann, "/clients/"+id+"/remove", nil)
+	}
+	limits := func(what, name, want string) {
+		t.Helper()
+		if _, text := card(ann, name); strings.Contains(text, ">Limits</dt>") != (want != "") || !strings.Contains(text, want) {
+			t.Errorf("%s: want limits %q", what, want)
+		}
+	}
+
+	ann.connect("first")
+	limits("nobody set any", "first", "")
+	set("first", "3", "1")
+	remove("first")
+	c := w.client(ann.connect("second").Access)
+	limits("removed and connected again", "second", "3 calls in a minute, 1 at the same time")
+	for n := range 4 {
+		if res, err := c.CallTool(t.Context(), &mcp.CallToolParams{Name: "list_firewall_rules", Arguments: map[string]any{"device": "lab"}}); err != nil || res.IsError != (n == 3) {
+			t.Errorf("call %d: %+v %v", n+1, res, err)
+		}
+	}
+
+	ann.connect("third") // while the second one still works
+	set("third", "5", "8")
+	limits("another one of the same client", "second", "3 calls in a minute, 1 at the same time")
+	ann.connect("fourth")
+	limits("the ones that were set last", "fourth", "5 calls in a minute, 8 at the same time")
+
+	pat.connect("of pat")
+	if _, text := card(pat, "of pat"); strings.Contains(text, ">Limits</dt>") {
+		t.Error("the limits of one person count for another")
+	}
+	known := w.clientID
+	w.clientID += "?another"
+	ann.connect("another client")
+	limits("another client", "another client", "")
+	w.clientID = known
+
+	set("fourth", "60", "8")
+	ann.connect("fifth")
+	limits("taken back", "fifth", "")
 }

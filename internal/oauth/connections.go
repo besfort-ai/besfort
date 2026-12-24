@@ -79,7 +79,7 @@ func (s *Server) Rename(ctx context.Context, u store.User, id, name string) erro
 var ErrNotAdmin = errors.New("oauth: not an admin")
 
 // SetLimits sets the limits of any connection of the organization, for an admin. They count from the
-// next call on. record writes it down, with the name of the connection, the person it belongs to and
+// next call on, and the next connection of the same person and client starts with them. record writes it down, with the name of the connection, the person it belongs to and
 // the limits before. Without the record nothing changes.
 func (s *Server) SetLimits(ctx context.Context, u store.User, id string, to Limits, record func(tx pgx.Tx, name, person string, before Limits) error) error {
 	if u.Role != store.Admin {
@@ -103,6 +103,12 @@ func (s *Server) SetLimits(ctx context.Context, u store.User, id string, to Limi
 		}
 		if _, err := tx.Exec(ctx, `UPDATE ai_connections SET calls_per_minute = NULLIF($2, 0), calls_at_once = NULLIF($3, 0) WHERE id = $1`,
 			id, to.PerMinute, to.AtOnce); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO ai_client_limits (tenant_id, user_id, client_id, calls_per_minute, calls_at_once)
+			SELECT tenant_id, user_id, client_id, calls_per_minute, calls_at_once FROM ai_connections WHERE id = $1
+			ON CONFLICT (user_id, client_id) DO UPDATE SET calls_per_minute = excluded.calls_per_minute, calls_at_once = excluded.calls_at_once`, id); err != nil {
 			return err
 		}
 		return record(tx, name, person, before)

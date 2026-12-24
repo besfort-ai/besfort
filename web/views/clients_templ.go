@@ -347,7 +347,7 @@ func Clients(p Page, u User, address string, all bool, mostPerMinute, mostAtOnce
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
-						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, ", with all their AI clients together.</p><p class=\"mt-2\">These limits end with this connection. After a new sign-in, at the latest after 30 days, set them again.</p><div class=\"mt-3 flex flex-wrap items-end gap-3\">")
+						templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 26, ", with all their AI clients together.</p><p class=\"mt-2\">They stay when this person signs in again with the same AI client, or removes it and connects it again. Their other AI clients keep their own limits.</p><div class=\"mt-3 flex flex-wrap items-end gap-3\">")
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
