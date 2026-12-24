@@ -144,7 +144,7 @@ func TestReviewDevice(t *testing.T) {
 		shows("device=fw1", 200, "There is no result", "cannot read")
 	}
 	says(`{"truncated":true,"message":"m"}`)
-	shows("device=fw1", 200, "larger than the relay may send")
+	shows("device=fw1", 200, "larger than the relay may send", "besfort review --device")
 	answer.Store(&link.Result{Texts: []string{"cannot reach <b>fw1</b>"}, Failed: true})
 	shows("device=fw1", 200, "Cannot reach &lt;b&gt;fw1", "Try again")
 

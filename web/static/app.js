@@ -25,6 +25,7 @@ for (const b of document.querySelectorAll("button[data-copy]")) {
   });
 }
 const labels = new Map(); // what stood on a button before it was busy
+let noAnswer;
 // A form that takes long says so on its button and cannot be sent twice. Parts of the page that
 // refresh themselves wait meanwhile.
 document.addEventListener("submit", (e) => {
@@ -38,12 +39,13 @@ document.addEventListener("submit", (e) => {
   labels.set(b, [...b.childNodes]);
   b.setAttribute("aria-disabled", "true");
   b.textContent = text;
-  setTimeout(notBusy, 90_000); // no answer comes after that
+  noAnswer = setTimeout(notBusy, 90_000); // no answer comes after that
 });
 document.addEventListener("htmx:beforeSwap", (e) => {
   if (document.querySelector("[aria-disabled=true]")) e.detail.shouldSwap = false;
 });
 function notBusy() {
+  clearTimeout(noAnswer);
   for (const [b, label] of labels) {
     b.replaceChildren(...label);
     b.removeAttribute("aria-disabled");
