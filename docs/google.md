@@ -69,8 +69,10 @@ BESFORT_GOOGLE_DOMAINS='example.com'
 `BESFORT_GOOGLE_DOMAINS` is the main domain of your Google organization. Separate several with commas.
 `*` lets every Google organization in, each with its own workspace, and is only for a service that is
 open to everyone. Take a domain off the list before you give it up, because whoever gets it next could
-come into your workspace. The workspace belongs to the main domain: if you change it at Google, your
-people start in a new, empty one.
+come into your workspace.
+
+The workspace belongs to the main domain. If you change that domain at Google, your people can't sign
+in until the new one is on the list, unless the list is `*`. Then they start in a new, empty workspace.
 
 ```sh
 docker compose up -d

@@ -13,7 +13,7 @@ import (
 func TestGoogle(t *testing.T) {
 	f := entratest.New(t)
 	g, err := NewGoogle(t.Context(), GoogleConfig{Issuer: f.URL, ClientID: testClient, ClientSecret: "the-secret", Domain: "example.com",
-		RedirectURL: "https://portal.example/auth/callback/google", Allowed: func(d string) bool { return d == "example.com" || d == "gmail.com" }})
+		RedirectURL: "https://portal.example/auth/callback/google", Allowed: func(d string) bool { return d == "example.com" || d == "gmail.com" || d == "googlemail.com" }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,6 +32,7 @@ func TestGoogle(t *testing.T) {
 		"not verified, as text":     {func(c map[string]any) { c["email_verified"] = "false" }, ErrBadToken},
 		"nothing about the address": {func(c map[string]any) { delete(c, "email_verified") }, ErrBadToken},
 		"private, with a domain":    {func(c map[string]any) { c["hd"] = "Gmail.com" }, ErrPrivateAccount},
+		"private, older domain":     {func(c map[string]any) { c["hd"] = "googlemail.com" }, ErrPrivateAccount},
 		"other organization":        {func(c map[string]any) { c["hd"] = "other.example" }, ErrTenantNotAllowed},
 		"private account":           {func(c map[string]any) { delete(c, "hd") }, ErrPrivateAccount},
 		"no MFA":                    {func(c map[string]any) { c["amr"] = []string{"pwd"} }, ErrNoMFA},
