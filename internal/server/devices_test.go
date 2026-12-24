@@ -54,7 +54,7 @@ func TestDevicesPage(t *testing.T) {
 	}
 	list.Store(&[]link.Device{})
 	stop := connect()
-	devices("Waiting for the relay")
+	devices("Waiting for the relay", "look at the relay's log. If the log says nothing about devices, update the relay.")
 	close(told)
 	devices("No devices yet")
 	stop()

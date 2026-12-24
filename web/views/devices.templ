@@ -64,7 +64,7 @@ templ deviceList(v Devices) {
 		} else if !v.Told {
 			<div class="p-6">
 				<h2 class="font-display text-lg font-semibold">Waiting for the relay</h2>
-				<p class="mt-2 text-sm text-mute">It is connected and checks its devices. This takes a few seconds. If nothing changes, update the relay.</p>
+				<p class="mt-2 text-sm text-mute">It is connected and checks its devices. This takes a few seconds. If nothing changes, look at the relay's log. If the log says nothing about devices, update the relay.</p>
 			</div>
 		} else if len(v.List) == 0 {
 			<div class="p-6">

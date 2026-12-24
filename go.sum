@@ -16,8 +16,8 @@ github.com/AzureAD/microsoft-authentication-library-for-go v1.10.1 h1:0O6j18nQDo
 github.com/AzureAD/microsoft-authentication-library-for-go v1.10.1/go.mod h1:xdYAf5bjkOpsd3auA8riiJW4vneBubt9caavL7626jQ=
 github.com/a-h/templ v0.3.1118 h1:rZv90g1xVb7ieNz4j5WK6yQePZfsg7j7fVvP8qVmeJI=
 github.com/a-h/templ v0.3.1118/go.mod h1:ttKggixbDULrwkJzfEO5fa4IPGTKiRt3qP09zjPuCS4=
-github.com/besfort-ai/relay v0.0.0-20261224045752-22fc7605b102 h1:92jDHwWztRMhXVRlEPLQxc7msnWsZEexsOEtLw9pgRE=
-github.com/besfort-ai/relay v0.0.0-20261224045752-22fc7605b102/go.mod h1:8ThWTz8lPnBrPRiNywlg6VMYd6l5SkmBVmuhni0IXjI=
+github.com/besfort-ai/relay v0.0.0-20261224072727-94cec44ee686 h1:SQOiB/2pzh791XGcQoPRoS/q317fePrBSiNcutT4ksM=
+github.com/besfort-ai/relay v0.0.0-20261224072727-94cec44ee686/go.mod h1:8ThWTz8lPnBrPRiNywlg6VMYd6l5SkmBVmuhni0IXjI=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=
 github.com/cespare/xxhash/v2 v2.3.0/go.mod h1:VGX0DQ3Q6kWi7AoAeZDth3/j3BFtOZR5XLFGgcrjCOs=
 github.com/coder/websocket v1.8.17 h1:nA5x7JVYEZI8GU0EG97skw9fhLA7pmsODOSM8En1JdU=

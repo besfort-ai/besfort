@@ -164,7 +164,7 @@ func deviceList(v Devices) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		} else if !v.Told {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<div class=\"p-6\"><h2 class=\"font-display text-lg font-semibold\">Waiting for the relay</h2><p class=\"mt-2 text-sm text-mute\">It is connected and checks its devices. This takes a few seconds. If nothing changes, update the relay.</p></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<div class=\"p-6\"><h2 class=\"font-display text-lg font-semibold\">Waiting for the relay</h2><p class=\"mt-2 text-sm text-mute\">It is connected and checks its devices. This takes a few seconds. If nothing changes, look at the relay's log. If the log says nothing about devices, update the relay.</p></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
