@@ -55,7 +55,7 @@ func (s *Server) startingHandler() http.Handler {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		_, _ = w.Write([]byte(startingPage))
 	})
-	return s.accessLog(s.recoverer(s.securityHeaders(mux)))
+	return s.accessLog(s.recoverer(s.securityHeaders(s.fewAtOnce(mux))))
 }
 
 // startingPage loads nothing else, because static files also answer 503 until Open.
