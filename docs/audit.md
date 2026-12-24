@@ -80,7 +80,8 @@ one before. The hash is the SHA-256 of the record as canonical JSON (RFC 8785) w
 
 The database refuses to change a record, also for Besfort's own database role. It deletes
 records only when they are older than 7 days, oldest first. The number and hash of the last
-deleted record stay, so the rest can still be checked. The server does this every hour.
+deleted record stay, so the rest can still be checked. The server does this every hour, but not while
+[its clock is wrong](problems.md#the-clock-is-wrong).
 
 Each organization sees and checks only its own records (Row-Level Security).
 

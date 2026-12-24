@@ -133,6 +133,18 @@ func TestEntraExchange(t *testing.T) {
 		})
 	}
 
+	// The guide tells people to look for these words in the log when the clock of the server may be wrong.
+	t.Run("a wrong clock", func(t *testing.T) {
+		for want, wait := range map[string]time.Duration{"token is expired": -2 * time.Hour, "before the nbf": time.Hour} {
+			f.Claims = goodClaims(f, homeTID, "n1")
+			from := time.Now().Add(wait)
+			f.Claims["iat"], f.Claims["nbf"], f.Claims["exp"] = from.Unix(), from.Unix(), from.Add(time.Hour).Unix()
+			if _, err := e.Exchange(ctx, "code", "ver", "n1"); !errors.Is(err, ErrBadToken) || !strings.Contains(err.Error(), want) {
+				t.Errorf("want %q, got %v", want, err)
+			}
+		}
+	})
+
 	t.Run("token endpoint refuses", func(t *testing.T) {
 		f.TokenFail = true
 		defer func() { f.TokenFail = false }()
