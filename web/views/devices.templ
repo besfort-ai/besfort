@@ -6,6 +6,7 @@ import "time"
 type Devices struct {
 	MayConnect bool // for admins
 	Connected  bool // a relay is
+	Away       string // the name of a relay that was added but has no connection to this server
 	Told       bool // it said which devices it knows
 	List       []Device
 	State      string // changes with everything above
@@ -38,7 +39,12 @@ templ DevicesPage(p Page, u User, v Devices) {
 // id, or somebody with a keyboard loses their place each time.
 templ deviceList(v Devices) {
 	<section id="devices" aria-label="Devices" class="mt-6 rounded-2xl border border-line bg-white" hx-get={ "/devices?state=" + v.State } hx-select="#devices" hx-swap="outerHTML" hx-trigger="every 15s">
-		if !v.Connected {
+		if v.Away != "" {
+			<div class="p-6">
+				<h2 class="font-display text-lg font-semibold break-words">The relay { v.Away } has no connection to Besfort right now</h2>
+				<p class="mt-2 text-sm text-mute">Its devices show up here when it connects. After an update of Besfort this usually takes less than a minute. <a id="to-relay" href="/relay" class="text-ink underline underline-offset-4">See the relay</a></p>
+			</div>
+		} else if !v.Connected {
 			<div class="p-6">
 				<h2 class="font-display text-lg font-semibold">No relay is connected</h2>
 				<p class="mt-2 text-sm text-mute">

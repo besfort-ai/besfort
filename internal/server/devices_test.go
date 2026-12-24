@@ -14,6 +14,7 @@ import (
 )
 
 func TestDevicesPage(t *testing.T) {
+	const away = "The relay office has no connection to Besfort right now"
 	p := newPortal(t)
 	hub, _ := p.startRelays(t)
 	bob := p.viewer(t)
@@ -57,7 +58,10 @@ func TestDevicesPage(t *testing.T) {
 	close(told)
 	devices("No devices yet")
 	stop()
-	devices("No relay is connected")
+	devices(away, `<a id="to-relay" href="/relay"`)
+	if _, page := p.get(t, &p.carol, "/devices"); strings.Contains(page, "office") || !strings.Contains(page, "No relay is connected") {
+		t.Errorf("another organization while the relay is away: %s", page)
+	}
 
 	list.Store(&[]link.Device{
 		{Name: "fw <b>one</b>", Type: "FortiGate", Address: "10.0.0.1", Version: "v8.0.1", Reachable: true, Since: since},
@@ -81,14 +85,14 @@ func TestDevicesPage(t *testing.T) {
 		t.Errorf("another organization sees the devices: %s", page)
 	}
 	stop()
-	devices("No relay is connected")
+	devices(away)
 	for want, n := range map[string]int{"Its device does not answer.": 1, "2 of its 2 devices do not answer.": 2} {
 		silent := []link.Device{{Name: "fw-one", Type: "FortiGate", Since: since}, {Name: "fw-two", Type: "FortiGate", Since: since}}[:n]
 		list.Store(&silent)
 		stop = connect()
 		shows("/relay", want)
 		stop()
-		devices("No relay is connected")
+		devices(away)
 	}
 	if page := shows("/relay", "Not connected"); strings.Contains(page, "not answer") || strings.Contains(page, "See its devices") {
 		t.Errorf("the page about the relay judges devices without a relay: %s", page)
@@ -104,4 +108,16 @@ func TestDevicesPage(t *testing.T) {
 	}
 	stop()
 	devices("No relay is connected")
+
+	// Right after an update the database still calls the relay connected, but it is not here yet.
+	if _, _, err := link.Enroll(t.Context(), p.url, link.Network{}, p.code(t, p.alice), "office"); err != nil {
+		t.Fatal(err)
+	}
+	p.past(t, p.alice, `UPDATE relays SET connection = gen_random_uuid(), last_seen_at = now()`)
+	devices(away)
+
+	p.past(t, p.alice, `ALTER TABLE relays RENAME TO relays_gone`)
+	if status, page := p.get(t, &bob, "/devices"); status != http.StatusServiceUnavailable || !strings.Contains(page, "cannot reach the list of relays") {
+		t.Errorf("without the list of relays: %d %s", status, page)
+	}
 }
