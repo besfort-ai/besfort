@@ -199,8 +199,21 @@ func TestParse(t *testing.T) {
 		}
 	})
 
+	t.Run("any google organization on prod", func(t *testing.T) {
+		m := base()
+		m["BESFORT_STAGE"] = "prod"
+		google("*")(m)
+		c, err := parse(env(m))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !c.GoogleAllowed("other.example") {
+			t.Fatal("* must let every Google organization in")
+		}
+	})
+
 	t.Run("an empty list lets nobody in", func(t *testing.T) {
-		if (Config{Stage: StageProd}).TenantAllowed("other") {
+		if c := (Config{Stage: StageProd}); c.TenantAllowed("other") || c.GoogleAllowed("other.example") {
 			t.Fatal("an empty list must allow none")
 		}
 	})
