@@ -1,13 +1,7 @@
 # Connect an AI client
 
-Add this address to your AI client as a remote (HTTP) MCP server:
-
-    https://<your address>/mcp
-
-`<your address>` is the name of your Besfort server, like `besfort.example.com`. The page "AI clients" in
-Besfort shows the whole line. It is not the address of a firewall or another device: only the relay needs those.
-
-For Claude Code, type this in a terminal on your own computer:
+The page "AI clients" in Besfort shows these lines with your address filled in. For Claude Code, run
+the two commands in a terminal on your own computer, one after the other:
 
 ```sh
 claude mcp add --transport http besfort https://<your address>/mcp
@@ -15,7 +9,14 @@ claude mcp login besfort
 ```
 
 Your browser opens. Sign in with your normal account, check which client asks, give the
-connection a name and choose Allow.
+connection a name and choose Allow. The terminal then says `Authenticated with "besfort"`.
+
+Any other client gets this address as a remote (HTTP) MCP server:
+
+    https://<your address>/mcp
+
+`<your address>` is the name of your Besfort server, like `besfort.example.com`. It is not the address of a
+firewall or another device: only the relay needs those.
 
 The client then finds the tools of your organization's [relay](setup.md#5-connect-a-relay), and can
 ask your devices. Without a connected relay it finds no tools.

@@ -1,6 +1,7 @@
 package views
 
-templ Home(p Page, u User) {
+// Home shows the next step connectClient once a relay is there and no AI client yet.
+templ Home(p Page, u User, connectClient bool) {
 	@layout(p, &u) {
 		<div class="flex flex-wrap items-end justify-between gap-4">
 			<div>
@@ -13,6 +14,13 @@ templ Home(p Page, u User) {
 			<section class="mt-8 rounded-2xl border border-line bg-white p-6">
 				<h2 class="font-display text-lg font-semibold">There is no admin yet</h2>
 				<p class="mt-2 max-w-2xl text-sm text-mute">You signed in as a guest of another organization, and guests don't become the admin by signing in. Ask somebody who belongs to that organization to sign in. The first one becomes the admin, and can make you one too.</p>
+			</section>
+		}
+		if connectClient {
+			<section class="mt-8 -mb-3 rounded-2xl border border-line bg-white p-6">
+				<h2 class="font-display text-lg font-semibold">Next step: connect an AI client</h2>
+				<p class="mt-2 max-w-2xl text-sm text-mute">Your relay is connected. Now let Claude Code or another AI assistant in, and ask it about your devices.</p>
+				<a href="/clients" class="mt-4 inline-block rounded-xl border border-ink px-4 py-2 text-sm font-medium hover:bg-ink hover:text-white">Connect an AI client</a>
 			</section>
 		}
 		<section class="mt-8 rounded-2xl border border-line bg-white p-6">
