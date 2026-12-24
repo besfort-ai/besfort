@@ -1,12 +1,12 @@
 # Besfort
 
-**The server for your team. You host it, people ask their AI assistant about your IT, and you stay in control.**
+**The server for your team. You host it, people ask their AI assistant about your IT infrastructure, and you stay in control.**
 
 Besfort knows who is asking, lets the assistant read, refuses everything else, and writes it down.
 
 ![Claude Code asks to come in, and a person allows it. The audit trail lists three calls that were allowed. A call that wanted to change a rule is refused. Then the person pauses all AI access with one button.](docs/tour.gif)
 
-<sub>The real app with a simulated FortiGate. The people are made up.</sub>
+<sub>The real app with a simulated device. The people are made up.</sub>
 
 ## Where each part runs
 
@@ -53,9 +53,9 @@ server can ask and read. They can't change your devices through it, and the keys
 
 ## What works today
 
-This is an early version. It supports **FortiGate**, made for FortiOS 7.4 and tested on 7.4.14.
-Other versions are untested. It was tried with Claude Code and a real FortiGate.
-[Which other AI clients can connect](docs/ai-clients.md).
+This is an early version. It can read what your relay can read:
+[which devices that is today](https://github.com/besfort-ai/relay#what-works-today).
+It was tried with Claude Code. [Which other AI clients can connect](docs/ai-clients.md).
 
 ## Try it
 
@@ -88,6 +88,5 @@ MIT, see [LICENSE](LICENSE). Paid features in [`cx/`](cx/README.md) are under th
 The [Besfort name and logo](TRADEMARKS.md) are not included.
 [Contributing](CONTRIBUTING.md), [security reports](SECURITY.md), [third-party licences](THIRD_PARTY_NOTICES).
 
-Microsoft and Entra are trademarks of Microsoft. FortiGate is a trademark of Fortinet, Inc.
-Google is a trademark of Google LLC.
-This project is not affiliated with or endorsed by any of them.
+Microsoft and Entra are trademarks of Microsoft. Google is a trademark of Google LLC.
+Other product names belong to their owners. This project is not affiliated with or endorsed by any of them.
