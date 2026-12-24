@@ -252,8 +252,10 @@ Do this before every update, and as often as you need: a restore loses everythin
 
 **On a new server:**
 
-1. If the old server still runs, [make a new backup](#back-up) there and fetch it. Then stop it with
-   `docker compose down` in its folder `besfort/deploy`. That keeps its data.
+1. If the old server still runs, run `docker compose stop web app` there, in the folder `besfort/deploy`. Nobody can
+   use Besfort from now on, so the backup holds everything, also the newest sign-ins of the AI clients. Then
+   [make a new backup](#back-up) and fetch it. While the app is stopped, this counts the records:
+   `docker compose run --rm --no-deps app audit verify`. At the end run `docker compose down`. That keeps the data there.
 2. Point the DNS record to the new server.
 3. On the new server, get everything from "What you need" and clone Besfort as in step 2. Put your copy of `.env`,
    the backup and its checksum into the folder `besfort/deploy`, and run `./setup.sh`. It keeps the settings in `.env`.
@@ -309,9 +311,9 @@ Everything is as it was at the time of the backup. People and AI clients that so
 back, roles are the old ones, and whoever was signed in then still is, for up to 8 hours after they signed in.
 Look through the pages "Users" and "AI clients" and remove what should not have access.
 
-An AI client that was used after the backup usually has to sign in again, in Claude Code with
-`claude mcp login besfort`. The backup does not know its newest token. Its old line stays on the page "AI clients"
-until you remove it, or for 30 days at most.
+After a move with step 1 above, AI clients can go on without a new sign-in. Otherwise one that was used after the backup
+usually has to sign in again, in Claude Code with `claude mcp login besfort`. The backup does not know its newest
+token. Its old line stays on the page "AI clients" until you remove it, or for 30 days at most.
 
 ## Update
 
@@ -496,7 +498,9 @@ client secret. Installing Docker and starting Besfort took about 5 minutes. What
 On 24 December 2026 these were tried in two separate Docker environments on one computer, with a made-up
 organization, the simulated sign-in for tests and a made-up certificate: a restore on another server with the same
 address, an update from the first version with this guide, going back to it and updating again, and a restore with
-broken backup files.
+broken backup files. In one Docker environment, Besfort moved to a new folder without data, with steps 1, 3 and 4
+of the restore, again with a made-up organization, sign-in and certificate. The relay kept running and connected again.
+A script stood in for two AI clients, and its questions went on without a new sign-in.
 
 **ARM, only in a simulator:** the tests of the app and its database ran with the app built for 64-bit ARM,
 except one: a question that goes through the app and the real relay to a firewall. A script also opened some
