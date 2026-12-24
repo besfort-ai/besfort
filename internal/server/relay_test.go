@@ -21,10 +21,13 @@ import (
 
 	"github.com/besfort-ai/besfort/internal/config"
 	"github.com/besfort-ai/besfort/internal/gateway"
+	"github.com/besfort-ai/besfort/internal/oauth"
 	"github.com/besfort-ai/besfort/internal/people"
 	"github.com/besfort-ai/besfort/internal/relays"
 	"github.com/besfort-ai/besfort/internal/store"
 )
+
+const publicAddress = "https://besfort.example.com"
 
 // startRelays runs p's server with relays, at the same address every time. stop ends it.
 func (p *portal) startRelays(t *testing.T) (hub *relays.Hub, stop func()) {
@@ -47,7 +50,14 @@ func (p *portal) startRelays(t *testing.T) (hub *relays.Hub, stop func()) {
 	if p.srv, err = New(config.Config{Stage: config.StageLocal, PublicURL: public, DevSignIn: true}, p.st, p.trail, log, "test"); err != nil {
 		t.Fatal(err)
 	}
-	ts := httptest.NewUnstartedServer(p.srv.WithRelays(hub).WithAIAccess(gateway.New(hub, p.trail, p.st, log, "test")).WithPeople(people.New(p.st, p.trail.Log)).Handler())
+	// AI clients get the address from the settings, which isn't the one the tests ask.
+	settings, _ := url.Parse(publicAddress)
+	clients, err := oauth.New(ctx, settings, p.st, log, func(string, string) bool { return true }, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.srv.WithRelays(hub).WithAIAccess(gateway.New(hub, p.trail, p.st, log, "test")).WithPeople(people.New(p.st, p.trail.Log)).ConnectClients(clients)
+	ts := httptest.NewUnstartedServer(p.srv.Handler())
 	_ = ts.Listener.Close()
 	ts.Listener = ln
 	ts.Start()
@@ -315,4 +325,43 @@ func TestOnlyAnAdminConnectsARelay(t *testing.T) {
 			t.Errorf("%s without a sign-in: %d %s", path, r.StatusCode, to)
 		}
 	}
+}
+
+func TestTheNextStepIsAnAIClient(t *testing.T) {
+	const step = ">Connect an AI client</a>"
+	p := newPortal(t)
+	p.startRelays(t)
+	bob := p.viewer(t)
+	wants := func(when string, admin, viewer bool) {
+		t.Helper()
+		for u, want := range map[*store.User]bool{&p.alice: admin, &bob: viewer} {
+			if status, page := p.get(t, u, "/"); status != http.StatusOK || strings.Contains(page, step) != want {
+				t.Errorf("%s, the start page of the %s: %d, offers an AI client: %v, want %v", when, u.Role, status, !want, want)
+			}
+		}
+	}
+	wants("without a relay", false, false)
+	p.relay(t, p.code(t, p.alice), "office")
+	p.shows(t, p.alice, connected)
+	wants("with a relay", true, true)
+
+	_, page := p.get(t, &bob, "/clients")
+	for id, want := range map[string]string{
+		"claude-add":   "claude mcp add --transport http besfort " + publicAddress + "/mcp",
+		"claude-login": "claude mcp login besfort",
+	} {
+		m := regexp.MustCompile(`<code id="` + id + `"[^>]*>(.*?)</code>`).FindStringSubmatch(page)
+		if m == nil || html.UnescapeString(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(m[1], "")) != want {
+			t.Errorf("the page shows %q, want %q", m, want)
+		}
+	}
+
+	const laptop = "6f1c2a53-3c1e-4c53-9f5e-0d8a1f0b7a11"
+	// A viewer sees only their own clients, an admin those of everybody.
+	p.past(t, bob, `INSERT INTO ai_connections (id, tenant_id, user_id, name, client_id, client_name, resource, connected_at)
+		VALUES ('`+laptop+`', '`+bob.TenantID+`', '`+p.alice.ID+`', 'laptop', 'c', 'C', '`+publicAddress+`/mcp', now());
+		INSERT INTO ai_tokens (token_hash, tenant_id, connection_id, kind, request, expires_at) VALUES ('x', '`+bob.TenantID+`', '`+laptop+`', 'access', '{}', now() + interval '1 hour')`)
+	wants("with a client of the admin", false, true)
+	p.past(t, bob, `DELETE FROM ai_connections; UPDATE relays SET last_seen_at = now() - interval '2 minutes'`)
+	wants("with a relay that is not connected", false, false)
 }

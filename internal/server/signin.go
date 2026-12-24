@@ -123,8 +123,24 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	if u == nil {
 		return
 	}
+	connectClient := false
+	if s.relays != nil && s.oauth != nil {
+		st, err := s.relays.Status(r.Context(), u.TenantID)
+		if err != nil {
+			s.relayFailed(w, r, err)
+			return
+		}
+		if st.Relay != nil && st.Relay.Connected {
+			list, err := s.oauth.Connections(r.Context(), *u)
+			if err != nil {
+				s.clientsFailed(w, r, err)
+				return
+			}
+			connectClient = len(list) == 0
+		}
+	}
 	if p, ok := s.userPage(w, r, u, "Home", "home"); ok {
-		s.render(w, r, http.StatusOK, views.Home(p, viewUser(*u)))
+		s.render(w, r, http.StatusOK, views.Home(p, viewUser(*u), connectClient))
 	}
 }
 
