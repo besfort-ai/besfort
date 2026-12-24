@@ -136,7 +136,7 @@ func Connect(p Page, u User, c Client) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "\" maxlength=\"60\" autocomplete=\"off\" aria-describedby=\"name-help\" class=\"mt-1 w-full rounded-lg border border-line px-3 py-2 focus:border-ink focus:outline-none\"></label><p id=\"name-help\" class=\"mt-1 text-xs text-mute\">So that you recognize it later, for example \"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "\" maxlength=\"60\" autocomplete=\"off\" aria-describedby=\"name-help\" class=\"mt-1 w-full rounded-lg border border-line px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line\"></label><p id=\"name-help\" class=\"mt-1 text-xs text-mute\">So that you recognize it later, for example \"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

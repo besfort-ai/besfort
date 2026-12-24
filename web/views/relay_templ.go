@@ -123,7 +123,7 @@ func Relay(p Page, u User, v RelayStatus) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "</code></pre><button type=\"button\" data-copy=\"connect-line\" hidden class=\"mt-3 rounded-xl border border-ink px-4 py-2 text-sm font-medium hover:bg-ink hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line\">Copy</button><p class=\"mt-3 text-sm text-mute\">The code in it works once, until ")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "</code></pre><button type=\"button\" data-copy=\"connect-line\" aria-describedby=\"connect-line\" hidden class=\"mt-3 rounded-xl border border-ink px-4 py-2 text-sm font-medium hover:bg-ink hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line\">Copy</button><p class=\"mt-3 text-sm text-mute\">The code in it works once, until ")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
