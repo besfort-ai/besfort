@@ -127,6 +127,7 @@ Never delete the volume `besfort-server_database`: it holds everything.
 
 | You see | What to do |
 |---|---|
+| `./update.sh` stops | It says why. Correct that and run it again: it goes on from there. If the new version did not start, it also says how to go back, and `./healthy.sh` says what runs now |
 | `docker compose up` ends with an error about `BESFORT_DB_APP_PASSWORD` | Run `./setup.sh`. It adds what the new version needs. Then start again |
 | `a newer version of Besfort has already changed this database` in the log of `migrate` | You started an older version. Go back to the newer one, or [restore the backup](setup.md#restore) from before the update |
 | `git pull` ends with "Please move or remove them before you merge" or "Please commit your changes or stash them before you merge", after an update that ran out of space | [Make space](#the-disk-is-full). Git lists the files that are in the way: if one of them is your own, or you changed it, keep a copy first. Then run `git fetch && git reset --hard origin/main`, which writes over them, and go on with `./setup.sh` as in the [guide](setup.md#update). `.env` and your backups stay |

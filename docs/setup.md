@@ -311,13 +311,26 @@ until you remove it, or for 30 days at most.
 
 ## Update
 
-[Make a backup](#back-up) first. Then write down the version you have now, in case you want to go back:
+In the folder `besfort/deploy`, with `--address-is-right` behind it if you needed that in step 2:
 
 ```sh
-git log -1 --format='%h from %cs'
+./update.sh
 ```
 
-In the folder `besfort/deploy`, with `--address-is-right` behind `./setup.sh` if you needed it in step 2:
+It shows which version you have and what is new, and asks once. After your "yes" it makes
+[a backup](#back-up), builds the new version, starts it and [checks the server](#is-all-well).
+Before that it changes nothing that runs. It also checks the settings first, like `./setup.sh`. If something
+is in the way, it stops and says what to do. At the end it says how to go back, so keep that line.
+
+This takes a few minutes. Besfort stays there while the new version is built, and is away for some seconds at
+the end. Everything is still there, and nobody has to sign in again.
+
+The backup stays in this folder. Copy it to another computer. `setup.sh` adds a setting that the new version
+needs. If it says so, keep a new copy of `.env`.
+
+**Is there no `update.sh` in the folder?** Then your version is older than the script. Update once by hand.
+[Make a backup](#back-up) first and write down the version you have, `git log -1 --format='%h from %cs'`
+shows it. Then, with `--address-is-right` behind `./setup.sh` if you needed that in step 2:
 
 ```sh
 git pull &&
@@ -326,16 +339,13 @@ git pull &&
   docker compose restart web # it reads its settings only at the start
 ```
 
-This takes a few minutes. Besfort stays there while the new version is built, and is away for some seconds at
-the end. You should see `ready` at `/readyz`. Everything is still there, and nobody has to sign in again. The
-role that was called "Owner" is now "Admin".
-
-`setup.sh` adds a setting that the new version needs. If it says so, keep a new copy of `.env`.
+You should see `ready` at `/readyz`. The role that was called "Owner" is now "Admin".
 
 Each update leaves files of the build behind. When the disk gets full, `docker builder prune` deletes them.
 
-**To go back**, run `git checkout` with the version you wrote down, and restore the backup from before the
-update as the guide of that version says. Before the next update, run `git switch main`. A newer version can
+**To go back**, do what `./update.sh` says behind "To go back". After an update by hand, run `git checkout` with the
+version from before, and restore the backup from before the update as the guide of that version says. What
+happened after the backup is lost then. Before the next update, run `git switch main`. A newer version can
 change the database, and an older one then does not start: `docker compose up` ends with an error, no page
 opens, and `docker compose logs migrate` says why. **Never start a version from before 24 December 2026 with
 a newer database.** It does not notice, and it can let people in again who were removed.

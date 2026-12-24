@@ -82,8 +82,8 @@ func onlyLooks(t *testing.T, line string) {
 			t.Errorf("it runs docker %s", args)
 		}
 	case "git":
-		if args == "rev-parse HEAD" {
-			return // reads one small file
+		if args == "rev-parse HEAD" || args == "rev-parse --git-path besfort-update" {
+			return // reads one small file, or none
 		}
 		if args != "ls-remote origin refs/heads/main" {
 			t.Errorf("it runs git %s", args)
@@ -165,6 +165,8 @@ func TestHealthySaysWhatIsWrong(t *testing.T) {
 		"no relay yet":                  {more: map[string]string{"docker": `case "$*" in *"FROM relays"*) echo "0|0"; exit;; esac`}, want: "No relay is set up yet", fine: true},
 		"no way to Microsoft":           {more: map[string]string{"curl": `case "$*" in *microsoftonline*) exit 28;; esac`}, want: "Microsoft does not answer from this server"},
 		"an older app runs":             {more: docker(`*" version"`, "echo 0123456789ab"), want: "Version 0123456789ab runs, but the files in this folder are abc1234def56"},
+		"an update that stopped":        {more: map[string]string{"git": `case "$*" in *besfort-update) echo besfort-update; exit;; esac`}, change: func(s *server) { s.write(t, "besfort-update", "") }, want: "the last update did not come to its end"},
+		"back on purpose after a stop":  {more: map[string]string{"git": `case "$*" in *besfort-update) echo besfort-update; exit;; ls-remote*) echo "def5678 refs/heads/main"; exit;; esac`}, change: func(s *server) { s.write(t, "besfort-update", "abc1234def567890\ndef5678\n\n") }, want: "There is a newer one", fine: true},
 		"an app without a version":      {more: docker(`*" version"`, "echo dev"), want: "The app does not know its version"},
 		"an app that does not answer":   {more: docker(`*"server version"`, "exit 1"), want: "The app does not say which version it is"},
 		"a folder of another account":   {more: map[string]string{"git": "exit 128"}, want: "Git can't read which version is in this folder"},
