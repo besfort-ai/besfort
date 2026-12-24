@@ -43,13 +43,16 @@ elif [ -z "$runs" ]; then
 elif [ "$runs" = dev ]; then
   wrong "The app does not know its version, so it can be older than the files in this folder. \"docker compose up -d --build\" builds it again."
 elif [ "${files#"$runs"}" = "$files" ]; then
-  wrong "Version $runs runs, but the files in this folder are ${files:0:12}. An update probably stopped before its end. Do it again, see \"Update\" in the guide."
+  wrong "Version $runs runs, but the files in this folder are ${files:0:12}. An update probably stopped before its end. ./update.sh goes on with it."
+elif from=$(head -n 1 "$(git rev-parse --git-path besfort-update 2>/dev/null)" 2>/dev/null) && [ "$from" != "$files" ]; then
+  # When the version from before runs again, somebody went back on purpose.
+  wrong "Version $runs runs, but the last update did not come to its end. ./update.sh goes on with it."
 elif [ -z "$newest" ]; then
   wrong "Version $runs runs. GitHub did not say whether there is a newer one."
 elif [ "$newest" = "$files" ]; then
   good "Version $runs runs. It is the newest."
 else
-  good "Version $runs runs. There is a newer one, see \"Update\" in the guide."
+  good "Version $runs runs. There is a newer one: ./update.sh shows what is new."
 fi
 
 up=yes

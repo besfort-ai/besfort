@@ -1,0 +1,218 @@
+#!/usr/bin/env bash
+# Updates Besfort on your own server. It says what is new and asks once. Then it makes a backup, builds and
+# starts the new version, and checks it. Before you say yes, it changes nothing that runs.
+set -uo pipefail
+
+stop() { echo "$1" >&2; exit 1; }
+within() { timeout -k 5 "$@"; }
+# How much space there is, in GB. Empty when nobody can say.
+free() { awk 'NR == 2 && $4 ~ /^[0-9]+$/ {print int($4 / 1048576)}'; }
+runs() { within 20 docker compose exec -T app /besfort-server version </dev/null 2>/dev/null; }
+# The number of the last change of the database, as the database says it, and as a version has it.
+database() {
+  within 20 docker compose exec -T db psql -U postgres -d besfort -Atc "SELECT max(version_id) FROM goose_db_version" </dev/null 2>/dev/null | grep -xE '[0-9]+'
+}
+last_change() { git ls-tree --full-tree --name-only "$1:migrations" | sed -n 's/^0*\([0-9][0-9]*\).*\.sql$/\1/p' | sort -n | tail -n 1; }
+# Whether the database with the number $1 is still one that the version $2 knows.
+knows() { [ -n "$1" ] && [ "$1" -le "$(last_change "$2")" ] 2>/dev/null; }
+# What this server itself answers, so without looking at the certificate and without a proxy.
+ready() { [ "$(curl -sk --noproxy '*' --max-time 5 --resolve "$address:443:127.0.0.1" "https://$address/readyz" 2>/dev/null)" = ready ]; }
+
+make_backup() {
+  backup=besfort-$(date +%F-%H%M).dump
+  [ ! -e "$backup" ] || backup=besfort-$(date +%F-%H%M%S).dump
+  # When this ends in the middle, half a backup must not look like a good one.
+  local part=unfinished-besfort.dump
+  rm -f "$part"
+  if (umask 077; docker compose exec -T db pg_dump -U postgres -Fc besfort </dev/null >"$part") &&
+    docker compose exec -T db pg_restore -f /dev/null <"$part" &&
+    mv "$part" "$backup" && sha256sum "$backup" >"$backup.sha256"; then
+    echo "The backup $PWD/$backup is ready."
+    return
+  fi
+  rm -f "$part" "$backup" "$backup.sha256"
+  stop "There is no backup, so nothing was changed. The line above says why."
+}
+
+# An update that has begun leaves a note until it is done: the version from before, the one it goes to, and
+# the backup that fits the one from before. Without it, a second try could name a version that never worked.
+read_note() {
+  note_from="" note_to="" note_backup=""
+  [ -r "$note" ] || return
+  { read -r note_from; read -r note_to; read -r note_backup; } <"$note"
+}
+write_note() { printf '%s\n' "$1" "$2" "$3" >"$note.new" && mv "$note.new" "$note"; }
+
+# Which version answers, and whether it works. Only one that is ready counts as one that works. One that
+# merely runs can be a failed update.
+look() {
+  now=$(runs) works=""
+  if [[ $now =~ ^[0-9a-f]{12}$ ]] && { ready || { sleep 3 && ready; }; }; then
+    works=$(git rev-parse -q --verify "$now^{commit}" 2>/dev/null)
+  fi
+  read_note
+  # Another version works by now, so what the note says is over. That is also so when the version it goes to
+  # got ready later, unless that one is still the newest: then its update only has to be finished.
+  if [ -n "$works" ] && [ "$works" != "$note_from" ] && { [ "$works" != "$note_to" ] || [ "$works" != "$new" ]; }; then
+    rm -f "$note"
+    read_note
+  fi
+}
+
+is_newest() {
+  [ ! -e "$note" ] && [ -n "$now" ] && [ "${new#"$now"}" != "$new" ] || return
+  echo "You have the newest version, $now."
+  exit 0
+}
+
+# Bash reads all of this before it starts, so it does not matter that the update replaces this file.
+main() {
+  cd "$(dirname "$0")" || exit 2
+  case "$*" in
+    "" | --address-is-right) ;;
+    *)
+      echo "Usage: ./update.sh [--address-is-right]" >&2
+      echo "  --address-is-right  if you need it for ./setup.sh too" >&2
+      exit 2
+      ;;
+  esac
+  [ -r .env ] || stop "There is no $PWD/.env that this account can read. Run this as the account that set Besfort up."
+  git rev-parse HEAD >/dev/null || stop "Git can't read this folder. The line above says why."
+  [ "$(git symbolic-ref -q --short HEAD)" = main ] ||
+    stop "This folder is not on the newest line of Besfort, for example because you went back to an older version. \"git switch main\" returns to it. Then run ./update.sh again."
+  local note note_from note_to note_backup
+  note=$(git rev-parse --git-path besfort-update)
+  command -v flock >/dev/null || stop "The program \"flock\" is missing. It is part of the package util-linux."
+  exec 9>"$note.lock" || stop "This account can't write to $note.lock. It belongs to \"$(stat -c %U "$note.lock" 2>/dev/null || stat -c %U .)\". Run this as the account that set Besfort up."
+  flock -n 9 || stop "Another ./update.sh is open for this folder, maybe in another window. Nothing was changed."
+  local changed says
+  changed=$(git status --short --untracked-files=no) || stop "Git can't read this folder. The line above says why."
+  [ -z "$changed" ] || stop "Somebody changed files of Besfort here, and an update would stop at them:
+$changed
+\"git diff HEAD\" shows the changes. Keep a copy of what you need, take them back with \"git checkout HEAD -- <file>\" (a new one with \"git rm --cached <file>\"), and run ./update.sh again."
+  says=$(within 60 git fetch -q origin main </dev/null 2>&1) || stop "${says:-There was no answer for 60 seconds.}
+The new version could not be fetched from GitHub, so nothing was changed."
+
+  local old new now works address
+  old=$(git rev-parse HEAD) new=$(git rev-parse origin/main)
+  address=$(sed -n "s/^BESFORT_ADDRESS=[\"']\{0,1\}\([^\"' ]*\).*/\1/p" .env | tail -n 1)
+  git merge-base --is-ancestor "$old" "$new" ||
+    stop "This folder has changes of its own that GitHub does not have, so there is no simple update. \"git log origin/main..\" shows them."
+  look
+  is_newest
+  # The settings come first, because without them Docker answers nothing. The new files get the same check later.
+  says=$(./setup.sh "$@" </dev/null 2>&1) || stop "$says
+Nothing was changed. The lines above are from ./setup.sh. When they are settled, run ./update.sh$([ $# -gt 0 ] || echo ", or ./update.sh --address-is-right if they ask for that")."
+  sed -n '/^Added /p' <<<"$says"
+  if [ -z "$now" ]; then
+    look
+    is_newest
+  fi
+  [ -n "$(database)" ] ||
+    stop "The database did not answer, so there can be no backup, and nothing was changed. ./healthy.sh says more."
+
+  # The version from before is the last one that worked. The note keeps it, also when it is not known.
+  local from=$note_from
+  if [ -e "$note" ]; then
+    echo "The last update did not come to its end. This one goes on with it."
+  else
+    from=$works
+  fi
+  local since=${from:-$old} n
+  if [ -n "$from" ]; then
+    echo "The version from before is ${from:0:12} from $(git log -1 --format=%cs "$from"). The newest is ${new:0:12} from $(git log -1 --format=%cs "$new")."
+  else
+    echo "The app does not name a version that works, so only you know which one worked last. The files here are ${old:0:12} from $(git log -1 --format=%cs "$old"). The newest is ${new:0:12} from $(git log -1 --format=%cs "$new")."
+  fi
+  n=$(git rev-list --count "$since..$new")
+  if [ "$n" -gt 0 ]; then
+    echo "What is new ($n):"
+    git log --format='  - %s' -n 40 "$since..$new" | LC_ALL=C tr -d '\000-\010\013-\037\177'
+    [ "$n" -le 40 ] || echo "  and $((n - 40)) more, see \"git log ${since:0:12}..origin/main\""
+  fi
+  if ! git diff --quiet "$since" "$new" -- ../migrations; then
+    echo "It changes the database. So you can go back only together with the backup, and lose what happened after it."
+  fi
+  local space
+  for space in "$(df -Pk . | free)" "$(within 20 docker compose exec -T db df -Pk /var/lib/postgresql </dev/null 2>/dev/null | free)"; do
+    [ -z "$space" ] || [ "$space" -ge 3 ] ||
+      stop "Only $space GB of disk space are free, and an update needs 3. Nothing was changed. The guide says how to make space: ../docs/problems.md"
+  done
+  echo "Besfort is away for some seconds at the end. Nobody has to sign in again."
+  local answer=
+  read -rp "Make a backup and update now? (yes/no) " answer
+  case $answer in
+    y | Y | yes | Yes | YES) ;;
+    *) stop "Nothing that runs was changed." ;;
+  esac
+
+  # A backup fits the version from before only while the database is still as that version made it.
+  local is backup fits=$note_backup
+  is=$(database)
+  [ -n "$is" ] || stop "The database did not answer any more, so there is no backup, and nothing was changed. ./healthy.sh says more."
+  make_backup
+  if [ -n "$from" ] && knows "$is" "$from"; then
+    fits=$backup
+  fi
+  local again="Correct it and run ./update.sh again."
+  write_note "$from" "$new" "$fits" || stop "Nothing was changed, because this folder can't be written to. The line above says why."
+  git merge -q --ff-only "$new" || stop "The new files could not be put here, so what ran before still runs. The line above says why. $again"
+  ./setup.sh "$@" | sed '/^Everything is ready/d' || stop "What ran before still runs. $again"
+  echo "Building the new version. This takes a few minutes."
+  docker compose up -d --build || stop "The new version did not start. ./healthy.sh says what runs now. $again
+$(back "$from" "$fits" "$backup" "$is")"
+  docker compose restart web || stop "The new version runs, but the web server did not start again. $again"
+
+  local i
+  for i in $(seq 45); do
+    ! ready || break
+    [ "$i" -lt 45 ] || stop "The new version was started, but it is not ready yet. ./healthy.sh says more. If it does not come, run ./update.sh again.
+$(back "$from" "$fits" "$backup" "$is")"
+    sleep 2
+  done
+  now=$(runs)
+  [ -n "$now" ] && [ "${new#"$now"}" != "$new" ] || stop "Besfort answers, but not with the new version. ./healthy.sh says more. $again"
+  rm -f "$note"
+  echo
+  echo "The update to $now is done."
+  back "$from" "$fits" "$backup" "$is"
+  echo
+  ./healthy.sh || echo "The update itself worked. What stands behind \"look at\" needs you."
+}
+
+# How to go back to the version $1. The backup $2 fits it, $3 is the one made just now, and $4 is the number
+# of the last change that the database had then.
+back() {
+  if [ -z "$1" ]; then
+    echo "Only you know which version worked before, so only you know where to go back to. The backup from before this update is $3."
+    return
+  fi
+  local is file go="git checkout ${1:0:12}" readable=
+  is=$(database)
+  # Docker reads these as another account, and Git gives them the rights that this account likes.
+  for file in Caddyfile database.sh; do
+    ! git cat-file -e "$1:./$file" 2>/dev/null || readable+=" $file"
+  done
+  go+="${readable:+ && chmod a+r$readable}"
+  local start="docker compose up -d --build && docker compose restart web"
+  # Changes only get more. So one that was too many before the update is too many now, also for a database
+  # that is silent. Otherwise a silent one cannot have more than the newest version has.
+  [ -n "$is" ] || knows "$4" "$1" || is=$4
+  if knows "${is:-$(last_change HEAD)}" "$1"; then
+    echo "To go back: \"$go && $start\". The database fits both versions, so nothing is lost."
+  elif [ -z "$is" ]; then
+    echo "The database does not answer right now, so nobody can say whether it was changed. ./healthy.sh says more. When it answers, this shows its last change:"
+    echo "  docker compose exec -T db psql -U postgres -d besfort -Atc \"SELECT max(version_id) FROM goose_db_version\""
+    echo "Up to $(last_change "$1"), go back with: \"$go && $start\". Nothing is lost then."
+    echo "Above that, \"$go\" and restore ${2:-a backup from before the change} as in the guide of that version, ../docs/setup.md, \"Restore\". What happened after that backup is lost then."
+  elif [ -n "$2" ]; then
+    echo "To go back: \"$go\", then restore $2 as in the guide of that version, ../docs/setup.md, \"Restore\". What happened after that backup is lost then."
+    [ -e "$2" ] || echo "$2 is not in this folder any more, so you need your own copy of it."
+    [ "$2" = "$3" ] || echo "The backup from today, $3, has the database as it was just before this update. It is too new for ${1:0:12}."
+  else
+    echo "To go back to ${1:0:12} you need a backup from before the database was changed. The one from today, $3, is too new for that version."
+  fi
+}
+
+main "$@"
+exit
