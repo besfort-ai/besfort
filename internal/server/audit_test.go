@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/besfort-ai/relay/pkg/link"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/besfort-ai/besfort/internal/audit"
@@ -651,6 +652,85 @@ func TestAuditIsFastWithManyRecords(t *testing.T) {
 				say = t.Errorf
 			}
 			say("TOO SLOW: %s took %s, the limit is %s", path, best, limit)
+		}
+	}
+}
+
+func TestARefusedCallLeadsToTheNextStep(t *testing.T) {
+	p := newPortal(t)
+	p.startRelays(t)
+	bob := p.viewer(t)
+	const box = `<section id="next"`
+	page := func(c audit.Call) (list, record string) {
+		t.Helper()
+		c.UserID, c.User = p.alice.ID, "Alice"
+		r := p.add(t, p.alice, c)
+		_, list = p.get(t, &bob, "/audit")
+		_, row, _ := strings.Cut(list, fmt.Sprintf(`id="call-%d"`, r.Seq))
+		row, _, _ = strings.Cut(row, "</tr>")
+		_, record = p.get(t, &bob, fmt.Sprintf("/audit/%d", r.Seq))
+		return html.UnescapeString(row), html.UnescapeString(record)
+	}
+	for _, c := range []struct {
+		call         audit.Call
+		row          string
+		record, link string
+	}{
+		{audit.Call{Tool: "a", Decision: audit.Denied, Outcome: audit.Failed, Reason: "all AI access of your organization is paused: an admin can resume it in Besfort"}, ">Access paused<", "An admin can resume it with the button at the top of every page.", ""},
+		{audit.Call{Tool: "a", Decision: audit.Denied, Outcome: audit.Failed, Reason: "too many calls: an admin allows this AI client at most 3 in a minute"}, ">Too many calls<", "an admin can raise it.", `href="/clients"`},
+		{audit.Call{Tool: "a", Outcome: audit.Failed, Reason: "the call took longer than 60 seconds and was stopped"}, ">Failed: took too long<", "Ask for less at once", `href="/devices"`},
+		{audit.Call{Tool: "a", Outcome: audit.Canceled, Reason: "the AI client stopped the call"}, ">Stopped: by the AI client<", "Often nothing is wrong", ""},
+		{audit.Call{Tool: "a", Decision: audit.Denied, Outcome: audit.Canceled, Reason: "the AI client stopped the call"}, ">Stopped: by the AI client<", "Often nothing is wrong", ""},
+		{audit.Call{Tool: "a", Outcome: audit.Failed, Reason: link.ErrBusy.Error()}, ">Failed: relay is busy<", "Ask again in a moment.", ""},
+		{audit.Call{Tool: "a", Outcome: audit.Failed, Reason: "of a later version"}, ">Failed<", "", ""},
+		{audit.Call{Tool: "a", Outcome: audit.Canceled}, ">Stopped<", "", ""},
+		{audit.Call{Tool: "a", Reason: "the AI client stopped the call"}, "", "", ""}, // it worked, so there is nothing to do
+	} {
+		row, record := page(c.call)
+		if c.row == "" {
+			if strings.Contains(row, "Failed") || strings.Contains(row, "Stopped") || strings.Contains(row, "By the AI client") {
+				t.Errorf("a call that worked: %s", row)
+			}
+		} else if !strings.Contains(row, c.row) {
+			t.Errorf("%q: the list lacks %q: %s", c.call.Reason, c.row, row)
+		}
+		main := record[strings.Index(record, "<main"):]
+		if strings.Contains(main, box) != (c.record != "") || c.record != "" && !strings.Contains(main, c.row) || !strings.Contains(main, c.record) || !strings.Contains(main, c.link) {
+			t.Errorf("%q: the record does not say %q with %q: %s", c.call.Reason, c.record, c.link, main)
+		}
+	}
+
+	// After an error from the relay, the page says how the device is now.
+	id, key, err := link.Enroll(t.Context(), p.url, link.Network{}, p.code(t, p.alice), "office")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &link.Relay{Server: p.url, ID: id, Key: key, Version: "v1", Run: func(context.Context, link.Call) link.Result { return link.Result{} },
+		Devices: func(context.Context) []link.Device {
+			return []link.Device{{Name: "fw", Type: "FortiGate", Reachable: true, Since: time.Now()}, {Name: "away", Type: "FortiGate", Problem: "<b>no</b> answer", Since: time.Now()}, {Name: "old", Type: "FortiGate", Since: time.Now()}}
+		}}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go func() { _ = r.Connect(ctx) }()
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		if _, page := p.get(t, &p.alice, "/devices"); strings.Contains(page, ">fw") {
+			break
+		}
+	}
+	const failed = "the relay answered with an error, and whoever made the call got its text."
+	for device, want := range map[string]string{"fw": "the relay can read fw. Asking again may be enough.", "away": "the relay can't read away: &lt;b&gt;no&lt;/b&gt; answer", "old": "the relay can't read old.<", "gone": "", "": ""} {
+		rec := p.add(t, p.alice, audit.Call{UserID: p.alice.ID, Tool: "a", Device: device, Outcome: audit.Failed, Reason: failed})
+		_, page := p.get(t, &bob, fmt.Sprintf("/audit/%d", rec.Seq))
+		page = strings.ReplaceAll(page, "&#39;", "'")
+		if !strings.Contains(page, want) || strings.Contains(page, "At the moment") != (want != "") {
+			t.Errorf("the device %q: want %q in %s", device, want, page[strings.Index(page, "<main"):])
+		}
+	}
+	for _, c := range []audit.Call{{Outcome: audit.OK}, {Outcome: audit.Canceled, Reason: "the AI client stopped the call"}, {Outcome: audit.Failed, Reason: "the answer is larger than 1024 KB: ask for less"},
+		{Outcome: audit.Failed, Reason: "the call took longer than 60 seconds and was stopped"}, {Decision: audit.Denied, Outcome: audit.Failed, Reason: "too many calls: at most 60 in a minute for each person"}} {
+		c.UserID, c.Tool, c.Device = p.alice.ID, "a", "fw"
+		if _, page := p.get(t, &bob, fmt.Sprintf("/audit/%d", p.add(t, p.alice, c).Seq)); strings.Contains(page, "At the moment") {
+			t.Errorf("the device has nothing to do with this: %+v", c)
 		}
 	}
 }

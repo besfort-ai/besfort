@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package gateway
+
+import (
+	"regexp"
+	"strings"
+)
+
+// Next says what somebody can do about a call that was refused, stopped or failed.
+type Next struct {
+	Short string // why, in a few words
+	Text  string // who can do what
+	URL   string // the page of Besfort for it, or ""
+	Label string // of the link
+}
+
+const again = "Ask again in a minute. If it stays like this, whoever runs the server finds the cause in its log."
+
+// nexts belong to the reasons in this package. A record keeps its reason forever, so the words of a
+// reason that is no longer in use stay here.
+var nexts = []struct {
+	reason *regexp.Regexp
+	Next
+}{
+	{regexp.MustCompile(`^all AI access of your organization is paused`), Next{"Access paused", "Nobody can ask anything through Besfort while access is paused. An admin can resume it with the button at the top of every page.", "", ""}},
+	{regexp.MustCompile(`^Besfort cannot `), Next{"Could not check", again, "", ""}},
+	{regexp.MustCompile(`^no relay is connected`), Next{"No relay", "An admin connects a relay. After that the same question works.", "/relay", "Go to the relay"}},
+	{regexp.MustCompile(`^the relay ".*" has no connection to Besfort right now`), Next{"Relay away", "After an update of Besfort or a short break the relay comes back by itself, so ask again in a minute. If it stays away, whoever runs its computer checks that it is on and that the relay runs.", "/relay", "See if it is back"}},
+	// The name of the relay can be cut, with all that comes after it, when it looks like a secret.
+	{regexp.MustCompile(`^the relay "`), Next{"Relay away", "Whoever runs the computer with the relay checks that it is on, that the relay runs, and that it reaches this server.", "/relay", "See if it is back"}},
+	{regexp.MustCompile(`^the connection to the relay ended`), Next{"Relay away", "Ask again in a minute. If the relay stays away, whoever runs its computer checks that it is on and that the relay runs.", "/relay", "See if it is back"}},
+	{regexp.MustCompile(`^the relay was disconnected`), Next{"Relay disconnected", "An admin did this on purpose, and an admin can connect a relay again.", "/relay", "Go to the relay"}},
+	{regexp.MustCompile(`^the relay has no such tool`), Next{"No such tool", "The AI client asked for a tool that the relay does not offer. Restart the AI client, so that it reads the list of tools again. A newer version of the relay may have more tools.", "", ""}},
+	{regexp.MustCompile(`^too many calls: at most .* for each person`), Next{"Too many calls", "Wait a minute and go on. This limit is the same for everybody, and it covers all AI clients of a person together.", "", ""}},
+	{regexp.MustCompile(`^too many calls: an admin allows this AI client`), Next{"Too many calls", "Wait a minute and go on. An admin set this limit for this one AI client, and an admin can raise it.", "/clients", "Go to the AI clients"}},
+	{regexp.MustCompile(`^the call took longer than`), Next{"Took too long", "Ask for less at once, such as one device or one part of the rules. If short questions take this long too, look at the device.", "/devices", "See the devices"}},
+	{regexp.MustCompile(`^the answer is larger than`), Next{"Too large", "Ask for less at once, such as one device or one part of the rules.", "", ""}},
+	{regexp.MustCompile(`^the relay answered with an error`), Next{"Error from the relay", "Whoever asked has the reason in the answer. Often the device was away, or the key of the relay may not read this.", "/devices", "See the devices"}},
+	// What pkg/link of the relay returns from a call.
+	{regexp.MustCompile(`^the relay has too many calls at the same time`), Next{"Relay is busy", "Ask again in a moment. The relay does only some calls at the same time, for everybody together.", "", ""}},
+	{regexp.MustCompile(`^the message is too large`), Next{"Too large", "The question of the AI client was too large to send to the relay. Ask for one thing at a time.", "", ""}},
+	{regexp.MustCompile(`^the call failed on the relay|^something went wrong at the other end`), Next{"Failed on the relay", "Ask again later. If it happens again, whoever runs the computer with the relay finds the cause in the relay's log.", "/relay", "See the relay"}},
+	{regexp.MustCompile(`^not a valid message`), Next{"Not understood", "The AI client sent something that is no question to a tool. Ask again in other words. If it happens again, update the AI client.", "", ""}},
+	{regexp.MustCompile(`^the access of this AI client has ended`), Next{"Access ended", "The person can connect the AI client again.", "/clients", "Go to the AI clients"}},
+	{regexp.MustCompile(`^this person was removed`), Next{"Person removed", "An admin did this on purpose, and an admin can let the person in again.", "", ""}},
+	{regexp.MustCompile(`^this person is no longer signed in`), Next{"Signed out", "The person signs in again and starts the review again.", "", ""}},
+	{regexp.MustCompile(`^the AI client stopped the call`), Next{"By the AI client", "Often nothing is wrong: the person or the AI client did not wait for the answer. If this happens again and again, the device or the connection may be slow.", "", ""}},
+	{regexp.MustCompile(`^the page was closed`), Next{"Page closed", "Often nothing is wrong: the person left the page before the review was done. If the review takes long each time, the device or the connection may be slow.", "", ""}},
+	{regexp.MustCompile(`^\d+ more refused calls? ha(s|ve) no record`), Next{"Many refused calls", "The records of this person from the minute before say why.", "", ""}},
+}
+
+// FromTheRelay reports whether the reason is an error that the relay gave as its answer.
+func FromTheRelay(reason string) bool {
+	return strings.HasPrefix(reason, "the relay answered with an error")
+}
+
+// WhatNext returns what to do about the reason in a record, or nil.
+func WhatNext(reason string) *Next {
+	reason = strings.TrimPrefix(reason, lastOwn)
+	for _, n := range nexts {
+		if n.reason.MatchString(reason) {
+			return &n.Next
+		}
+	}
+	return nil
+}

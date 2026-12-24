@@ -36,6 +36,9 @@ type AuditCall struct {
 	Relay, Device, Tool          string
 	Allowed, Failed              bool
 	Reason, Duration, Args       string
+	Why                          string // the reason in a few words, "" if the call worked
+	Next, NextURL, NextLabel     string // what somebody can do about it
+	Now                          string // how the device is at the moment
 	ResultBytes                  int64
 	ResultSHA256, PrevHash, Hash string
 	Organization                 string
@@ -162,6 +165,25 @@ func (c AuditCall) Outcome() string {
 		return "The call failed"
 	}
 	return "The call worked"
+}
+
+// ended is how a call that did not work ended, and why, in a few words.
+func (c AuditCall) ended() string {
+	how := ""
+	switch {
+	case c.Change != "" || c.Allowed && !c.Failed && !c.Canceled:
+		return ""
+	case c.Canceled:
+		how = "Stopped"
+	case !c.Allowed:
+		return c.Why
+	default:
+		how = "Failed"
+	}
+	if c.Why != "" {
+		how += ": " + strings.ToLower(c.Why[:1]) + c.Why[1:]
+	}
+	return how
 }
 
 // inShort is what the list shows below the title on a phone.

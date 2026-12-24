@@ -88,11 +88,8 @@ templ Audit(p Page, u User, v AuditList) {
 									<td class="hidden px-4 py-3 break-words lg:table-cell">{ orDash(c.Client) }</td>
 									<td class="px-3 py-3 md:px-4">
 										@decision(c)
-										if c.Change != "" {
-										} else if c.Canceled {
-											<span class="mt-1 block text-xs text-mute">Stopped</span>
-										} else if c.Allowed && c.Failed {
-											<span class="mt-1 block text-xs text-mute">Failed</span>
+										if c.ended() != "" {
+											<span class="mt-1 block text-xs break-words text-mute">{ c.ended() }</span>
 										}
 									</td>
 								</tr>
@@ -161,6 +158,20 @@ templ AuditRecord(p Page, u User, c AuditCall, chain *AuditChain) {
 			<div id="chain" class="mt-5" hx-get={ c.URL() + "/chain" } hx-trigger="load" aria-live="polite">
 				<p class="rounded-2xl border border-line bg-white p-4 text-sm"><a href={ templ.SafeURL(c.URL() + "/chain") } class="underline underline-offset-4">Check that no record was changed</a></p>
 			</div>
+		}
+		if c.Next != "" {
+			<section id="next" class="mt-5 rounded-2xl border border-line bg-white p-6">
+				<h2 class="font-display text-lg font-semibold">{ c.ended() }</h2>
+				<p class="mt-2 max-w-2xl text-sm">{ c.Next }</p>
+				if c.Now != "" {
+					<p class="mt-2 max-w-2xl text-sm break-words">{ c.Now }</p>
+				}
+				if c.NextURL != "" {
+					<p class="mt-4">
+						@pageLink(c.NextURL, c.NextLabel)
+					</p>
+				}
+			</section>
 		}
 		<section class="mt-5 rounded-2xl border border-line bg-white p-6">
 			<h2 class="font-display text-lg font-semibold">Record { strconv.FormatInt(c.Number, 10) }</h2>

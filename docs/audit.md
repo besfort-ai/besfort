@@ -42,6 +42,10 @@ refused, for example because there were too many in a minute, has a record too, 
 [counted in one](#many-refused-calls). Only a request that is over 128 KB, or that Besfort cannot
 read, has none. It reaches no relay.
 
+The page of a call that was refused, stopped or failed says who can do what about it. After an error from the
+relay, it also says whether the relay can read the device at the moment. Both come from Besfort when you open the
+page, and are not part of the record.
+
 ### Many refused calls
 
 A client that asks again and again must not fill the audit trail. So at most 20 refused calls of a
