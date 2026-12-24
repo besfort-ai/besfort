@@ -250,6 +250,10 @@ func (g *Gateway) call(ctx context.Context, who Caller, name string, args json.R
 		rec.Reason = err.Error()
 		res = link.Result{Texts: []string{err.Error()}, Failed: true}
 	}
+	if rec.Device == "" { // refused, no answer, or the relay didn't say it
+		rec.Device = g.deviceAsked(who.TenantID, args)
+	}
+	rec.Device = audit.WithoutSecrets(rec.Device) // the relay chose it
 	if rec.Decision == audit.Denied {
 		err = g.refused(ctx, who, rec)
 	} else {
@@ -305,7 +309,6 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 	}
 	rec.Access = tool.Access
 	rec.Args = audit.KnownArgs(tool.InputSchema, args)
-	rec.Device = audit.DeviceIn(rec.Args)
 	leave, err := g.enter(who.TenantID + who.PersonID)
 	if err != nil {
 		return link.Result{}, err
@@ -325,6 +328,7 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 	case err != nil:
 		return link.Result{}, err // written for people
 	}
+	rec.Device = res.Device
 	size := 0
 	for _, t := range res.Texts {
 		size += len(t) // as the relay counts, so before quotes get a second character
@@ -344,6 +348,24 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 		rec.Outcome = audit.OK
 	}
 	return res, nil
+}
+
+// deviceAsked returns the device that a call names, or "". The AI client writes this text, so
+// anything can stand there. Only a name that the relay knows gets into the record.
+func (g *Gateway) deviceAsked(tenantID string, args json.RawMessage) string {
+	var sent struct{ Device any }
+	if len(args) == 0 || json.Unmarshal(args, &sent) != nil || sent.Device == nil || sent.Device == "" {
+		return ""
+	}
+	if relay := g.relays.Open(tenantID); relay != nil {
+		list, _ := relay.Devices()
+		for _, d := range list {
+			if sent.Device == d.Name {
+				return d.Name
+			}
+		}
+	}
+	return "(unknown device)"
 }
 
 // short cuts a name to what a relay takes.

@@ -124,7 +124,7 @@ func TestAnAIClientReadsAFirewall(t *testing.T) {
 	pat.relay(t.Context())
 	c := w.client(pat.connect("Claude on my laptop").Access)
 
-	const tool = "fortigate_list_policies"
+	const tool = "list_firewall_rules"
 	list, err := c.ListTools(t.Context(), nil)
 	if err != nil || len(list.Tools) != 10 {
 		t.Fatalf("tools: %+v %v", list, err)

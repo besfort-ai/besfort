@@ -110,6 +110,10 @@ func hideSecrets(s string) string {
 	return secret.Hide(s, removed) + rest
 }
 
+// WithoutSecrets takes the secrets out of a text that somebody else chose. After a name like
+// "password" everything goes.
+func WithoutSecrets(s string) string { return hideSecrets(s) }
+
 // cleanArgs returns args as canonical JSON without secrets. Arguments that are too large or
 // not JSON are replaced by a note, because a record without them would hide that.
 func cleanArgs(args json.RawMessage) json.RawMessage {

@@ -9,7 +9,10 @@ removed without it showing, except by someone with
 ## What a record holds
 
 - who made the call, their role at that moment, and with which connection of an AI client
-- which relay and its version, which device and tool, and whether the tool only reads
+- which relay and its version, which device and tool, and whether the tool only reads. The relay says
+  which device it asked. When it doesn't, and for a refused call or one without an answer, it is the device
+  that the AI client named, if the relay has it. Any other name becomes "(unknown device)", also while no
+  relay is connected
 - the arguments that the tool describes, without secrets
 - allowed or denied, and why
 - whether it worked, failed or was stopped, and how long it took. When the relay answered with

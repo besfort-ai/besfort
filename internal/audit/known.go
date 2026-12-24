@@ -43,18 +43,6 @@ func KnownArgs(description, args json.RawMessage) json.RawMessage {
 	return b
 }
 
-// DeviceIn returns the device that a call names in its arguments, without secrets. The AI client
-// writes this text, so anything can stand there.
-func DeviceIn(args json.RawMessage) string {
-	var known struct {
-		Device string `json:"device"`
-	}
-	if json.Unmarshal(args, &known) != nil {
-		return ""
-	}
-	return hideSecrets(known.Device)
-}
-
 // known keeps what is of a type that the description names. An AI client can also send a text
 // where an object belongs, and then nobody knows what is in it.
 func known(description, v any) any {
