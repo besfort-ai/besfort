@@ -268,6 +268,7 @@ let in only some of them. [Sign in with Google](google.md#who-gets-in) has the d
 | Read devices with an AI client | yes | yes |
 | Review a firewall | yes | yes |
 | [Accept a finding](#accept-a-finding) of a review, take it back | yes | no |
+| [Give a device a name people know](#a-name-people-know) | yes | no |
 | See the devices and the audit trail | yes | yes |
 | Connect or disconnect the relay | yes | no |
 | Pause and resume all AI access | yes | no |
@@ -578,11 +579,25 @@ address, software version, since when each one answers or not, and why the relay
 also says when a software version is not a tested one. When the relay starts again, these times start
 again too. Besfort does not store the list and never gets the credentials or settings of a device.
 
-With more than 10 devices, the page has a search by name, type, address or version. The devices that
+With more than 10 devices, the page has a search by name, note, type, address or version. The devices that
 the relay can't read come first, and the others are grouped by type.
 
 The name of a device leads to its own page. There you also see which AI clients may read it, and the
 newest calls about it. An admin sees the AI clients of everybody, and others only their own.
+
+### A name people know
+
+On the page of a device, an admin clicks "Give it a name people know" and writes a name, such as "Firewall main office",
+and a short note if there is something to know. Both are shown below the name that the device has on the relay. In the
+audit trail, the filter for devices and the page of a call show the name too.
+
+- **The name on the relay stays the one that counts.** An AI client gets neither the new name nor the note, so ask it
+  about the name on the relay.
+- **Everybody in your organization can read both.** Write no password there.
+- The audit trail keeps who changed a name, with the name before and after. Of a note it only says that there is one.
+- **Does a device get another name on the relay?** Then give it its name again. The old one stays with the old name on
+  the relay, and a new device with that name gets it. "Devices" lists such names below the devices, and an admin can
+  remove them there.
 
 ### One relay
 

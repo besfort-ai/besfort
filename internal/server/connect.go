@@ -82,7 +82,7 @@ func (s *Server) connectPage(w http.ResponseWriter, r *http.Request) {
 		ReturnTo: req.ReturnTo.Scheme + "://" + req.ReturnTo.Host,
 		Local:    req.OnlyLocal,
 		Request:  r.URL.RawQuery,
-		Devices:  s.deviceChoice(u.TenantID, last),
+		Devices:  s.deviceChoice(r.Context(), u.TenantID, last),
 	}))
 }
 

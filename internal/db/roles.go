@@ -37,6 +37,7 @@ var rights = map[string]string{ //nolint:gosec // names of tables, no secrets
 	"relays":            "SELECT, INSERT, UPDATE, DELETE",
 	"relay_codes":       "SELECT, INSERT, UPDATE, DELETE",
 	"accepted_findings": "SELECT, INSERT, DELETE",
+	"device_names":      "SELECT, INSERT, UPDATE, DELETE",
 	"app_copies":        "SELECT, INSERT, UPDATE, DELETE",
 }
 

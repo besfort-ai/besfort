@@ -58,11 +58,13 @@ only the note in the last record stays.
 ## Changes by people
 
 These changes have a record too: a role, removing a person or letting them in again, signing a person out, removing an
-AI client, changing its limits or choosing other devices for it, connecting or disconnecting the relay, accepting a
-finding of a review or taking that back, and pausing or resuming all AI access. It holds who did it, to whom or what,
-and for a role, limits or devices those before and after. For a finding it holds what it is about, such as the numbers
-of rules, and the reason. Words after "password" or "token" are taken out of both, because they could be
-one. Of devices it says how many there are, which were added and removed, and then the list, if there is room. A
+AI client, changing its limits or choosing other devices for it, naming a device, connecting or disconnecting the relay,
+accepting a finding of a review or taking that back, and pausing or resuming all AI access. It holds who did it, to
+whom or what, and for a role, limits, devices or the name of a device those before and after. Of the note for a device it
+only says that there is one. An organization can have 1,000 such names. With more, those that were not changed for the
+longest time and whose device is gone make room, without a record.
+For a finding the record holds what it is about, such as the numbers of rules, and the reason. Words after "password" or
+"token" are taken out of both, because they could be one. Of devices it says how many there are, which were added and removed, and then the list, if there is room. A
 record holds 300 characters for this. Of names that don't fit, it says how many more there are. Connecting an AI
 client has no record, so the first choice of devices isn't there either. A new connection of the same person and AI
 client starts with the limits that were saved last. When only these change and not those of the connection itself, the

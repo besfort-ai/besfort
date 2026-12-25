@@ -19,6 +19,8 @@ type Devices struct {
 	Groups     []DeviceGroup // of those found
 	Gone       []GoneDevice  // no longer on the relay, with accepted findings
 	MoreGone   bool
+	GoneNames  []GoneName // of devices that are no longer on the relay
+	MoreNames  bool
 	State      string // changes with everything above
 }
 
@@ -27,6 +29,9 @@ type GoneDevice struct {
 	Name     string
 	Accepted int
 }
+
+// GoneName is what people called a device that the relay no longer has.
+type GoneName struct{ Device, Called, About string }
 
 func (d GoneDevice) number() string {
 	if d.Accepted == 1 {
@@ -44,6 +49,7 @@ type DeviceGroup struct {
 // Device is one device the relay knows.
 type Device struct {
 	Number                       int // in the list of the relay, the same whatever the page shows
+	Called, About                string // the name and the note that an admin gave it, mostly empty
 	Name, Type, Address, Version string
 	Problem                      string // why the relay can't read it, empty from an older relay
 	Note                         string // what to know about its version
@@ -57,6 +63,16 @@ func (d Device) what() string {
 		return d.Type
 	}
 	return d.Type + " at " + d.Address
+}
+
+// calledSo says what people call a device, below its name on the relay.
+templ calledSo(name, note string) {
+	if name != "" {
+		<p class="mt-1 text-sm font-medium break-words">{ name }</p>
+	}
+	if note != "" {
+		<p class="mt-1 text-sm break-words">{ note }</p>
+	}
 }
 
 templ DevicesPage(p Page, u User, v Devices) {
@@ -79,6 +95,7 @@ templ DevicesPage(p Page, u User, v Devices) {
 		</div>
 		<div id="without-device">
 			@goneDevices(v)
+			@goneNames(v)
 		</div>
 	}
 }
@@ -96,6 +113,40 @@ templ goneDevices(v Devices) {
 			</ul>
 			if v.MoreGone {
 				<p class="mt-2 text-mute">There are more. They show up here when these are taken back.</p>
+			}
+		</section>
+	}
+}
+
+// goneNames comes again together with the list, too.
+templ goneNames(v Devices) {
+	if len(v.GoneNames) > 0 {
+		<section aria-labelledby="gone-names" class="mt-8 max-w-2xl text-sm">
+			<h2 id="gone-names" class="font-display text-lg font-semibold">Names without a device</h2>
+			<p class="mt-2 text-mute">
+				The relay has no device with these names any more. When one comes back, it has its name and its note again.
+				if !v.MayConnect {
+					An admin can remove them.
+				}
+			</p>
+			<ul class="mt-3 divide-y divide-line">
+				for _, d := range v.GoneNames {
+					<li class="flex flex-wrap items-center justify-between gap-3 py-3">
+						<div class="min-w-0 break-words">
+							<p class="font-medium">{ d.Device }</p>
+							@calledSo(d.Called, d.About)
+						</div>
+						if v.MayConnect {
+							<form method="post" action="/devices/device/name">
+								<input type="hidden" name="device" value={ d.Device }/>
+								<button id={ "remove-name-" + d.Device } type="submit" aria-label={ "Remove name and note of " + d.Device } class="rounded-xl border border-ink bg-white px-4 py-2 font-medium hover:bg-ink hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Remove</button>
+							</form>
+						}
+					</li>
+				}
+			</ul>
+			if v.MoreNames {
+				<p class="mt-2 text-mute">There are more. They show up here when these are removed.</p>
 			}
 		</section>
 	}
@@ -149,6 +200,7 @@ templ deviceList(v Devices) {
 								} else {
 									<h3 class="font-medium break-words"><a id={ "device-" + d.Name } href={ templ.SafeURL(deviceURL(d.Name)) } class="underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">{ d.Name }</a></h3>
 								}
+								@calledSo(d.Called, d.About)
 								<p class="mt-1 text-sm break-words text-mute">{ d.what() }</p>
 								<p class="mt-1 text-sm break-words text-mute">
 									{ d.versionText() }

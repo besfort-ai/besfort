@@ -73,6 +73,7 @@ func (s *Server) reviewDevice(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel = context.WithTimeout(r.Context(), s.pageLimit)
 	defer cancel()
 	r = r.WithContext(ctx)
+	v.Called = s.called(ctx, u.TenantID)[name].Name
 	s.markAccepted(ctx, *u, &v)
 	if p, ok := s.userPage(w, r, u, "Review of "+name, "devices"); ok {
 		s.render(w, r, http.StatusOK, views.ReviewPage(p, viewUser(*u), v))

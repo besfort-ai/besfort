@@ -180,6 +180,9 @@ templ AuditRecord(p Page, u User, c AuditCall, chain *AuditChain) {
 		}
 		<section class="mt-5 rounded-2xl border border-line bg-white p-6">
 			<h2 class="font-display text-lg font-semibold">Record { strconv.FormatInt(c.Number, 10) }</h2>
+			if c.Called != "" {
+				<p class="mt-2 text-sm break-words">People call { c.Device } "{ c.Called }" now. This is not a part of the record.</p>
+			}
 			<dl class="mt-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[12rem_1fr]">
 				for _, f := range c.Fields() {
 					<dt class="text-mute">{ f.Name }</dt>

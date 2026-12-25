@@ -81,6 +81,7 @@ const (
 	ClientLimits      = "client_limits_changed"
 	FindingAccepted   = "finding_accepted" // To says until when and why
 	FindingOpen       = "finding_open_again"
+	DeviceNamed       = "device_named"
 	RelayConnected    = "relay_connected"
 	RelayDisconnected = "relay_disconnected"
 	Paused            = "ai_paused"
@@ -201,6 +202,32 @@ func (l *Log) AppendChange(ctx context.Context, tx pgx.Tx, tenantID string, c Ch
 		return fmt.Errorf("audit: record not written: %w", err)
 	}
 	return nil
+}
+
+// ErrNotAdmin means that somebody is not an admin, or not any more.
+var ErrNotAdmin = errors.New("audit: only an admin can do this")
+
+// ByAdmin runs do and records the change that it returns, when by is an admin at this moment. The changes of an
+// organization wait for each other. Without a record nothing changes. A nil change means that there was nothing to do.
+func (l *Log) ByAdmin(ctx context.Context, s *store.Store, by store.User, do func(tx pgx.Tx) (*Change, error)) error {
+	return s.InTenant(ctx, by.TenantID, func(tx pgx.Tx) error {
+		if err := store.LockPeople(ctx, tx, by.TenantID); err != nil {
+			return err
+		}
+		var admin bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND role = $2 AND removed_at IS NULL)`, by.ID, store.Admin).Scan(&admin); err != nil {
+			return err
+		}
+		if !admin {
+			return ErrNotAdmin
+		}
+		c, err := do(tx)
+		if err != nil || c == nil {
+			return err
+		}
+		c.UserID, c.User, c.Role = by.ID, by.DisplayName, store.Admin
+		return l.AppendChange(ctx, tx, by.TenantID, *c)
+	})
 }
 
 // append puts r at the end of the chain.

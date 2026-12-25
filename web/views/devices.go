@@ -11,7 +11,7 @@ import (
 // fewDevices is how many devices the page shows as the relay lists them.
 const fewDevices = 10
 
-// Show puts the devices into v that fit search, a part of the name, kind, address or version. Of many
+// Show puts the devices into v that fit search, a part of the name, note, kind, address or version. Of many
 // devices those that can't be read come first, and then each kind.
 func (v *Devices) Show(all []Device, search string) {
 	// The search stays with the page also while there is nothing to search, such as when the relay is away.
@@ -77,13 +77,13 @@ func (d Device) reviewLabel() string {
 func acceptable(kind string) bool { return kind == "FortiGate" }
 
 func (d Device) has(text string) bool {
-	return slices.ContainsFunc([]string{d.Name, d.Type, d.Address, d.Version}, func(s string) bool { return strings.Contains(strings.ToLower(s), text) })
+	return slices.ContainsFunc([]string{d.Name, d.Called, d.About, d.Type, d.Address, d.Version}, func(s string) bool { return strings.Contains(strings.ToLower(s), text) })
 }
 
 func (v Devices) summary() string {
 	switch {
 	case v.Found == 0:
-		return fmt.Sprintf("None of the %d devices has \"%s\" in its name, kind, address or version.", v.Total, v.Search)
+		return fmt.Sprintf("None of the %d devices has \"%s\" in its name, note, kind, address or version.", v.Total, v.Search)
 	case v.Search != "" && v.Silent > 0:
 		return fmt.Sprintf("%d of %d devices, %d of these can't be read", v.Found, v.Total, v.Silent)
 	case v.Search != "":

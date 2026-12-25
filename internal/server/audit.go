@@ -150,7 +150,7 @@ func (s *Server) auditList(w http.ResponseWriter, r *http.Request) {
 		Filtered: len(q) > 0,
 		People:   options(choices.Users, f.UserID, choices.Cut),
 		Clients:  options(choices.Clients, f.Client, choices.Cut),
-		Devices:  options(choices.Devices, f.Device, choices.Cut),
+		Devices:  s.calledToo(r.Context(), u.TenantID, options(choices.Devices, f.Device, choices.Cut)),
 		Tools:    options(choices.Tools, f.Tool, choices.Cut),
 		Decision: f.Decision,
 		Kind:     f.Kind,
@@ -255,7 +255,7 @@ func (s *Server) auditRecord(w http.ResponseWriter, r *http.Request) {
 	}
 	if p, ok := s.userPage(w, r, u, fmt.Sprintf("Record %d", seq), "audit"); ok {
 		c := viewCall(rec)
-		c.Now = s.deviceNow(u.TenantID, rec)
+		c.Now, c.Called = s.deviceNow(u.TenantID, rec), s.called(r.Context(), u.TenantID)[rec.Device].Name
 		s.render(w, r, http.StatusOK, views.AuditRecord(p, viewUser(*u), c, chain))
 	}
 }

@@ -2,6 +2,7 @@ package server
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/besfort-ai/besfort/internal/audit"
 	"github.com/besfort-ai/besfort/internal/gateway"
+	"github.com/besfort-ai/besfort/internal/names"
 	"github.com/besfort-ai/besfort/internal/oauth"
 	"github.com/besfort-ai/besfort/internal/store"
 	"github.com/besfort-ai/besfort/web/views"
@@ -33,9 +35,9 @@ func (s *Server) clientList(w http.ResponseWriter, r *http.Request) {
 		s.clientsFailed(w, r, err)
 		return
 	}
-	shown := make([]views.Connection, len(list))
+	shown, called := make([]views.Connection, len(list)), s.called(r.Context(), u.TenantID)
 	for i, c := range list {
-		shown[i] = viewConnection(c, *u)
+		shown[i] = viewConnection(c, *u, called)
 	}
 	if p, ok := s.userPage(w, r, u, "Connected AI clients", "clients"); ok {
 		s.render(w, r, http.StatusOK, views.Clients(p, viewUser(*u), s.oauth.Address(), u.Role == store.Admin, mostCalls, shown))
@@ -43,9 +45,15 @@ func (s *Server) clientList(w http.ResponseWriter, r *http.Request) {
 }
 
 // viewConnection is a connection as a person sees it: their own without a name.
-func viewConnection(c oauth.Listed, u store.User) views.Connection {
+func viewConnection(c oauth.Listed, u store.User, called map[string]names.Name) views.Connection {
+	devices := slices.Clone(c.Devices)
+	for i, d := range devices {
+		if name := called[d].Name; name != "" {
+			devices[i] += " (" + name + ")"
+		}
+	}
 	v := views.Connection{ID: c.ID, Name: c.Name, Client: c.ClientName, Host: c.ClientHost, Since: c.Since, LastUsed: c.LastUsed,
-		Devices:   views.MayRead(c.Devices),
+		Devices:   views.MayRead(devices),
 		PerMinute: c.Limits.PerMinute, AtOnce: c.Limits.AtOnce}
 	if c.UserID != u.ID {
 		v.Person = c.UserName + " (" + c.UserEmail + ")"
@@ -61,18 +69,19 @@ func (s *Server) clientRename(w http.ResponseWriter, r *http.Request) {
 
 // deviceChoice is what a person can choose from: the devices that the relay reports, and those that
 // were chosen before.
-func (s *Server) deviceChoice(tenantID string, chosen []string) views.DeviceChoice {
+func (s *Server) deviceChoice(ctx context.Context, tenantID string, chosen []string) views.DeviceChoice {
+	called := s.called(ctx, tenantID)
 	list, _, connected := s.relays.Devices(tenantID)
 	c := views.DeviceChoice{Some: chosen != nil, Connected: connected}
 	if relay := s.relays.Open(tenantID); relay != nil {
 		c.OldRelay = !relay.Limits
 	}
 	for _, d := range list {
-		c.List = append(c.List, views.ChoiceDevice{Name: d.Name, Type: d.Type, Chosen: slices.Contains(chosen, d.Name)})
+		c.List = append(c.List, views.ChoiceDevice{Name: d.Name, Called: called[d.Name].Name, Type: d.Type, Chosen: slices.Contains(chosen, d.Name)})
 	}
 	for _, name := range chosen {
 		if !slices.ContainsFunc(list, func(d link.Device) bool { return d.Name == name }) {
-			c.List = append(c.List, views.ChoiceDevice{Name: name, Chosen: true, Gone: true})
+			c.List = append(c.List, views.ChoiceDevice{Name: name, Called: called[name].Name, Chosen: true, Gone: true})
 		}
 	}
 	return c
@@ -136,7 +145,7 @@ func (s *Server) clientDevicesPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if p, ok := s.userPage(w, r, u, "Devices of an AI client", "clients"); ok {
-		s.render(w, r, http.StatusOK, views.ClientDevices(p, viewUser(*u), c.ID, c.Name, s.deviceChoice(u.TenantID, c.Devices)))
+		s.render(w, r, http.StatusOK, views.ClientDevices(p, viewUser(*u), c.ID, c.Name, s.deviceChoice(r.Context(), u.TenantID, c.Devices)))
 	}
 }
 

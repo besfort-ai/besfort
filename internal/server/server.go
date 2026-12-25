@@ -47,6 +47,7 @@ type Server struct {
 	ai          AIAccess     // nil until WithAIAccess
 	people      People       // nil until WithPeople
 	findings    Findings     // nil until WithFindings
+	names       DeviceNames  // nil until WithNames
 	certificate *Certificate // nil until WithCertificate
 	chains      sync.Map     // organization id to *chainCheck
 	providers   map[string]auth.Provider
@@ -150,6 +151,9 @@ func (s *Server) routes() *http.ServeMux {
 		mux.Handle(link.LinkPath, s.relays)
 		mux.HandleFunc("GET /devices", limited(s.pageLimit, s.devicesPage))
 		mux.HandleFunc("GET /devices/device", limited(s.pageLimit, s.devicePage))
+		if s.names != nil {
+			mux.HandleFunc("POST /devices/device/name", limited(s.pageLimit, s.nameDevice))
+		}
 		mux.HandleFunc("GET /questions", limited(s.pageLimit, s.askPage))
 		mux.HandleFunc("GET /relay", limited(s.pageLimit, s.relayPage))
 		mux.HandleFunc("POST /relay/code", limited(s.pageLimit, s.relayCode))

@@ -45,7 +45,7 @@ const (
 
 // Why nothing was stored.
 var (
-	ErrNotAdmin = errors.New("findings: only an admin can do this")
+	ErrNotAdmin = audit.ErrNotAdmin
 	ErrNotFound = errors.New("findings: no such accepted finding")
 	ErrInvalid  = errors.New("findings: not a finding, a reason or a day that can be stored")
 	ErrFull     = errors.New("findings: too many are accepted for this device or this organization")
@@ -240,7 +240,7 @@ func (f *Findings) Accept(ctx context.Context, by store.User, a Accepted) error 
 		return ErrInvalid
 	}
 	names, prints := slices.Collect(maps.Keys(a.Objects)), slices.Collect(maps.Values(a.Objects))
-	return f.change(ctx, by, func(tx pgx.Tx) (*audit.Change, error) {
+	return f.trail.ByAdmin(ctx, f.store, by, func(tx pgx.Tx) (*audit.Change, error) {
 		if _, err := tx.Exec(ctx, `DELETE FROM accepted_findings WHERE device = $1 AND check_id = $2
 			AND NOT EXISTS (SELECT FROM jsonb_each_text(objects) o WHERE o.key <> ALL($3) AND o.value <> ALL($4))`, a.Device, a.Check, names, prints); err != nil {
 			return nil, err
@@ -271,7 +271,7 @@ func (f *Findings) TakeBack(ctx context.Context, by store.User, id string) error
 	if known, err := uuid.Parse(id); err != nil || known.String() != id {
 		return ErrNotFound
 	}
-	return f.change(ctx, by, func(tx pgx.Tx) (*audit.Change, error) {
+	return f.trail.ByAdmin(ctx, f.store, by, func(tx pgx.Tx) (*audit.Change, error) {
 		var a Accepted
 		err := tx.QueryRow(ctx, `DELETE FROM accepted_findings WHERE id = $1 RETURNING check_id, device, objects`, id).Scan(&a.Check, &a.Device, &a.Objects)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -283,7 +283,7 @@ func (f *Findings) TakeBack(ctx context.Context, by store.User, id string) error
 
 // TakeBackAll removes all accepted findings of a device in one step, and records it once with their number.
 func (f *Findings) TakeBackAll(ctx context.Context, by store.User, device string) error {
-	return f.change(ctx, by, func(tx pgx.Tx) (*audit.Change, error) {
+	return f.trail.ByAdmin(ctx, f.store, by, func(tx pgx.Tx) (*audit.Change, error) {
 		done, err := tx.Exec(ctx, `DELETE FROM accepted_findings WHERE device = $1`, device)
 		if err == nil && done.RowsAffected() == 0 {
 			err = ErrNotFound
@@ -292,27 +292,5 @@ func (f *Findings) TakeBackAll(ctx context.Context, by store.User, device string
 			return nil, err
 		}
 		return &audit.Change{What: audit.FindingOpen, Target: "all accepted findings of " + device + ": " + strconv.FormatInt(done.RowsAffected(), 10)}, nil
-	})
-}
-
-// change runs do when by is an admin at this moment, one change of an organization at a time.
-func (f *Findings) change(ctx context.Context, by store.User, do func(tx pgx.Tx) (*audit.Change, error)) error {
-	return f.store.InTenant(ctx, by.TenantID, func(tx pgx.Tx) error {
-		if err := store.LockPeople(ctx, tx, by.TenantID); err != nil {
-			return err
-		}
-		var admin bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND role = $2 AND removed_at IS NULL)`, by.ID, store.Admin).Scan(&admin); err != nil {
-			return err
-		}
-		if !admin {
-			return ErrNotAdmin
-		}
-		c, err := do(tx)
-		if err != nil {
-			return err
-		}
-		c.UserID, c.User, c.Role = by.ID, by.DisplayName, store.Admin
-		return f.trail.AppendChange(ctx, tx, by.TenantID, *c)
 	})
 }

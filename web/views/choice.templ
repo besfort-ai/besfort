@@ -16,6 +16,7 @@ type DeviceChoice struct {
 // ChoiceDevice is one device to choose.
 type ChoiceDevice struct {
 	Name, Type string
+	Called     string // by people, mostly empty
 	Chosen     bool
 	Gone       bool // chosen before, but the relay doesn't report it now
 }
@@ -54,6 +55,9 @@ templ chooseDevices(c DeviceChoice) {
 								<input type="checkbox" name="device" value={ d.Name } checked?={ d.Chosen } class="mt-0.5 size-4 shrink-0 accent-ink"/>
 								<span class="min-w-0 break-words">
 									{ d.Name }
+									if d.Called != "" {
+										<span class="block">{ d.Called }</span>
+									}
 									if d.Gone {
 										<span class="block text-xs text-mute">not reported by the relay right now</span>
 									} else {

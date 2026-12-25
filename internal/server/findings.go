@@ -217,7 +217,7 @@ func (s *Server) findingsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	gone := s.deviceGone(u.TenantID, device)
 	if p, ok := s.userPage(w, r, u, "Accepted findings of "+device, "devices"); ok {
-		s.render(w, r, http.StatusOK, views.AcceptedFindings(p, viewUser(*u), device, kind, i >= 0, gone, u.Role == store.Admin, shown))
+		s.render(w, r, http.StatusOK, views.AcceptedFindings(p, viewUser(*u), device, s.called(r.Context(), u.TenantID)[device].Name, kind, i >= 0, gone, u.Role == store.Admin, shown))
 	}
 }
 

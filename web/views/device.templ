@@ -11,6 +11,7 @@ type DeviceDetails struct {
 	Clients []Connection // that may read it
 	Calls   []AuditCall  // the newest ones about it
 	More    bool         // there are more calls than these
+	MayName bool         // the person can say what it is called
 	Hidden  bool         // the audit trail does not show this name, so nobody can tell which calls are about it
 }
 
@@ -22,6 +23,7 @@ templ DevicePage(p Page, u User, v DeviceDetails) {
 	@layout(p, &u) {
 		<p class="text-sm"><a href="/devices" class="underline underline-offset-4">Devices</a></p>
 		<h1 class="mt-2 font-display text-3xl font-semibold break-words">{ v.Name }</h1>
+		@calledSo(v.Called, v.About)
 		<section aria-label="About this device" class="mt-6 rounded-2xl border border-line bg-white p-6">
 			if v.Known {
 				@deviceState(v.Device)
@@ -43,6 +45,9 @@ templ DevicePage(p Page, u User, v DeviceDetails) {
 						<a href={ templ.SafeURL(acceptedURL(v.Name)) } class="underline underline-offset-4">Accepted findings</a>
 					}
 				</p>
+				if v.MayName {
+					@NameDevice(NameForm{Device: v.Name, Name: v.Called, Note: v.About})
+				}
 			} else {
 				<h2 class="font-display text-lg font-semibold">Besfort can't say how this device is right now</h2>
 				<p class="mt-2 max-w-2xl text-sm text-mute">The relay tells it, and the relay is not connected or has just started. <a href="/relay" class="text-ink underline underline-offset-4">See the relay</a></p>
@@ -137,4 +142,39 @@ templ deviceNotes(d Device) {
 	if d.Note != "" {
 		<p class="mt-3 max-w-2xl text-sm break-words"><strong class="font-medium">Good to know:</strong> { d.Note }</p>
 	}
+}
+
+// NameForm is the form in which an admin says what a device is called.
+type NameForm struct {
+	Device, Name, Note string
+	Wrong              string // why it wasn't stored
+}
+
+func (f NameForm) label() string {
+	if f.Name == "" && f.Note == "" {
+		return "Give it a name people know"
+	}
+	return "Change its name or note"
+}
+
+// NameDevice comes back alone when something wasn't right.
+templ NameDevice(f NameForm) {
+	<details id="name-device" open?={ f.Wrong != "" } data-keep class="mt-4 text-sm">
+		<summary class="w-fit cursor-pointer underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">{ f.label() }</summary>
+		<form method="post" action="/devices/device/name" hx-post="/devices/device/name" hx-target="#name-device" hx-swap="outerHTML" hx-disabled-elt="find button" class="mt-3 max-w-xl rounded-xl bg-paper p-4">
+			<p id="name-wrong" role="alert" data-wrong class="mb-3 font-medium text-red empty:hidden">{ f.Wrong }</p>
+			<input type="hidden" name="device" value={ f.Device }/>
+			<label for="device-called" class="font-medium">Name</label>
+			<input id="device-called" name="name" value={ f.Name } maxlength="60" autocomplete="off" class="mt-1 block w-full rounded-lg border border-mute bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-lime-line"
+				aria-describedby="name-wrong"
+				if f.Wrong != "" {
+					autofocus
+				}
+			/>
+			<label for="device-note" class="mt-3 block font-medium">Note (optional)</label>
+			<input id="device-note" name="note" value={ f.Note } maxlength="200" autocomplete="off" class="mt-1 block w-full rounded-lg border border-mute bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-lime-line"/>
+			<p class="mt-3 text-mute">Everybody in your organization sees both, so write no password here. The device keeps its name on the relay, and an AI client only knows that one. Leave both empty to remove them.</p>
+			<button type="submit" class="mt-3 rounded-xl border border-ink bg-white px-4 py-2 font-medium hover:bg-ink hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Save</button>
+		</form>
+	</details>
 }
