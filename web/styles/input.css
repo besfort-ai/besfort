@@ -11,3 +11,24 @@
 @view-transition {
   navigation: auto;
 }
+
+/* With smaller text in a field, an iPhone makes the whole page larger as soon as somebody types. */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 1rem;
+  }
+}
+
+/* The filter is folded only on a small screen. A browser that can't do this always folds it. */
+@supports selector(::details-content) {
+  @media (width >= 40rem) {
+    .filter > summary {
+      display: none;
+    }
+    .filter::details-content {
+      content-visibility: visible;
+    }
+  }
+}

@@ -8,48 +8,52 @@ import (
 templ Audit(p Page, u User, v AuditList) {
 	@layout(p, &u) {
 		<h1 class="font-display text-3xl font-semibold">Audit trail</h1>
-		<p class="mt-2 max-w-2xl text-sm text-mute">The last 7 days: every call an AI client made, every review from the page "Devices", and who changed a role, removed people, signed them out or let them in again, removed an AI client or changed its limits or devices, accepted a finding of a review, connected or disconnected the relay, or paused or resumed all AI access. Many refused calls in one minute share a record. <span data-zone>Times are in UTC.</span></p>
+		<p class="mt-2 max-w-2xl text-sm text-mute">The calls of AI clients, the reviews and most changes by people in the last 7 days. Many refused calls in one minute share a record. <span data-zone>Times are in UTC.</span> <a href="https://github.com/besfort-ai/besfort/blob/main/docs/audit.md" class="text-ink underline underline-offset-4">What has a record</a></p>
 		for _, n := range v.Notes {
 			<p role="alert" class="mt-4 rounded-lg border border-amber bg-amber/10 px-3 py-2 text-sm">{ n }</p>
 		}
 		if v.Empty {
 			<section class="mt-6 rounded-2xl border border-line bg-white p-6">
 				<h2 class="font-display text-lg font-semibold">Nothing yet</h2>
-				<p class="mt-2 max-w-2xl text-sm text-mute">A call shows up here as soon as someone in { u.TenantName } reads a device with an AI client through Besfort, or reviews one on the page "Devices". The changes named above show up too.</p>
+				<p class="mt-2 max-w-2xl text-sm text-mute">A call shows up here as soon as someone in { u.TenantName } reads a device with an AI client through Besfort, or reviews one on the page "Devices". So does a change, for example when somebody removes an AI client or pauses all AI access.</p>
 			</section>
 		} else {
-			<form method="get" action="/audit" role="search" aria-label="Filter the records" class="mt-6 grid gap-3 rounded-2xl border border-line bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
-				@choose("person", "Person", "Everyone", v.People)
-				@choose("client", "AI client", "All AI clients", v.Clients)
-				@choose("device", "Device", "All devices", v.Devices)
-				@choose("tool", "Tool", "All tools", v.Tools)
-				@choose("decision", "Allowed or refused", "Both", []Option{
-					{Value: "allowed", Label: "Allowed", Selected: v.Decision == "allowed"},
-					{Value: "denied", Label: "Refused", Selected: v.Decision == "denied"},
-				})
-				@choose("kind", "Calls or changes", "Both", []Option{
-					{Value: "calls", Label: "Calls", Selected: v.Kind == "calls"},
-					{Value: "changes", Label: "Changes", Selected: v.Kind == "changes"},
-				})
-				<label class="block text-sm font-medium">
-					<span data-zone-label>Day ({ cmp.Or(v.Zone, "UTC") })</span>
-					<input type="hidden" name="zone" value={ v.Zone }/>
-					<input type="date" name="day" value={ v.Day } class="mt-1 h-10 w-full rounded-lg border border-line bg-white px-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-lime-line"/>
-				</label>
-				<label class="block text-sm font-medium">
-					Search tools and devices
-					<input type="search" name="q" value={ v.Search } maxlength="200" class="mt-1 h-10 w-full rounded-lg border border-line bg-white px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line"/>
-				</label>
-				<div class="flex items-end gap-3">
-					<button type="submit" class="h-10 rounded-xl bg-lime px-4 text-sm font-semibold text-ink hover:bg-lime-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Filter</button>
-					if v.Filtered {
-						<a href="/audit" class="py-2 text-sm underline underline-offset-4">Clear filters</a>
+			// On a phone the records come first. A wide screen always shows the form, see input.css.
+			<details open?={ v.Filtered || len(v.Notes) > 0 } data-keep class="filter mt-6 rounded-2xl border border-line bg-white">
+				<summary class="cursor-pointer rounded-2xl px-4 py-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Filter</summary>
+				<form method="get" action="/audit" role="search" aria-label="Filter the records" class="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
+					@choose("person", "Person", "Everyone", v.People)
+					@choose("client", "AI client", "All AI clients", v.Clients)
+					@choose("device", "Device", "All devices", v.Devices)
+					@choose("tool", "Tool", "All tools", v.Tools)
+					@choose("decision", "Allowed or refused", "Both", []Option{
+						{Value: "allowed", Label: "Allowed", Selected: v.Decision == "allowed"},
+						{Value: "denied", Label: "Refused", Selected: v.Decision == "denied"},
+					})
+					@choose("kind", "Calls or changes", "Both", []Option{
+						{Value: "calls", Label: "Calls", Selected: v.Kind == "calls"},
+						{Value: "changes", Label: "Changes", Selected: v.Kind == "changes"},
+					})
+					<label class="block text-sm font-medium">
+						<span data-zone-label>Day ({ cmp.Or(v.Zone, "UTC") })</span>
+						<input type="hidden" name="zone" value={ v.Zone }/>
+						<input type="date" name="day" value={ v.Day } class="mt-1 h-10 w-full rounded-lg border border-line bg-white px-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-lime-line"/>
+					</label>
+					<label class="block text-sm font-medium">
+						Search tools and devices
+						<input type="search" name="q" value={ v.Search } maxlength="200" class="mt-1 h-10 w-full rounded-lg border border-line bg-white px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line"/>
+					</label>
+					<div class="flex items-end gap-3">
+						<button type="submit" class="h-10 rounded-xl bg-lime px-4 text-sm font-semibold text-ink hover:bg-lime-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Filter</button>
+						if v.Filtered {
+							<a href="/audit" class="py-2 text-sm underline underline-offset-4">Clear filters</a>
+						}
+					</div>
+					if v.Cut {
+						<p class="col-span-full text-sm text-mute">The lists above show the first 200 people, AI clients, devices or tools. The search finds every tool and device.</p>
 					}
-				</div>
-				if v.Cut {
-					<p class="col-span-full text-sm text-mute">The lists above show the first 200 people, AI clients, devices or tools. The search finds every tool and device.</p>
-				}
-			</form>
+				</form>
+			</details>
 			if len(v.Calls) == 0 {
 				<section class="mt-5 rounded-2xl border border-line bg-white p-6">
 					<h2 class="font-display text-lg font-semibold">Nothing matches</h2>
