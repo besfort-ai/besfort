@@ -22,12 +22,17 @@ right now. The page "Devices" leads to it.
 | [Claude on the web, desktop and phone](#claude-on-the-web-desktop-and-phone) | yes | no |
 | [Codex](#codex) | yes | the sign-in and the list of tools, version 0.180.0 on Linux |
 | [Goose](#goose) | yes | the sign-in, the list of tools and one call, version 1.64.0 on Linux |
+| [OpenCode](#opencode) | yes | the sign-in, the list of tools and one call, version 2.6.7 on Linux |
+| [Kilo Code](#kilo-code) | yes, on the command line | the sign-in, the list of tools and one call, version 7.11.3 on Linux |
+| [Hermes Agent](#hermes-agent) | yes | the sign-in and the list of tools, version 1.1.1 on Linux |
+| [Zed](#zed) | yes | the sign-in and the list of tools, version 1.33.0 on Linux |
 | [VS Code with GitHub Copilot](#vs-code-with-github-copilot) | yes | no |
 | [Open WebUI](#open-webui) | [version 0.14.0](https://github.com/open-webui/open-webui/releases/tag/v0.14.0) or newer, with a public address | no |
 | [Cursor](#cursor) | not yet | |
+| Gemini CLI, Cline, LibreChat, Jan, Crush, Continue | no: they can't describe themselves in the way Besfort needs, as of December 2026 | |
 
-Where it says "no", the steps come from the page of the maker, and Besfort was only checked to accept how the client
-describes itself, except for Open WebUI. Did one work or not? [Tell us](https://github.com/besfort-ai/besfort/issues).
+Where the last column says "no", the steps come from the page of the maker, and Besfort was only checked to accept how the
+client describes itself, except for Open WebUI. Did one work or not? [Tell us](https://github.com/besfort-ai/besfort/issues).
 
 ## Steps for each client
 
@@ -80,6 +85,57 @@ Run `goose configure`, choose "Add Extension" and "Remote Extension (Streamable 
 browser opens when you start the next session. Goose signs in only to a server whose name leads to a public address.
 With a name that leads into your own network it says "Auth required" and goes on without Besfort.
 [Page of the maker](https://goose-docs.ai/docs/getting-started/using-extensions)
+
+### OpenCode
+
+You need version 2, the package `@opencode/cli`. The older package `opencode-ai` can't connect.
+
+```sh
+opencode mcp add besfort --global --url https://<your address>/mcp
+opencode mcp auth besfort
+```
+
+The terminal then says that it is connected. Without `--global`, only the folder you are in gets Besfort. In a new
+folder, the first `opencode mcp list` can come up empty. Run it again.
+[Page of the maker](https://opencode.ai/docs/mcp-servers)
+
+### Kilo Code
+
+On the command line, with the package `@kilocode/cli`:
+
+```sh
+kilo mcp add besfort --url https://<your address>/mcp
+kilo mcp auth besfort
+```
+
+The sign-in needs port 19876 on your computer. If it fails, close what uses this port. We did not try the extensions
+for VS Code and JetBrains.
+[Page of the maker](https://kilo.ai/docs/automate/mcp/using-in-cli)
+
+### Hermes Agent
+
+```sh
+hermes mcp add besfort --url https://<your address>/mcp --auth oauth
+```
+
+After the sign-in it lists the tools and asks whether to enable them. Press Enter, and once more if nothing happens. To
+sign in again later, run `hermes mcp login besfort`. The sign-in needs a free port from 27890 to 27894 on your computer.
+[Page of the maker](https://hermesagent.com/docs/user-guide/features/mcp)
+
+### Zed
+
+1. Add this to the `settings.json` of Zed:
+
+   ```json
+   "context_servers": { "besfort": { "url": "https://<your address>/mcp" } }
+   ```
+
+2. Open the settings, search for "MCP Servers" and click "Configure".
+3. Click "Authenticate" next to besfort. The dot turns green after you choose Allow.
+
+On Linux, Zed needs a program that keeps passwords, such as GNOME Keyring. Without one, the browser says that it worked,
+but Zed does not connect.
+[Page of the maker](https://zed.dev/docs/ai/mcp)
 
 ### VS Code with GitHub Copilot
 
