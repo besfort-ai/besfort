@@ -45,29 +45,32 @@ func (r *Refused) Error() string { return "oauth: request refused: " + r.Name }
 func (s *Server) Read(ctx context.Context, query string) (*Request, error) {
 	q, err := url.ParseQuery(query)
 	if err != nil {
-		return nil, &Refused{"The link of the AI client is broken.", "invalid_request"}
+		return nil, &Refused{"The link of the AI client is broken. Start the connection in your AI client again.", "invalid_request"}
 	}
 	if !slices.Equal(q["resource"], []string{s.resource}) {
-		return nil, &Refused{"The AI client did not ask for this server. Its address here is " + s.resource + ".", "invalid_target"}
+		return nil, &Refused{"The AI client did not ask for this address: " + s.resource + ". Check the address of Besfort in the AI client, then connect it again.", "invalid_target"}
 	}
 	if q.Has("response_mode") && !slices.Equal(q["response_mode"], []string{"query"}) {
 		// Another answer would be a page with a script, which this site does not run.
-		return nil, &Refused{"The AI client wants its answer in a way that Besfort does not offer.", "unsupported_response_mode"}
+		return nil, &Refused{"The AI client wants its answer in a way that Besfort does not offer. Update the AI client, or use another one.", "unsupported_response_mode"}
 	}
 	if q.Has("request") || q.Has("request_uri") {
 		// What stands in there would go before everything that was checked here.
-		return nil, &Refused{"The AI client signed its request, which Besfort does not offer.", "request_not_supported"}
+		return nil, &Refused{"The AI client signed its request, which Besfort does not offer. Update the AI client, or use another one.", "request_not_supported"}
 	}
 	q.Set("scope", scope) // there is only one, so what else a client asks for is left out
 	hr, err := http.NewRequestWithContext(ctx, http.MethodGet, s.issuer+AuthorizePath+"?"+q.Encode(), nil)
 	if err != nil {
-		return nil, &Refused{"The link of the AI client is broken.", "invalid_request"}
+		return nil, &Refused{"The link of the AI client is broken. Start the connection in your AI client again.", "invalid_request"}
 	}
 	r, err := s.provider.NewAuthorizeRequest(ctx, hr)
 	if err != nil {
-		reason := "The AI client sent a request that Besfort does not accept."
-		if errors.Is(err, oauth2.ErrInvalidClient) || errors.Is(err, oauth2.ErrTemporarilyUnavailable) {
-			reason = "Besfort cannot read the description of this AI client. Try again in a minute."
+		reason := "The AI client sent a request that Besfort does not accept. Update the AI client, or use another one."
+		switch {
+		case errors.Is(err, oauth2.ErrTemporarilyUnavailable):
+			reason = "Besfort cannot read the description of this AI client. Try again in a minute. If it happens again, tell whoever runs the server."
+		case errors.Is(err, oauth2.ErrInvalidClient):
+			reason = "Besfort cannot use the description of this AI client. Update the AI client, or use another one."
 		}
 		return nil, &Refused{reason, errorName(err)}
 	}
@@ -77,7 +80,7 @@ func (s *Server) Read(ctx context.Context, query string) (*Request, error) {
 	}
 	// These two names are how a person tells a real client from a false one.
 	if !readable(id.Hostname()) || !readable(r.GetRedirectURI().Hostname()) {
-		return nil, &Refused{"The address of the AI client has characters that can look like others.", "invalid_host"}
+		return nil, &Refused{"The address of the AI client has characters that are easy to mix up with others, so Besfort does not let it in. Use another AI client.", "invalid_host"}
 	}
 	req := &Request{ClientHost: id.Host, ReturnTo: r.GetRedirectURI(), library: r}
 	req.OnlyLocal = !oauth2.IsPublicClientIdentityAssured(ctx, r)

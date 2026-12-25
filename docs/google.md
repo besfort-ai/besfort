@@ -96,5 +96,5 @@ You should see a second button, "Sign in with Google". Without these settings th
 | Google did not say whether you used multi-factor authentication | Sign in again in a private window. If that does not help, the app is not verified, or "Authentication strength claims" is off |
 | Google does not say that you signed in with multi-factor authentication | Turn on 2-Step Verification, then sign in to Google again in a private window |
 | This is a private Google account | Use the account of your organization |
-| Your organization cannot sign in to this portal | The domain is not in `BESFORT_GOOGLE_DOMAINS` |
+| Your organization may not sign in to Besfort | The domain is not in `BESFORT_GOOGLE_DOMAINS` |
 | An error on Google's own page | The redirect URI at Google has to be exactly the one from step 1 |

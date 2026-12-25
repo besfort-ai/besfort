@@ -97,7 +97,7 @@ func TestEveryReasonHasANextStep(t *testing.T) {
 			t.Errorf("not a next step for people: %+v", n.Next)
 		}
 	}
-	if n := WhatNext(`the relay "secret-`); n == nil || n.Short != "Relay away" {
+	if n := WhatNext(`the relay "secret-`); n == nil || n.Short != "Relay not connected" {
 		t.Errorf("a relay with a name that gets cut: %+v", n)
 	}
 	for _, reason := range []string{"", "something else", `a device says: the relay has no such tool`} {

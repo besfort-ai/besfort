@@ -380,7 +380,7 @@ func TestTheStartPageSaysWhatComesNext(t *testing.T) {
 	const works, waits = "and they cannot change them", "again when an admin resumes AI access"
 	for _, u := range []*store.User{&p.alice, &bob} {
 		if _, page := p.get(t, u, "/"); !strings.Contains(page, works) || strings.Contains(page, waits) {
-			t.Errorf("the start page of the %s doesn't say that AI assistants can read: %s", u.Role, page)
+			t.Errorf("the start page of the %s doesn't say that AI clients can read: %s", u.Role, page)
 		}
 		// This relay has not told its devices, so nobody knows whether all is well.
 		if _, page := p.get(t, u, "/"); strings.Contains(page, "All is well") || strings.Contains(page, "no devices yet") {
@@ -393,7 +393,7 @@ func TestTheStartPageSaysWhatComesNext(t *testing.T) {
 	wants("while AI access is paused", devices, devices)
 	for _, u := range []*store.User{&p.alice, &bob} {
 		if _, page := p.get(t, u, "/"); strings.Contains(page, works) || !strings.Contains(page, waits) {
-			t.Errorf("the start page of the %s says that AI assistants can read while it is paused: %s", u.Role, page)
+			t.Errorf("the start page of the %s says that AI clients can read while it is paused: %s", u.Role, page)
 		}
 	}
 	if status, _ := p.post(t, p.alice, "/relay/resume"); status != http.StatusSeeOther {

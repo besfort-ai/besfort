@@ -21,7 +21,7 @@ func TestManyRefusedCalls(t *testing.T) {
 	s.relay(t, s.acme)
 	ann := s.client(t, "acme/ann")
 	for range ownRecords + 7 {
-		if text, failed, err := call(t.Context(), ann, "no_such_tool", nil); err != nil || !failed || text != "the relay has no such tool" {
+		if text, failed, err := call(t.Context(), ann, "no_such_tool", nil); err != nil || !failed || text != "the relay has no such tool: restart the AI client, so that it reads the list of tools again" {
 			t.Fatalf("%q %v %v", text, failed, err)
 		}
 	}
@@ -36,7 +36,7 @@ func TestManyRefusedCalls(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := s.records(t, s.acme, ownRecords+3)
-	if why := r[ownRecords-1].Reason; !strings.Contains(why, "only counted") || !strings.HasSuffix(why, "the relay has no such tool") {
+	if why := r[ownRecords-1].Reason; !strings.Contains(why, "only counted") || !strings.Contains(why, "This one: the relay has no such tool") {
 		t.Errorf("the last record of its own says %q", why)
 	}
 	if r[ownRecords].Tool != "echo" || r[ownRecords+1].UserID != "bob" {

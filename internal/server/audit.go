@@ -233,10 +233,10 @@ func (s *Server) auditRecord(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err != nil {
-		s.problem(w, r, http.StatusNotFound, "Not found", "There is no call with this number in the last 7 days.")
+		s.problem(w, r, http.StatusNotFound, "Not found", "There is no record with this number in the last 7 days.")
 		return
 	}
-	if p, ok := s.userPage(w, r, u, fmt.Sprintf("Call %d", seq), "audit"); ok {
+	if p, ok := s.userPage(w, r, u, fmt.Sprintf("Record %d", seq), "audit"); ok {
 		c := viewCall(rec)
 		c.Now = s.deviceNow(u.TenantID, rec)
 		s.render(w, r, http.StatusOK, views.AuditRecord(p, viewUser(*u), c, chain))

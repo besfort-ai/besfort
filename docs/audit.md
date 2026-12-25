@@ -13,7 +13,7 @@ removed without it showing, except by someone with
   which device it asked. When it doesn't, and for a refused call or one without an answer, it is the device
   that the AI client named, if the relay has it. Any other name becomes "(unknown device)", also while no
   relay is connected
-- the arguments that the tool describes, without secrets
+- the parameters that the tool describes, without secrets
 - allowed or denied, and why
 - whether it worked, failed or was stopped, and how long it took. When the relay answered with
   an error, the record does not have its text. It names the relay's own audit file as the place to look.
@@ -21,17 +21,17 @@ removed without it showing, except by someone with
   could not write down is missing
 - size and SHA-256 of the result, never the result itself
 
-An argument that the tool does not describe is not stored, not even its name. The record says how
-many there were. An argument that the tool marks as secret is not stored either. Neither is one
+A parameter that the tool does not describe is not stored, not even its name. The record says how
+many there were. A parameter that the tool marks as secret is not stored either. Neither is one
 of another type than the tool describes, or one with a description that Besfort does not
 understand completely.
 
-Other secrets are taken out of the arguments, the device, the reason and the name of the AI client.
+Other secrets are taken out of the parameters, the device, the reason and the name of the AI client.
 They are found by their name (`password`, `db_pass`, `apiKey`, `psk`) and by their form (`Bearer ...`, a
 private key, a password in a web address). In a text, everything after a word like `password`
 or `token` is removed, so harmless words can go too. Not recognized: a secret before such a
 word, part of a name (`password-x1`), or in a text or field that does not say it is one.
-Arguments over 4 KB are not stored; the record says so.
+Parameters over 4 KB are not stored; the record says so.
 
 A firewall review that somebody starts on the page "Devices" is a call too, with the same limits and
 the same record. Where the AI client stands, its record says "Besfort in the browser". While all AI
@@ -61,7 +61,7 @@ These changes have a record too: a role, removing a person or letting them in ag
 an AI client or changing its limits, connecting or disconnecting the relay, and pausing or resuming all AI access. It
 holds who did it, to whom or what, and for a role or limits those before and after. A new connection of the same person
 and AI client starts with the limits that were saved last. When only these change and not those of the connection
-itself, the record says "for the next connection". When somebody
+itself, the record says "when it is connected again". When somebody
 [makes an admin on the server](setup.md#no-admin-left), "Command on the server" stands there in place of a person.
 
 The record and the change are saved together. If the record cannot be written, the change does

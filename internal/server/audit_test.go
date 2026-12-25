@@ -444,9 +444,9 @@ func TestAuditRecordShowsAllFieldsAndTheChain(t *testing.T) {
 	}
 	code, page := p.get(t, &p.alice, "/audit/2")
 	want := map[string]string{"Time (UTC)": r.Time.Format("2 January 2006, 15:04:05.000"), "Person": "Ann", "Person id": "id-ann", "AI client": "claude-ai 1.0", "Relay": "office", "Device": "fw1",
-		"Role": "Approver", "Connection id": "connection-7", "Version of the relay": "v0.9.1", "Access": "Only reads",
+		"Role": "Approver", "AI client id": "connection-7", "Version of the relay": "v0.9.1", "Access": "Only reads",
 		"Tool": "list_policies", "Decision": "Refused", "Reason": "rate limit", "Outcome": "The call did not run", "Duration": "1.234s", "Size of the result": "4 bytes", "SHA-256 of the result": r.ResultSHA256,
-		"Organization id": r.Organization, "Hash of the record before": r.PrevHash, "Hash of this record": r.Hash, "Arguments, without secrets": `{ "limit": 50 }`}
+		"Organization id": r.Organization, "Hash of the record before": r.PrevHash, "Hash of this record": r.Hash, "Parameters, without secrets": `{ "limit": 50 }`}
 	if !strings.Contains(page, "list_<wbr>policies</h1>") {
 		t.Error("the name of the tool in the heading can break in the middle of a word")
 	}
@@ -455,7 +455,7 @@ func TestAuditRecordShowsAllFieldsAndTheChain(t *testing.T) {
 	}
 	for number, want := range map[string][4]string{"1": {"u", "Allowed", "The call worked", "None"}, "3": {"u", "Allowed", "The call failed", "None"}} {
 		_, page := p.get(t, &p.alice, "/audit/"+number)
-		if f := fields(page); [4]string{f["Person"], f["Decision"], f["Outcome"], f["Arguments, without secrets"]} != want || f["Device"] != "–" {
+		if f := fields(page); [4]string{f["Person"], f["Decision"], f["Outcome"], f["Parameters, without secrets"]} != want || f["Device"] != "–" {
 			t.Errorf("record %s = %q, want %q", number, f, want)
 		}
 	}
@@ -464,7 +464,7 @@ func TestAuditRecordShowsAllFieldsAndTheChain(t *testing.T) {
 	}
 	// A check that did not work is not kept.
 	p.trail.down.Store(true)
-	if _, part := p.get(t, &p.alice, "/audit/2/chain", "HX-Request"); !strings.Contains(part, "could not be checked") || strings.Contains(part, "checks out") {
+	if _, part := p.get(t, &p.alice, "/audit/2/chain", "HX-Request"); !strings.Contains(part, "could not be checked") || strings.Contains(part, "found no change") {
 		t.Errorf("failed check: %s", part)
 	}
 	p.trail.down.Store(false)
@@ -473,7 +473,7 @@ func TestAuditRecordShowsAllFieldsAndTheChain(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 10 {
 		wg.Go(func() {
-			if _, part := p.get(t, &p.alice, "/audit/2/chain", "HX-Request"); !strings.Contains(part, "The chain checks out") || !strings.Contains(part, " 3 records") || strings.Contains(part, "<html") {
+			if _, part := p.get(t, &p.alice, "/audit/2/chain", "HX-Request"); !strings.Contains(part, "The check found no change") || !strings.Contains(part, " 3 records") || strings.Contains(part, "<html") {
 				t.Errorf("chain: %s", part)
 			}
 		})
@@ -482,27 +482,27 @@ func TestAuditRecordShowsAllFieldsAndTheChain(t *testing.T) {
 	if n := p.trail.checks.Load(); n != 1 {
 		t.Errorf("%d checks", n)
 	}
-	if _, page := p.get(t, &p.alice, "/audit/2/chain"); !strings.Contains(page, "<html") || !strings.Contains(page, "The chain checks out") || !strings.Contains(page, "id-ann") {
+	if _, page := p.get(t, &p.alice, "/audit/2/chain"); !strings.Contains(page, "<html") || !strings.Contains(page, "The check found no change") || !strings.Contains(page, "id-ann") {
 		t.Error("without scripts the address of the check is a full page")
 	}
 	// A minute later it is checked again.
 	p.past(t, p.alice, `UPDATE audit_records SET tool = 'y' WHERE seq = 1`)
 	last, _ := p.srv.chains.Load(p.alice.TenantID)
 	last.(*chainCheck).result.Checked = time.Now().Add(-chainAge)
-	if _, part := p.get(t, &p.alice, "/audit/2/chain", "HX-Request"); !strings.Contains(part, "The chain is broken at record 1:") {
+	if _, part := p.get(t, &p.alice, "/audit/2/chain", "HX-Request"); !strings.Contains(part, "Something is wrong at record 1:") {
 		t.Errorf("an old result is shown again: %s", part)
 	}
 
 	p.add(t, p.carol, audit.Call{UserID: "u", Tool: "x"})
 	p.past(t, p.carol, `UPDATE audit_records SET tool = 'y' WHERE seq = 1`)
-	if _, part := p.get(t, &p.carol, "/audit/1/chain", "HX-Request"); !strings.Contains(part, "The chain is broken at record 1:") || !strings.Contains(part, "its content was changed") || strings.Contains(part, "checks out") {
+	if _, part := p.get(t, &p.carol, "/audit/1/chain", "HX-Request"); !strings.Contains(part, "Something is wrong at record 1:") || !strings.Contains(part, "its content was changed") || strings.Contains(part, "found no change") {
 		t.Errorf("broken chain: %s", part)
 	}
 	// A forged number does not hide the break.
 	for _, seq := range []int{0, -1} {
 		p.past(t, p.carol, fmt.Sprintf(`UPDATE audit_records SET seq = %d`, seq))
 		p.srv.chains.Clear()
-		if _, part := p.get(t, &p.carol, "/audit/1/chain", "HX-Request"); !strings.Contains(part, fmt.Sprintf("The chain is broken at record %d:", seq)) || strings.Contains(part, "checks out") {
+		if _, part := p.get(t, &p.carol, "/audit/1/chain", "HX-Request"); !strings.Contains(part, fmt.Sprintf("Something is wrong at record %d:", seq)) || strings.Contains(part, "found no change") {
 			t.Errorf("record number %d: %s", seq, part)
 		}
 	}

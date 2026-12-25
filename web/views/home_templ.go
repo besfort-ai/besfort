@@ -100,7 +100,7 @@ func Home(p Page, u User, v Start) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			if u.NoAdmin {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "<section class=\"mt-8 rounded-2xl border border-line bg-white p-6\"><h2 class=\"font-display text-lg font-semibold\">There is no admin yet</h2><p class=\"mt-2 max-w-2xl text-sm text-mute\">You signed in as a guest of another organization, and guests don't become the admin by signing in. Ask somebody who belongs to that organization to sign in. The first one becomes the admin, and can make you one too.</p></section>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "<section class=\"mt-8 rounded-2xl border border-line bg-white p-6\"><h2 class=\"font-display text-lg font-semibold\">There is no admin yet</h2><p class=\"mt-2 max-w-2xl text-sm text-mute\">Your account is a guest in this organization, and guests don't become the admin by signing in. Ask somebody with a normal account here, not a guest account, to sign in. The first one becomes the admin, and can make you one too.</p></section>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -123,7 +123,7 @@ func Home(p Page, u User, v Start) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, " is connected. Now let Claude Code or another AI assistant in, and ask it about your devices.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, " is connected. Now let Claude Code or another AI client in, and ask it about your devices.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -150,12 +150,12 @@ func Home(p Page, u User, v Start) templ.Component {
 					return templ_7745c5c3_Err
 				}
 				if p.Pause == nil {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "AI assistants can read your devices through it, and they cannot change them.")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "AI clients can read your devices through it, and they cannot change them.")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 				} else {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "AI assistants can read your devices through it again when an admin resumes AI access.")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "AI clients can read your devices through it again when an admin resumes AI access.")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -235,7 +235,7 @@ func Home(p Page, u User, v Start) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "<h2 class=\"font-display text-lg font-semibold\">Connect your IT</h2><p class=\"mt-2 max-w-2xl text-sm text-mute\">The Besfort relay runs on your own network. It lets Claude or another AI assistant read your devices, and it cannot change them. Supported devices: FortiGate, with a review that points out risky rules.</p><div class=\"mt-4\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "<h2 class=\"font-display text-lg font-semibold\">Connect your IT</h2><p class=\"mt-2 max-w-2xl text-sm text-mute\">The Besfort relay runs on your own network. It lets an AI client, such as Claude Code, read your devices, and it cannot change them. <a href=\"https://besfort.ai/devices\" class=\"text-ink underline underline-offset-4\">See which devices work today</a></p><div class=\"mt-4\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -347,7 +347,7 @@ func Home(p Page, u User, v Start) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 36, " <section class=\"mt-5 rounded-2xl border border-line bg-white p-6\"><h2 class=\"font-display text-lg font-semibold\">Your sign-in</h2><ul class=\"mt-3 grid gap-2 text-sm sm:grid-cols-2\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 36, " <section class=\"mt-5 rounded-2xl border border-line bg-white p-6\"><h2 class=\"font-display text-lg font-semibold\">How sign-in works</h2><ul class=\"mt-3 grid gap-2 text-sm sm:grid-cols-2\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

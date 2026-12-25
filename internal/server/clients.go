@@ -85,7 +85,7 @@ func (s *Server) clientLimits(w http.ResponseWriter, r *http.Request) {
 		return s.oauth.SetLimits(r.Context(), u, id, to, func(tx pgx.Tx, name, person string, before oauth.Limits, onlyNext bool) error {
 			whose := ""
 			if onlyNext { // this connection had the new ones already
-				whose = ", for the next connection"
+				whose = ", when it is connected again"
 			}
 			return s.audit.AppendChange(r.Context(), tx, u.TenantID, audit.Change{
 				UserID: u.ID, User: u.DisplayName, Role: u.Role, What: audit.ClientLimits, TargetID: id, Target: name, Of: person,
@@ -115,7 +115,7 @@ func (s *Server) clientChange(w http.ResponseWriter, r *http.Request, what strin
 	switch err := change(*u, id); {
 	case errors.Is(err, oauth.ErrNoConnection):
 		// The same answer for a connection of somebody else, so that nobody learns that it exists.
-		s.problem(w, r, http.StatusNotFound, "Not found", "This AI client is not connected, or it is not yours to change.")
+		s.problem(w, r, http.StatusNotFound, "Not found", "This AI client is not connected anymore, or it is not yours to change. Look at the page \"AI clients\" again.")
 	case errors.Is(err, oauth.ErrNotAdmin):
 		s.problem(w, r, http.StatusForbidden, "Only an admin can do this", "Nothing was changed. Ask an admin of your organization.")
 	case errors.Is(err, errLimits):

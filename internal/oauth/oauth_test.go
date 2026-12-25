@@ -376,6 +376,29 @@ func TestRequestsThatAreRefused(t *testing.T) {
 	}
 }
 
+// The page says who can do something about it.
+func TestWhyADescriptionIsNoUse(t *testing.T) {
+	w := newWorld(t, nil)
+	w.site.HandleFunc("/away.json", func(rw http.ResponseWriter, _ *http.Request) { rw.WriteHeader(http.StatusServiceUnavailable) })
+	p := w.signIn("pat@example.com")
+	for id, want := range map[string]string{
+		strings.Replace(w.clientID, "/client.json", "/away.json", 1): "Besfort cannot read the description of this AI client. Try again in a minute. If it happens again, tell whoever runs the server.",
+		"some-client": "Besfort cannot use the description of this AI client. Update the AI client, or use another one.",
+	} {
+		ask := w.ask(xoauth2.GenerateVerifier())
+		ask.Set("client_id", id)
+		res, err := p.http.Get(w.authorize + "?" + ask.Encode())
+		if err != nil {
+			t.Fatal(err)
+		}
+		page, err := io.ReadAll(res.Body)
+		res.Body.Close()
+		if err != nil || res.StatusCode != http.StatusBadRequest || !strings.Contains(string(page), want) {
+			t.Errorf("%s: %d, the page does not say %q", id, res.StatusCode, want)
+		}
+	}
+}
+
 // The description of a client is at an address that a stranger chooses.
 func TestDescriptionsCannotReachInside(t *testing.T) {
 	t.Run("internal addresses", func(t *testing.T) {

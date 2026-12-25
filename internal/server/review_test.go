@@ -126,7 +126,7 @@ func TestReviewDevice(t *testing.T) {
 	says(`{"policies_reviewed":3,"counts":{},"total":0,"notes":["Hit counters could not be read"],"findings":[]}`)
 	shows("device=fw1", 200, "Hit counters could not be read", "No findings in what was checked", "does not mean that everything is fine")
 	says(`{"policies_reviewed":0,"counts":{},"total":0,"notes":["The FortiGate sent no policies at all"],"findings":[]}`)
-	shows("device=fw1", 200, "No policies were reviewed", "The device sent no policies, so this says nothing about its security.")
+	shows("device=fw1", 200, "No policies were reviewed", "The device sent no policies, so this says nothing about the security of the device. If the device has some, check what the relay&#39;s key for the device is allowed to read.")
 
 	// Other kinds of devices have other parts, and say how to fix something once for each check.
 	says(`{"domain":"corp.example.com","version":"26.7","users_reviewed":40,"access_points_reviewed":1,"addresses_reviewed":1,"rules_checked":3,"policies_reviewed":1,"Ports<b>_reviewed":7,"ipv6_rules_reviewed":2,"a_very_long_name_that_a_relay_may_send_too_reviewed":3,"counts":{"low":2},"total":2,"notes":["n"],
@@ -215,7 +215,7 @@ func TestReviewDevice(t *testing.T) {
 	for hub.Open(p.alice.TenantID) != nil {
 		time.Sleep(20 * time.Millisecond)
 	}
-	if status, page := p.review(t, t.Context(), p.alice, url.Values{"device": {"fw1"}}.Encode()); status != 200 || !strings.Contains(page, "is not reachable") {
+	if status, page := p.review(t, t.Context(), p.alice, url.Values{"device": {"fw1"}}.Encode()); status != 200 || !strings.Contains(page, "is not connected") {
 		t.Errorf("a stopped relay: %d %s", status, page)
 	}
 }

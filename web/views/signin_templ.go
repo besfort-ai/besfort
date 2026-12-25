@@ -227,7 +227,7 @@ func DevSignIn(p Page, state, nonce string) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "<section class=\"mx-auto mt-10 max-w-md rounded-2xl border border-amber bg-white p-8 shadow-sm\"><h1 class=\"font-display text-2xl font-semibold\">Dev sign-in</h1><p class=\"mt-2 text-sm text-mute\">A fake identity provider for local runs. The server refuses it on dev, test and prod.</p><form method=\"post\" action=\"/dev/signin\" class=\"mt-6 space-y-4\"><input type=\"hidden\" name=\"state\" value=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "<section class=\"mx-auto mt-10 max-w-md rounded-2xl border border-amber bg-white p-8 shadow-sm\"><h1 class=\"font-display text-2xl font-semibold\">Dev sign-in</h1><p class=\"mt-2 text-sm text-mute\">A simulated sign-in to try Besfort on your own computer. Type any name and email. A real server does not allow it.</p><form method=\"post\" action=\"/dev/signin\" class=\"mt-6 space-y-4\"><input type=\"hidden\" name=\"state\" value=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

@@ -21,7 +21,7 @@ templ Connect(p Page, u User, c Client) {
 					<dd class="text-mute">read what Besfort can read at { u.TenantName }. It can't change anything on your devices.</dd>
 				</div>
 				<div>
-					<dt class="font-medium">It is described by</dt>
+					<dt class="font-medium">Its description comes from</dt>
 					<dd class="break-all font-mono text-mute">{ c.Host }</dd>
 				</div>
 				<div>
@@ -35,7 +35,7 @@ templ Connect(p Page, u User, c Client) {
 			<form method="post" action="/oauth/authorize" class="mt-6">
 				<input type="hidden" name="request" value={ c.Request }/>
 				<label class="block text-sm font-medium">
-					Name of this connection
+					Name for this AI client
 					<input name="name" value={ c.Name } maxlength="60" autocomplete="off" aria-describedby="name-help" class="mt-1 w-full rounded-lg border border-line px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line"/>
 				</label>
 				<p id="name-help" class="mt-1 text-xs text-mute">So that you recognize it later, for example "{ c.Name } on my laptop". You can remove it at any time under "AI clients".</p>

@@ -59,7 +59,7 @@ func TestDevicesPage(t *testing.T) {
 	}
 	list.Store(&[]link.Device{})
 	stop := connect()
-	devices("Waiting for the relay", "look at the relay's log. If the log says nothing about devices, update the relay.")
+	devices("Waiting for the relay", "looks at the relay's log. If the log says nothing about devices, the relay needs an update.")
 	close(told)
 	devices("No devices yet")
 	stop()
@@ -74,7 +74,7 @@ func TestDevicesPage(t *testing.T) {
 	})
 	_, empty := p.get(t, &bob, "/devices")
 	stop = connect()
-	devices("fw &lt;b&gt;one", "FortiGate at 10.0.0.1", "Software version v8.0.1", ">Answers<", "3 December 2026 at 04:05", "fw-two", ">Can't be read<", "Software version not known",
+	devices("fw &lt;b&gt;one", "FortiGate at 10.0.0.1", "Software version v8.0.1", ">Can be read<", "3 December 2026 at 04:05", "fw-two", ">Can't be read<", "Software version not known",
 		"Why it can't be read:</strong> the key was &lt;i&gt;refused", "Good to know:</strong> v8.0.1 is &lt;i&gt;untested")
 	// What the open page asks for: nothing new keeps it as it is, a change brings the new list.
 	_, page := p.get(t, &bob, "/devices")
@@ -97,7 +97,7 @@ func TestDevicesPage(t *testing.T) {
 		list.Store(&silent)
 		stop = connect()
 		shows("/relay", want)
-		if page := shows("/devices", ">Can't be read<"); strings.Contains(page, "Why it can't") || strings.Contains(page, "Good to know") { // an older relay sends neither
+		if page := shows("/devices", ">Can't be read<", "The relay does not say why", "What to do about it"); strings.Contains(page, "Why it can't") || strings.Contains(page, "Good to know") { // an older relay sends neither
 			t.Errorf("a line without its text: %s", page)
 		}
 		stop()
@@ -108,7 +108,7 @@ func TestDevicesPage(t *testing.T) {
 	}
 	list.Store(&[]link.Device{{Name: "fw", Type: "FortiGate", Reachable: true, Since: since, Problem: "old"}})
 	stop = connect()
-	if page := shows("/devices", ">Answers<"); strings.Contains(page, "Why it can't") || strings.Contains(page, "Good to know") {
+	if page := shows("/devices", ">Can be read<"); strings.Contains(page, "Why it can't") || strings.Contains(page, "Good to know") {
 		t.Errorf("a device that answers, without a note: %s", page)
 	}
 	if page := shows("/relay", "See its devices"); strings.Contains(page, "It can&#39;t read") {
@@ -216,9 +216,9 @@ func TestManyDevices(t *testing.T) {
 		found []string
 	}{
 		" SITE-49 ":      {"10 of 500 devices, 2 of these can&#39;t be read", []string{"Site-490", "Site-493", "Site-495", "Site-491", "Site-492", "Site-494", "Site-496", "Site-497", "Site-498", "Site-499"}},
-		"site-01":        {"10 of 500 devices, all of these answer", []string{"Site-010", "Site-015", "Site-011", "Site-012", "Site-013", "Site-014", "Site-016", "Site-017", "Site-018", "Site-019"}},
-		"10.0.1.250":     {"1 of 500 devices, all of these answer", []string{"Site-001"}},
-		"V499":           {"1 of 500 devices, all of these answer", []string{"Site-001"}},
+		"site-01":        {"10 of 500 devices, all of these can be read", []string{"Site-010", "Site-015", "Site-011", "Site-012", "Site-013", "Site-014", "Site-016", "Site-017", "Site-018", "Site-019"}},
+		"10.0.1.250":     {"1 of 500 devices, all of these can be read", []string{"Site-001"}},
+		"V499":           {"1 of 500 devices, all of these can be read", []string{"Site-001"}},
 		"FORTI":          {"100 of 500 devices, 1 of these can&#39;t be read", nil},
 		"switch at":      {"None of the 500 devices has &#34;switch at&#34;", nil}, // no word of the page counts
 		`a\"b`:           {`None of the 500 devices has &#34;a\&#34;b&#34;`, nil},

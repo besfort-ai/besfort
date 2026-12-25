@@ -105,7 +105,7 @@ func (s *Server) changeUser(w http.ResponseWriter, r *http.Request, done string,
 		s.problem(w, r, http.StatusForbidden, "Only an admin can do this", askForUsers)
 	case errors.Is(err, people.ErrNoPerson):
 		// The same answer for somebody of another organization, so that nobody learns they exist.
-		s.problem(w, r, http.StatusNotFound, "Not found", "Nobody like this is in your organization, or they were removed.")
+		s.problem(w, r, http.StatusNotFound, "Not found", "This person is not in your organization, or an admin removed them. Look at the page \"Users\" again.")
 	case err != nil:
 		s.usersFailed(w, r, err)
 	default:

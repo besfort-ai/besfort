@@ -80,17 +80,17 @@ func AskPage(p Page, u User, v Ask) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			if !v.Connected {
-				templ_7745c5c3_Err = askNothing("No relay is connected", "The examples depend on what your relay can read. They show up here when it is connected.", "/relay", "See the relay").Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = askNothing("No relay is connected", "The examples depend on what a relay can read. They show up here when one is connected. The page \"Relay\" shows its state. If there is no relay yet, an admin can connect one there.", "/relay", "See the relay").Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			} else if len(v.Kinds) == 0 && !v.Told {
-				templ_7745c5c3_Err = askNothing("Waiting for the relay", "It is connected and checks its devices. This takes a few seconds. If nothing changes, look at the relay's log. If the log says nothing about devices, update the relay.", "/questions", "Look again").Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = askNothing("Waiting for the relay", "It is connected and checks its devices. This takes a few seconds. If nothing changes, whoever runs the relay's computer looks at the relay's log. If the log says nothing about devices, the relay needs an update.", "/questions", "Look again").Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			} else if len(v.Kinds) == 0 {
-				templ_7745c5c3_Err = askNothing("No devices yet", "The relay is connected and has no devices in its configuration. Add one there, and examples for it show up here.", "/relay", "See the relay").Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = askNothing("No devices yet", "The relay is connected, but no device is set up on it. Whoever runs the relay's computer adds one there, and examples for it show up here.", "/devices", "See how to add one").Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -276,7 +276,7 @@ func AskPage(p Page, u User, v Ask) templ.Component {
 						return templ_7745c5c3_Err
 					}
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, " <div class=\"mt-6 grid gap-6 md:grid-cols-2\"><section class=\"rounded-2xl border border-line bg-white p-6\"><h2 class=\"font-display text-lg font-semibold\">What it can read</h2><p class=\"mt-1 text-sm text-mute\">Every tool that your relay offers to an AI client.</p><ul class=\"mt-3 list-disc space-y-1 pl-5 text-sm\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, " <div class=\"mt-6 grid gap-6 md:grid-cols-2\"><section class=\"rounded-2xl border border-line bg-white p-6\"><h2 class=\"font-display text-lg font-semibold\">What it can read</h2><p class=\"mt-1 text-sm text-mute\">Each line is a tool: one thing that an AI client can read through your relay.</p><ul class=\"mt-3 list-disc space-y-1 pl-5 text-sm\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

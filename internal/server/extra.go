@@ -143,6 +143,6 @@ func (s *Server) extraPage(w http.ResponseWriter, r *http.Request, part extra.Pa
 		http.Redirect(w, r, a.GoTo, http.StatusSeeOther)
 	default:
 		s.log.ErrorContext(r.Context(), "an added page has no answer", "part", part.Name, "page", g.Pattern)
-		s.problem(w, r, http.StatusInternalServerError, "Not available right now", "This page does not work at the moment.")
+		s.problem(w, r, http.StatusInternalServerError, "Not available right now", "This page does not work. Tell whoever runs the server. The cause is in its log.")
 	}
 }

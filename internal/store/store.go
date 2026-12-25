@@ -74,7 +74,7 @@ const (
 )
 
 // NoName is what an organization is called until somebody signs in who can give it a name.
-const NoName = "New workspace"
+const NoName = "New organization"
 
 // Roles. Admins connect the relay, pause AI access and decide about people. Viewers only look.
 const (

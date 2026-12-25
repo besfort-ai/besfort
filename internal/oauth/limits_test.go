@@ -170,7 +170,7 @@ func TestTheNextConnectionKeepsTheLimits(t *testing.T) {
 	set("second", "3", "1") // now nothing changes
 	ann.connect("sixth")
 	limits("and once more", "sixth", "3 calls in a minute, 1 at the same time")
-	// What changes only for the next connection is in the audit trail too, also when it lifts the limits.
+	// What changes only when it is connected again is in the audit trail too, also when it lifts the limits.
 	set("fourth", "60", "8")
 	set("fifth", "3", "1")
 	set("fourth", "60", "8")
@@ -178,12 +178,12 @@ func TestTheNextConnectionKeepsTheLimits(t *testing.T) {
 	limits("lifted again", "seventh", "")
 	page := html.UnescapeString(pat.open("/audit?kind=changes"))
 	for text, want := range map[string]int{
-		"second of ann: now 3 calls in a minute, 1 at the same time, for the next connection (before: 5 calls in a minute, 8 at the same time, for the next connection)":  1,
-		"second of ann: now 3 calls in a minute, 1 at the same time (before:":                                                                                             0,
-		"fourth of ann: now 60 calls in a minute, 8 at the same time (before: 5 calls in a minute, 8 at the same time)":                                                   1,
-		"fifth of ann: now 3 calls in a minute, 1 at the same time, for the next connection (before: 60 calls in a minute, 8 at the same time, for the next connection)":  1,
-		"fourth of ann: now 60 calls in a minute, 8 at the same time, for the next connection (before: 3 calls in a minute, 1 at the same time, for the next connection)": 1,
-		", for the next connection (before: ": 3,
+		"second of ann: now 3 calls in a minute, 1 at the same time, when it is connected again (before: 5 calls in a minute, 8 at the same time, when it is connected again)":  1,
+		"second of ann: now 3 calls in a minute, 1 at the same time (before:":                                                                                                   0,
+		"fourth of ann: now 60 calls in a minute, 8 at the same time (before: 5 calls in a minute, 8 at the same time)":                                                         1,
+		"fifth of ann: now 3 calls in a minute, 1 at the same time, when it is connected again (before: 60 calls in a minute, 8 at the same time, when it is connected again)":  1,
+		"fourth of ann: now 60 calls in a minute, 8 at the same time, when it is connected again (before: 3 calls in a minute, 1 at the same time, when it is connected again)": 1,
+		", when it is connected again (before: ": 3,
 	} {
 		if got := strings.Count(page, text); got != 2*want { // the page has every text twice, once for a narrow window
 			t.Errorf("%d times on the page, want %d: %s", got, 2*want, text)

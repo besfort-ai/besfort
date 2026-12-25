@@ -30,22 +30,22 @@ templ Home(p Page, u User, v Start) {
 		if u.NoAdmin {
 			<section class="mt-8 rounded-2xl border border-line bg-white p-6">
 				<h2 class="font-display text-lg font-semibold">There is no admin yet</h2>
-				<p class="mt-2 max-w-2xl text-sm text-mute">You signed in as a guest of another organization, and guests don't become the admin by signing in. Ask somebody who belongs to that organization to sign in. The first one becomes the admin, and can make you one too.</p>
+				<p class="mt-2 max-w-2xl text-sm text-mute">Your account is a guest in this organization, and guests don't become the admin by signing in. Ask somebody with a normal account here, not a guest account, to sign in. The first one becomes the admin, and can make you one too.</p>
 			</section>
 		}
 		<section class="mt-8 rounded-2xl border border-line bg-white p-6">
 			if v.Connected && !v.Client {
 				<h2 class="font-display text-lg font-semibold">Next step: connect an AI client</h2>
-				<p class="mt-2 mb-4 max-w-2xl text-sm break-words text-mute">The relay { v.Relay } is connected. Now let Claude Code or another AI assistant in, and ask it about your devices.</p>
+				<p class="mt-2 mb-4 max-w-2xl text-sm break-words text-mute">The relay { v.Relay } is connected. Now let Claude Code or another AI client in, and ask it about your devices.</p>
 				@pageLink("/clients", "Connect an AI client")
 			} else if v.Connected {
 				<h2 class="font-display text-lg font-semibold">Ask about your devices</h2>
 				<p class="mt-2 mb-4 max-w-2xl text-sm break-words text-mute">
 					The relay { v.Relay } is connected.
 					if p.Pause == nil {
-						AI assistants can read your devices through it, and they cannot change them.
+						AI clients can read your devices through it, and they cannot change them.
 					} else {
-						AI assistants can read your devices through it again when an admin resumes AI access.
+						AI clients can read your devices through it again when an admin resumes AI access.
 					}
 				</p>
 				<div class="flex flex-wrap gap-3">
@@ -63,7 +63,7 @@ templ Home(p Page, u User, v Start) {
 				@pageLink("/relay", "See the relay")
 			} else {
 				<h2 class="font-display text-lg font-semibold">Connect your IT</h2>
-				<p class="mt-2 max-w-2xl text-sm text-mute">The Besfort relay runs on your own network. It lets Claude or another AI assistant read your devices, and it cannot change them. Supported devices: FortiGate, with a review that points out risky rules.</p>
+				<p class="mt-2 max-w-2xl text-sm text-mute">The Besfort relay runs on your own network. It lets an AI client, such as Claude Code, read your devices, and it cannot change them. <a href="https://besfort.ai/devices" class="text-ink underline underline-offset-4">See which devices work today</a></p>
 				<div class="mt-4">
 					if u.MayConnect {
 						@pageLink("/relay", "Connect a relay")
@@ -96,7 +96,7 @@ templ Home(p Page, u User, v Start) {
 			</p>
 		}
 		<section class="mt-5 rounded-2xl border border-line bg-white p-6">
-			<h2 class="font-display text-lg font-semibold">Your sign-in</h2>
+			<h2 class="font-display text-lg font-semibold">How sign-in works</h2>
 			<ul class="mt-3 grid gap-2 text-sm sm:grid-cols-2">
 				@check("Work account with multi-factor authentication")
 				@check("No Besfort password to remember or lose")

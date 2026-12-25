@@ -55,11 +55,11 @@ func (v Devices) summary() string {
 	case v.Search != "" && v.Silent > 0:
 		return fmt.Sprintf("%d of %d devices, %d of these can't be read", v.Found, v.Total, v.Silent)
 	case v.Search != "":
-		return fmt.Sprintf("%d of %d devices, all of these answer", v.Found, v.Total)
+		return fmt.Sprintf("%d of %d devices, all of these can be read", v.Found, v.Total)
 	case v.Silent > 0:
 		return fmt.Sprintf("%d devices, %d of them can't be read", v.Total, v.Silent)
 	}
-	return fmt.Sprintf("%d devices, all of them answer", v.Total)
+	return fmt.Sprintf("%d devices, all of them can be read", v.Total)
 }
 
 // again is what the open list asks for.

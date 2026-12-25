@@ -175,7 +175,7 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if e := q.Get("error"); e != "" {
 		s.log.WarnContext(r.Context(), "identity provider returned an error", "provider", p.ID(), "error", short(e))
-		s.renderSignIn(w, r, http.StatusUnauthorized, "/", "Sign-in was stopped or refused. Try again.")
+		s.renderSignIn(w, r, http.StatusUnauthorized, "/", "Sign-in was stopped or refused. Try again. If it happens again, tell whoever runs the server. The cause is in its log.")
 		return
 	}
 	state := q.Get("state")
@@ -203,7 +203,7 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.log.ErrorContext(r.Context(), "sign-in failed", "provider", p.ID(), "err", short(err.Error()))
-		s.renderSignIn(w, r, http.StatusUnauthorized, ownPage(ls.Next), "Sign-in failed. Try again.")
+		s.renderSignIn(w, r, http.StatusUnauthorized, ownPage(ls.Next), "Sign-in failed. Try again. If it fails again, tell whoever runs the server. The cause is in its log.")
 		return
 	}
 	u, err := s.store.UpsertUser(r.Context(), id)
