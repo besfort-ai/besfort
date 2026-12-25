@@ -44,8 +44,8 @@ ARM one? Then look at [Other ways to set it up](setup-other.md) first.
    - Redirect URI: type Web, `https://<your address>/auth/callback/microsoft`
 
    Then click "Register". On the page "Authentication", leave the boxes for access tokens and ID tokens off.
-2. **Copy two IDs** from the overview page into your password manager: the application (client) ID and the directory
-   (tenant) ID.
+2. **Copy two IDs** from the overview page into your password manager: the directory (tenant) ID and the application
+   (client) ID. They look alike, so write down which is which.
 3. **Permissions.** API permissions > Add a permission > Microsoft Graph > Delegated permissions: `openid`, `profile` and
    `email`. Then click "Grant admin consent". `User.Read` can be there already. Besfort does not use it.
 4. **Two claims.** Manage > Manifest: ask for `amr` and `acct`. `amr` tells Besfort that a second factor was used. Without
@@ -99,6 +99,10 @@ your answers fit, it keeps them in the file `.env`.
 **"This server knows only its private address"** is normal on a cloud server. Compare the address in that line with the
 public address that your provider shows for the server. Is it the same? Then run `./setup.sh --address-is-right`. It
 remembers that on this server until the name or an address changes. If not, correct the DNS record.
+
+**"Because of its own settings"** means that the file `/etc/hosts` on this server has the name of Besfort. Take that line
+out, then the setup can check the DNS record. If the line has to stay, compare the record yourself, and add
+`--address-is-right` each time, also to `./update.sh`.
 
 Keep a copy of the settings in your password manager. `cat .env` shows them. Whoever has them has the client secret and
 the passwords of the database.
@@ -189,8 +193,8 @@ certificate, the disk, the database, the newest backup, the relay, the sign-in s
 begin with `look at`. It changes nothing and shows no password. It ends with 0 only when all is well, so your monitoring can
 run it. What to do about a line, [When something does not work](problems.md) says.
 
-On the first day it can say that there is no backup yet. The one of the night comes at most two hours after the first
-sign-in. Without it, [make one by hand](#back-up).
+On the first day it says "There is no backup yet", and that is normal. The first one of the night comes at most two hours
+after somebody signed in for the first time. Did you say no to backups every night? Then [make one by hand](#back-up).
 
 It looks for backups in this folder and in `backups`. Whether the client secret is still good, only a sign-in shows.
 For the clock it takes the time from the answer of Microsoft or Google. While the clock is off by more than 10 minutes,
@@ -328,6 +332,9 @@ It shows which version you have and what is new, and asks once. After your "yes"
 Before that it changes nothing that runs. It also checks the settings first, like `./setup.sh`. If something
 is in the way, it stops and says what to do. At the end it says how to go back, so keep that line.
 
+**"It is not ready yet":** the new version runs, but it does not answer. `./healthy.sh` says why. Correct that and run
+`./update.sh` again.
+
 This takes a few minutes. Besfort stays there while the new version is built, and is away for some seconds at
 the end. Everything is still there, and nobody has to sign in again.
 
@@ -440,13 +447,14 @@ echo "$(cut -c 1-64 "$backup.sha256")  $backup" | sha256sum -c &&
   docker volume rm -f besfort-server_database &&
   docker compose run --rm -T roles &&
   docker compose exec -T db pg_restore -U postgres -d besfort --exit-on-error < "$backup" &&
-  docker compose exec -T db psql -U postgres -qAtX besfort -c "SELECT count(*) FROM tenants" | grep -vx 0 &&
+  { docker compose exec -T db psql -U postgres -qAtX besfort -c "SELECT count(*) FROM tenants" | grep -vx 0 ||
+    { echo "No organization came back, so Besfort stays off."; false; }; } &&
   docker compose up -d --build
 ```
 
 The first two commands check the backup. If one of them fails, nothing is deleted. Then copy both files again from where
-you made them, or use another backup. Before Besfort starts, the block shows how many organizations came back, and stops
-when there are none.
+you made them, or use another backup. Before Besfort starts, the block shows how many organizations came back. It stops
+when there are none, also with a backup from before the first sign-in: such a backup is empty, so set Besfort up new.
 
 If a later step than the first two fails, Besfort stays off. Don't start it then: the database can be empty, and the
 first person who signs in would become Admin. Correct the reason, or take another backup, and run the whole block again.

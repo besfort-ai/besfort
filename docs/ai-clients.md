@@ -31,8 +31,8 @@ right now. The page "Devices" leads to it.
 | [Cursor](#cursor) | not yet | |
 | Gemini CLI, Cline, LibreChat, Jan, Crush, Continue | no: they can't describe themselves in the way Besfort needs, as of December 2026 | |
 
-Where the last column says "no", the steps come from the page of the maker, and Besfort was only checked to accept how the
-client describes itself, except for Open WebUI. Did one work or not? [Tell us](https://github.com/besfort-ai/besfort/issues).
+Where the last column says "no", nobody has tried the client itself. The steps come from the page of its maker. We only
+checked that Besfort lets such a client in, and for Open WebUI not even that. Did one work or not? [Tell us](https://github.com/besfort-ai/besfort/issues).
 
 ## Steps for each client
 

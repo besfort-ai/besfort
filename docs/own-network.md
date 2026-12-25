@@ -50,8 +50,8 @@ it works without that.
 
 **Step 6** stays as it is, on each computer that trusts the server.
 
-Does Besfort run already, and should only your network reach it from now on? Write the new address into `.env`, run
-`./setup.sh --inside`, and then `docker compose up -d`. The relay and the AI clients have to connect again when the
+Does Besfort run already, and should only your network reach it from now on? Write the new address into `.env`, behind
+`BESFORT_ADDRESS=`. Run `./setup.sh --inside`, and then `docker compose up -d`. The relay and the AI clients have to connect again when the
 address is another one. To go back, delete the line `COMPOSE_FILE` in `.env`, write the public address there and do the
 same without `--inside`.
 
@@ -63,11 +63,15 @@ page is needed for it.
 This is for the certificate that `./setup.sh` made. With one of your company, your computers mostly trust it already.
 
 They get the file `besfort/deploy/certificate/authority.pem`. It is no secret, but it has to be the right one: copy it
-over a way that you trust, such as `scp`, and compare the fingerprint. Never hand out `server.key`.
+over a way that you trust, such as `scp`, and compare the fingerprint with the one that `./setup.sh` said. Never hand out
+`server.key`. This shows the fingerprint of the copy:
+
+- **Linux and macOS:** `openssl x509 -in authority.pem -noout -fingerprint -sha256`
+- **Windows:** `certutil -dump authority.pem`, in the line `Cert Hash(sha256)`
 
 What does a computer allow with it? Only this one server. The file is good for websites with exactly the name or address
-that you typed, and with names below that name. The key that signed it is gone: `./setup.sh` deletes it at once. Did the
-server lose its power in that moment? Then the next `./setup.sh` deletes it.
+that you typed, and with names below that name. The key that signed it is gone: `./setup.sh` deletes it at once, or the
+next time you run it, if the server went off at that moment.
 
 - **Somebody has only `authority.pem`:** they get nothing with it. There is no secret in the file.
 - **Somebody steals the folder `certificate`, or takes over the server:** they can pretend to be this one server, but no
@@ -131,12 +135,12 @@ makes a new authority: every computer has to trust the new file, and the relay n
 **Did they get into the server, or take it away?** Then first do what stands in
 [If somebody takes over the server](security.md#if-somebody-takes-over-the-server). It cuts off their way to your devices.
 Set Besfort up new on a server that they can't get into, without the old folder `certificate` and with the new client
-secret. Then go on with step 2.
+secret. Then go on with step 2 of the list below.
 
-**Did they only get the folder `certificate`?** Then begin with step 1.
+**Did they only get the folder `certificate`?** Then begin with step 1 of that list.
 
 **Was the certificate one of your company?** Then ask your authority to revoke it, and put a new one with a new key into the
-folder. Go on with step 4: the computers and the relay need nothing new.
+folder. Then do step 4 of the list: the computers and the relay need nothing new.
 
 1. On the server, delete the folder `certificate` and run `./setup.sh && docker compose up -d`. Only then does the web
    server stop using the stolen one.
