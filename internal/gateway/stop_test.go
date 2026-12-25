@@ -317,3 +317,46 @@ func TestCallWhileANewerCopyTakesOver(t *testing.T) {
 		t.Errorf("the records: %+v", r)
 	}
 }
+
+// Besfort looks at one message in each request. With several, a stop would be lost without a word.
+func TestOneMessageInARequest(t *testing.T) {
+	s := newSite(t)
+	s.relay(t, s.acme)
+	answer := s.slowMine(t, "acme/ann")
+	const (
+		stop  = `{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"mine"}}` //nolint:misspell // the name in MCP
+		start = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}`
+		echo  = `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"echo"}}`
+	)
+	for _, several := range []string{"[" + stop + "]", " \r\n\t[" + stop + "," + start + "]", "[" + echo + "," + echo + "]", "[]", "["} {
+		for _, version := range []string{"", "2025-03-26", "2025-11-25"} {
+			r, err := http.NewRequestWithContext(t.Context(), "POST", s.url+"/mcp", strings.NewReader(several))
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.Header.Set("Content-Type", "application/json")
+			r.Header.Set("Accept", "application/json, text/event-stream")
+			if version != "" {
+				r.Header.Set("MCP-Protocol-Version", version)
+			}
+			res, err := as("acme/ann").RoundTrip(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			text, _ := io.ReadAll(res.Body)
+			_ = res.Body.Close()
+			if res.StatusCode != http.StatusBadRequest || !strings.HasPrefix(string(text), "Send one message in each request.") {
+				t.Errorf("%q %q: %d %s", several, version, res.StatusCode, text)
+			}
+		}
+	}
+	// One by one, both work.
+	if text := s.post(t, "globex/eve", start); !strings.Contains(text, "No relay of this organization is connected") {
+		t.Errorf("a client that comes: %s", text)
+	}
+	s.cancel(t, "acme/ann", "mine")
+	if text := <-answer; !strings.Contains(text, "the AI client stopped") {
+		t.Errorf("the stopped call: %s", text)
+	}
+	s.records(t, s.acme, 1) // none of the calls that came together
+}

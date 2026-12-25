@@ -281,9 +281,9 @@ func TestACallAndItsRecord(t *testing.T) {
 func TestWhichDeviceItWas(t *testing.T) {
 	const hidden = "old password=[removed: secret]" // a relay can choose any name, but no secret gets into the record
 	for says, want := range map[string]string{
-		"core":                  "core core core core core  fw1 (unknown device) (unknown device) " + hidden,
-		"":                      " fw1 (unknown device)    fw1 (unknown device) (unknown device) " + hidden,
-		"old password=canary-9": strings.Repeat(hidden+" ", 5) + " fw1 (unknown device) (unknown device) " + hidden,
+		"core":                  "core core core core core  fw1 (unknown device) (unknown device) " + hidden + " ",
+		"":                      " fw1 (unknown device)    fw1 (unknown device) (unknown device) " + hidden + " ",
+		"old password=canary-9": strings.Repeat(hidden+" ", 5) + " fw1 (unknown device) (unknown device) " + hidden + " ",
 	} {
 		s := newSite(t)
 		s.device = says
@@ -300,8 +300,9 @@ func TestWhichDeviceItWas(t *testing.T) {
 		_, _, _ = call(t.Context(), c, "no_tool", map[string]string{"device": "made up"})
 		_, _, _ = call(t.Context(), c, "no_tool", map[string]int{"device": 3})
 		_, _, _ = call(t.Context(), c, "no_tool", map[string]string{"device": "old password=canary-8"})
+		_, _, _ = call(t.Context(), c, "no_tool", map[string]string{"Device": "fw1"}) // for the relay this is no name of an argument
 		var got []string
-		for _, r := range s.records(t, s.acme, 10) {
+		for _, r := range s.records(t, s.acme, 11) {
 			got = append(got, r.Device)
 		}
 		if strings.Join(got, " ") != want {
