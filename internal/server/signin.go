@@ -95,12 +95,14 @@ func (s *Server) needUser(w http.ResponseWriter, r *http.Request) *store.User {
 	switch {
 	case err != nil:
 		s.sessionFailed(w, r, err)
-	case u == nil && r.Header.Get("HX-Request") == "true":
-		w.Header().Set("HX-Redirect", signIn) // the whole page goes there, not only a part of it
-		w.WriteHeader(http.StatusUnauthorized)
 	case u == nil:
 		if button {
 			s.setCookie(w, s.undoneCookie(), "1", time.Now().Add(store.LoginTTL))
+		}
+		if r.Header.Get("HX-Request") == "true" {
+			w.Header().Set("HX-Redirect", signIn) // the whole page goes there, not only a part of it
+			w.WriteHeader(http.StatusUnauthorized)
+			return nil
 		}
 		http.Redirect(w, r, signIn, http.StatusSeeOther)
 	}

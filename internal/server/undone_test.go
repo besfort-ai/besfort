@@ -33,6 +33,19 @@ func TestAButtonAfterTheSignInEnded(t *testing.T) {
 		}
 	}
 
+	// The script sends the form for a finding and shows only a part of the page. It hears where to go. A part that
+	// refreshes itself is no button.
+	for method, said := range map[string]bool{http.MethodPost: true, http.MethodGet: false} {
+		r := httptest.NewRequestWithContext(t.Context(), method, acceptPath, nil)
+		r.Header.Set("HX-Request", "true")
+		w := httptest.NewRecorder()
+		p.srv.needUser(w, r)
+		to := w.Header().Get("HX-Redirect")
+		if w.Code != http.StatusUnauthorized || !strings.HasPrefix(to, "/signin?next=%2Fdevices") || strings.Contains(w.Header().Get("Set-Cookie"), p.srv.undoneCookie()+"=1;") != said {
+			t.Errorf("%s of a part: %d to %q, cookie %q", method, w.Code, to, w.Header().Get("Set-Cookie"))
+		}
+	}
+
 	jar, _ := cookiejar.New(nil)
 	c := &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	at, _ := url.Parse(p.url)
