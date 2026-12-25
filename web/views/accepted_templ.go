@@ -510,7 +510,7 @@ func AcceptedFindings(p Page, u User, device, kind string, gone, admin bool, lis
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "</h1><p class=\"mt-2 max-w-2xl text-sm text-mute\">An admin decided that these are fine. Besfort stores the check, what it is about and the reason, but not the finding itself. Each is open again when what it is about changes or when it gets more serious, and all of them after a new relay is set up.</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "</h1><p class=\"mt-2 max-w-2xl text-sm text-mute\">An admin decided that these are fine. Besfort stores the check, what it is about and the reason, but not the finding itself. Each is open again when what it is about changes or when it gets more serious, and all of them after a new relay is set up. <a href=\"https://github.com/besfort-ai/besfort/blob/main/docs/setup.md#accept-a-finding\" class=\"text-ink underline underline-offset-4\">How accepting works</a></p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

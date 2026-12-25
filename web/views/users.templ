@@ -29,7 +29,7 @@ func (p Person) url(what string) string { return "/users/" + p.ID + "/" + what }
 templ UsersPage(p Page, u User, v Users) {
 	@layout(p, &u) {
 		<h1 class="font-display text-3xl font-semibold">Users</h1>
-		<p class="mt-2 max-w-2xl text-sm text-mute">Everybody who signed in at { u.TenantName }. Admins connect the relay, pause AI access and decide who may use Besfort. Viewers read devices with their AI clients and see the audit trail.</p>
+		<p class="mt-2 max-w-2xl text-sm text-mute">Everybody who signed in at { u.TenantName }. Admins connect the relay, pause AI access and decide who may use Besfort. Viewers read devices with their AI clients and see the audit trail. <a href="https://github.com/besfort-ai/besfort/blob/main/docs/setup.md#who-may-do-what" class="text-ink underline underline-offset-4">Who may do what</a></p>
 		if v.FirstAdmin != "" {
 			<section class="mt-5 max-w-2xl rounded-2xl border border-line bg-white p-5">
 				<h2 class="font-medium break-words">Is { v.FirstAdmin } the right admin?</h2>

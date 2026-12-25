@@ -69,12 +69,12 @@ templ Relay(p Page, u User, v RelayStatus) {
 			<section class="mt-5 grid gap-6 rounded-2xl border border-line bg-white p-6 md:grid-cols-2">
 				<div class="min-w-0">
 					<h2 class="font-display text-lg font-semibold">Replace it</h2>
-					<p class="mt-2 text-sm text-mute">{ u.TenantName } has one relay. When a new one connects, it takes the place of { v.Name }, which stops working.</p>
+					<p class="mt-2 text-sm text-mute">{ u.TenantName } has one relay. When a new one connects, it takes the place of { v.Name }, which stops working. All accepted findings are open again then, because the new relay does not recognize them.</p>
 					@relayButton("/relay/code", "Get a code for a new relay")
 				</div>
 				<div class="min-w-0">
 					<h2 class="font-display text-lg font-semibold">Disconnect it</h2>
-					<p class="mt-2 text-sm text-mute">The connection ends at once and { v.Name } cannot come back by itself. To use it again, connect it with a new code.</p>
+					<p class="mt-2 text-sm text-mute">The connection ends at once and { v.Name } cannot come back by itself. To use it again, connect it with a new code. All accepted findings are open again then.</p>
 					@relayButton("/relay/disconnect", "Disconnect "+v.Name)
 				</div>
 			</section>

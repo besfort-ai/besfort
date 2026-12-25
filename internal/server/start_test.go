@@ -262,3 +262,28 @@ func TestTheStartPageSaysWhatNeedsALook(t *testing.T) {
 	p.past(t, p.alice, calls(10_001, 0))
 	has("without the relay, with very many calls", p.alice, many)
 }
+
+// Each page says at the top what it is for, and leads to the part of the guide about it.
+func TestEachPageLeadsToTheGuide(t *testing.T) {
+	p := newPortal(t)
+	p.startRelays(t)
+	bob := p.viewer(t)
+	top := regexp.MustCompile(`(?s)</h1>\s*<p [^>]*>(.*?)</p>`)
+	for path, want := range map[string]string{
+		"/audit":                      "audit.md",
+		"/clients":                    "ai-clients.md#what-a-client-can-do",
+		"/devices":                    "setup.md#what-the-page-devices-shows",
+		"/devices/findings?device=fw": "setup.md#accept-a-finding",
+		"/users":                      "setup.md#who-may-do-what",
+	} {
+		for _, u := range []*store.User{&p.alice, &bob} {
+			if path == "/users" && u.Role != store.Admin {
+				continue // only for admins
+			}
+			_, page := p.get(t, u, path)
+			if first := top.FindStringSubmatch(page); first == nil || !strings.Contains(first[1], `/docs/`+want+`"`) {
+				t.Errorf("%s as %s: no way to %s in %q", path, u.Role, want, first)
+			}
+		}
+	}
+}

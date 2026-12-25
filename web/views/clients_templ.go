@@ -108,7 +108,7 @@ func Clients(p Page, u User, address string, all bool, most MostCalls, list []Co
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "Each can use Besfort until you remove it, for 30 days at most. <span data-zone>Times are in UTC.</span> ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "Each can use Besfort until you remove it, for 30 days at most. <span data-zone>Times are in UTC.</span> <a href=\"https://github.com/besfort-ai/besfort/blob/main/docs/ai-clients.md#what-a-client-can-do\" class=\"text-ink underline underline-offset-4\">What an AI client can do</a>. ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
