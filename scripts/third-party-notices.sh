@@ -14,6 +14,8 @@ PKGS="./cmd/besfort-server"
 # name the author. Only this module passes, and only with exactly this text as its one licence.
 MIT0_MODULE=github.com/segmentio/asm
 MIT0_TEXT=cca993712df289a5958bdef69031a5dac0f951ac15afeb313f9eeea55ed59443 # SHA-256 of its LICENSE
+# A Mac may have no sha256sum, or one with other options. So it gets no option here.
+sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | awk '{print $1}'; }
 ignore=(--ignore "$SELF")
 mit0=""
 # The tool ignores by the beginning of a path, so another module below this path has to stop it.
@@ -21,7 +23,7 @@ mit0_dirs=$(go list -deps -f '{{with .Module}}{{.Path}} {{.Dir}} {{end}}{{.Impor
   awk -v m="$MIT0_MODULE" 'index($NF, m "/") == 1 { print ($1 == m ? $2 : "another module") }' | sort -u)
 if [[ -d "$mit0_dirs" ]]; then
   licences=$(find "$mit0_dirs" -type f \( -iname '*licen[cs]e*' -o -iname '*copying*' -o -iname '*notice*' \))
-  if [[ "$licences" == "$mit0_dirs/LICENSE" ]] && echo "$MIT0_TEXT  $licences" | sha256sum --check --status; then
+  if [[ "$licences" == "$mit0_dirs/LICENSE" ]] && [[ "$(sha256 "$licences")" == "$MIT0_TEXT" ]]; then
     mit0=$licences
     ignore+=(--ignore "$MIT0_MODULE/") # what it imports is still checked
   fi
