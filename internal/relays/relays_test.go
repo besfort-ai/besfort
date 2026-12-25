@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/besfort-ai/relay/pkg/link"
 
@@ -219,12 +220,21 @@ func TestManyStrangersAtOnce(t *testing.T) {
 // An organization whose rows are slow keeps nobody else waiting, and a relay that was here before not even when
 // several of them are slow.
 func TestSlowOrganizations(t *testing.T) {
-	s := store.New(dbtest.Pool(t))
-	hub, err := New(t.Context(), s, audit.New(s), "http://127.0.0.1", slog.New(slog.DiscardHandler))
+	pool := dbtest.Pool(t)
+	s := store.New(pool)
+	five := pool.Config() // as many as a server has when nobody says another number
+	five.MaxConns = 5
+	hubs, err := pgxpool.NewWithConfig(t.Context(), five)
 	if err != nil {
 		t.Fatal(err)
 	}
-	hub.limit, hub.lines = time.Second, newLines(5) // the database of the tests has more connections
+	t.Cleanup(hubs.Close)
+	own := store.New(hubs)
+	hub, err := New(t.Context(), own, audit.New(own), "http://127.0.0.1", slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub.limit = time.Second
 	var users []store.User
 	var codes []string
 	for _, name := range []string{"slow1", "slow2", "fine", "here"} {
