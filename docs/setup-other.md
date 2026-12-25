@@ -11,6 +11,7 @@ different when you already have a web server or a PostgreSQL, or run the app in 
 - [All settings of the app](#all-settings-of-the-app), also without Docker
 - [Two database roles](#two-database-roles)
 - [Only one copy](#only-one-copy)
+- [How much a small server carries](#how-much-a-small-server-carries)
 - [What was tried](#what-was-tried)
 
 ## Behind your own web server
@@ -392,6 +393,29 @@ Run only one copy of the app for a database. The compose file starts one. A rela
 one copy, and another one could not reach it. If your platform starts the new copy next to the old one
 during an update, that is fine: when the new copy is ready, the relay moves to it by itself. A call
 that runs at that moment ends with a text that says to try again.
+
+## How much a small server carries
+
+**The relay is the first limit, not the server.** One relay lets through 60 calls a minute, for everybody together.
+`calls_per_minute` in its config raises that, to 600 at most. More calls are refused, on a server of any size.
+
+The server itself can do more. We measured what one processor and 2 GB of memory can do, with 200 people signed in, each
+with one AI client. A simulated relay without a limit of its own gave each answer after 0.15 seconds.
+
+| AI clients | Each one asks | Answers a minute | Half of them within | 95 of 100 within | Refused | Processor |
+|---|---|---|---|---|---|---|
+| 10 | every 6 seconds | 100 | 0.2 seconds | 0.2 seconds | none | 8 % |
+| 50 | every 6 seconds | 499 | 0.2 seconds | 0.2 seconds | none | 18 % |
+| 200 | every 6 seconds | 1,996 | 0.2 seconds | 0.2 seconds | none | 49 % |
+| 200 | every 3 seconds | 3,499 | 0.2 seconds | 1.7 seconds | 12 of 100 | 87 % |
+
+- **A slow firewall means refused calls too.** At most 16 calls run at the same time for one relay, and the next
+  one is refused. With 200 AI clients that ask every 6 seconds, 24 of 100 calls were refused when each answer took
+  half a second, and 55 of 100 when it took a second. The processor was half free. So a bigger server does not help here.
+- **Memory was not the limit:** the programs together used up to 168 MB, without what the system keeps of files.
+- **How it was measured:** on 25 December 2026, for 90 seconds each, with one processor of a fast Intel computer, 1.7 GB of
+  memory and no swap. People signed in with the simulated sign-in for tests, and also opened pages now and then. The
+  programs that asked and the simulated relay used the same processor. A small server in the cloud can have a slower one.
 
 ## What was tried
 
