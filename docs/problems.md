@@ -33,6 +33,24 @@ an open port 80. After you corrected something, run `docker compose restart web`
 Is the server [only in your own network](own-network.md)? Then [that page](own-network.md#when-it-does-not-work) has the reasons
 for a warning about the certificate.
 
+## The certificate ends
+
+On the page "Home", admins read when the certificate of the server ends soon: when only a sixth of its
+time is left, about two weeks of 90 days, and at most 30 days before. `./healthy.sh` says it too. What to do depends on where it comes from:
+
+- **You did not choose one:** then it comes from Let's Encrypt, and Besfort renews it by itself, weeks before its end.
+  Something is in the way. `docker compose logs web` says what, behind `could not get certificate`. Mostly the internet no
+  longer reaches port 80 and 443 of the server, or the name leads to another address. After the repair, run
+  `docker compose restart web`.
+- **`./setup.sh` made it, for only your own network:** run `./setup.sh && docker compose up -d`. That takes the next one.
+- **It is from your company:** put the new files into the folder `certificate`, see
+  [A certificate of your company](own-network.md#a-certificate-of-your-company).
+- **Your own web server has it, and you set `BESFORT_CERTIFICATE_FROM`:** renew it there. The part
+  [above](#the-address-does-not-open) says where to look with Caddy, Traefik and nginx.
+
+The app looks once an hour, so the line can stay for that long afterwards. With `compose.behind.yaml`, the page says
+nothing, because the certificate is your own web server's business there.
+
 ## Sign-in with Microsoft
 
 | The page says | What to do |

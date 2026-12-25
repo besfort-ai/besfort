@@ -440,7 +440,7 @@ func TestComposeForTheOwnNetwork(t *testing.T) {
 	}
 	s := insideServer(t)
 	s.setup(t, inside(insideIP))
-	for _, name := range []string{"compose.yaml", "compose.inside.yaml"} {
+	for _, name := range []string{"compose.yaml", "compose.inside.yaml", "compose.behind.yaml"} {
 		text, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
@@ -453,13 +453,16 @@ func TestComposeForTheOwnNetwork(t *testing.T) {
 	if value == nil || !strings.Contains(strings.ReplaceAll(web, `"`, ""), "BESFORT_CERTIFICATE: "+value[1]+"\n") {
 		t.Errorf("a new certificate does not start the web server again, %q: %s", value, web)
 	}
-	for _, want := range []string{"/certificate", "Caddyfile.inside", "BESFORT_ONLY_INSIDE: \"yes\"", "BESFORT_STAGE: prod", "https://" + insideIP} {
+	for _, want := range []string{"/certificate", "Caddyfile.inside", "BESFORT_ONLY_INSIDE: \"yes\"", "BESFORT_STAGE: prod", "BESFORT_CERTIFICATE_FROM: web:443", "https://" + insideIP} {
 		if !strings.Contains(got, want) {
 			t.Errorf("Compose doesn't know %q", want)
 		}
 	}
 	if !strings.Contains(web, fmt.Sprintf("user: \"%d:%d\"", os.Getuid(), os.Getgid())) && !strings.Contains(web, fmt.Sprintf("user: %d:%d", os.Getuid(), os.Getgid())) {
 		t.Errorf("the web server runs as somebody who can't read the key, or as root: %s", web)
+	}
+	if behind := s.run(t, "docker compose -f compose.yaml -f compose.behind.yaml config app"); !strings.Contains(behind, "BESFORT_CERTIFICATE_FROM: \"\"") {
+		t.Errorf("behind another web server, the app asks its own for a certificate: %s", behind)
 	}
 	if strings.Contains(web, "target: /data") || !strings.Contains(web, "- /data:") {
 		t.Error("the web server keeps the volume for certificates of Let's Encrypt")

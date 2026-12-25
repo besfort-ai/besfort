@@ -171,6 +171,7 @@ func TestHealthySaysWhatIsWrong(t *testing.T) {
 		"another answer":                           {more: map[string]string{"curl": `case "$*" in */readyz*) echo "database not reachable"; exit;; esac`}, want: "does not answer as it should: database not reachable"},
 		"no certificate":                           {more: map[string]string{"openssl": "exit 1"}, want: "The certificate could not be looked at"},
 		"an old certificate":                       {more: ends("+5 days +12 hours"), want: "ends in 5 days"},
+		"a certificate that the page names too":    {more: ends("+14 days +12 hours"), want: "ends in 14 days and should have been renewed by now"},
 		"a full disk":                              {more: map[string]string{"df": `printf 'Filesystem\nx 52428800 1 1048576 98%% /\n'; exit`}, want: "Only 1 GB of disk space are free in this folder (98% are used)"},
 		"a broken backup":                          {more: map[string]string{"docker": `case "$*" in *pg_restore*) exit 139;; esac`}, want: "can't be read to the end"},
 		"an old backup":                            {more: made("9 days ago 1 hour ago"), want: "was made 9 days ago."},

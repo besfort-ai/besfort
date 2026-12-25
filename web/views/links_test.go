@@ -29,7 +29,7 @@ func TestLinksToTheGuides(t *testing.T) {
 	inGuide := regexp.MustCompile(`\]\(([\w./-]*\.md)?(?:#([\w-]+))?\)`)
 
 	checked := 0
-	for _, pattern := range []string{"web/views/*.templ", "docs/*.md", "*.md"} {
+	for _, pattern := range []string{"web/views/*.templ", "web/views/[a-z]*.go", "docs/*.md", "*.md"} {
 		files, err := filepath.Glob(filepath.Join(root, pattern))
 		if err != nil {
 			t.Fatal(err)

@@ -40,25 +40,26 @@ type Store interface {
 
 // Server is the portal.
 type Server struct {
-	cfg       config.Config
-	store     Store
-	audit     AuditLog
-	relays    Relays   // nil until WithRelays
-	ai        AIAccess // nil until WithAIAccess
-	people    People   // nil until WithPeople
-	findings  Findings // nil until WithFindings
-	chains    sync.Map // organization id to *chainCheck
-	providers map[string]auth.Provider
-	order     []string
-	log       *slog.Logger
-	visitors  *visitors
-	crowd     *crowd
-	assets    views.Assets
-	static    http.Handler
-	version   string
-	oauth     *oauth.Server // nil when AI clients can't connect
-	extra     []extra.Part  // see WithExtra
-	extraDB   Tenants
+	cfg         config.Config
+	store       Store
+	audit       AuditLog
+	relays      Relays       // nil until WithRelays
+	ai          AIAccess     // nil until WithAIAccess
+	people      People       // nil until WithPeople
+	findings    Findings     // nil until WithFindings
+	certificate *Certificate // nil until WithCertificate
+	chains      sync.Map     // organization id to *chainCheck
+	providers   map[string]auth.Provider
+	order       []string
+	log         *slog.Logger
+	visitors    *visitors
+	crowd       *crowd
+	assets      views.Assets
+	static      http.Handler
+	version     string
+	oauth       *oauth.Server // nil when AI clients can't connect
+	extra       []extra.Part  // see WithExtra
+	extraDB     Tenants
 
 	// How long a page may wait for the database and the identity provider, and how long the check
 	// of a whole chain may take. Both end before the server stops writing an answer, so a database
