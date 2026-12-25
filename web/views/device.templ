@@ -39,7 +39,7 @@ templ DevicePage(p Page, u User, v DeviceDetails) {
 				}
 				<p class="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
 					<a href="/questions" class="underline underline-offset-4">What can I ask?</a>
-					if v.Review {
+					if v.Review && acceptable(v.Type) {
 						<a href={ templ.SafeURL(acceptedURL(v.Name)) } class="underline underline-offset-4">Accepted findings</a>
 					}
 				</p>

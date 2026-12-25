@@ -88,7 +88,7 @@ templ Home(p Page, u User, v Start) {
 		}
 		<section class="mt-8 rounded-2xl border border-line bg-white p-6">
 			if !u.MayConnect && (!v.Client || v.waits() != "") {
-				<p class="mb-5 max-w-2xl text-sm break-words text-mute">With Besfort, you ask your AI client about the devices of { u.TenantName }. It can read them, and it cannot change them. As a viewer you can also see the devices, review a firewall and read the audit trail. An admin connects the relay and decides who may use Besfort.</p>
+				<p class="mb-5 max-w-2xl text-sm break-words text-mute">With Besfort, you ask your AI client about the devices of { u.TenantName }. It can read them, and it cannot change them. As a viewer you can also see the devices, review them and read the audit trail. An admin connects the relay and decides who may use Besfort.</p>
 			}
 			if wait := v.waits(); wait != "" && !u.MayConnect {
 				<h2 class="font-display text-lg font-semibold">Not ready yet</h2>

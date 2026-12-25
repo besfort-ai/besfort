@@ -63,11 +63,18 @@ func (d Device) versionText() string {
 
 // reviewLabel is on the button that reviews a device.
 func (d Device) reviewLabel() string {
-	if d.Type == "Active Directory" {
+	switch d.Type {
+	case "Active Directory":
 		return "Review this domain"
+	case "Switch":
+		return "Review this switch"
 	}
 	return "Review this firewall"
 }
+
+// acceptable says whether a finding on this type of device can be accepted. The relay sends what that needs
+// only for a FortiGate.
+func acceptable(kind string) bool { return kind == "FortiGate" }
 
 func (d Device) has(text string) bool {
 	return slices.ContainsFunc([]string{d.Name, d.Type, d.Address, d.Version}, func(s string) bool { return strings.Contains(strings.ToLower(s), text) })

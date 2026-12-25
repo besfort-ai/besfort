@@ -149,7 +149,10 @@ Is there only one? Then the connection between the relay and the server breaks a
 The page "Devices" says why, behind "Why it can't be read:". It is the text of the relay. `besfort check` on the relay's
 computer asks the devices again. On Linux, [systemd starts the check](https://github.com/besfort-ai/relay/blob/main/docs/connect.md#linux),
 because only it can read the keys. For a FortiGate, most reasons are the token, its trusted hosts or the profile of the API admin:
-see [Set up your FortiGate](https://github.com/besfort-ai/relay/blob/main/docs/fortigate-setup.md).
+see [Set up your FortiGate](https://github.com/besfort-ai/relay/blob/main/docs/fortigate-setup.md). For the others, the guide
+that you set them up with explains the messages, too: [OPNsense](https://github.com/besfort-ai/relay/blob/main/docs/opnsense-setup.md),
+[a switch](https://github.com/besfort-ai/relay/blob/main/docs/switch-setup.md) and
+[Active Directory](https://github.com/besfort-ai/relay/blob/main/docs/active-directory-setup.md).
 
 ## The clock is wrong
 

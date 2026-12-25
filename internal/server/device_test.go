@@ -58,7 +58,7 @@ func TestDevicePage(t *testing.T) {
 			t.Fatal(err)
 		}
 		ctx, cancel := context.WithCancel(t.Context())
-		r := &link.Relay{Server: p.url, ID: id, Key: key, Version: "v1", Tools: []link.Tool{{Name: "list", Access: link.ReadOnly}, {Name: "review_firewall", Access: link.ReadOnly}},
+		r := &link.Relay{Server: p.url, ID: id, Key: key, Version: "v1", Tools: []link.Tool{{Name: "list", Access: link.ReadOnly}, {Name: "review_firewall", Access: link.ReadOnly}, {Name: "review_directory", Access: link.ReadOnly}},
 			Run: func(context.Context, link.Call) link.Result { return link.Result{} }, Devices: devices}
 		go func() { _ = r.Connect(ctx) }()
 		return cancel
@@ -77,7 +77,8 @@ func TestDevicePage(t *testing.T) {
 		{Name: "silent", Type: "Active Directory", Since: since, Problem: "no <i>answer</i>"},
 		{Name: likeAKey, Type: "FortiGate", Since: since},
 		{Name: "quiet", Type: "FortiGate", Since: since},
-		{Name: "core", Type: "Switch", Reachable: true, Since: since},
+		{Name: "core", Type: "Switch", Reachable: true, Since: since}, // the relay has no tool for it
+		{Name: "corp", Type: "Active Directory", Reachable: true, Since: since},
 	}
 	stop := relay(p.alice, func(context.Context) []link.Device { return devices })
 	until(bob, "/devices", shown)
@@ -92,6 +93,10 @@ func TestDevicePage(t *testing.T) {
 	page = shows("one that doesn't", bob, "/devices/device?name=silent", ">Can't be read<", "Functional level", "not known", "Why it can't be read:</strong> no &lt;i&gt;answer", "What to do about it", "What can I ask?</a>")
 	if strings.Contains(page, "Review this") || strings.Contains(page, "Accepted findings") || strings.Contains(page, ">Address<") {
 		t.Errorf("a device that doesn't answer: %s", page)
+	}
+	shows("a domain", bob, "/devices/device?name=corp", "Review this domain")
+	if _, page := p.get(t, &bob, "/devices/device?name=corp"); strings.Contains(page, "Accepted findings") {
+		t.Errorf("nothing can be accepted for a domain: %s", page)
 	}
 	page = shows("one without a review", bob, "/devices/device?name=core", ">Can be read<", "What can I ask?</a>")
 	if strings.Contains(page, "Review this") || strings.Contains(page, "Accepted findings") {

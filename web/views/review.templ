@@ -1,6 +1,7 @@
 package views
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -32,6 +33,7 @@ type Review struct {
 type Part struct {
 	Name  string // for more than one
 	Count int
+	Some  string // how many of them do something, such as "11 enabled". Empty when the relay doesn't say it
 }
 
 func (p Part) String() string {
@@ -65,7 +67,13 @@ type Gap struct {
 	Reason string `json:"reason"`
 }
 
-func (g Gap) about() string { return strings.TrimSpace(g.ID + " " + g.Title) }
+// about names the check. Its title says what it would have found, so on its own it reads like a finding.
+func (g Gap) about() string {
+	if g.ID == "" || g.Title == "" {
+		return cmp.Or(g.Title, g.ID)
+	}
+	return "Check " + g.ID + ", \"" + g.Title + "\""
+}
 
 // Finding is one thing the review found.
 type Finding struct {
@@ -136,13 +144,22 @@ func (v Review) summary() string {
 
 func (v Review) what() string {
 	var all []string
-	for _, s := range []string{v.Hostname, v.Firmware} {
-		if s != "" {
-			all = append(all, s)
-		}
+	if v.Hostname != "" && v.Type == "Active Directory" {
+		all = append(all, "Domain "+v.Hostname)
+	} else if v.Hostname != "" {
+		all = append(all, v.Hostname)
+	}
+	if v.Firmware != "" && v.Type == "OPNsense" {
+		all = append(all, "OPNsense "+v.Firmware)
+	} else if v.Firmware != "" {
+		all = append(all, v.Firmware)
 	}
 	for _, p := range v.Parts {
-		all = append(all, p.String())
+		if p.Count > 0 && p.Some != "" {
+			all = append(all, p.String()+" ("+p.Some+")")
+		} else {
+			all = append(all, p.String())
+		}
 	}
 	return strings.Join(all, ", ")
 }
@@ -168,7 +185,7 @@ func (v Review) nothingStep() string {
 	if len(v.Parts) == 0 {
 		return "Whoever runs the relay's computer updates the relay. Then review again."
 	}
-	return "If the device has some, check what the relay's key for the device is allowed to read."
+	return "If the device has some, check what the relay's key or account for the device is allowed to read."
 }
 
 func plural(n int, one, more string) string {
@@ -317,7 +334,9 @@ templ ReviewPage(p Page, u User, v Review) {
 
 // explanation is what holds for each finding of a kind.
 templ explanation(f Finding, findings int) {
-	if findings > 1 {
+	if findings == 2 {
+		<h4 class="text-sm font-medium">For both findings above</h4>
+	} else if findings > 2 {
 		<h4 class="text-sm font-medium">{ fmt.Sprintf("For all %d findings above", findings) }</h4>
 	}
 	if f.ID != "" {
