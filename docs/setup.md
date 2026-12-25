@@ -461,7 +461,7 @@ echo "$(cut -c 1-64 "$backup.sha256")  $backup" | sha256sum -c &&
   docker compose run --rm -T roles &&
   docker compose exec -T db pg_restore -U postgres -d besfort --exit-on-error < "$backup" &&
   { docker compose exec -T db psql -U postgres -qAtX besfort -c "SELECT count(*) FROM tenants" | grep -vx 0 ||
-    { echo "The database shows no organization, so Besfort stays off."; false; }; } &&
+    { echo "The database shows no organization or did not answer, so Besfort stays off."; false; }; } &&
   docker compose up -d --build
 ```
 

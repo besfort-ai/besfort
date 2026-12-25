@@ -86,7 +86,7 @@ func TestRestoreChecksTheBackupFirst(t *testing.T) {
 			if deleted != c.deletes || (err == nil) != starts || strings.Contains(string(did), "up -d") != starts {
 				t.Errorf("it ended with %v after\n%s\n%s", err, did, out)
 			}
-			if says := strings.Contains(out, "The database shows no organization, so Besfort stays off."); says != c.none {
+			if says := strings.Contains(out, "The database shows no organization or did not answer, so Besfort stays off."); says != c.none {
 				t.Errorf("it says why it stops: %v\n%s", says, out)
 			}
 		})
