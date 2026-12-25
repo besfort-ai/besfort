@@ -2,6 +2,9 @@
 
 From an empty Linux server to the first answer about your devices. Steps 1 to 6 are all you need for that.
 
+Rather watch it first? [See the setup as a video](https://youtu.be/ROoVDUgt7Ck) (6 minutes). A few pages of the app have
+changed since it was recorded, so follow the steps here when you set it up.
+
 There are two programs. The server, which this guide sets up, is what people sign in to, for example on a small cloud
 server. The relay is a small program on a computer in your network. It reads your devices and connects out to the
 server. [How Besfort is secured](security.md) says what each of them can and can't do.
