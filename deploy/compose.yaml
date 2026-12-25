@@ -41,6 +41,11 @@ services:
       BESFORT_GOOGLE_CLIENT_ID: ${BESFORT_GOOGLE_CLIENT_ID:-} # off when empty, see docs/google.md
       BESFORT_GOOGLE_CLIENT_SECRET: ${BESFORT_GOOGLE_CLIENT_SECRET:-}
       BESFORT_GOOGLE_DOMAINS: ${BESFORT_GOOGLE_DOMAINS:-}
+      GOMEMLIMIT: 900MiB # the app tidies up more often before it reaches the limit below
+    # If the app ever takes too much, it is back within seconds. In a trial with 2 GB and no limit here, Besfort did not
+    # answer for 43 seconds. With 200 AI clients, all programs together used up to 168 MB.
+    mem_limit: 1g
+    memswap_limit: 1g # the same number: no swap, which would be slow
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
