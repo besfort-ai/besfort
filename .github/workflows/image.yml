@@ -1,0 +1,109 @@
+# Builds the ready-made image for servers that don't build Besfort themselves, from the commit alone.
+#
+# By hand: `gh workflow run image.yml`. On main it uploads the image when all jobs before are green. On any other
+# branch it is a trial: the same tests, and nothing is uploaded. No server takes a new image by itself: only
+# deploy/compose.image.yaml names one, and that goes through a pull request. The last job says how.
+name: image
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/besfort-ai/besfort
+
+jobs:
+  tests:
+    name: all checks
+    uses: ./.github/workflows/ci.yml
+
+  # Each one on a real processor of its kind. What is made here gets published, so only Docker and this repository
+  # run here, and there is no cache.
+  build:
+    name: build and try ${{ matrix.kind }}
+    strategy:
+      matrix:
+        include:
+          - { kind: amd64, os: ubuntu-latest }
+          - { kind: arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    outputs:
+      amd64: ${{ steps.file.outputs.amd64 }}
+      arm64: ${{ steps.file.outputs.arm64 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: docker build --no-cache --pull --tag besfort-image:${{ matrix.kind }} .
+      - name: A whole server with it
+        run: scripts/try-image.sh besfort-image:${{ matrix.kind }}
+      - run: docker save --output ${{ matrix.kind }}.tar besfort-image:${{ matrix.kind }}
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ matrix.kind }}
+          path: ${{ matrix.kind }}.tar
+          if-no-files-found: error
+          retention-days: 1
+      - id: file
+        env:
+          KIND: ${{ matrix.kind }}
+          NUMBER: ${{ steps.upload.outputs.artifact-id }}
+        run: echo "$KIND=$NUMBER" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: upload
+    # A check that only pull requests need is skipped in "tests", and GitHub would then skip this job too. So both
+    # results are asked for by name.
+    if: ${{ !cancelled() && needs.tests.result == 'success' && needs.build.result == 'success' && github.ref == 'refs/heads/main' }}
+    needs: [tests, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write # the image
+      id-token: write # who built it, for the attestation
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          # By number, not by name: exactly what the two build jobs uploaded, even if another job replaced it.
+          artifact-ids: ${{ needs.build.outputs.amd64 }},${{ needs.build.outputs.arm64 }}
+          merge-multiple: true
+      - id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+          # One version has one fingerprint. A second image of the same commit would not reach any server.
+          if docker buildx imagetools inspect "$IMAGE:$GITHUB_SHA" >/dev/null 2>&1; then
+            echo "There is an image of this commit already. Build one from a newer commit." >&2
+            exit 1
+          fi
+          for kind in amd64 arm64; do
+            docker load --input "$kind.tar"
+            [ "$(docker image inspect --format '{{.Architecture}}' "besfort-image:$kind")" = "$kind" ]
+            docker tag "besfort-image:$kind" "$IMAGE:$GITHUB_SHA-$kind"
+            docker push "$IMAGE:$GITHUB_SHA-$kind"
+          done
+          docker buildx imagetools create --tag "$IMAGE:$GITHUB_SHA" "$IMAGE:$GITHUB_SHA-amd64" "$IMAGE:$GITHUB_SHA-arm64"
+          digest=$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$IMAGE:$GITHUB_SHA")
+          [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          {
+            echo "The image is uploaded. No server takes it yet. This names it, for a pull request:"
+            echo
+            echo "    scripts/image.sh $GITHUB_SHA $digest"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}

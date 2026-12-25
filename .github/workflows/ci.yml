@@ -3,6 +3,7 @@ name: ci
 on:
   pull_request:
   workflow_dispatch:
+  workflow_call: # from image.yml
 
 permissions:
   contents: read
