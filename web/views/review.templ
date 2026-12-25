@@ -96,11 +96,13 @@ func (f Finding) Rank() int {
 
 type findingGroup struct {
 	id, name string
-	list     []Finding
+	kinds    [][]Finding // those of one kind have the same reason and the same way to fix them
 }
 
-// groups puts the findings of the page together by severity.
+// groups puts the findings of the page together by severity, and in there by kind.
 func (v Review) groups() (out []findingGroup) {
+	type kind struct{ id, why, fix string } // one explanation is enough for all findings of a kind
+	var at map[kind]int                     // where each kind is in its group
 	for _, f := range v.open() {
 		id, name := "other", "Other"
 		if r := f.Rank(); r < len(severities) {
@@ -108,10 +110,15 @@ func (v Review) groups() (out []findingGroup) {
 			name = map[string]string{"high": "High", "medium": "Medium", "low": "Low", "info": "For information"}[id]
 		}
 		if n := len(out); n == 0 || out[n-1].id != id {
-			out = append(out, findingGroup{id: id, name: name})
+			out, at = append(out, findingGroup{id: id, name: name}), map[kind]int{}
 		}
 		g := &out[len(out)-1]
-		g.list = append(g.list, f)
+		k := kind{f.ID, f.Why, f.Recommendation}
+		if i, ok := at[k]; ok && k != (kind{}) {
+			g.kinds[i] = append(g.kinds[i], f)
+		} else {
+			at[k], g.kinds = len(g.kinds), append(g.kinds, []Finding{f})
+		}
 	}
 	return out
 }
@@ -241,28 +248,32 @@ templ ReviewPage(p Page, u User, v Review) {
 					<section class="mt-6" aria-labelledby={ "findings-" + g.id }>
 						<h3 id={ "findings-" + g.id } class="font-display text-lg font-semibold">{ g.name }</h3>
 						<ul class="mt-3 divide-y divide-line rounded-2xl border border-line bg-white">
-							for _, f := range g.list {
+							for _, kind := range g.kinds {
 								<li class="p-5">
-									<h4 class="font-medium break-words">{ f.Title }</h4>
-									<p class="mt-1 text-sm break-words text-mute">{ f.Detail }</p>
-									if f.ID != "" {
-										<p class="mt-1 text-sm break-words text-mute">Check { f.ID }</p>
+									for i, f := range kind {
+										if i > 0 {
+											<hr class="my-4 border-line"/>
+										}
+										<h4 class="font-medium break-words">{ f.Title }</h4>
+										<p class="mt-1 text-sm break-words text-mute">{ f.Detail }</p>
+										if len(kind) == 1 {
+											@explanation(f, 1)
+										}
+										if f.Before != nil {
+											<p class="mt-2 text-sm break-words"><strong class="font-semibold">Accepted before:</strong>{ " " }
+												@f.Before.who()
+												{ f.before() }
+											</p>
+											<p class="mt-1 text-sm break-words text-mute">The reason then: { f.Before.Reason }</p>
+										}
+										if f.Form != nil {
+											@AcceptFinding(*f.Form)
+										}
 									}
-									if f.Why != "" {
-										<p class="mt-2 text-sm break-words"><strong class="font-semibold">Why it matters:</strong> { f.Why }</p>
-									}
-									if f.Recommendation != "" {
-										<p class="mt-2 text-sm break-words"><strong class="font-semibold">How to fix it:</strong> { f.Recommendation }</p>
-									}
-									if f.Before != nil {
-										<p class="mt-2 text-sm break-words"><strong class="font-semibold">Accepted before:</strong>{ " " }
-											@f.Before.who()
-											{ f.before() }
-										</p>
-										<p class="mt-1 text-sm break-words text-mute">The reason then: { f.Before.Reason }</p>
-									}
-									if f.Form != nil {
-										@AcceptFinding(*f.Form)
+									if len(kind) > 1 {
+										<div class="mt-4 border-l-2 border-line pl-4">
+											@explanation(kind[0], len(kind))
+										</div>
 									}
 								</li>
 							}
@@ -301,6 +312,22 @@ templ ReviewPage(p Page, u User, v Review) {
 				}
 			</div>
 		}
+	}
+}
+
+// explanation is what holds for each finding of a kind.
+templ explanation(f Finding, findings int) {
+	if findings > 1 {
+		<h4 class="text-sm font-medium">{ fmt.Sprintf("For all %d findings above", findings) }</h4>
+	}
+	if f.ID != "" {
+		<p class="mt-1 text-sm break-words text-mute">Check { f.ID }</p>
+	}
+	if f.Why != "" {
+		<p class="mt-2 text-sm break-words"><strong class="font-semibold">Why it matters:</strong> { f.Why }</p>
+	}
+	if f.Recommendation != "" {
+		<p class="mt-2 text-sm break-words"><strong class="font-semibold">How to fix it:</strong> { f.Recommendation }</p>
 	}
 }
 
