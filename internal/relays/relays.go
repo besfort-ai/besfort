@@ -43,6 +43,7 @@ type Relay struct {
 	Version   string
 	Connected bool      // to any copy of the app, or it was until a moment ago
 	LastSeen  time.Time // zero when it was never connected
+	Often     int       // how many times it connected in the last 30 minutes, 0 when that is not often or is over
 }
 
 // Status is what an organization has: a relay, an open code, both or nothing.
@@ -81,13 +82,14 @@ type Hub struct {
 
 	mu       sync.Mutex
 	open     map[string]*Open // by organization
-	replaced bool             // a newer copy of the app has the relays, see Ready
-	running  sync.WaitGroup   // the calls of connected and giveWay; grows only under mu and before done
+	came     map[string]*arrivals
+	replaced bool           // a newer copy of the app has the relays, see Ready
+	running  sync.WaitGroup // the calls of connected and giveWay; grows only under mu and before done
 }
 
 // New returns a Hub for the server at address. Every connection ends with done.
 func New(done context.Context, s *store.Store, trail *audit.Log, address string, log *slog.Logger) (*Hub, error) {
-	h := &Hub{store: s, trail: trail, log: log, done: done, every: seenEvery, look: lookEvery, open: map[string]*Open{}, strangers: make(chan struct{}, 1)}
+	h := &Hub{store: s, trail: trail, log: log, done: done, every: seenEvery, look: lookEvery, open: map[string]*Open{}, came: map[string]*arrivals{}, strangers: make(chan struct{}, 1)}
 	var err error
 	h.link, err = (&link.Server{Address: address, Directory: h, Connected: h.connected, Log: log}).Handler()
 	return h, err
@@ -158,6 +160,11 @@ func (h *Hub) Status(ctx context.Context, tenantID string) (Status, error) {
 		}
 		return err
 	})
+	if s.Relay != nil {
+		h.mu.Lock()
+		s.Relay.Often = h.came[tenantID].lately(time.Now())
+		h.mu.Unlock()
+	}
 	return s, err
 }
 
@@ -279,7 +286,11 @@ func (h *Hub) connected(ctx context.Context, c *link.Conn) {
 	defer h.running.Done()
 	before := h.open[tenantID]
 	h.open[tenantID] = &Open{Conn: c}
+	often := h.arrived(tenantID, id, time.Now())
 	h.mu.Unlock()
+	if often {
+		h.log.WarnContext(ctx, "a relay connects again and again: mostly two of them run with the same key", "tenant", tenantID, "relay", id)
+	}
 	if before != nil {
 		before.Close()
 	}

@@ -445,3 +445,27 @@ func TestNoCodeWithoutASignInLeadsToTheSignIn(t *testing.T) {
 		t.Errorf("%d: %s", r.StatusCode, page)
 	}
 }
+
+// Two relays with the same key take turns. The page would say "Connected" all the time.
+func TestTheSameRelayTwice(t *testing.T) {
+	p := newPortal(t)
+	p.startRelays(t)
+	id, key, err := link.Enroll(t.Context(), p.url, link.Network{}, p.code(t, p.alice), "office")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(version string) {
+		r := &link.Relay{Server: p.url, ID: id, Key: key, Version: version, Tools: []link.Tool{{Name: "list", Access: link.ReadOnly}},
+			Run: func(context.Context, link.Call) link.Result { return link.Result{} }}
+		go func() { _ = r.Connect(t.Context()) }()
+	}
+	run("one")
+	p.shows(t, p.alice, connected)
+	if _, page := p.get(t, &p.alice, "/relay"); strings.Contains(page, "in the last 30 minutes") {
+		t.Errorf("one relay that connected once: %s", page)
+	}
+	run("two")
+	bob := p.viewer(t)
+	p.shows(t, bob, "times in the last 30 minutes.")
+	p.shows(t, p.alice, "#the-relay-connects-again-and-again")
+}

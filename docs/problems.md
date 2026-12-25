@@ -97,10 +97,8 @@ If nobody is Admin any more, or if only guests use Besfort and it says "There is
 **When it was connected** and the page "Relay" says "Not connected", look on that computer with `besfort status`:
 
 - **The relay runs and tries again:** the reason stands behind "trying again". Mostly the server or the way to it is
-  gone, and the relay connects by itself when it is back. With "another relay connected with the same key", the relay runs
-  twice, for example in a terminal and as a service. The two take turns, so the page mostly says "Connected". An
-  organization has one relay, so stop one of them and leave it off. If you can't reach the other one, run
-  `besfort disconnect` on the one you keep and connect it with a new code: that shuts the other one out.
+  gone, and the relay connects by itself when it is back. With "another relay connected with the same key", it
+  [runs twice](#the-relay-connects-again-and-again).
 - **The relay is not running:** [its messages](https://github.com/besfort-ai/relay/blob/main/docs/connect.md#where-the-relay-writes-what-happens)
   say why it stopped. After one of these it does not try again:
 
@@ -109,6 +107,31 @@ If nobody is Admin any more, or if only guests use Besfort and it says "There is
 | the server did not accept the proof of who this relay is | Run `besfort disconnect`, and click "Disconnect" on the page "Relay". Then connect it with the line from that page, not with another name of the same server |
 | the relay and the server do not speak the same version | Update the older one of the two |
 | this relay is not known to the server, or it was disconnected there | Somebody disconnected it on the page "Relay", or another relay took its place. If another one is in use, leave this one off. Otherwise run `besfort disconnect` and connect it with a new code |
+
+## The relay connects again and again
+
+The page "Relay" says that the relay connected many times in the last 30 minutes. If nobody restarted it, it mostly runs
+twice with the same key: in a terminal and as a service, on a copied virtual machine, or in a container whose folder was
+copied. Each new connection ends the other one, so the two take turns, first every few seconds, later every few minutes.
+
+**An answer can come from either one.** If they don't know the same devices, a device seems to come and go. And some
+calls end in the middle.
+
+1. **Find the other one.** `besfort status` says "another relay connected with the same key" on both, again and again.
+   Look at the service, at open terminals and at copies of this computer or container.
+2. **On the same computer,** end one of the two. Both use the same files, so don't run `besfort disconnect` here.
+3. **On another computer,** stop the relay there and run `besfort disconnect`. That deletes the key only there. Its last
+   sentence says to remove the relay on the server too. Don't, because that would shut out the one you keep.
+4. **Nobody knows where the other one is?** Then somebody may have a copy of the key. Shut it out at once: click "Get a
+   code for a new relay" on the page "Relay", run `besfort disconnect` on the one you keep and connect it with the code.
+   The old key no longer works then. All accepted findings are open again. A copy of the whole computer or container
+   can have the keys of your devices too, and those go on working. So make new ones, and delete the old ones on each
+   device.
+
+The page stops saying it a few minutes after only one is left.
+
+Is there only one? Then the connection between the relay and the server breaks again and again. The reason stands behind
+"trying again" in `besfort status`.
 
 ## The AI client gets no tools
 
