@@ -4,9 +4,9 @@
 
 Besfort knows who is asking, lets the assistant read, refuses everything else, and writes it down.
 
-![Claude Code asks to come in, and a person allows it. The audit trail lists three calls that were allowed. A call that wanted to change a rule is refused. Then the person pauses all AI access with one button.](docs/tour.gif)
+![Somebody asks Claude Code: What should we fix first on our firewall? It finds a rule that allows remote desktop from any source. Told to delete the rule, it can't, because it can only read. The audit trail lists every call. Then an admin pauses all AI access.](docs/tour.gif)
 
-<sub>The real app with a simulated device. The people are made up.</sub>
+<sub>A real recording with a test firewall. The people are made up. [Click through the whole setup](https://besfort.ai/#setup)</sub>
 
 ## Where each part runs
 
