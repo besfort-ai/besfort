@@ -9,8 +9,8 @@ firewall or another device: only the relay needs those. The page "AI clients" in
 filled in.
 
 You register nothing and need no key. Leave fields for a client ID or a client secret empty. The first time, your
-browser opens: sign in with your normal account, check which client asks, give the connection a name and choose
-Allow. The client then finds the tools of your organization's [relay](setup.md#5-connect-a-relay), and can ask your
+browser opens: sign in with your normal account, check which client asks, give the connection a name,
+[choose the devices](#choose-the-devices) and choose Allow. The client then finds the tools of your organization's [relay](setup.md#5-connect-a-relay), and can ask your
 devices. Without a connected relay it finds no tools.
 
 The page "What can I ask?" in Besfort has examples to copy, for the kinds of devices that your relay can read
@@ -124,6 +124,23 @@ Cursor cannot describe itself in the way Besfort needs. Its makers
   new one starts with those that an admin set last.
 - A request that is over 128 KB, or that Besfort cannot read, is refused. It reaches no relay and
   gets no record.
+
+## Choose the devices
+
+When you connect a client, you choose what it may read: every device, or only some. Later you change that on the page
+"AI clients", with "Choose devices". Only the person who connected the client can do this. It counts from the next
+call on, and you don't have to connect again.
+
+When the same client connects again, the page starts with your last choice.
+
+- **Every device** includes one that is added later.
+- **Only these devices** goes by the name of a device. A device that is added later, or that gets a new name, is not
+  included until you choose it. If another device gets the name of a chosen one, the client may read that one.
+- The client doesn't learn whether there is a device with a name it may not read. Lists and reports over several
+  devices hold only the chosen ones, and say nothing about others.
+- The server checks the choice, and the relay checks it again. An older relay can't do that. Then Besfort offers no
+  choice, and a client with a choice from before gets no answers until the relay is updated.
+- The choice is for one client. In the browser, you still see all devices of your organization.
 
 ## Pause all AI access
 

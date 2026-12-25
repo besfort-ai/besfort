@@ -117,9 +117,13 @@ func plain(s string) string {
 	return s
 }
 
-// Allow makes a connection for the person and sends the client its code. The connection starts with
-// the limits that an admin set last for this person and client.
-func (s *Server) Allow(ctx context.Context, w http.ResponseWriter, u store.User, req *Request, name string) error {
+// Allow makes a connection for the person and sends the client its code. devices are the only ones the
+// client may read, or nil for every device. The connection starts with the limits that an admin set
+// last for this person and client.
+func (s *Server) Allow(ctx context.Context, w http.ResponseWriter, u store.User, req *Request, name string, devices []string) error {
+	if !fits(devices) {
+		return ErrDevices
+	}
 	r := req.library
 	if name = plain(name); name == "" {
 		name = req.ClientName
@@ -133,12 +137,15 @@ func (s *Server) Allow(ctx context.Context, w http.ResponseWriter, u store.User,
 			return err
 		}
 		_, err := tx.Exec(ctx, `
-			INSERT INTO ai_connections (id, tenant_id, user_id, name, client_id, client_name, resource, created_at, calls_per_minute, calls_at_once)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+			INSERT INTO ai_connections (id, tenant_id, user_id, name, client_id, client_name, resource, created_at, devices, calls_per_minute, calls_at_once)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
 			        (SELECT calls_per_minute FROM ai_client_limits WHERE user_id = $3 AND client_id = $5),
 			        (SELECT calls_at_once FROM ai_client_limits WHERE user_id = $3 AND client_id = $5))`,
-			r.GetID(), u.TenantID, u.ID, name, r.GetClient().GetID(), req.ClientName, s.resource, s.now())
+			r.GetID(), u.TenantID, u.ID, name, r.GetClient().GetID(), req.ClientName, s.resource, s.now(), devices)
 		if err != nil {
+			return err
+		}
+		if err := rememberDevices(ctx, tx, r.GetID()); err != nil {
 			return err
 		}
 		ctx := withCall(ctx, call{tx: tx, tenantID: u.TenantID, client: r.GetClient()})

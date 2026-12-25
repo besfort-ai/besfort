@@ -754,13 +754,23 @@ func TestLargeForms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"/signin/dev", "/dev/signin", oauth.AuthorizePath, oauth.TokenPath, oauth.RevokePath, "/clients/x/rename"} {
+	for _, x := range []struct {
+		path, session string
+		least, most   int
+	}{
+		{"/signin/dev", session, 1, 17 << 10}, {"/dev/signin", session, 1, 17 << 10}, {oauth.TokenPath, session, 1, 17 << 10},
+		{oauth.RevokePath, session, 1, 17 << 10}, {"/clients/x/rename", session, 1, 17 << 10},
+		// A choice of devices is longer, and nobody reads it for a stranger.
+		{oauth.AuthorizePath, session, 1, 513 << 10}, {"/clients/x/devices", session, 0, 513 << 10},
+		{oauth.AuthorizePath, "", 0, 0}, {"/clients/x/devices", "", 0, 0},
+	} {
+		path := x.path
 		form := strings.NewReader("next=" + strings.Repeat("a", 1<<20))
 		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, form)
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		r.AddCookie(&http.Cookie{Name: "besfort_session", Value: session})
+		r.AddCookie(&http.Cookie{Name: "besfort_session", Value: x.session})
 		srv.Handler().ServeHTTP(httptest.NewRecorder(), r)
-		if read := 1<<20 + len("next=") - form.Len(); read == 0 || read > 17<<10 {
+		if read := 1<<20 + len("next=") - form.Len(); read < x.least || read > x.most {
 			t.Errorf("%s reads %d bytes of a large form", path, read)
 		}
 	}

@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/besfort-ai/relay/pkg/link"
 
 	"github.com/besfort-ai/besfort/internal/store"
 )
@@ -24,6 +27,7 @@ type Listed struct {
 	Since      time.Time
 	LastUsed   time.Time // zero if never, to the minute
 	Limits     Limits
+	Devices    []string // the only ones it may read, or nil for every device
 }
 
 // Limits are what an admin allows one connection at most. 0 is no limit of its own: then only those of
@@ -42,7 +46,7 @@ func (s *Server) Connections(ctx context.Context, u store.User) (list []Listed, 
 	err = s.db.InTenant(ctx, u.TenantID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
 			SELECT c.id, c.name, c.client_name, c.client_id, p.id, p.display_name, p.email, c.connected_at, c.last_used_at,
-			       coalesce(c.calls_per_minute, 0), coalesce(c.calls_at_once, 0)
+			       coalesce(c.calls_per_minute, 0), coalesce(c.calls_at_once, 0), c.devices
 			  FROM ai_connections c JOIN users p ON p.id = c.user_id
 			 WHERE c.connected_at IS NOT NULL AND c.resource = $4 AND ($1 OR c.user_id = $2)
 			   AND EXISTS (SELECT 1 FROM ai_tokens t WHERE t.connection_id = c.id AND NOT t.used AND t.expires_at > $3)
@@ -53,7 +57,7 @@ func (s *Server) Connections(ctx context.Context, u store.User) (list []Listed, 
 		list, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (l Listed, err error) {
 			var clientID string
 			var lastUsed *time.Time
-			err = row.Scan(&l.ID, &l.Name, &l.ClientName, &clientID, &l.UserID, &l.UserName, &l.UserEmail, &l.Since, &lastUsed, &l.Limits.PerMinute, &l.Limits.AtOnce)
+			err = row.Scan(&l.ID, &l.Name, &l.ClientName, &clientID, &l.UserID, &l.UserName, &l.UserEmail, &l.Since, &lastUsed, &l.Limits.PerMinute, &l.Limits.AtOnce, &l.Devices)
 			if lastUsed != nil {
 				l.LastUsed = *lastUsed
 			}
@@ -131,6 +135,65 @@ func (s *Server) SetLimits(ctx context.Context, u store.User, id string, to Limi
 		}
 		return record(tx, name, person, before, onlyNext)
 	})
+}
+
+// ErrDevices means that a choice of devices is empty or too long.
+var ErrDevices = errors.New("oauth: no devices, or too many")
+
+// SetDevices says which devices a connection of the person may read, by name. Nil means every device.
+// It counts from the next call on. record writes it down, with the name of the connection and what it
+// could read before. Without the record nothing changes.
+func (s *Server) SetDevices(ctx context.Context, u store.User, id string, devices []string, record func(tx pgx.Tx, name string, before []string) error) error {
+	if !fits(devices) {
+		return ErrDevices
+	}
+	if known, err := uuid.Parse(id); err != nil || known.String() != id {
+		return ErrNoConnection
+	}
+	return s.db.InTenant(ctx, u.TenantID, func(tx pgx.Tx) error {
+		var name string
+		var before []string
+		err := tx.QueryRow(ctx, `SELECT name, devices FROM ai_connections WHERE id = $1 AND user_id = $2 FOR UPDATE`, id, u.ID).Scan(&name, &before)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNoConnection
+		}
+		if err != nil || slices.Equal(before, devices) && (before == nil) == (devices == nil) {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE ai_connections SET devices = $2 WHERE id = $1`, id, devices); err != nil {
+			return err
+		}
+		if err := rememberDevices(ctx, tx, id); err != nil {
+			return err
+		}
+		return record(tx, name, before)
+	})
+}
+
+// rememberDevices keeps the choice of this connection for the next one of the same person and client.
+func rememberDevices(ctx context.Context, tx pgx.Tx, id string) error {
+	_, err := tx.Exec(ctx, `
+		INSERT INTO ai_client_limits (tenant_id, user_id, client_id, calls_per_minute, calls_at_once, devices)
+		SELECT tenant_id, user_id, client_id, calls_per_minute, calls_at_once, devices FROM ai_connections WHERE id = $1
+		ON CONFLICT (user_id, client_id) DO UPDATE SET devices = excluded.devices`, id)
+	return err
+}
+
+// LastDevices returns the devices that the person chose last for the client that asks, or nil for every
+// device.
+func (s *Server) LastDevices(ctx context.Context, u store.User, req *Request) (devices []string, err error) {
+	err = s.db.InTenant(ctx, u.TenantID, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `SELECT devices FROM ai_client_limits WHERE user_id = $1 AND client_id = $2`, u.ID, req.library.GetClient().GetID()).Scan(&devices)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		return err
+	})
+	return devices, err
+}
+
+func fits(devices []string) bool {
+	return devices == nil || len(devices) > 0 && len(devices) <= link.MaxDevices
 }
 
 // Remove ends a connection at once, with every token it has. An admin can remove any of the

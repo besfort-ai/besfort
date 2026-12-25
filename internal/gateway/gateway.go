@@ -17,6 +17,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"sync"
 	"time"
 
@@ -54,8 +55,12 @@ type Caller struct {
 	connected Connected
 }
 
-// Access is what the connection of a caller allows. A limit of 0 is none of its own.
-type Access struct{ PerMinute, AtOnce int }
+// Access is what the connection of a caller allows. A limit of 0 is none of its own. Devices are the
+// only ones it may read, or nil for every device.
+type Access struct {
+	PerMinute, AtOnce int
+	Devices           []string
+}
 
 // Connected says whether the connection of a caller is still there, and what it allows. It is asked for
 // every call.
@@ -323,6 +328,14 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 	}
 	rec.Access = tool.Access
 	rec.Args = audit.KnownArgs(tool.InputSchema, args)
+	if only := access.Devices; only != nil {
+		if !relay.Limits {
+			return link.Result{}, errors.New("this AI client may read only some of the devices, and the relay is too old for that: an admin has to update the relay")
+		}
+		if asked := namedDevice(args); asked != "" && !slices.Contains(only, asked) {
+			return link.Result{}, errNotThisDevice
+		}
+	}
 	leave, err := g.enter(who, access)
 	if err != nil {
 		return link.Result{}, err
@@ -332,7 +345,7 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 	rec.Decision = audit.Allowed
 	limited, cancel := context.WithTimeout(ctx, g.limit)
 	defer cancel()
-	res, err := relay.Call(limited, link.Call{Tool: name, Args: args,
+	res, err := relay.Call(limited, link.Call{Tool: name, Args: args, Only: access.Devices,
 		Person: link.Party{ID: who.PersonID, Name: short(who.Person)}, Connection: link.Party{ID: who.ConnectionID, Name: short(who.Connection)}})
 	switch {
 	case errors.Is(err, link.ErrTimeLimit):
@@ -370,6 +383,21 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 		rec.Outcome = audit.OK
 	}
 	return res, nil
+}
+
+// errNotThisDevice is the answer for a device outside the choice, whether there is one with this name or not.
+var errNotThisDevice = errors.New("this AI client may not read a device with this name. The tool list_devices shows those it may read. " +
+	"Whoever connected this AI client can choose others in Besfort, on the page \"AI clients\"")
+
+// namedDevice returns the device that a call names, as the AI client wrote it, or "". The relay checks the
+// device again, also when the call names none.
+func namedDevice(args json.RawMessage) string {
+	var sent map[string]any
+	if json.Unmarshal(args, &sent) != nil {
+		return ""
+	}
+	name, _ := sent["device"].(string)
+	return name
 }
 
 // deviceAsked returns the device that a call names, or "". The AI client writes this text, so

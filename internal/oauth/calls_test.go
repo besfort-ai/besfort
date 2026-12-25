@@ -126,7 +126,7 @@ func TestAnAIClientReadsAFirewall(t *testing.T) {
 
 	const tool = "list_firewall_rules"
 	list, err := c.ListTools(t.Context(), nil)
-	if err != nil || len(list.Tools) != 9 {
+	if err != nil || len(list.Tools) != 10 {
 		t.Fatalf("tools: %+v %v", list, err)
 	}
 	res, err := c.CallTool(t.Context(), &mcp.CallToolParams{Name: tool, Arguments: map[string]any{"device": "lab"}})

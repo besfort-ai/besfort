@@ -15,6 +15,7 @@ type Connection struct {
 	Person   string // empty when it is the person who looks at the page
 	Since    string
 	LastUsed string
+	Devices  string // which it may read, in words
 
 	PerMinute, AtOnce int  // the calls it may make at most
 	Lowered           bool // by an admin
@@ -65,6 +66,7 @@ templ Clients(p Page, u User, address string, all bool, mostPerMinute, mostAtOnc
 							}
 							@fact("Connected since", c.Since)
 							@fact("Last used", c.LastUsed)
+							@fact("May read", c.Devices)
 							if c.Lowered {
 								@fact("Limits", Limits(c.PerMinute, c.AtOnce))
 							}
@@ -78,6 +80,7 @@ templ Clients(p Page, u User, address string, all bool, mostPerMinute, mostAtOnc
 										<button type="submit" class="rounded-lg bg-lime px-3 py-2 text-sm font-semibold hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Save</button>
 									</form>
 								</details>
+								<a href={ templ.SafeURL("/clients/" + c.ID + "/devices") } class={ smallButton } aria-label={ "Choose devices for " + c.Name }>Choose devices</a>
 							}
 							if all {
 								<details>

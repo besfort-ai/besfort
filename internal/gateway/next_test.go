@@ -72,7 +72,7 @@ func TestEveryReasonHasANextStep(t *testing.T) {
 		}
 	}
 	// Those of the connection to the relay come from its own package and get into the record as they are.
-	for _, err := range []error{link.ErrBusy, link.ErrTooLarge, link.ErrCallFailed, link.ErrFailed, link.ErrUnknownTool, fmt.Errorf("%w: a call needs valid arguments", link.ErrMessage)} {
+	for _, err := range []error{link.ErrBusy, link.ErrTooLarge, link.ErrCallFailed, link.ErrFailed, link.ErrUnknownTool, link.ErrOldRelay, link.ErrOtherDevice, fmt.Errorf("%w: a call needs valid arguments", link.ErrMessage)} {
 		reasons = append(reasons, err.Error())
 	}
 	if len(reasons) < 26 {
