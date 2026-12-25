@@ -72,7 +72,7 @@ An error on Microsoft's own page has a number that begins with `AADSTS`:
 | `AADSTS700016` | The application (client) ID in `.env` is wrong |
 | `AADSTS50194` | The app is registered for one directory only: [step 1](setup.md#1-register-the-app-in-microsoft-entra) |
 | `AADSTS50105` | "Assignment required?" is on, and this person is not added: [Who may sign in](setup.md#who-may-sign-in) |
-| `AADSTS65001`, or a page that asks for an admin | Click "Grant admin consent" in the app registration |
+| `AADSTS65001`, or a page that asks for an admin | Click "Grant admin consent" in the app registration. Is this person from another directory? Then [an admin of that one](setup.md#who-may-sign-in) has to agree |
 
 Microsoft has a [list of all numbers](https://learn.microsoft.com/entra/identity-platform/reference-error-codes).
 For Google, see [Sign in with Google](google.md#when-it-does-not-work).

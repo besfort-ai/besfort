@@ -13,9 +13,12 @@ import (
 
 // question is an example for people to copy. It shows only while the relay offers all the tools it needs.
 type question struct {
-	text  string // "{}" is the name of a device
+	text  string // "{}" is the name of a device. Without it, the question is about all of its kind
 	tools []string
 }
+
+// mostExamples is how many a kind of device shows: the first ones that the relay can answer.
+const mostExamples = 5
 
 // kind is a type of device that a relay can read.
 type kind struct {
@@ -31,7 +34,7 @@ var kinds = []kind{
 		{"Which firewall rules on {} have not been used for 90 days?", []string{"list_firewall_rules", "get_firewall_rule_hits"}},
 		{"Which rules on {} let something in from the internet?", []string{"list_firewall_rules", "list_interfaces"}},
 		{"Which VPN tunnels on {} are down?", []string{"list_vpn_tunnels"}},
-		{"What does {} forward from the internet to computers inside?", []string{"list_nat_rules"}},
+		{"What does {} forward from the internet to computers inside?", []string{"list_nat_rules", "list_firewall_rules"}},
 	}},
 	{device: "OPNsense", title: "OPNsense firewalls", some: "my firewall", questions: []question{
 		{"Which rules on {} are too open, and why?", []string{"list_firewall_rules", "list_address_objects", "list_interfaces"}},
@@ -39,10 +42,12 @@ var kinds = []kind{
 		{"Which version does {} run, and is a VPN down right now?", []string{"get_device_status", "list_vpn_tunnels", "list_interfaces"}},
 	}},
 	{device: "Switch", title: "Network switches", some: "my switch", questions: []question{
-		{"Which ports on {} are down, and for how long?", []string{"list_interfaces"}},
+		{"Review {}. What should worry me, and why?", []string{"review_switch"}},
 		{"What is connected to {}, and at which port?", []string{"list_neighbors", "list_mac_addresses"}},
-		{"Which ports on {} have errors?", []string{"list_interfaces"}},
+		{"At which switch and port is the device with the hardware address 00:00:5e:00:53:01 plugged in?", []string{"find_device_port"}},
+		{"Which ports on {} are down, and for how long?", []string{"list_interfaces"}},
 		{"Which VLANs does {} have, and which ports carry them?", []string{"list_vlans"}},
+		{"Which ports on {} have errors?", []string{"list_interfaces"}},
 		{"How much power over Ethernet does {} give, and how much is left?", []string{"list_power_ports"}},
 	}},
 	{device: "Active Directory", title: "Active Directory", some: "of our company", questions: []question{
@@ -103,7 +108,7 @@ func whatToAsk(devices []link.Device, tools []link.Tool) (v views.Ask) {
 			}
 		}
 		for _, q := range k.questions {
-			if !slices.ContainsFunc(q.tools, func(t string) bool { return !offered[t] }) {
+			if len(about.Questions) < mostExamples && !slices.ContainsFunc(q.tools, func(t string) bool { return !offered[t] }) {
 				about.Questions = append(about.Questions, strings.ReplaceAll(q.text, "{}", name))
 			}
 		}

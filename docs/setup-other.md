@@ -437,8 +437,9 @@ that runs at that moment ends with a text that says to try again.
 
 ## How much a small server carries
 
-**The relay is the first limit, not the server.** One relay lets through 60 calls a minute, for everybody together.
-`calls_per_minute` in its config raises that, to 600 at most. More calls are refused, on a server of any size.
+**The relay is the first limit, not the server.** One relay lets through 60 calls a minute, for everybody together, and
+more when it has more than 10 devices. `calls_per_minute` in its config raises that, to 600 at most. More calls are
+refused, on a server of any size.
 
 The server itself can do more. We measured what one processor and 2 GB of memory can do, with 200 people signed in, each
 with one AI client. A simulated relay without a limit of its own gave each answer after 0.15 seconds.
