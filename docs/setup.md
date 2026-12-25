@@ -147,15 +147,20 @@ terminal there: as root on Linux, as Administrator on Windows, as yourself on ma
 
 - **Install it:** [the steps](https://github.com/besfort-ai/relay#install). On Linux, copy the program to
   `/usr/local/bin`.
-- **Name your device:** run `besfort init`. It writes an example of the settings and says where. Then make a key that can
-  only read, and store it: [the steps for a FortiGate](https://github.com/besfort-ai/relay/blob/main/docs/fortigate-setup.md).
+- **Name your device:** run `besfort init`. It writes an example of the settings and says where. Then make a key or an
+  account for the relay, and store it: the steps for a
+  [FortiGate](https://github.com/besfort-ai/relay/blob/main/docs/fortigate-setup.md), an
+  [OPNsense](https://github.com/besfort-ai/relay/blob/main/docs/opnsense-setup.md), a
+  [switch](https://github.com/besfort-ai/relay/blob/main/docs/switch-setup.md) or a
+  [domain](https://github.com/besfort-ai/relay/blob/main/docs/active-directory-setup.md).
 - **Connect it:** in Besfort, open the page "Relay" and click "Connect a relay". You get one line with a code. Run that line
   where the relay is. The code works once and for 10 minutes.
 - **Let it start by itself:**
   [keep the relay running](https://github.com/besfort-ai/relay/blob/main/docs/connect.md#2-keep-it-running).
 
 You should see "Connected" on the page "Relay", and your device on the page "Devices". If the relay can't read it,
-that page says why. A click on "Review this firewall" shows its risky rules, also without an AI client.
+that page says why. A click on "Review this firewall" or "Review this domain" shows what is risky there, also without an
+AI client. Not every device has a review.
 
 The relay connects out to your server over HTTPS and needs no open port in your network. If a firewall opens encrypted
 connections to look inside, make an exception for `<your address>`.
