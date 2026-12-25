@@ -19,6 +19,7 @@ func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
 	if u == nil {
 		return
 	}
+	called := s.called(r.Context(), u.TenantID) // first, so that the rest tells about one moment
 	list, told, connected := s.relays.Devices(u.TenantID)
 	v := views.Devices{MayConnect: u.Role == store.Admin, Connected: connected, Told: !told.IsZero()}
 	if !connected {
@@ -33,11 +34,14 @@ func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
 	}
 	var all []views.Device
 	for i, d := range list {
-		all = append(all, s.viewDevice(u.TenantID, i, d))
+		one := s.viewDevice(u.TenantID, i, d)
+		one.Called, one.About = called[d.Name].Name, called[d.Name].Note
+		all = append(all, one)
 	}
 	v.Show(all, r.URL.Query().Get("q"))
 	if v.Connected && v.Told {
 		v.Gone, v.MoreGone = s.goneDevices(r.Context(), u.TenantID, list)
+		v.GoneNames, v.MoreNames = namesWithoutDevice(called, list)
 	}
 	v.State = fmt.Sprintf("%.8x", sha256.Sum256(fmt.Append(nil, v)))
 	if r.Header.Get("HX-Request") == "true" && r.URL.Query().Get("state") == v.State {
@@ -92,6 +96,7 @@ func (s *Server) devicePage(w http.ResponseWriter, r *http.Request) {
 		unknown()
 		return
 	}
+	called := s.called(r.Context(), u.TenantID)
 	if s.oauth != nil {
 		clients, err := s.oauth.Connections(r.Context(), *u)
 		if err != nil {
@@ -100,7 +105,7 @@ func (s *Server) devicePage(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, c := range clients {
 			if c.Devices == nil || slices.Contains(c.Devices, name) {
-				v.Clients = append(v.Clients, viewConnection(c, *u))
+				v.Clients = append(v.Clients, viewConnection(c, *u, called))
 				mentioned = mentioned || c.Devices != nil
 			}
 		}
@@ -114,6 +119,7 @@ func (s *Server) devicePage(w http.ResponseWriter, r *http.Request) {
 	for _, c := range calls[:min(most, len(calls))] {
 		v.Calls = append(v.Calls, viewCall(c))
 	}
+	v.Called, v.About, v.MayName = called[name].Name, called[name].Note, v.Known && s.names != nil && u.Role == store.Admin
 	if p, ok := s.userPage(w, r, u, name, "devices"); ok {
 		s.render(w, r, http.StatusOK, views.DevicePage(p, viewUser(*u), v))
 	}

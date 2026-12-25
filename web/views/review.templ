@@ -14,6 +14,7 @@ const FindingsOnPage = 100
 
 // Review is the result of the review of a device, or why there is none.
 type Review struct {
+	Called string // what people call the device, mostly empty
 	Device  string
 	Type    string // of the device
 	At      time.Time // UTC
@@ -270,6 +271,7 @@ templ ReviewPage(p Page, u User, v Review) {
 	@layout(p, &u) {
 		<p class="text-sm"><a href="/devices" class="underline underline-offset-4">Devices</a></p>
 		<h1 class="mt-2 font-display text-3xl font-semibold break-words">Review of { v.Device }</h1>
+		@calledSo(v.Called, "")
 		if v.Problem != "" {
 			<section class="mt-6 rounded-2xl border border-red bg-white p-6">
 				<h2 class="font-display text-lg font-semibold">There is no result</h2>

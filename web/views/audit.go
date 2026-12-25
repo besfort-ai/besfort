@@ -40,6 +40,7 @@ type AuditCall struct {
 	Why                          string // the reason in a few words, "" if the call worked
 	Next, NextURL, NextLabel     string // what somebody can do about it
 	Now                          string // how the device is at the moment
+	Called                       string // what people call it now, mostly empty
 	ResultBytes                  int64
 	ResultSHA256, PrevHash, Hash string
 	Organization                 string
@@ -55,7 +56,7 @@ var changes = map[string]string{
 	"role_changed": "Role changed", "person_removed": "Person removed", "person_restored": "Person let in again", "person_signed_out": "Person signed out",
 	"client_removed": "AI client removed", "client_limits_changed": "Limits of an AI client changed", "client_devices_changed": "Devices of an AI client changed",
 	"finding_accepted": "Finding accepted", "finding_open_again": "Finding open again",
-	"relay_connected": "Relay connected", "relay_disconnected": "Relay disconnected",
+	"device_named": "Device named", "relay_connected": "Relay connected", "relay_disconnected": "Relay disconnected",
 	"ai_paused": "AI access paused", "ai_resumed": "AI access resumed",
 }
 
@@ -85,7 +86,7 @@ func (c AuditCall) Subject() string {
 		if c.Change == "finding_accepted" {
 			return c.Target
 		}
-		if c.Change == "client_limits_changed" || c.Change == "client_devices_changed" {
+		if c.Change == "client_limits_changed" || c.Change == "device_named" || c.Change == "client_devices_changed" {
 			return c.Target + ": now " + c.To + " (before: " + c.From + ")"
 		}
 		return c.Target + ": " + User{Role: c.From}.RoleLabel() + " to " + User{Role: c.To}.RoleLabel()
@@ -120,6 +121,8 @@ func (c AuditCall) Fields() []Field {
 			what, from, to = "Limits", c.From, c.To
 		case "client_devices_changed":
 			what, from, to = "Devices", c.From, c.To
+		case "device_named":
+			what, from, to = "Name", c.From, c.To
 		case "finding_accepted":
 			what, from, to = "Finding", "open", c.To
 		}
