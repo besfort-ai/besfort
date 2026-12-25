@@ -1,6 +1,6 @@
 # Trademarks
 
-The code licences do not grant rights to the name "Besfort" or the Besfort logo
+The code licenses do not grant rights to the name "Besfort" or the Besfort logo
 (`web/static/logo.svg`, `web/static/favicon.svg`).
 
 You may say that your software works with or is based on Besfort.
