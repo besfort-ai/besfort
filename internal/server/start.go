@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -8,6 +9,8 @@ import (
 	"time"
 
 	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/gateway"
+	"github.com/besfort-ai/besfort/internal/oauth"
 	"github.com/besfort-ai/besfort/internal/store"
 	"github.com/besfort-ai/besfort/web/views"
 )
@@ -91,6 +94,38 @@ func (s *Server) looks(w http.ResponseWriter, r *http.Request, u *store.User, v 
 		v.Looks = append(v.Looks, views.Look{Text: "Nobody has used the AI client " + unused[0] + " for 14 days.", Step: "Keep or remove it", URL: "/clients"})
 	default:
 		v.Looks = append(v.Looks, views.Look{Text: fmt.Sprintf("Nobody has used %d AI clients for 14 days.", len(unused)), Step: "Keep or remove them", URL: "/clients"})
+	}
+
+	// A client in a loop can stay below the limit for a minute, and then nothing is refused. This is as much
+	// as somebody can ask in ten minutes.
+	minute := gateway.MostPerMinute // while the relay is away, nobody knows how many devices there are
+	if devices, told, connected := s.relays.Devices(u.TenantID); connected && !told.IsZero() {
+		minute = gateway.PerMinute(len(devices))
+	}
+	busy, err := s.audit.Busiest(r.Context(), u.TenantID, now.Add(-time.Hour), 10*minute)
+	if err != nil {
+		s.auditFailed(w, r, err)
+		return false
+	}
+	for _, b := range busy {
+		// Without one that is still connected there is nothing left to do.
+		is := func(c oauth.Listed) bool { return c.UserID == b.UserID && audit.ClientName(c.Name) == b.Client }
+		i := slices.IndexFunc(clients, is)
+		if i < 0 {
+			continue
+		}
+		to := "/clients#client-" + clients[i].ID
+		if slices.ContainsFunc(clients[i+1:], is) {
+			to = "/clients" // a record has only the name, and more than one has this name
+		}
+		whose, step := "Your AI client "+b.Client, "Slow it down or remove it"
+		if b.UserID != u.ID {
+			whose = "The AI client " + b.Client + " of " + cmp.Or(clients[i].UserName, clients[i].UserEmail)
+		}
+		if u.Role != store.Admin {
+			step = "Keep or remove it"
+		}
+		v.Looks = append(v.Looks, views.Look{Text: fmt.Sprintf("%s made at least %d calls in the last hour. It may be stuck in a loop.", whose, b.Records), Step: step, URL: to})
 	}
 
 	day := now.Truncate(24 * time.Hour)

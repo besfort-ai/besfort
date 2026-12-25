@@ -104,7 +104,7 @@ func (l *Log) List(ctx context.Context, tenantID string, f Filter) (records []Re
 	return records, false, err
 }
 
-// newest is how many records Refused looks at, so that the first page stays fast.
+// newest is how many records Refused and Busiest look at, so that the first page stays fast.
 const newest = 10_000
 
 // Refused counts the refused calls since a time, among the newest records. all is false when there are
@@ -116,6 +116,33 @@ func (l *Log) Refused(ctx context.Context, tenantID string, since time.Time) (n 
 			  FROM (SELECT time, decision FROM audit_records WHERE tenant_id = $1 ORDER BY seq DESC LIMIT $2 + 1) r`, tenantID, newest, Denied, since).Scan(&n, &all)
 	})
 	return n, all, err
+}
+
+// Busy is how many records one AI client of one person has. Client is its ClientName.
+type Busy struct {
+	UserID, Client string
+	Records        int
+}
+
+// ClientName is the name of an AI client as the records have it.
+func ClientName(name string) string { return clean(hideSecrets(name)) }
+
+// Busiest returns the AI clients with at least so many records since a time, among the newest records, the
+// busiest one first. Many refused calls share a record, so a client can have asked more often.
+func (l *Log) Busiest(ctx context.Context, tenantID string, since time.Time, least int) (all []Busy, err error) {
+	err = l.store.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `
+			SELECT user_id, client, count(*)
+			  FROM (SELECT time, user_id, client FROM audit_records WHERE tenant_id = $1 ORDER BY seq DESC LIMIT $2) r
+			 WHERE time >= $3 AND client <> ''
+			 GROUP BY user_id, client HAVING count(*) >= $4 ORDER BY count(*) DESC, user_id, client`, tenantID, newest, since, least)
+		if err != nil {
+			return err
+		}
+		all, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Busy])
+		return err
+	})
+	return all, err
 }
 
 // Get returns one record of the last 7 days, or store.ErrNotFound.

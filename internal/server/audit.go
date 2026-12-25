@@ -29,6 +29,7 @@ type AuditLog interface {
 	Get(ctx context.Context, tenantID string, seq int64) (audit.Record, error)
 	Choices(ctx context.Context, tenantID string) (audit.Choices, error)
 	Refused(ctx context.Context, tenantID string, since time.Time) (n int, all bool, err error)
+	Busiest(ctx context.Context, tenantID string, since time.Time, least int) ([]audit.Busy, error)
 	VerifyPart(ctx context.Context, tenantID string, c *audit.Check) error
 	AppendChange(ctx context.Context, tx pgx.Tx, tenantID string, c audit.Change) error
 }

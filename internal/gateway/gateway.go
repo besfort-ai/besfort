@@ -218,7 +218,7 @@ func (g *Gateway) list(ctx context.Context, who Caller) (*mcp.ListToolsResult, e
 		all, _ := relay.Devices()
 		devices, tools = len(all), toolsOf(relay)
 	}
-	if err := g.enterList(who, perMinute(devices)+ListsToConnect, 1+tools.size/oneList); err != nil {
+	if err := g.enterList(who, PerMinute(devices)+ListsToConnect, 1+tools.size/oneList); err != nil {
 		return nil, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: err.Error()}
 	}
 	paused := g.notPaused(ctx, who.TenantID)
@@ -383,7 +383,7 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 		}
 	}
 	devices, _ := relay.Devices()
-	leave, err := g.enter(who, access, perMinute(len(devices)))
+	leave, err := g.enter(who, access, PerMinute(len(devices)))
 	if err != nil {
 		return link.Result{}, err
 	}
@@ -469,8 +469,8 @@ func short(name string) string {
 	return string(r[:min(len(r), 200)])
 }
 
-// perMinute is how many calls a person can make in a minute. A question about every device needs a call for each.
-func perMinute(devices int) int {
+// PerMinute is how many calls a person can make in a minute. A question about every device needs a call for each.
+func PerMinute(devices int) int {
 	return min(max(CallsPerMinute, CallsPerDevice*devices), MostPerMinute)
 }
 

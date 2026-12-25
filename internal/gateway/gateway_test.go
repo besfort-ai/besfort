@@ -729,7 +729,7 @@ func TestLimitsOfAnAIClient(t *testing.T) {
 // A question about every device needs a call for each, so more devices allow more calls.
 func TestManyDevicesAllowMoreCalls(t *testing.T) {
 	for devices, want := range map[int]int{0: 60, 1: 60, 10: 60, 11: 66, 50: 300, 51: 300, 500: 300} {
-		if got := perMinute(devices); got != want {
+		if got := PerMinute(devices); got != want {
 			t.Errorf("%d devices: %d calls, want %d", devices, got, want)
 		}
 	}
