@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -253,13 +254,33 @@ func TestReviewDevice(t *testing.T) {
 
 }
 
-// A relay can send as many findings and checks as fit into an answer. Reading them must not keep the server busy.
+// A relay can send as many findings and checks as fit into an answer. Reading them must not keep the server busy,
+// and must not take much memory: many people can ask for a review at the same time.
 func TestReadLargeReview(t *testing.T) {
 	const many = 60_000
 	list := strings.Repeat(",{}", many)[1:]
-	start := time.Now()
-	v := readReview(link.Result{Texts: []string{fmt.Sprintf(`{"policies_reviewed":1,"total":%d,"notes":["n"],"findings":[%s],"checks":[%s]}`, many, list, list)}})
-	if took := time.Since(start); v.Problem != "" || len(v.Findings) != views.FindingsOnPage || v.Total != many || took > 5*time.Second {
-		t.Errorf("%d findings after %s: %s", len(v.Findings), took, v.Problem)
+	read := func(gaps string) (views.Review, time.Duration, uint64) {
+		text := fmt.Sprintf(`{"policies_reviewed":1,"total":%d,"notes":["n"],"findings":[%s],"checks":[%s],"not_checked":[%s]}`, many, list, list, gaps)
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		start := time.Now()
+		v := readReview(link.Result{Texts: []string{text}})
+		took := time.Since(start)
+		runtime.ReadMemStats(&after)
+		return v, took, (after.TotalAlloc - before.TotalAlloc) >> 20
+	}
+	v, took, memory := read(`{"id":"a","reason":"r"}`)
+	if v.Problem != "" || len(v.Findings) != views.FindingsOnPage || v.Total != many || len(v.NotChecked) != 1 || took > 5*time.Second || memory > 25 {
+		t.Errorf("%d findings after %s with %d MB: %s", len(v.Findings), took, memory, v.Problem)
+	}
+	if v := readReview(link.Result{Texts: []string{`{"policies_reviewed":1,"total":0,"notes":["n"],"findings":null}`}}); v.Problem == "" {
+		t.Error("an answer without a list of findings was read")
+	}
+	// Each gap has a line on the page, so a list that no review can have is no review.
+	if v, _, memory := read(list); v.Problem == "" || memory > 25 {
+		t.Errorf("%d gaps, with %d MB", len(v.NotChecked), memory)
+	}
+	if v, _, _ := read(strings.Repeat(",{}", mostGaps)[1:]); v.Problem != "" || len(v.NotChecked) != mostGaps {
+		t.Errorf("%d gaps: %s", len(v.NotChecked), v.Problem)
 	}
 }
