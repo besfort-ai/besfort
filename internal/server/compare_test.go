@@ -42,24 +42,42 @@ func TestCompare(t *testing.T) {
 		openWas, openIs   []string // checks that could not be done
 		want              string   // new | may be new | different from before | gone | not known
 	}{
-		"nothing changed":        {"FortiGate", []string{"F-1 high policy 1"}, []string{"F-1 high policy 1"}, 0, 0, nil, nil, "||||"},
-		"one new, one gone":      {"FortiGate", []string{"F-1 high policy 1", "F-2 low policy 1"}, []string{"F-1 high policy 1", "F-1 high policy 2"}, 0, 0, nil, nil, "F-1 policy 2|||F-2 policy 1|"},
-		"all gone":               {"FortiGate", []string{"F-1 high policy 1", "F-1 high policy 2"}, nil, 0, 0, nil, nil, "|||F-1 policy 1,F-1 policy 2|"},
-		"the first ones":         {"FortiGate", nil, []string{"F-1 high policy 1"}, 0, 0, nil, nil, "F-1 policy 1||||"},
-		"more serious":           {"FortiGate", []string{"F-1 low policy 1"}, []string{"F-1 high policy 1"}, 0, 0, nil, nil, "||F-1 policy 1 low||"},
-		"a second one":           {"Switch", []string{"S-1 low port 3 = in"}, []string{"S-1 medium port 3 = out", "S-1 low port 3 = in"}, 0, 0, nil, nil, "S-1 port 3||||"},
-		"one of two is gone":     {"Switch", []string{"S-1 medium port 3 = out", "S-1 low port 3 = in"}, []string{"S-1 low port 3 = in"}, 0, 0, nil, nil, "|||S-1 port 3|"},
-		"the same text twice":    {"Switch", []string{"S-1 medium port 3", "S-1 low port 3"}, []string{"S-1 low port 3"}, 0, 0, nil, nil, "|||S-1 port 3|"},
-		"both more serious":      {"Switch", []string{"S-1 low port 3 = in", "S-1 medium port 3 = out"}, []string{"S-1 medium port 3 = in", "S-1 high port 3 = out"}, 0, 0, nil, nil, "||S-1 port 3 low,S-1 port 3 medium||"},
-		"other texts too":        {"Active Directory", []string{"A-1 low domain x = b", "A-1 medium domain x = 90 days"}, []string{"A-1 medium domain x = 91 days"}, 0, 0, nil, nil, "||A-1 domain x 90 days|A-1 domain x|"},
-		"another one instead":    {"FortiGate", []string{"F-5 low policy 3 = plain"}, []string{"F-5 low policy 3 = encrypted"}, 0, 0, nil, nil, "||F-5 policy 3 plain||"},
-		"the check wasn't done":  {"FortiGate", []string{"F-1 high policy 1", "F-2 low policy 1"}, nil, 0, 0, nil, []string{"F-2"}, "|||F-1 policy 1|F-2 policy 1"},
-		"it wasn't done before":  {"FortiGate", nil, []string{"F-1 high policy 1", "F-2 low policy 1"}, 0, 0, []string{"F-2"}, nil, "F-1 policy 1|F-2 policy 1|||"},
-		"it was done in part":    {"FortiGate", []string{"F-2 low policy 1"}, []string{"F-2 low policy 1"}, 0, 0, []string{"F-2"}, []string{"F-2"}, "||||"},
-		"another policy":         {"FortiGate", []string{"F-1 high policy 9 (Shop)"}, []string{"F-1 high policy 10 (Shop)"}, 0, 0, nil, nil, "F-1 policy 10 (Shop)|||F-1 policy 9 (Shop)|"},
-		"more before than shown": {"FortiGate", hundred, []string{"F-1 low policy 0", "F-1 low policy 700"}, 250, 0, nil, nil, "|||99|"},
-		"more now than shown":    {"FortiGate", []string{"F-1 low policy 0", "F-9 low policy 0"}, hundred, 0, 101, nil, nil, "99||||"},
-		"more both times":        {"FortiGate", hundred, hundred[1:], 250, 240, nil, nil, "||||"},
+		"nothing changed":         {"FortiGate", []string{"F-1 high policy 1"}, []string{"F-1 high policy 1"}, 0, 0, nil, nil, "||||"},
+		"one new, one gone":       {"FortiGate", []string{"F-1 high policy 1", "F-2 low policy 1"}, []string{"F-1 high policy 1", "F-1 high policy 2"}, 0, 0, nil, nil, "F-1 policy 2|||F-2 policy 1|"},
+		"all gone":                {"FortiGate", []string{"F-1 high policy 1", "F-1 high policy 2"}, nil, 0, 0, nil, nil, "|||F-1 policy 1,F-1 policy 2|"},
+		"the first ones":          {"FortiGate", nil, []string{"F-1 high policy 1"}, 0, 0, nil, nil, "F-1 policy 1||||"},
+		"more serious":            {"FortiGate", []string{"F-1 low policy 1"}, []string{"F-1 high policy 1"}, 0, 0, nil, nil, "||F-1 policy 1 low||"},
+		"a second one":            {"Switch", []string{"S-1 low port 3 = in"}, []string{"S-1 medium port 3 = out", "S-1 low port 3 = in"}, 0, 0, nil, nil, "S-1 port 3||||"},
+		"one of two is gone":      {"Switch", []string{"S-1 medium port 3 = out", "S-1 low port 3 = in"}, []string{"S-1 low port 3 = in"}, 0, 0, nil, nil, "|||S-1 port 3|"},
+		"the same text twice":     {"Switch", []string{"S-1 medium port 3", "S-1 low port 3"}, []string{"S-1 low port 3"}, 0, 0, nil, nil, "|||S-1 port 3|"},
+		"both more serious":       {"Switch", []string{"S-1 low port 3 = in", "S-1 medium port 3 = out"}, []string{"S-1 medium port 3 = in", "S-1 high port 3 = out"}, 0, 0, nil, nil, "||S-1 port 3 low,S-1 port 3 medium||"},
+		"other texts too":         {"Active Directory", []string{"A-1 low domain x = b", "A-1 medium domain x = 90 days"}, []string{"A-1 medium domain x = 91 days"}, 0, 0, nil, nil, "||A-1 domain x 90 days|A-1 domain x|"},
+		"another one instead":     {"FortiGate", []string{"F-5 low policy 3 = plain"}, []string{"F-5 low policy 3 = encrypted"}, 0, 0, nil, nil, "||F-5 policy 3 plain||"},
+		"the check wasn't done":   {"FortiGate", []string{"F-1 high policy 1", "F-2 low policy 1"}, nil, 0, 0, nil, []string{"F-2"}, "|||F-1 policy 1|F-2 policy 1"},
+		"it wasn't done before":   {"FortiGate", nil, []string{"F-1 high policy 1", "F-2 low policy 1"}, 0, 0, []string{"F-2"}, nil, "F-1 policy 1|F-2 policy 1|||"},
+		"it was done in part":     {"FortiGate", []string{"F-2 low policy 1"}, []string{"F-2 low policy 1"}, 0, 0, []string{"F-2"}, []string{"F-2"}, "||||"},
+		"a rule moved":            {"OPNsense", []string{"O-4 low rule 9 (Shop 12) = Rule 9 (Shop 12) is hidden by an earlier rule"}, []string{"O-4 low rule 10 (Shop 12) = Rule 10 (Shop 12) is hidden by an earlier rule"}, 0, 0, nil, nil, "||||"},
+		"in the title later":      {"OPNsense", []string{"O-6 low rule 9 (Shop) = The interface of rule 9 (Shop) is gone"}, []string{"O-6 low rule 8 (Shop) = The interface of rule 8 (Shop) is gone"}, 0, 0, nil, nil, "||||"},
+		"a port forward moved":    {"OPNsense", []string{"O-7 high port forward 1 (Shop) = Port forward 1 (Shop) opens 22"}, []string{"O-7 high port forward 2 (Shop) = Port forward 2 (Shop) opens 23"}, 0, 0, nil, nil, "||O-7 port forward 2 (Shop) Port forward 1 (Shop) opens 22||"},
+		"a number in the name":    {"OPNsense", []string{"O-7 high rule 3 (Port forward 443)"}, []string{"O-7 high rule 8 (Port forward 3389)"}, 0, 0, nil, nil, "O-7 rule 8 (Port forward 3389)|||O-7 rule 3 (Port forward 443)|"},
+		"names like rules":        {"OPNsense", []string{"O-1 high rule 3 (Rule 1)", "O-1 high rule 4 (Rule 2)"}, []string{"O-1 high rule 3 (Rule 2)"}, 0, 0, nil, nil, "|||O-1 rule 3 (Rule 1)|"},
+		"moved, more serious":     {"OPNsense", []string{"O-1 medium rule 5 (Allow)"}, []string{"O-1 high rule 6 (Allow)"}, 0, 0, nil, nil, "||O-1 rule 6 (Allow) medium||"},
+		"the same name":           {"OPNsense", []string{"O-1 medium rule 5 (Allow)"}, []string{"O-1 high rule 5 (Allow)", "O-1 medium rule 6 (Allow)"}, 0, 0, nil, nil, "||||, not compared 2, before 1"},
+		"the same name before":    {"OPNsense", []string{"O-1 high rule 7 (Allow)", "O-1 high rule 8 (Allow)"}, []string{"O-1 high rule 7 (Allow)"}, 0, 0, nil, nil, "||||, not compared 1, before 2"},
+		"two things about one":    {"OPNsense", []string{"O-1 high rule 7 (Allow) = a", "O-1 high rule 7 (Allow) = b"}, []string{"O-1 high rule 8 (Allow) = b"}, 0, 0, nil, nil, "|||O-1 rule 7 (Allow)|"},
+		"another check too":       {"OPNsense", []string{"O-1 high rule 7 (Allow)"}, []string{"O-1 high rule 7 (Allow)", "O-3 low rule 8 (Allow)"}, 0, 0, nil, nil, "O-3 rule 8 (Allow)||||, not compared 1, before 1"},
+		"the same name elsewhere": {"OPNsense", []string{"O-2 high rule 1 (Allow)", "O-3 low rule 2 (Allow)"}, []string{"O-2 high rule 2 (Allow)", "O-3 low rule 2 (Allow)"}, 0, 0, nil, nil, "||||, not compared 2, before 2"},
+		"a name not shown":        {"OPNsense", []string{"O-2 high rule 1 (name not shown)"}, []string{"O-2 high rule 2 (name not shown)"}, 0, 0, nil, nil, "||||, not compared 1, before 1"},
+		"a forward not shown":     {"OPNsense", []string{"O-7 high port forward 1 (name not shown)"}, []string{"O-7 high port forward 2 (name not shown)"}, 0, 0, nil, nil, "||||, not compared 1, before 1"},
+		"rules without a name":    {"OPNsense", []string{"O-1 high rule 5", "O-3 low rule 5"}, []string{"O-1 high rule 20", "O-7 low port forward 1"}, 0, 0, nil, nil, "O-7 port forward 1|||O-3 rule 5|, not compared 1, before 1"},
+		"forwards without a name": {"OPNsense", []string{"O-7 high port forward 1"}, []string{"O-7 high port forward 2"}, 0, 0, nil, nil, "||||, not compared 1, before 1"},
+		"a check less, no name":   {"OPNsense", []string{"O-1 high rule 5"}, nil, 0, 0, nil, []string{"O-1"}, "||||O-1 rule 5"},
+		"not from the start":      {"OPNsense", []string{"O-1 high my rule 5"}, []string{"O-1 high my rule 6"}, 0, 0, nil, nil, "O-1 my rule 6|||O-1 my rule 5|"},
+		"rules of a FortiGate":    {"FortiGate", []string{"F-1 high rule 5"}, []string{"F-1 high rule 6"}, 0, 0, nil, nil, "F-1 rule 6|||F-1 rule 5|"},
+		"another policy":          {"FortiGate", []string{"F-1 high policy 9 (Shop)"}, []string{"F-1 high policy 10 (Shop)"}, 0, 0, nil, nil, "F-1 policy 10 (Shop)|||F-1 policy 9 (Shop)|"},
+		"more before than shown":  {"FortiGate", hundred, []string{"F-1 low policy 0", "F-1 low policy 700"}, 250, 0, nil, nil, "|||99|"},
+		"more now than shown":     {"FortiGate", []string{"F-1 low policy 0", "F-9 low policy 0"}, hundred, 0, 101, nil, nil, "99||||"},
+		"more both times":         {"FortiGate", hundred, hundred[1:], 250, 240, nil, nil, "||||"},
 	} {
 		if c.totalWas == 0 {
 			c.totalWas = len(c.before)
@@ -110,8 +128,12 @@ func TestCompare(t *testing.T) {
 			}
 			got = append(got, strings.Join(p, ","))
 		}
-		if got := strings.Join(got, "|"); got != c.want {
-			t.Errorf("%s: %q, want %q", name, got, c.want)
+		line := strings.Join(got, "|")
+		if v.Compared.Alike+v.Compared.AlikeBefore > 0 {
+			line += fmt.Sprintf(", not compared %d, before %d", v.Compared.Alike, v.Compared.AlikeBefore)
+		}
+		if line != c.want {
+			t.Errorf("%s: %q, want %q", name, line, c.want)
 		}
 	}
 
@@ -133,11 +155,9 @@ func TestCompare(t *testing.T) {
 	if compare(&v, good); v.Compared == nil {
 		t.Error("the good one was not compared")
 	}
-	// An OPNsense, where a rule has only a place in the list. A relay that doesn't say what a finding is about, another
-	// page of the review, and one that is far too large.
+	// A relay that doesn't say what a finding is about, another page of the review, and one that is far too large.
 	old, second := madeReview("FortiGate", now, 1, "F-1 low "), madeReview("FortiGate", now, 201, "F-1 low policy 1")
 	second.From = 100
-	places := madeReview("OPNsense", now, 1, "F-1 low rule 3 (Shop)")
 	large := madeReview("FortiGate", now, views.FindingsOnPage)
 	for i := range views.FindingsOnPage {
 		large.Findings = append(large.Findings, views.Finding{ID: "F-1", Severity: "low", Object: fmt.Sprint(i), Title: strings.Repeat("ä", maxSeenText/2)})
@@ -146,7 +166,7 @@ func TestCompare(t *testing.T) {
 	for i := range maxSeenOpen + 1 {
 		open.NotChecked = append(open.NotChecked, views.Gap{ID: fmt.Sprint(i)})
 	}
-	for name, v := range map[string]*views.Review{"an OPNsense": &places, "without an object": &old, "the second page": &second} {
+	for name, v := range map[string]*views.Review{"without an object": &old, "the second page": &second} {
 		s, large := seen(*v)
 		if compare(v, good); v.Compared != nil || s != "" || large {
 			t.Errorf("%s was compared", name)
