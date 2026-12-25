@@ -5,6 +5,7 @@ import (
 	"crypto/md5"
 	"encoding/json"
 	"fmt"
+	"html"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -41,7 +42,9 @@ func TestAcceptAFinding(t *testing.T) {
 		Devices: func(context.Context) []link.Device {
 			return []link.Device{{Name: "fw", Type: "FortiGate", Reachable: true, Since: time.Now()}}
 		}}
-	go func() { _ = r.Connect(t.Context()) }()
+	connected, disconnect := context.WithCancel(t.Context())
+	defer disconnect()
+	go func() { _ = r.Connect(connected) }()
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
 		if _, page := p.get(t, &bob, "/devices"); strings.Contains(page, "Review this firewall") {
 			break
@@ -245,5 +248,110 @@ func TestAcceptAFinding(t *testing.T) {
 	}
 	if _, page := p.get(t, &p.alice, "/devices/findings?device=fw"); !strings.Contains(page, "and 990 more") {
 		t.Errorf("many rules in the list: %.3000s", page)
+	}
+
+	// The relay has the firewall under another name now.
+	const without, room = "Accepted findings without a device", "take up room"
+	if _, page := p.get(t, &p.alice, "/devices"); strings.Contains(page, without) {
+		t.Errorf("a device that is still there counts as gone: %s", page)
+	}
+	if _, page := p.get(t, &p.alice, "/devices/findings?device=fw"); strings.Contains(page, room) {
+		t.Errorf("the list of a device that is still there: %.3000s", page)
+	}
+	p.past(t, p.alice, `UPDATE accepted_findings SET device = 'fw & <old>'`)
+	if _, page := p.get(t, &p.alice, "/devices"); !strings.Contains(page, `hx-select-oob="#without-device"`) || !strings.Contains(page, `<div id="without-device"><section`) {
+		t.Errorf("a page that stays open doesn't follow: %s", page)
+	}
+	for _, u := range []*store.User{&p.alice, &bob} {
+		_, page := p.get(t, u, "/devices")
+		if _, gone, _ := strings.Cut(page, without); !strings.Contains(gone, `href="/devices/findings?device=fw+%26+%3Cold%3E"`) || !strings.Contains(gone, "fw &amp; &lt;old&gt;</a>: 1 accepted finding<") || strings.Contains(gone, "There are more") {
+			t.Errorf("the page of the devices: %s", page)
+		}
+		_, page = p.get(t, u, "/devices/findings?device=fw+%26+%3Cold%3E")
+		if admin := u == &p.alice; !strings.Contains(page, "The relay has no device with this name any more.") || strings.Contains(page, room) != admin || strings.Contains(page, "An admin accepts again there") == admin {
+			t.Errorf("the list for %s: %.3000s", u.DisplayName, page)
+		}
+	}
+
+	// Another organization has its own. While its relay starts, nobody knows yet which device is gone.
+	p.past(t, p.carol, `INSERT INTO accepted_findings (tenant_id, device, check_id, severity, objects, reason, user_name)
+		SELECT tenant_id, 'core', 'any-any', 'high', '{"rule 1": "x"}', 'x', 'x' FROM users`)
+	id, key, err = link.Enroll(t.Context(), p.url, link.Network{}, p.code(t, p.carol), "office")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tell := make(chan struct{})
+	other := &link.Relay{Server: p.url, ID: id, Key: key, Version: "v1", Tools: r.Tools, Run: r.Run, Devices: func(context.Context) []link.Device {
+		<-tell
+		return []link.Device{{Name: "new core", Type: "FortiGate", Reachable: true, Since: time.Now()}}
+	}}
+	go func() { _ = other.Connect(t.Context()) }()
+	until := func(want string) (page string) {
+		t.Helper()
+		for end := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+			if _, page = p.get(t, &p.carol, "/devices"); strings.Contains(page, want) {
+				return page
+			} else if time.Now().After(end) {
+				t.Fatalf("no %q: %s", want, page)
+			}
+		}
+	}
+	if page := until("Waiting for the relay"); strings.Contains(page, without) {
+		t.Errorf("while the relay starts, every device counts as gone: %s", page)
+	}
+	if _, page := p.get(t, &p.carol, "/devices/findings?device=core"); !strings.Contains(page, "any-any") || strings.Contains(page, "any more") {
+		t.Errorf("the list while the relay starts: %.3000s", page)
+	}
+	close(tell)
+	if _, gone, _ := strings.Cut(until("new core"), without); !strings.Contains(gone, ">core</a>: 1 accepted finding<") || strings.Contains(gone, "old") {
+		t.Errorf("the devices of another organization: %s", gone)
+	}
+	// The open page asks again, and gets something new only when there is something new.
+	_, page = p.get(t, &p.alice, "/devices")
+	again := html.UnescapeString(regexp.MustCompile(`hx-get="([^"]+)"`).FindStringSubmatch(page)[1])
+	ask := func() (int, string) {
+		req, _ := http.NewRequestWithContext(t.Context(), "GET", p.url+again, nil)
+		req.Header.Set("HX-Request", "true")
+		req.AddCookie(p.cookies[p.alice.ID])
+		res, err := client(t, false).Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.StatusCode, body(t, res)
+	}
+	if status, page := ask(); status != http.StatusNoContent {
+		t.Errorf("nothing is new: %d %s", status, page)
+	}
+	p.past(t, p.alice, `INSERT INTO accepted_findings (tenant_id, device, check_id, severity, objects, reason, user_name)
+		SELECT tenant_id, device, 'another', severity, objects, reason, user_name FROM accepted_findings`)
+	if status, page := ask(); status != 200 || !strings.Contains(page, "</a>: 2 accepted findings<") {
+		t.Errorf("one more: %d %s", status, page)
+	}
+	p.past(t, p.alice, `DELETE FROM accepted_findings WHERE check_id = 'another'`)
+	p.past(t, p.alice, `INSERT INTO accepted_findings (tenant_id, device, check_id, severity, objects, reason, user_name)
+		SELECT tenant_id, 'old ' || n, check_id, severity, objects, reason, user_name FROM accepted_findings, generate_series(10, 29) n`)
+	if _, page := p.get(t, &p.alice, "/devices"); strings.Count(page, ": 1 accepted finding<") != 20 || !strings.Contains(page, "There are more.") {
+		t.Errorf("many of them: %s", page)
+	}
+	p.past(t, p.alice, `ALTER TABLE accepted_findings RENAME TO away`)
+	if status, page := p.get(t, &p.alice, "/devices"); status != 200 || strings.Contains(page, without) || !strings.Contains(page, "Review this firewall") {
+		t.Errorf("the devices without the accepted findings: %d %s", status, page)
+	}
+	p.past(t, p.alice, `ALTER TABLE away RENAME TO accepted_findings`)
+
+	// Without its relay nobody knows which device is gone.
+	disconnect()
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if _, page := p.get(t, &p.alice, "/devices"); !strings.Contains(page, "Review this firewall") {
+			if strings.Contains(page, without) {
+				t.Errorf("every device counts as gone: %s", page)
+			}
+			break
+		} else if time.Now().After(end) {
+			t.Fatal("the relay stays connected")
+		}
+	}
+	if _, page := p.get(t, &p.alice, "/devices/findings?device=old+10"); !strings.Contains(page, "any-any") || strings.Contains(page, "any more") {
+		t.Errorf("the list while the relay is away: %.3000s", page)
 	}
 }

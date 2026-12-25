@@ -283,6 +283,9 @@ An accepted finding comes back when
   FortiGate when the relay's settings name a domain of it for the first time. Then all of them come back, because the
   relay no longer recognizes them.
 
+When the relay no longer has a device with that name, the page "Devices" lists the old name at the end. An admin accepts
+again under the new name what is still fine, and then takes back the old ones behind the link on that page.
+
 Besfort stores the check and how serious it was, the reason, the last day and the admin's name. It also stores what the
 finding is about, such as "policy 7" or the name of an interface. It does not store the finding or the rule. For each of
 these names it stores a fingerprint that the relay makes, and only this relay can make it. Besfort recognizes the finding

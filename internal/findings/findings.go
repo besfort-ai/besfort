@@ -186,6 +186,19 @@ func (f *Findings) About(ctx context.Context, tenantID, device string, checks, n
 		   AND (objects ?| $3 OR EXISTS (SELECT FROM jsonb_each_text(objects) o WHERE o.value = ANY($4))) ORDER BY accepted_at DESC, id`, device, checks, names, prints)
 }
 
+// Kept is how many findings are accepted for a device.
+type Kept struct {
+	Device string
+	Number int
+}
+
+// Without returns up to most of the devices with accepted findings that are not in known, by their names.
+func (f *Findings) Without(ctx context.Context, tenantID string, known []string, most int) ([]Kept, error) {
+	return read[Kept](ctx, f, tenantID, `
+		SELECT device, count(*) FROM accepted_findings
+		 WHERE device <> ALL(coalesce($1::text[], '{}')) GROUP BY device ORDER BY device LIMIT $2`, known, most)
+}
+
 func read[T any](ctx context.Context, f *Findings, tenantID, query string, args ...any) (all []T, err error) {
 	err = f.store.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, query, args...)
