@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"net/http"
 	"regexp"
@@ -71,6 +72,43 @@ func (s *Server) reviewDevice(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// pageFindings are the findings that one page shows. A relay sends no more, because the page asks for so many.
+// Of an answer with more, only the number of them is kept.
+type pageFindings struct {
+	first []views.Finding // nil when the answer has no list
+	all   int
+}
+
+func (p *pageFindings) UnmarshalJSON(b []byte) error {
+	var all []struct{} // takes no memory for what is in it
+	if err := json.Unmarshal(b, &all); err != nil || all == nil {
+		return err
+	}
+	var first [views.FindingsOnPage]views.Finding // Go leaves out what has no place in it
+	if err := json.Unmarshal(b, &first); err != nil {
+		return err
+	}
+	p.first, p.all = first[:min(len(all), len(first))], len(all)
+	return nil
+}
+
+// mostGaps is more than an answer has room for when each one names a check and a reason.
+const mostGaps = 10_000
+
+// pageGaps are the checks that could not be done. The page shows them all, so it never leaves one out silently.
+type pageGaps []views.Gap
+
+func (p *pageGaps) UnmarshalJSON(b []byte) error {
+	var all []struct{}
+	if err := json.Unmarshal(b, &all); err != nil {
+		return err
+	}
+	if len(all) > mostGaps {
+		return errors.New("this is no review")
+	}
+	return json.Unmarshal(b, (*[]views.Gap)(p))
+}
+
 // readReview turns the relay's answer into what the page shows. Everything in it can come from
 // the device, so it stays text.
 func readReview(res link.Result) views.Review {
@@ -86,15 +124,15 @@ func readReview(res link.Result) views.Review {
 	var a struct {
 		Truncated bool `json:"truncated"`
 		// Version says that the firewall's software is not a tested one, so that values can be wrong.
-		Version    string          `json:"version_note"`
-		Hostname   string          `json:"hostname"`
-		Domain     string          `json:"domain"`
-		Firmware   string          `json:"firmware"`
-		Release    string          `json:"version"`
-		Counts     map[string]int  `json:"counts"`
-		Findings   []views.Finding `json:"findings"`
-		Notes      []string        `json:"notes"`
-		NotChecked []views.Gap     `json:"not_checked"`
+		Version    string         `json:"version_note"`
+		Hostname   string         `json:"hostname"`
+		Domain     string         `json:"domain"`
+		Firmware   string         `json:"firmware"`
+		Release    string         `json:"version"`
+		Counts     map[string]int `json:"counts"`
+		Findings   pageFindings   `json:"findings"`
+		Notes      []string       `json:"notes"`
+		NotChecked pageGaps       `json:"not_checked"`
 		Checks     []struct {
 			ID     string `json:"id"`
 			Reason string `json:"reason"`
@@ -116,10 +154,10 @@ func readReview(res link.Result) views.Review {
 		counted += n
 	}
 	// Without the notes nobody would know what was not checked.
-	if !ok || a.Findings == nil || len(a.Notes) == 0 || a.Offset < 0 || a.Total == nil || *a.Total < 0 || *a.Total == 0 && counted > 0 || *a.Total < a.Offset+len(a.Findings) && len(a.Findings) > 0 {
+	if !ok || a.Findings.first == nil || len(a.Notes) == 0 || a.Offset < 0 || a.Total == nil || *a.Total < 0 || *a.Total == 0 && counted > 0 || *a.Total < a.Offset+a.Findings.all && a.Findings.all > 0 {
 		return views.Review{Problem: unreadable}
 	}
-	a.Findings = a.Findings[:min(len(a.Findings), views.FindingsOnPage)] // no relay sends more, because the page asks for so many
+	findings := a.Findings.first
 	if a.Version != "" {
 		a.Notes = slices.Insert(a.Notes, 0, a.Version)
 	}
@@ -128,12 +166,12 @@ func readReview(res link.Result) views.Review {
 	for _, c := range a.Checks {
 		reason[c.ID], fix[c.ID] = c.Reason, c.Fix
 	}
-	for i := range a.Findings {
-		f := &a.Findings[i]
+	for i := range findings {
+		f := &findings[i]
 		f.Why, f.Recommendation = reason[f.ID], cmp.Or(f.Recommendation, fix[f.ID])
 	}
-	slices.SortStableFunc(a.Findings, func(x, y views.Finding) int { return cmp.Compare(x.Rank(), y.Rank()) })
-	v := views.Review{Hostname: cmp.Or(a.Hostname, a.Domain), Firmware: cmp.Or(a.Firmware, a.Release), Parts: parts, Counts: a.Counts, Findings: a.Findings,
+	slices.SortStableFunc(findings, func(x, y views.Finding) int { return cmp.Compare(x.Rank(), y.Rank()) })
+	v := views.Review{Hostname: cmp.Or(a.Hostname, a.Domain), Firmware: cmp.Or(a.Firmware, a.Release), Parts: parts, Counts: a.Counts, Findings: findings,
 		Notes: a.Notes, NotChecked: a.NotChecked, Total: *a.Total, From: a.Offset}
 	if len(res.Texts) > 1 {
 		var n struct {
