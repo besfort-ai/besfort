@@ -35,13 +35,9 @@ func (s *Server) clientList(w http.ResponseWriter, r *http.Request) {
 	}
 	shown := make([]views.Connection, len(list))
 	for i, c := range list {
-		const minute = "2 January 2006, 15:04"
-		v := views.Connection{ID: c.ID, Name: c.Name, Client: c.ClientName, Host: c.ClientHost, Since: c.Since.UTC().Format(minute), LastUsed: "Never",
+		v := views.Connection{ID: c.ID, Name: c.Name, Client: c.ClientName, Host: c.ClientHost, Since: c.Since, LastUsed: c.LastUsed,
 			Devices:   views.MayRead(c.Devices),
 			PerMinute: c.Limits.PerMinute, AtOnce: c.Limits.AtOnce}
-		if !c.LastUsed.IsZero() {
-			v.LastUsed = c.LastUsed.UTC().Format(minute)
-		}
 		if c.UserID != u.ID {
 			v.Person = c.UserName + " (" + c.UserEmail + ")"
 		}

@@ -77,7 +77,8 @@ The page "Audit trail" lists the calls and changes of the last 7 days, newest fi
 in can read those of their own organization. Filter by calls or changes, person, AI client, device, tool,
 decision and day, or search for a part of a tool or device name. An AI client is found by the
 name it had at the time of the call. Two with the same name are shown together. The filters are in the address of the page, so a link shows the same view.
-Days and times are in UTC.
+Days and times are those of your browser, and a time shows the exact one in UTC when you point at it. Without JavaScript
+they are in UTC, and the page says so. A link with a day names its time zone, so others see the same day.
 
 A click on one opens it with everything its record holds, and says whether the chain
 of your organization checks out. That check can be up to a minute old.

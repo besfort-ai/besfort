@@ -15,6 +15,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -432,6 +433,107 @@ func fields(page string) map[string]string {
 	return f
 }
 
+// A day is one in the time zone of the browser, and a link keeps it.
+func TestADayInTheTimeZoneOfTheBrowser(t *testing.T) {
+	p := newPortal(t)
+	day := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -2)
+	// In Kolkata, a day begins at 18:30 of the day before in UTC, in summer and winter.
+	for i, at := range []time.Duration{-5*time.Hour - 31*time.Minute, -5*time.Hour - 30*time.Minute, 0, 18*time.Hour + 29*time.Minute, 18*time.Hour + 30*time.Minute, 24*time.Hour - time.Minute, 24 * time.Hour} {
+		p.add(t, p.alice, audit.Call{UserID: "id-ann", User: "ann", Tool: "list_policies", Outcome: audit.OK})
+		p.past(t, p.alice, fmt.Sprintf(`UPDATE audit_records SET time = '%s' WHERE seq = %d`, day.Add(at).Format(time.RFC3339), i+1))
+	}
+	ask := func(zone string) (shown []string, page string) {
+		_, page = p.get(t, &p.alice, "/audit?"+url.Values{"day": {day.Format(dayFormat)}, "zone": {zone}}.Encode())
+		return calls(page), page
+	}
+	for zone, x := range map[string]struct {
+		want  []string
+		label string
+		note  bool
+	}{
+		"":              {[]string{"6", "5", "4", "3"}, "Day (UTC)", false},
+		"UTC":           {[]string{"6", "5", "4", "3"}, "Day (UTC)", false},
+		"Asia/Kolkata":  {[]string{"4", "3", "2"}, "Day (Asia/Kolkata)", false},
+		"Local":         {[]string{"6", "5", "4", "3"}, "Day (UTC)", true},
+		"No/Such":       {[]string{"6", "5", "4", "3"}, "Day (UTC)", true},
+		"../etc/passwd": {[]string{"6", "5", "4", "3"}, "Day (UTC)", true},
+	} {
+		got, page := ask(zone)
+		if !slices.Equal(got, x.want) || !strings.Contains(page, ">"+x.label+"</span>") || strings.Contains(page, "unknown time zone") != x.note {
+			t.Errorf("%q: %v, want %v with %s, note %v", zone, got, x.want, x.label, x.note)
+		}
+	}
+	// The form sends the time zone again, and so does the link to older records.
+	if _, page := ask("Asia/Kolkata"); !strings.Contains(page, `name="zone" value="Asia/Kolkata"`) {
+		t.Error("the form forgets the time zone")
+	}
+	f, _ := auditFilter("day=2026-12-03&zone=Asia/Kolkata")
+	if q := auditQuery(f).Encode(); q != "day=2026-12-03&zone=Asia%2FKolkata" {
+		t.Errorf("a link has %s", q)
+	}
+	f, _ = auditFilter("day=2026-12-03")
+	if q := auditQuery(f).Encode(); q != "day=2026-12-03" {
+		t.Errorf("a link in UTC has %s", q)
+	}
+}
+
+// On the day of the change to summer time an hour is missing. In Berlin it is the third one, in the Azores and in Cairo
+// the first, so that day has no midnight.
+func TestTheDayWithoutAnHour(t *testing.T) {
+	for _, name := range []string{"Europe/Berlin", "Atlantic/Azores", "Africa/Cairo"} {
+		zone, err := time.LoadLocation(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The next one, because the page only shows the last 7 days and what comes after.
+		noon := func(days int) time.Time {
+			now := time.Now().In(zone)
+			return time.Date(now.Year(), now.Month(), now.Day()+days, 12, 0, 0, 0, zone)
+		}
+		days := 1
+		for noon(days).Sub(noon(days-1)) != 23*time.Hour {
+			if days++; days > 800 {
+				t.Fatalf("%s has no summer time", name)
+			}
+		}
+		day := noon(days)
+		first := day.Add(-11 * time.Hour) // one hour less until noon
+		last := first.Add(23*time.Hour - time.Minute)
+
+		p := newPortal(t)
+		at := []time.Time{first.Add(-time.Hour), first.Add(-time.Minute), first}
+		for i := range audit.PageSize { // more than one page
+			at = append(at, first.Add(time.Duration(i+1)*time.Minute))
+		}
+		at = append(at, last, last.Add(time.Minute), last.Add(time.Hour))
+		for i, x := range at {
+			p.add(t, p.alice, audit.Call{UserID: "id-ann", User: "ann", Tool: "list_policies", Outcome: audit.OK})
+			p.past(t, p.alice, fmt.Sprintf(`UPDATE audit_records SET time = '%s' WHERE seq = %d`, x.Format(time.RFC3339), i+1))
+		}
+		var got []string
+		date := day.Format(dayFormat)
+		for path := "/audit?" + (url.Values{"day": {date}, "zone": {name}}).Encode(); path != ""; {
+			_, page := p.get(t, &p.alice, path)
+			got = append(got, calls(page)...)
+			if !strings.Contains(page, `name="day" value="`+date+`"`) {
+				t.Errorf("%s: the field shows another day than %s", name, date)
+			}
+			path = ""
+			if m := regexp.MustCompile(`href="(/audit\?[^"]*before=[^"]*)"`).FindStringSubmatch(page); m != nil {
+				path = html.UnescapeString(m[1])
+			}
+		}
+		if want := len(at) - 4; len(got) != want || got[0] != strconv.Itoa(len(at)-2) || got[len(got)-1] != "3" {
+			t.Errorf("%s on %s: %d records from %s to %s, want %d", name, date, len(got), got[len(got)-1], got[0], want)
+		}
+		// The day before ends one minute before it.
+		_, page := p.get(t, &p.alice, "/audit?"+url.Values{"day": {noon(days - 1).Format(dayFormat)}, "zone": {name}}.Encode())
+		if got := calls(page); !slices.Equal(got, []string{"2", "1"}) {
+			t.Errorf("%s: the day before has %v", name, got)
+		}
+	}
+}
+
 func TestAuditRecordShowsAllFieldsAndTheChain(t *testing.T) {
 	p := newPortal(t)
 	p.add(t, p.alice, audit.Call{UserID: "u", Tool: "first"})
@@ -443,7 +545,7 @@ func TestAuditRecordShowsAllFieldsAndTheChain(t *testing.T) {
 		t.Error("the list does not link to the record")
 	}
 	code, page := p.get(t, &p.alice, "/audit/2")
-	want := map[string]string{"Time (UTC)": r.Time.Format("2 January 2006, 15:04:05.000"), "Person": "Ann", "Person id": "id-ann", "AI client": "claude-ai 1.0", "Relay": "office", "Device": "fw1",
+	want := map[string]string{"Time": r.Time.UTC().Format("2 January 2006, 15:04:05.000") + " UTC", "Person": "Ann", "Person id": "id-ann", "AI client": "claude-ai 1.0", "Relay": "office", "Device": "fw1",
 		"Role": "Approver", "AI client id": "connection-7", "Version of the relay": "v0.9.1", "Access": "Only reads",
 		"Tool": "list_policies", "Decision": "Refused", "Reason": "rate limit", "Outcome": "The call did not run", "Duration": "1.234s", "Size of the result": "4 bytes", "SHA-256 of the result": r.ResultSHA256,
 		"Organization id": r.Organization, "Hash of the record before": r.PrevHash, "Hash of this record": r.Hash, "Parameters, without secrets": `{ "limit": 50 }`}
@@ -509,8 +611,8 @@ func TestAuditRecordShowsAllFieldsAndTheChain(t *testing.T) {
 	p.past(t, p.carol, `UPDATE audit_records SET seq = 1`)
 	// A time without end, written past the triggers, does not break the page.
 	p.past(t, p.carol, `UPDATE audit_records SET time = 'infinity' WHERE seq = 1`)
-	if code, page := p.get(t, &p.carol, "/audit/1"); code != 200 || fields(page)["Time (UTC)"] != "Not a valid time" {
-		t.Errorf("a record without a valid time = %d %q", code, fields(page)["Time (UTC)"])
+	if code, page := p.get(t, &p.carol, "/audit/1"); code != 200 || fields(page)["Time"] != "Not a valid time" {
+		t.Errorf("a record without a valid time = %d %q", code, fields(page)["Time"])
 	}
 }
 

@@ -18,6 +18,7 @@ type AuditList struct {
 	People, Clients       []Option
 	Devices, Tools        []Option
 	Decision, Search, Day string
+	Zone                  string // the time zone of the day, empty for UTC
 	Kind                  string // "calls", "changes" or both
 	OlderURL, NewestURL   string // empty when there is no such page
 }
@@ -94,7 +95,8 @@ func (c AuditCall) URL() string { return "/audit/" + strconv.FormatInt(c.Number,
 // Field is one line of a record.
 type Field struct {
 	Name, Value string
-	Code        bool // an id or a hash
+	Time        time.Time // in place of the value
+	Code        bool      // an id or a hash
 }
 
 // Fields are the parts of the record, without the arguments.
@@ -103,9 +105,9 @@ func (c AuditCall) Fields() []Field {
 	if !c.Allowed {
 		decision = "Refused"
 	}
-	at := c.Time.Format("2 January 2006, 15:04:05.000")
+	at := Field{Name: "Time", Time: c.Time}
 	if c.Time.Unix() == 0 {
-		at = "Not a valid time"
+		at = Field{Name: "Time", Value: "Not a valid time"}
 	}
 	if c.Change != "" {
 		what, from, to := "Role", User{Role: c.From}.recordedRole(), User{Role: c.To}.recordedRole()
@@ -116,7 +118,7 @@ func (c AuditCall) Fields() []Field {
 			what, from, to = "Devices", c.From, c.To
 		}
 		return []Field{
-			{Name: "Time (UTC)", Value: at},
+			at,
 			{Name: "Who did it", Value: c.Person},
 			{Name: "Person id", Value: c.PersonID, Code: true},
 			{Name: "Role", Value: User{Role: c.Role}.recordedRole()},
@@ -135,7 +137,7 @@ func (c AuditCall) Fields() []Field {
 		access = "Only reads"
 	}
 	return []Field{
-		{Name: "Time (UTC)", Value: at},
+		at,
 		{Name: "Person", Value: c.Person},
 		{Name: "Person id", Value: c.PersonID, Code: true},
 		{Name: "Role", Value: User{Role: c.Role}.recordedRole()},

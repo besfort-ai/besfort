@@ -54,7 +54,7 @@ templ Relay(p Page, u User, v RelayStatus) {
 				<p class="mt-2 text-sm text-mute">Run it the way you set up the devices: on Linux as root, on Windows as Administrator, on macOS as yourself.</p>
 				<pre class="mt-3 rounded-lg bg-paper p-3 text-sm break-all whitespace-pre-wrap"><code id="connect-line">{ v.Command }</code></pre>
 				<button type="button" data-copy="connect-line" aria-describedby="connect-line" hidden class="mt-3 rounded-xl border border-ink px-4 py-2 text-sm font-medium hover:bg-ink hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Copy</button>
-				<p class="mt-3 text-sm text-mute">The code in it works once, until { v.CodeUntil.Format("15:04") } UTC. Besfort shows it only now. Don't share it: whoever has it can connect a relay to { u.TenantName }.</p>
+				<p class="mt-3 text-sm text-mute">The code in it works once, until <time { clock.attrs(v.CodeUntil)... }>{ clock.of(v.CodeUntil) }</time>. Besfort shows it only now. Don't share it: whoever has it can connect a relay to { u.TenantName }.</p>
 			</section>
 		}
 		if !v.MayChange {
@@ -118,7 +118,7 @@ templ relayState(v RelayStatus) {
 					if v.Comes {
 						It has no connection to Besfort right now, for example because Besfort was just updated. It usually comes back in less than a minute. If it does not, <a id="to-help" href="https://github.com/besfort-ai/besfort/blob/main/docs/problems.md#the-relay-does-not-connect" class="text-ink underline underline-offset-4">the guide helps</a>.
 					} else if !v.Connected {
-						Last seen on <time datetime={ v.LastSeen.Format(time.RFC3339) }>{ v.LastSeen.Format("2 January 2006 at 15:04") }</time> UTC. It connects again by itself when it runs and reaches Besfort. If it does not, <a id="to-help" href="https://github.com/besfort-ai/besfort/blob/main/docs/problems.md#the-relay-does-not-connect" class="text-ink underline underline-offset-4">the guide helps</a>.
+						Last seen on <time { inWords.attrs(v.LastSeen)... }>{ inWords.of(v.LastSeen) }</time>. It connects again by itself when it runs and reaches Besfort. If it does not, <a id="to-help" href="https://github.com/besfort-ai/besfort/blob/main/docs/problems.md#the-relay-does-not-connect" class="text-ink underline underline-offset-4">the guide helps</a>.
 					}
 				}
 			</p>
@@ -131,7 +131,7 @@ templ relayState(v RelayStatus) {
 			<h2 class="font-display text-lg font-semibold">No relay is connected</h2>
 		}
 		if !v.CodeUntil.IsZero() {
-			<p class="mt-2 text-sm">Waiting for a relay with the code. It works until { v.CodeUntil.Format("15:04") } UTC.</p>
+			<p class="mt-2 text-sm">Waiting for a relay with the code. It works until <time { clock.attrs(v.CodeUntil)... }>{ clock.of(v.CodeUntil) }</time>.</p>
 		}
 	</section>
 }

@@ -56,7 +56,7 @@ templ Home(p Page, u User, v Start) {
 				<h2 class="font-display text-lg font-semibold break-words">The relay { v.Relay } is not connected</h2>
 				<p class="mt-2 mb-4 max-w-2xl text-sm text-mute">
 					if !v.LastSeen.IsZero() {
-						It was last seen on <time datetime={ v.LastSeen.Format(time.RFC3339) }>{ v.LastSeen.Format("2 January 2006 at 15:04") }</time> UTC.
+						It was last seen on <time { inWords.attrs(v.LastSeen)... }>{ inWords.of(v.LastSeen) }</time>.
 					}
 					Until it is back, AI clients get no answers from your devices. Check that it runs and reaches Besfort.
 				</p>

@@ -15,7 +15,7 @@ templ SignInsPage(p Page, u User, all []OpenSignIn) {
 		<ul class="mt-6 max-w-2xl divide-y divide-line rounded-2xl border border-line bg-white">
 			for _, one := range all {
 				<li class="flex flex-wrap items-center justify-between gap-2 p-5">
-					<p class="text-sm">Since <time datetime={ one.Since.Format(time.RFC3339) }>{ one.Since.Format("2 January 2006 at 15:04") }</time> UTC, until <time datetime={ one.Until.Format(time.RFC3339) }>{ one.Until.Format("15:04") }</time></p>
+					<p class="text-sm">Since <time { inWords.attrs(one.Since)... }>{ inWords.of(one.Since) }</time>, until <time { clock.attrs(one.Until)... }>{ clock.of(one.Until) }</time></p>
 					if one.This {
 						<span class="rounded-full border border-line px-2.5 py-0.5 text-xs font-semibold">This browser</span>
 					}

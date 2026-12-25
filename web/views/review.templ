@@ -197,7 +197,7 @@ templ ReviewPage(p Page, u User, v Review) {
 				if what := v.what(); what != "" {
 					{ what }.
 				}
-				Reviewed on <time datetime={ v.At.Format(time.RFC3339) }>{ v.At.Format("2 January 2006 at 15:04") }</time> UTC. Besfort does not store the result. To see it again, run the review again.
+				Reviewed on <time { inWords.attrs(v.At)... }>{ inWords.of(v.At) }</time>. Besfort does not store the result. To see it again, run the review again.
 			</p>
 			<section class="mt-6 rounded-2xl border border-line bg-white p-6">
 				<h2 class="font-display text-lg font-semibold">Read this first</h2>

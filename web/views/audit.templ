@@ -1,14 +1,14 @@
 package views
 
 import (
+	"cmp"
 	"strconv"
-	"time"
 )
 
 templ Audit(p Page, u User, v AuditList) {
 	@layout(p, &u) {
 		<h1 class="font-display text-3xl font-semibold">Audit trail</h1>
-		<p class="mt-2 max-w-2xl text-sm text-mute">The last 7 days: every call an AI client made, every review from the page "Devices", and who changed a role, removed people, signed them out or let them in again, removed an AI client or changed its limits or devices, connected or disconnected the relay, or paused or resumed all AI access. Many refused calls in one minute share a record. Times are in UTC.</p>
+		<p class="mt-2 max-w-2xl text-sm text-mute">The last 7 days: every call an AI client made, every review from the page "Devices", and who changed a role, removed people, signed them out or let them in again, removed an AI client or changed its limits or devices, connected or disconnected the relay, or paused or resumed all AI access. Many refused calls in one minute share a record. <span data-zone>Times are in UTC.</span></p>
 		for _, n := range v.Notes {
 			<p role="alert" class="mt-4 rounded-lg border border-amber bg-amber/10 px-3 py-2 text-sm">{ n }</p>
 		}
@@ -32,7 +32,8 @@ templ Audit(p Page, u User, v AuditList) {
 					{Value: "changes", Label: "Changes", Selected: v.Kind == "changes"},
 				})
 				<label class="block text-sm font-medium">
-					Day (UTC)
+					<span data-zone-label>Day ({ cmp.Or(v.Zone, "UTC") })</span>
+					<input type="hidden" name="zone" value={ v.Zone }/>
 					<input type="date" name="day" value={ v.Day } class="mt-1 h-10 w-full rounded-lg border border-line bg-white px-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-lime-line"/>
 				</label>
 				<label class="block text-sm font-medium">
@@ -60,7 +61,7 @@ templ Audit(p Page, u User, v AuditList) {
 						<caption class="sr-only">Calls and changes, newest first</caption>
 						<thead class="border-b border-line text-xs text-mute">
 							<tr>
-								<th scope="col" class="w-22 px-3 py-3 font-medium md:w-36 md:px-4">Time</th>
+								<th scope="col" class="w-22 px-3 py-3 font-medium md:w-40 md:px-4">Time</th>
 								<th scope="col" class="px-3 py-3 font-medium md:px-4">Tool or change</th>
 								<th scope="col" class="hidden px-4 py-3 font-medium md:table-cell">Device, person or relay</th>
 								<th scope="col" class="hidden px-4 py-3 font-medium md:table-cell">Person</th>
@@ -72,7 +73,7 @@ templ Audit(p Page, u User, v AuditList) {
 							for _, c := range v.Calls {
 								<tr id={ "call-" + strconv.FormatInt(c.Number, 10) } class="align-top hover:bg-paper">
 									<td class="px-3 py-3 tabular-nums md:px-4">
-										<time datetime={ c.Time.Format(time.RFC3339) }><span class="block md:inline">{ c.Time.Format("2 Jan") }</span> { c.Time.Format("15:04:05") }</time>
+										<time { row.attrs(c.Time)... }><span class="block md:inline">{ row.of(c.Time) }</span> <span>{ rowTime.of(c.Time) }</span></time>
 									</td>
 									<td class="px-3 py-3 md:px-4">
 										<a href={ templ.SafeURL(c.URL()) } class="font-medium break-words underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">
@@ -178,7 +179,13 @@ templ AuditRecord(p Page, u User, c AuditCall, chain *AuditChain) {
 			<dl class="mt-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[12rem_1fr]">
 				for _, f := range c.Fields() {
 					<dt class="text-mute">{ f.Name }</dt>
-					<dd class={ "min-w-0", templ.KV("break-words", !f.Code), templ.KV("font-mono text-xs break-all sm:pt-0.5", f.Code) }>{ orDash(f.Value) }</dd>
+					<dd class={ "min-w-0", templ.KV("break-words", !f.Code), templ.KV("font-mono text-xs break-all sm:pt-0.5", f.Code) }>
+						if f.Time.IsZero() {
+							{ orDash(f.Value) }
+						} else {
+							<time { exact.attrs(f.Time)... }>{ exact.of(f.Time) }</time>
+						}
+					</dd>
 				}
 				if c.Change == "" {
 				<dt class="text-mute">Parameters, without secrets</dt>
@@ -215,7 +222,7 @@ templ ChainResult(c AuditChain) {
 			} else {
 				The { strconv.FormatInt(c.Records, 10) } records of your organization fit together without a gap.
 			}
-			Checked at { c.Checked.Format("15:04:05") } UTC.
+			Checked at <time { seconds.attrs(c.Checked)... }>{ seconds.of(c.Checked) }</time>.
 		</p>
 	}
 }
