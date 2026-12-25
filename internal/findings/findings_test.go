@@ -157,6 +157,32 @@ func TestAccept(t *testing.T) {
 		t.Errorf("%+v", r)
 	}
 
+	// All of a device in one step, only by an admin and only of the own organization.
+	for i, on := range []string{"old", "old", "old 2"} {
+		a := rules
+		a.Device, a.Check = on, "check "+strconv.Itoa(i)
+		if err := f.Accept(t.Context(), alice, a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for want, who := range map[error]store.User{findings.ErrNotFound: other, findings.ErrNotAdmin: bob} {
+		if err := f.TakeBackAll(t.Context(), who, "old"); !errors.Is(err, want) || len(list(alice, "old")) != 2 {
+			t.Errorf("%s takes all back: %v", who.DisplayName, err)
+		}
+	}
+	if err := f.TakeBackAll(t.Context(), alice, "old"); err != nil || len(list(alice, "old")) != 0 || len(list(alice, "old 2")) != 1 || len(list(alice, "fw")) != 2 {
+		t.Errorf("taking all back: %v", err)
+	}
+	if err := f.TakeBackAll(t.Context(), alice, "old"); !errors.Is(err, findings.ErrNotFound) {
+		t.Errorf("once more: %v", err)
+	}
+	if records, _, err = trail.List(t.Context(), alice.TenantID, audit.Filter{}); err != nil || len(records) != 9 || records[0].Change != audit.FindingOpen || records[0].Target != "all accepted findings of old: 2" || records[0].TargetID != "" {
+		t.Errorf("%d records, %+v, %v", len(records), records[0], err)
+	}
+	if err := f.TakeBackAll(t.Context(), alice, "old 2"); err != nil {
+		t.Error(err)
+	}
+
 	// The same on another device leaves this one alone.
 	elsewhere := rules
 	elsewhere.Device, elsewhere.Objects = "fw2", map[string]string{"rule 1": fp("x"), "rule 3": fp("x"), "rule 7": fp("y")}
