@@ -81,7 +81,7 @@ func (l *Log) List(ctx context.Context, tenantID string, f Filter) (records []Re
 		first, next := begins(f.Day, 0), begins(f.Day, 1)
 		from, to = &first, &next
 	}
-	err = l.store.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
+	err = l.readMany(ctx, tenantID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT `+readColumns+` FROM audit_records
 			 WHERE `+recent+`
 			   AND ($2 = '' OR user_id = $2) AND ($12 = '' OR client = $12) AND ($3 = '' OR device = $3) AND ($4 = '' OR tool = $4)
@@ -136,7 +136,7 @@ func (l *Log) Get(ctx context.Context, tenantID string, seq int64) (r Record, er
 
 // Choices returns the people, AI clients, devices and tools in the records of the last 7 days.
 func (l *Log) Choices(ctx context.Context, tenantID string) (c Choices, err error) {
-	err = l.store.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
+	err = l.readMany(ctx, tenantID, func(tx pgx.Tx) error {
 		// One pass over the records for all four.
 		rows, err := tx.Query(ctx, `
 			SELECT kind, value, label FROM (

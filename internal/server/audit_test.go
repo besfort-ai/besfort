@@ -616,14 +616,21 @@ func TestAuditRecordShowsAllFieldsAndTheChain(t *testing.T) {
 	}
 }
 
-// failingTrail stands for a database that is away.
-type failingTrail struct{ onlyChoices, onlyList bool }
+// failingTrail stands for a database that is away, or for an audit trail that many people read.
+type failingTrail struct{ onlyChoices, onlyList, busy bool }
+
+func (f failingTrail) why() error {
+	if f.busy {
+		return audit.ErrBusy
+	}
+	return io.ErrUnexpectedEOF
+}
 
 func (f failingTrail) List(context.Context, string, audit.Filter) ([]audit.Record, bool, error) {
 	if f.onlyChoices {
 		return nil, false, nil
 	}
-	return nil, false, io.ErrUnexpectedEOF
+	return nil, false, f.why()
 }
 func (failingTrail) Refused(context.Context, string, time.Time) (int, bool, error) {
 	return 0, false, io.ErrUnexpectedEOF
@@ -632,12 +639,12 @@ func (f failingTrail) Choices(context.Context, string) (audit.Choices, error) {
 	if f.onlyList {
 		return audit.Choices{}, nil
 	}
-	return audit.Choices{}, io.ErrUnexpectedEOF
+	return audit.Choices{}, f.why()
 }
 func (failingTrail) Get(context.Context, string, int64) (audit.Record, error) {
 	return audit.Record{}, io.ErrUnexpectedEOF
 }
-func (failingTrail) Verify(context.Context, string) (int64, error) { return 0, io.ErrUnexpectedEOF }
+func (f failingTrail) Verify(context.Context, string) (int64, error) { return 0, f.why() }
 func (failingTrail) AppendChange(context.Context, pgx.Tx, string, audit.Change) error {
 	return io.ErrUnexpectedEOF
 }
@@ -658,6 +665,9 @@ func TestAuditWithoutDatabaseSaysSo(t *testing.T) {
 		{failingTrail{onlyList: true}, "/audit", 503, "could not be read"},
 		{failingTrail{}, "/audit/1", 503, "could not be read"},
 		{failingTrail{}, "/audit/1/chain", 200, "could not be checked"},
+		{failingTrail{busy: true}, "/audit", 503, "Too many people read it at the same moment. Try again in a few seconds."},
+		{failingTrail{busy: true, onlyChoices: true}, "/audit", 503, "The audit trail is busy"},
+		{failingTrail{busy: true}, "/audit/1/chain", 200, "could not be checked"},
 	} {
 		srv, err := New(config.Config{Stage: config.StageLocal, PublicURL: local, DevSignIn: true}, st, c.trail, slog.New(slog.NewTextHandler(io.Discard, nil)), "test")
 		if err != nil {
