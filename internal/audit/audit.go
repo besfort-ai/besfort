@@ -64,7 +64,7 @@ type Change struct {
 	What               string // one of the changes below
 	TargetID, Target   string // the thing it was done to
 	Of                 string // the person that thing belongs to, or the person it was done to
-	From, To           string // for a role, or in words for the limits of an AI client
+	From, To           string // for a role, or in words for the limits of an AI client and for a finding
 
 	DevicesBefore, DevicesAfter []string // for ClientDevices, in place of From and To. Nil means every device
 }
@@ -78,6 +78,8 @@ const (
 	ClientRemoved     = "client_removed"
 	ClientDevices     = "client_devices_changed" // the record says in words what the client may read
 	ClientLimits      = "client_limits_changed"
+	FindingAccepted   = "finding_accepted" // To says until when and why
+	FindingOpen       = "finding_open_again"
 	RelayConnected    = "relay_connected"
 	RelayDisconnected = "relay_disconnected"
 	Paused            = "ai_paused"

@@ -19,6 +19,7 @@ function open({ user, undone = false, back = false, forms = {}, way = null, page
     const details = { open: false };
     const form = { method: action.startsWith("get ") ? "get" : "post", elements, dataset: {}, details, seen: false };
     form.getAttribute = () => action.replace("get ", "");
+    form.hasAttribute = (name) => name === "hx-post" && action.startsWith("/part/");
     form.closest = () => details;
     form.before = (x) => (form.has = x);
     form.scrollIntoView = () => (form.seen = true);
@@ -71,6 +72,8 @@ type(names());
 signIn();
 page = again({ forms: { "/b/rename": later() } });
 out.anotherForm = [first(page), page.notice.text.hidden, kept.size];
+type(names(), { "/part/accept": names() });
+out.aPart = kept.size;
 type(names(), { "get /audit": names() });
 out.aFilter = kept.size;
 kept.clear();

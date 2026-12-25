@@ -1,7 +1,7 @@
 // Small portal script. No inline scripts anywhere (strict Content-Security-Policy).
-// Close an open menu when someone clicks elsewhere or presses Escape.
+// Close an open menu when someone clicks elsewhere or presses Escape. A form with text in it stays open at a click.
 document.addEventListener("click", (e) => {
-  for (const d of document.querySelectorAll("details[open]")) {
+  for (const d of document.querySelectorAll("details[open]:not([data-keep])")) {
     if (!d.contains(e.target)) d.removeAttribute("open");
   }
 });
@@ -81,7 +81,8 @@ document.addEventListener("submit", (e) => {
   const fields = [...e.target.elements].filter(isField).map((x) => [x.name, x.type, x.value, x.checked]);
   try {
     sessionStorage.removeItem(typed);
-    if (e.target.method !== "post" || !fields.length) return;
+    // A form that is only a part of the page keeps its text itself. Others beside it can have the same address.
+    if (e.target.method !== "post" || !fields.length || e.target.hasAttribute("hx-post")) return;
     sessionStorage.setItem(typed, JSON.stringify({ user, form: e.target.getAttribute("action"), fields }));
   } catch {
     // The browser keeps nothing for this page.
@@ -126,6 +127,17 @@ for (const a of document.querySelectorAll("a[data-back]")) {
     if (history.length < 2) return; // the link leads to the page with the form
     e.preventDefault();
     history.back();
+  });
+}
+// A form that is only a part of the page shows itself why nothing came of it, and keeps what was typed. The server
+// answers with a whole page then, and htmx shows none of it.
+for (const failed of ["htmx:responseError", "htmx:sendError"]) {
+  document.addEventListener(failed, (e) => {
+    const wrong = e.detail.elt.querySelector("[data-wrong]");
+    if (!wrong) return;
+    const answer = new DOMParser().parseFromString(e.detail.xhr.responseText, "text/html");
+    const words = ["h1", "h1 + p"].map((q) => answer.querySelector(q)?.textContent).filter(Boolean);
+    wrong.textContent = words.length ? words.join(". ") : "That did not work. Try again in a minute.";
   });
 }
 const labels = new Map(); // what stood on a button before it was busy

@@ -46,6 +46,7 @@ type Server struct {
 	relays    Relays   // nil until WithRelays
 	ai        AIAccess // nil until WithAIAccess
 	people    People   // nil until WithPeople
+	findings  Findings // nil until WithFindings
 	chains    sync.Map // organization id to *chainCheck
 	providers map[string]auth.Provider
 	order     []string
@@ -162,6 +163,11 @@ func (s *Server) routes() *http.ServeMux {
 		mux.HandleFunc("POST /relay/pause", limited(s.pageLimit, s.pauseAI))
 		mux.HandleFunc("POST /relay/resume", limited(s.pageLimit, s.resumeAI))
 		mux.HandleFunc("POST /devices/review", s.reviewDevice)
+		if s.findings != nil {
+			mux.HandleFunc("GET /devices/findings", limited(s.pageLimit, s.findingsPage))
+			mux.HandleFunc("POST "+acceptPath, limited(s.pageLimit, s.findingAccept))
+			mux.HandleFunc("POST /devices/findings/{id}/open", limited(s.pageLimit, s.findingOpen))
+		}
 		mux.Handle("GET /devices/review", http.RedirectHandler("/devices", http.StatusSeeOther)) // the result has no address
 	}
 	if _, ok := s.providers["dev"]; ok {

@@ -21,7 +21,7 @@ type AIAccess interface {
 	StopRelay(tenantID string)
 	StopPerson(tenantID, personID string)
 	Offers(tenantID, tool string) bool
-	FromPage(ctx context.Context, by store.User, signedIn func(context.Context) (bool, error), tool string, args json.RawMessage) link.Result
+	FromPage(ctx context.Context, by store.User, signedIn func(context.Context) (bool, error), tool string, args json.RawMessage, objects bool) link.Result
 	StopConnection(tenantID, connectionID string)
 	Handler(who func(ctx context.Context) (gateway.Caller, bool), connected gateway.Connected) http.Handler
 }

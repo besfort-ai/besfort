@@ -48,10 +48,11 @@ type site struct {
 	away         map[string]error      // what the list of connections answers for a person
 	device       string                // which device the relay says it asked, set before it connects
 
-	limits bool // the relay can keep a call to some devices
-	mu     sync.Mutex
-	only   map[string][]string // the devices a person's AI client may read
-	got    [][]string          // what the relay heard about that, by call
+	limits  bool // the relay can keep a call to some devices
+	mu      sync.Mutex
+	only    map[string][]string // the devices a person's AI client may read
+	got     [][]string          // what the relay heard about that, by call
+	objects []bool              // whether each call asked what the findings are about
 }
 
 func newSite(t *testing.T) *site {
@@ -132,7 +133,7 @@ func (s *site) relay(t *testing.T, tenantID string) {
 		return list
 	}, Run: func(ctx context.Context, c link.Call) link.Result {
 		s.mu.Lock()
-		s.got = append(s.got, c.Only)
+		s.got, s.objects = append(s.got, c.Only), append(s.objects, c.Objects)
 		s.mu.Unlock()
 		switch c.Tool {
 		case "slow":
@@ -385,10 +386,29 @@ func TestACallThatTakesTooLong(t *testing.T) {
 		"large":        "the answer is larger than 640 KB",
 		"no_such_tool": "the relay has no such tool: look at the page \"Devices\" again",
 	} {
-		res := s.gate.FromPage(t.Context(), s.users[s.acme], func(context.Context) (bool, error) { return true, nil }, tool, nil)
+		res := s.gate.FromPage(t.Context(), s.users[s.acme], func(context.Context) (bool, error) { return true, nil }, tool, nil, false)
 		if !res.Failed || !slices.Equal(res.Texts, []string{want}) {
 			t.Errorf("%s from a page: %q", tool, res.Texts)
 		}
+	}
+}
+
+// Texts go to an AI client as they are, so only a page asks what a finding is about.
+func TestOnlyAPageAsksForTheObjects(t *testing.T) {
+	s := newSite(t)
+	s.relay(t, s.acme)
+	if _, failed, err := call(t.Context(), s.client(t, "acme/ann"), "echo", map[string]any{"objects": true}); failed || err != nil {
+		t.Fatal(failed, err)
+	}
+	for _, objects := range []bool{true, false} {
+		if res := s.gate.FromPage(t.Context(), s.users[s.acme], func(context.Context) (bool, error) { return true, nil }, "echo", nil, objects); res.Failed {
+			t.Fatal(res)
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !slices.Equal(s.objects, []bool{false, true, false}) {
+		t.Errorf("an AI client, a page that asks, and one that does not: %v", s.objects)
 	}
 }
 

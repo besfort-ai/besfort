@@ -219,6 +219,7 @@ the backup, let `./healthy.sh` run once a day.
 |---|---|---|
 | Read devices with an AI client | yes | yes |
 | Review a firewall | yes | yes |
+| [Accept a finding](#accept-a-finding) of a review, take it back | yes | no |
 | See the devices and the audit trail | yes | yes |
 | Connect or disconnect the relay | yes | no |
 | Pause and resume all AI access | yes | no |
@@ -230,6 +231,34 @@ again until an admin lets them. The last admin cannot be removed or made a viewe
 
 **When somebody leaves,** block them in Microsoft and remove them on the page "Users" too. Blocking them in Microsoft
 alone doesn't stop the AI clients that they connected, for up to 30 days.
+
+### Accept a finding
+
+A review shows what looks risky. Some of it is meant that way, like a rule for a guest network. On the page of the
+review, an admin clicks "Accept this finding", says why, and can give a last day. The next review shows it under
+"Accepted", with the reason and the name of the admin. Nothing on the device changes.
+
+An accepted finding comes back when
+
+- the last day is over
+- one of its rules or settings changes in a point that the check looked at, or a new rule belongs to it. A new name for
+  a rule doesn't bring it back, and neither does a rule that goes away
+- it is more serious than it was
+- somebody takes it back, on the page "Accepted findings"
+- a new relay is set up, the relay is connected with a new code, or the device gets another name there. The same for a
+  FortiGate when the relay's settings name a domain of it for the first time. Then all of them come back, because the
+  relay no longer recognizes them.
+
+Besfort stores the check and how serious it was, the reason, the last day and the admin's name. It also stores what the
+finding is about, such as "policy 7" or the name of an interface. It does not store the finding or the rule. For each of these names it stores a fingerprint that the relay makes,
+and only this relay can make it. The names stay until somebody takes it back, also after the last day.
+
+This works for the review of a FortiGate, with a relay that is newer than v0.1.0. Otherwise the page has no "Accept this
+finding". It has none either when an answer would get too large with it, because a device has very many findings about
+very many rules. The page says so when some of them were accepted.
+
+There is room for 1,000 accepted findings of a device and 5,000 in your organization, and for fewer when they are about
+very many rules.
 
 ### No admin left
 

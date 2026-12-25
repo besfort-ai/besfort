@@ -1,0 +1,223 @@
+package server
+
+import (
+	"context"
+	"crypto/md5"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/besfort-ai/relay/pkg/link"
+
+	"github.com/besfort-ai/besfort/internal/findings"
+	"github.com/besfort-ai/besfort/internal/store"
+)
+
+func TestAcceptAFinding(t *testing.T) {
+	p := newPortal(t)
+	p.startRelays(t)
+	bob := p.viewer(t)
+	id, key, err := link.Enroll(t.Context(), p.url, link.Network{}, p.code(t, p.alice), "office")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule := func(n int, print string) string {
+		return fmt.Sprintf(`{"id":"any-any","severity":"high","title":"Rule %d lets <b>all</b> in","detail":"d%d","objects":{"rule %d":"%x"}}`, n, n, n, md5.Sum([]byte(print)))
+	}
+	list := make(chan string, 1)
+	r := &link.Relay{Server: p.url, ID: id, Key: key, Version: "v1",
+		Tools: []link.Tool{{Name: "review_firewall", Access: link.ReadOnly, InputSchema: json.RawMessage(`{"type":"object"}`)}},
+		Run: func(ctx context.Context, c link.Call) link.Result {
+			if !c.Objects {
+				return link.Result{Texts: []string{"nobody asked what the findings are about"}, Failed: true}
+			}
+			return link.Result{Texts: []string{`{"policies_reviewed":2,"counts":{"high":3},"total":3,"notes":["n"],"findings":[` + <-list + `]}`}}
+		},
+		Devices: func(context.Context) []link.Device {
+			return []link.Device{{Name: "fw", Type: "FortiGate", Reachable: true, Since: time.Now()}}
+		}}
+	go func() { _ = r.Connect(t.Context()) }()
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if _, page := p.get(t, &bob, "/devices"); strings.Contains(page, "Review this firewall") {
+			break
+		} else if time.Now().After(end) {
+			t.Fatal(page)
+		}
+	}
+	// open is the part with the open findings, done the part with the accepted ones.
+	review := func(u store.User, all ...string) (open, done string) {
+		t.Helper()
+		list <- strings.Join(all, ",")
+		status, page := p.review(t, t.Context(), u, "device=fw")
+		open, done, _ = strings.Cut(page, `id="findings-accepted"`)
+		if status != 200 || !strings.Contains(open, "3 findings") {
+			t.Fatalf("%d %s", status, page)
+		}
+		return open, done
+	}
+	send := func(u store.User, path string, form url.Values, part bool) (int, string) {
+		t.Helper()
+		req, _ := http.NewRequestWithContext(t.Context(), "POST", p.url+path, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if part {
+			req.Header.Set("HX-Request", "true")
+		}
+		req.AddCookie(p.cookies[u.ID])
+		res, err := client(t, false).Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.StatusCode, res.Header.Get("Location") + body(t, res)
+	}
+	old := `{"id":"old","severity":"low","title":"From an older relay","detail":"d"}`
+	open, done := review(p.alice, rule(1, "x"), rule(2, "y"), old)
+	if strings.Count(open, "Accept this finding") != 2 || done != "" {
+		t.Errorf("only a finding with its objects can be accepted: %s", open)
+	}
+	noted := `{"id":"noted","severity":"low","title":"No fingerprint","detail":"d","objects":{"interface pass-through":"[removed by relay: secret]"}}`
+	if open, _ := review(p.alice, rule(1, "x"), rule(2, "y"), noted); strings.Count(open, "Accept this finding") != 2 {
+		t.Errorf("a note is no fingerprint: %s", open)
+	}
+	if open, _ := review(bob, rule(1, "x"), rule(2, "y"), old); strings.Contains(open, "Accept this finding") {
+		t.Error("a viewer gets the form")
+	}
+
+	// Without what any finding is about, as in a very large answer, the page says it when that hides something.
+	const missing, bare = "tell which ones were accepted", `{"id":"any-any","severity":"medium","title":"t","detail":"d"}`
+	if open, _ := review(p.alice, bare); strings.Contains(open, missing) || strings.Contains(open, "Accept this finding") {
+		t.Errorf("nothing was accepted: %s", open)
+	}
+
+	// Another form of it, or a check without a name, leaves the review readable and takes only the button away.
+	for _, odd := range []string{`{"id":"odd","severity":"low","title":"t","detail":"d","objects":["rule 1"]}`, strings.Replace(rule(3, "x"), `"any-any"`, `""`, 1), strings.Replace(rule(3, "x"), "any-any", strings.Repeat("c", 201), 1)} {
+		if open, _ := review(p.alice, rule(1, "x"), rule(2, "y"), odd); strings.Count(open, "Accept this finding") != 2 || strings.Contains(open, "cannot read") {
+			t.Errorf("%s: %s", odd, open)
+		}
+	}
+
+	form := url.Values{"number": {"1"}, "device": {"fw"}, "check": {"any-any"}, "severity": {"medium"}, "title": {"Rule 1"}, "objects": {fmt.Sprintf(`{"rule 1":"%x"}`, md5.Sum([]byte("x")))}, "reason": {" "}}
+	if !strings.Contains(open, fmt.Sprintf(`value="{&#34;rule 1&#34;:&#34;%x&#34;}"`, md5.Sum([]byte("x")))) {
+		t.Errorf("the form holds something else: %s", open)
+	}
+	// The script shows there why an answer was refused, and leaves the form open at a click elsewhere.
+	if strings.Count(open, " data-wrong ") != 2 || strings.Count(open, " data-keep ") != 2 {
+		t.Errorf("a form without a place for the reason, or one that closes: %s", open)
+	}
+	mild := func(print string) string { return strings.Replace(rule(1, print), `"high"`, `"medium"`, 1) }
+	if status, page := send(p.alice, acceptPath, form, true); status != 200 || !strings.Contains(page, "Write a reason") || strings.Contains(page, "<html") {
+		t.Errorf("no reason: %d %s", status, page)
+	}
+	if status, page := send(p.alice, acceptPath, form, false); status != 400 || !strings.Contains(page, "Go back to try again") || !strings.Contains(page, "data-back") {
+		t.Errorf("no reason, without the script: %d %s", status, page)
+	}
+	form.Set("reason", "Only <i>the lab")
+	for name, wrong := range map[string]url.Values{"a day that was": {"until": {"2020-01-01"}}, "no day": {"until": {"soon"}}, "no objects": {"objects": {"[]"}}, "a device that the relay doesn't have": {"device": {"gone"}}} {
+		bad := url.Values{}
+		for k, v := range form {
+			bad[k] = v
+		}
+		for k, v := range wrong {
+			bad[k] = v
+		}
+		if status, page := send(p.alice, acceptPath, bad, true); status != 200 || !strings.Contains(page, "Nothing was accepted") || !strings.Contains(page, "Only &lt;i&gt;the lab") {
+			t.Errorf("%s: %d %s", name, status, page)
+		}
+	}
+	if status, _ := send(bob, acceptPath, form, true); status != http.StatusForbidden {
+		t.Errorf("a viewer accepts: %d", status)
+	}
+	if status, page := send(p.alice, acceptPath, form, true); status != 200 || !strings.Contains(page, "Accepted. The next review shows it under \"Accepted\".") || strings.Contains(page, "<html") {
+		t.Errorf("%d %s", status, page)
+	}
+	open, done = review(bob, mild("x"), rule(2, "y"), old)
+	if strings.Contains(open, "Rule 1 lets") || !strings.Contains(open, "Rule 2 lets") || !strings.Contains(done, "Rule 1 lets &lt;b&gt;all") || !strings.Contains(done, "Only &lt;i&gt;the lab") {
+		t.Errorf("open: %s\n\naccepted: %s", open, done)
+	}
+	if open, done = review(bob, bare); done != "" || !strings.Contains(open, missing) {
+		t.Errorf("a finding that was accepted, without what it is about: %s", open)
+	}
+	if open, _ = review(p.alice, old); strings.Contains(open, missing) {
+		t.Errorf("only another check was accepted: %s", open)
+	}
+	// With a change of the rule it is open again, and says what was accepted.
+	open, done = review(p.alice, mild("z"), rule(2, "y"), old)
+	if done != "" || !strings.Contains(open, "Accepted before:") || !strings.Contains(open, "something has changed since") || strings.Count(open, "Accept this finding") != 2 {
+		t.Errorf("after a change: %s %s", open, done)
+	}
+	// So it is when it is more serious than it was.
+	if open, done = review(p.alice, rule(1, "x"), rule(2, "y"), old); done != "" || !strings.Contains(open, "it is more serious now") {
+		t.Errorf("more serious: %s %s", open, done)
+	}
+	p.past(t, p.alice, `UPDATE accepted_findings SET severity = 'high'`)
+	// Another finding that shares a rule says nothing about one that still holds.
+	both := fmt.Sprintf(`{"id":"any-any","severity":"high","title":"Both","detail":"d","objects":{"rule 1":"%x","rule 2":"%x"}}`, md5.Sum([]byte("x")), md5.Sum([]byte("y")))
+	for _, all := range [][]string{{rule(1, "x"), both, old}, {both, rule(1, "x"), old}} {
+		if open, done = review(p.alice, all...); !strings.Contains(done, "Rule 1 lets") || !strings.Contains(open, "Both") || strings.Contains(open, "Accepted before:") {
+			t.Errorf("a shared rule: %s\n\n%s", open, done)
+		}
+	}
+	p.past(t, p.alice, `UPDATE accepted_findings SET until = (now() AT TIME ZONE 'UTC')::date - 1`)
+	if open, done = review(bob, rule(1, "x"), rule(2, "y"), old); done != "" || !strings.Contains(open, "that day has passed") {
+		t.Errorf("after the last day: %s %s", open, done)
+	}
+	if open, _ = review(bob, bare); strings.Contains(open, missing) {
+		t.Errorf("nothing is accepted any more: %s", open)
+	}
+
+	p.past(t, p.alice, `ALTER TABLE accepted_findings RENAME TO away`)
+	if open, _ = review(bob, rule(1, "x"), rule(2, "y"), old); !strings.Contains(open, "cannot read right now which findings were accepted") {
+		t.Errorf("without the accepted findings: %s", open)
+	}
+	p.past(t, p.alice, `ALTER TABLE away RENAME TO accepted_findings`)
+
+	_, page := p.get(t, &bob, "/devices/findings?device=fw")
+	if !strings.Contains(page, `name="type" value="FortiGate"`) || !strings.Contains(page, "Review this device") {
+		t.Errorf("no way to a new review: %s", page)
+	}
+	if status, _ := p.get(t, &bob, "/devices/findings?device=%00"); status != http.StatusSeeOther {
+		t.Errorf("a zero character: %d", status)
+	}
+	if status, page := p.get(t, &bob, "/devices/findings?device=gone"); status != 200 || strings.Contains(page, "Review this device") {
+		t.Errorf("a device that the relay doesn't have can be reviewed: %s", page)
+	}
+	if !strings.Contains(page, "any-any") || !strings.Contains(page, "rule 1") || !strings.Contains(page, "That day has passed") || strings.Contains(page, "Take back") {
+		t.Errorf("the list for a viewer: %s", page)
+	}
+	_, page = p.get(t, &p.alice, "/devices/findings?device=fw")
+	back := regexp.MustCompile(`/devices/findings/[0-9a-f-]{36}/open`).FindString(page)
+	if status, _ := send(bob, back, url.Values{"device": {"fw"}}, false); status != http.StatusForbidden {
+		t.Errorf("a viewer takes it back: %d", status)
+	}
+	for range 2 { // the second time it is gone already, and that is fine
+		if status, to := send(p.alice, back, url.Values{"device": {"fw"}}, false); status != http.StatusSeeOther || !strings.HasPrefix(to, "/devices/findings?device=fw") {
+			t.Errorf("taking back: %d %s", status, to)
+		}
+	}
+	if _, page = p.get(t, &p.alice, "/devices/findings?device=fw"); !strings.Contains(page, "Nothing is accepted for this device") {
+		t.Error(page)
+	}
+	for _, want := range []string{"Finding open again", "Finding accepted"} {
+		if _, page := p.get(t, &p.alice, "/audit"); !strings.Contains(page, want) {
+			t.Errorf("the audit trail has no %q: %s", want, page)
+		}
+	}
+
+	// A finding about many rules is a large form.
+	many := map[string]string{}
+	for i := range findings.MaxObjects {
+		many[fmt.Sprintf("rule %d with a long name", i)] = strings.Repeat("f", 32)
+	}
+	objects, _ := json.Marshal(many)
+	form.Set("objects", string(objects))
+	if status, page := send(p.alice, acceptPath, form, true); status != 200 || !strings.Contains(page, "Accepted.") {
+		t.Errorf("many rules: %d %.300s", status, page)
+	}
+	if _, page := p.get(t, &p.alice, "/devices/findings?device=fw"); !strings.Contains(page, "and 990 more") {
+		t.Errorf("many rules in the list: %.3000s", page)
+	}
+}
