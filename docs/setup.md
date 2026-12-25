@@ -24,8 +24,9 @@ In this guide, `<your address>` is the name of your server, like `besfort.exampl
 
   Whoever is in this group can do everything on the server, like an administrator.
 - **An admin of your Microsoft Entra directory**, with the role Cloud Application Administrator or a higher one.
-- **A FortiGate** and a computer in your network that is always on and can open its admin page. The relay runs there, on
-  Windows, Linux or macOS. It is made for FortiOS 7.4.
+- **A device that Besfort can read**, today a FortiGate with FortiOS 7.4. [All devices that work](https://besfort.ai/devices).
+- **A computer in your network** that is always on and can open the admin page of the device. The relay runs there, on
+  Windows, Linux or macOS.
 - **An AI client**, for example Claude Code. [Which ones can connect](ai-clients.md).
 
 Do ports 80 and 443 belong to another web server already, do you have a PostgreSQL of your own, or is the processor an
@@ -138,14 +139,14 @@ terminal there: as root on Linux, as Administrator on Windows, as yourself on ma
 
 - **Install it:** [the steps](https://github.com/besfort-ai/relay#install). On Linux, copy the program to
   `/usr/local/bin`.
-- **Name your FortiGate:** run `besfort init`. It writes an example of the settings and says where. Then
-  [make a key that can only read, and store it](https://github.com/besfort-ai/relay/blob/main/docs/fortigate-setup.md).
+- **Name your device:** run `besfort init`. It writes an example of the settings and says where. Then make a key that can
+  only read, and store it: [the steps for a FortiGate](https://github.com/besfort-ai/relay/blob/main/docs/fortigate-setup.md).
 - **Connect it:** in Besfort, open the page "Relay" and click "Connect a relay". You get one line with a code. Run that line
   where the relay is. The code works once and for 10 minutes.
 - **Let it start by itself:**
   [keep the relay running](https://github.com/besfort-ai/relay/blob/main/docs/connect.md#2-keep-it-running).
 
-You should see "Connected" on the page "Relay", and your FortiGate on the page "Devices". If the relay can't read it,
+You should see "Connected" on the page "Relay", and your device on the page "Devices". If the relay can't read it,
 that page says why. A click on "Review this firewall" shows its risky rules, also without an AI client.
 
 The relay connects out to your server over HTTPS and needs no open port in your network. If a firewall opens encrypted
@@ -163,7 +164,7 @@ claude mcp login besfort
 Your browser opens. Sign in, and allow it. Then ask Claude: "Which rules on my firewall let something in from the
 internet?"
 
-You should get an answer about your FortiGate, and the page "Audit trail" lists what Claude read for it. The page "What can I
+You should get an answer about your firewall, and the page "Audit trail" lists what Claude read for it. The page "What can I
 ask?" has more examples. If the client finds no tools,
 [these are the reasons](problems.md#the-ai-client-gets-no-tools).
 
