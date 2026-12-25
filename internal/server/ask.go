@@ -31,7 +31,7 @@ var kinds = []kind{
 		{"Which firewall rules on {} have not been used for 90 days?", []string{"list_firewall_rules", "get_firewall_rule_hits"}},
 		{"Which rules on {} let something in from the internet?", []string{"list_firewall_rules", "list_interfaces"}},
 		{"Which VPN tunnels on {} are down?", []string{"list_vpn_tunnels"}},
-		{"On which interfaces of {} can somebody reach its admin page or SSH?", []string{"list_interfaces"}},
+		{"What does {} forward from the internet to computers inside?", []string{"list_nat_rules"}},
 	}},
 	{device: "OPNsense", title: "OPNsense firewalls", some: "my firewall", questions: []question{
 		{"Which rules on {} are too open, and why?", []string{"list_firewall_rules", "list_address_objects", "list_interfaces"}},

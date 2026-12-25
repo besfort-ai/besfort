@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/besfort-ai/relay/pkg/link"
 
@@ -65,7 +64,7 @@ func (s *Server) devicePage(w http.ResponseWriter, r *http.Request) {
 		s.problem(w, r, http.StatusNotFound, "Besfort does not know this device", "The relay has no device with this name. Maybe it has another name now. The page \"Devices\" has all of them.")
 	}
 	name := r.URL.Query().Get("name")
-	if name == "" || !utf8.ValidString(name) || strings.Contains(name, "\x00") { // no device is called that
+	if !deviceName(name) {
 		unknown()
 		return
 	}

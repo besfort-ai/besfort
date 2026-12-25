@@ -100,9 +100,10 @@ your answers fit, it keeps them in the file `.env`.
 public address that your provider shows for the server. Is it the same? Then run `./setup.sh --address-is-right`. It
 remembers that on this server until the name or an address changes. If not, correct the DNS record.
 
-**"Because of its own settings"** means that the file `/etc/hosts` on this server has the name of Besfort. Take that line
-out, then the setup can check the DNS record. If the line has to stay, compare the record yourself, and add
-`--address-is-right` each time, also to `./update.sh`.
+**"Because of its own settings"** mostly means that the file `/etc/hosts` on this server has the name of Besfort. Take
+that line out, then the setup can check the DNS record. If the line has to stay, compare the record yourself, and add
+`--address-is-right` each time, also to `./update.sh`. Is there no such line? Then the DNS record itself leads to an
+address like `127.0.0.1`, so correct it.
 
 Keep a copy of the settings in your password manager. `cat .env` shows them. Whoever has them has the client secret and
 the passwords of the database.
@@ -449,7 +450,7 @@ echo "$(cut -c 1-64 "$backup.sha256")  $backup" | sha256sum -c &&
   docker compose run --rm -T roles &&
   docker compose exec -T db pg_restore -U postgres -d besfort --exit-on-error < "$backup" &&
   { docker compose exec -T db psql -U postgres -qAtX besfort -c "SELECT count(*) FROM tenants" | grep -vx 0 ||
-    { echo "No organization came back, so Besfort stays off."; false; }; } &&
+    { echo "The database shows no organization, so Besfort stays off."; false; }; } &&
   docker compose up -d --build
 ```
 

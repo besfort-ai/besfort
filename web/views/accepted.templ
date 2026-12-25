@@ -64,9 +64,14 @@ templ FindingAccepted(number int, device string) {
 }
 
 // AcceptedFindings lists what was accepted for one device.
-templ AcceptedFindings(p Page, u User, device, kind string, gone, admin bool, list []Accepted) {
+templ AcceptedFindings(p Page, u User, device, kind string, there, gone, admin bool, list []Accepted) {
 	@layout(p, &u) {
-		<p class="text-sm"><a href="/devices" class="underline underline-offset-4">Devices</a></p>
+		<p class="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+			<a href="/devices" class="underline underline-offset-4">Devices</a>
+			if there {
+				<a href={ templ.SafeURL(deviceURL(device)) } class="min-w-0 underline underline-offset-4">{ device }</a>
+			}
+		</p>
 		<h1 class="mt-2 font-display text-3xl font-semibold break-words">Accepted findings of { device }</h1>
 		<p class="mt-2 max-w-2xl text-sm text-mute">An admin decided that these are fine. Besfort stores the check, what it is about and the reason, but not the finding itself. Each is open again when what it is about changes or when it gets more serious, and all of them after a new relay is set up. <a href="https://github.com/besfort-ai/besfort/blob/main/docs/setup.md#accept-a-finding" class="text-ink underline underline-offset-4">How accepting works</a></p>
 		if len(list) == 0 {
