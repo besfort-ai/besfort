@@ -36,28 +36,40 @@ inside=no
 [[ $(setting COMPOSE_FILE) != *compose.inside.yaml* ]] || inside=yes
 trust=()
 [ $inside = no ] || [ ! -r certificate/authority.pem ] || trust=(--cacert certificate/authority.pem)
+# A ready-made image is mostly a little older than the files, and compose.image.yaml names its version.
+ready_made=no
+[[ $(setting COMPOSE_FILE) != *compose.image.yaml* ]] || ready_made=yes
+image_version() { sed -n 's/^# version: \([0-9a-f]\{40\}\)$/\1/p'; }
 
 # What runs can be older than the files in this folder, when an update stopped before its end.
 files=$(git rev-parse HEAD 2>/dev/null)
+fits=$files
+[ -z "$files" ] || [ $ready_made = no ] || fits=$(image_version <compose.image.yaml)
+fits=${fits:-$files}
 runs=$(within 20 docker compose exec -T app /besfort-server version </dev/null 2>/dev/null)
-# ls-remote asks GitHub and writes nothing down here.
-newest=$(within 20 git ls-remote origin refs/heads/main 2>/dev/null </dev/null | cut -f1)
+# Both ways ask GitHub and write nothing down here.
+if [ $ready_made = yes ]; then
+  origin=$(git remote get-url origin 2>/dev/null | sed -nE 's#^.*github\.com[:/]([^/]+/[^/]+)$#\1#p')
+  newest=$(curl -sf --max-time 10 "https://raw.githubusercontent.com/${origin%.git}/main/deploy/compose.image.yaml" 2>/dev/null | image_version)
+else
+  newest=$(within 20 git ls-remote origin refs/heads/main 2>/dev/null </dev/null | cut -f1)
+fi
 if [ -z "$files" ]; then
   why="Was it made with \"git clone\"?"
   [ "$owner" = "$(id -un)" ] || why="Run this as \"$owner\", the account that the folder belongs to."
   wrong "Git can't read which version is in this folder. $why"
 elif [ -z "$runs" ]; then
-  wrong "The app does not say which version it is. The files in this folder are ${files:0:12}."
+  wrong "The app does not say which version it is. The files in this folder are ${fits:0:12}."
 elif [ "$runs" = dev ]; then
   wrong "The app does not know its version, so it can be older than the files in this folder. \"docker compose up -d --build\" builds it again."
-elif [ "${files#"$runs"}" = "$files" ]; then
-  wrong "Version $runs runs, but the files in this folder are ${files:0:12}. An update probably stopped before its end. ./update.sh goes on with it."
+elif [ "${fits#"$runs"}" = "$fits" ]; then
+  wrong "Version $runs runs, but the files in this folder are ${fits:0:12}. An update probably stopped before its end. ./update.sh goes on with it."
 elif from=$(head -n 1 "$(git rev-parse --git-path besfort-update 2>/dev/null)" 2>/dev/null) && [ "$from" != "$files" ]; then
   # When the version from before runs again, somebody went back on purpose.
   wrong "Version $runs runs, but the last update did not come to its end. ./update.sh goes on with it."
 elif [ -z "$newest" ]; then
   wrong "Version $runs runs. GitHub did not say whether there is a newer one."
-elif [ "$newest" = "$files" ]; then
+elif [ "$newest" = "$fits" ]; then
   good "Version $runs runs. It is the newest."
 else
   good "Version $runs runs. There is a newer one: ./update.sh shows what is new."
@@ -135,13 +147,16 @@ else
 fi
 
 # Docker can have a disk of its own, so both are measured: this folder's and the database's.
+need=3
+old=' "docker builder prune" deletes what is left of old updates.'
+[ $ready_made = no ] || { need=1; old=; }
 disk() { # what df says, and where that is
   local free part
   read -r free part < <(awk 'NR == 2 && $4 ~ /^[0-9]+$/ {print int($4 / 1048576), $5}' <<<"$1")
   if [ -z "${free:-}" ]; then
     wrong "The free disk space $2 could not be measured."
-  elif [ "$free" -lt 3 ]; then
-    wrong "Only $free GB of disk space are free $2 ($part are used). \"docker builder prune\" deletes what is left of old updates."
+  elif [ "$free" -lt $need ]; then
+    wrong "Only $free GB of disk space are free $2 ($part are used).$old"
   else
     good "$free GB of disk space are free $2."
   fi

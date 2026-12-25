@@ -6,19 +6,22 @@ set -euo pipefail
 set -f # a star in an answer is only a star
 cd "$(dirname "$0")"
 
-address_is_right=no behind=no inside=no nightly=no
+options=("$@")
+address_is_right=no behind=no inside=no nightly=no ready_made=no
 for option in "$@"; do
   case $option in
     --address-is-right) address_is_right=yes ;;
     --behind) behind=yes ;;
     --inside) inside=yes ;;
     --backup-every-night) nightly=yes ;;
+    --ready-made) ready_made=yes ;;
     *)
-      echo "Usage: ./setup.sh [--address-is-right] [--behind | --inside] [--backup-every-night]" >&2
+      echo "Usage: ./setup.sh [--address-is-right] [--behind | --inside] [--backup-every-night] [--ready-made]" >&2
       echo "  --address-is-right  don't compare the address with this server, for a server behind NAT" >&2
       echo "  --behind            this server has a web server already, and Besfort goes behind it" >&2
       echo "  --inside            only your own network can reach this server, not the internet" >&2
       echo "  --backup-every-night  make one in the folder \"backups\" and keep the newest seven" >&2
+      echo "  --ready-made        load Besfort instead of building it here" >&2
       exit 2
       ;;
   esac
@@ -37,6 +40,104 @@ stop_on_problems() {
 
 # Every value is one line in single quotes, so nothing in it has a meaning for the shell or Compose.
 setting() { sed -n "s/^$1='\(.*\)'\$/\1/p" .env | tail -n 1; }
+
+# The line that says which files Compose reads. It takes the last one, also with a blank or "export" in front.
+compose_line() { grep -E '^[[:space:]]*(export[[:space:]]+)?COMPOSE_FILE[[:space:]]*[=:]' .env | tail -n 1; }
+
+# The number of the last change of the database that the version $1 makes.
+last_change() { git ls-tree --full-tree --name-only "$1:migrations" | sed -n 's/^0*\([0-9][0-9]*\).*\.sql$/\1/p' | sort -n | tail -n 1; }
+# Whether this server has no database yet. That is only sure when Docker knows none under the name that the guide gives
+# it, and when nothing here gives it another name or another place. 2 is for a Docker that does not answer.
+no_database() {
+  local volumes own=
+  if ! volumes=$(docker volume ls -q 2>&1); then
+    echo "$volumes" >&2
+    return 2
+  fi
+  [ ! -f .env ] || own=$(grep -E '^[[:space:]]*(export[[:space:]]+)?COMPOSE_(FILE|PROJECT_NAME)[[:space:]]*[=:]' .env | grep -vxE "$our_files" || true)
+  [ -z "$own${COMPOSE_PROJECT_NAME:-}${COMPOSE_FILE:-}$(override)" ] && ! grep -qx besfort-server_database <<<"$volumes"
+}
+# A Compose file that somebody added. Compose reads it by itself, but not any more with a line COMPOSE_FILE in .env.
+override() {
+  local file
+  for file in compose.override.yaml compose.override.yml docker-compose.override.yaml docker-compose.override.yml; do
+    [ ! -e "$file" ] || { echo "$file"; return; }
+  done
+}
+# An image that is older than the database would not start any more. Without a database here, every image is right.
+# With "running" as $2, a database that is silent is no reason to stop: this server has the image already.
+image_fits_database() {
+  local says is none=0
+  says=$(timeout -k 5 20 docker compose exec -T db psql -U postgres -d besfort -Atc "SELECT max(version_id) FROM goose_db_version" </dev/null 2>&1 || true)
+  # A first start that did not get far.
+  [[ $says != *'relation "goose_db_version" does not exist'* && $says != *'database "besfort" does not exist'* ]] || return 0
+  is=$(grep -xE '[0-9]+' <<<"$says" || true)
+  if [ -n "$is" ]; then
+    [ "$is" -gt "$(last_change "$1")" ] || return 0
+    echo "The database of this server is newer than the newest ready-made image in this folder, so Besfort would not start with it. Nothing was changed. \"git pull\" gets the newest one. If this comes again after that, build it here until there is a newer image: $build_here." >&2
+    return 1
+  fi
+  [ "${2:-}" != running ] || return 0
+  no_database || none=$?
+  [ $none -ne 0 ] || return 0
+  if [ $none -eq 2 ]; then
+    echo "Docker does not answer, so nobody can say whether the ready-made image fits the database of this server. Nothing was changed. The line above says why." >&2
+  else
+    [ -z "$says" ] || tail -n 2 <<<"$says" >&2
+    echo "The database of this server does not answer, so nobody can say whether the ready-made image fits it. Nothing was changed. Start it with \"docker compose up -d db\" and try again." >&2
+  fi
+  return 1
+}
+
+# With a ready-made image, the files here have to be of the time of that image. When they are newer, they go back to it,
+# but only when that costs nothing: no own commits, and no database that a newer version has changed.
+uses_image=no our_files="COMPOSE_FILE='compose\.yaml(:compose\.(behind|inside|image)\.yaml)?'"
+if [ -f .env ] && grep -q '^COMPOSE_FILE=.*compose\.image\.yaml' .env; then uses_image=yes; fi
+if [ "$ready_made" = yes ] || [ $uses_image = yes ]; then
+  build_here="run ./setup.sh without --ready-made"
+  [ $uses_image = no ] || build_here="take \":compose.image.yaml\" out of COMPOSE_FILE in $PWD/.env"
+  if [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" != false ]; then
+    echo "This folder does not have the whole history of Besfort, so nobody can say which files belong to the ready-made image. \"git fetch --unshallow\" gets it. Nothing was changed." >&2
+    exit 1
+  fi
+  made=$(git log -1 --format=%H -- compose.image.yaml)
+  if [ -z "$made" ] || grep -q '^# version: 0*$' compose.image.yaml; then
+    echo "There is no ready-made image for the version in this folder. Nothing was changed. \"git pull\" gets the newest version, maybe that one has an image. To build it here, $build_here." >&2
+    exit 1
+  fi
+  if ! git diff --quiet "$(sed -n 's/^# version: //p' compose.image.yaml)" "$made" -- . ../migrations ':!compose.image.yaml' ':!*_test.go'; then
+    echo "The ready-made image does not fit the files that came with it. That is our mistake, please tell us: https://github.com/besfort-ai/besfort/issues. Nothing was changed. To build it here, $build_here." >&2
+    exit 1
+  fi
+  if [ -f .env ]; then
+    if ! services=$(docker compose config --no-interpolate --services 2>&1); then
+      echo "$services
+Docker can't say which parts this server has. Nothing was changed. The line above says why." >&2
+      exit 1
+    elif ! grep -qx db <<<"$services"; then
+      echo "This server has its own PostgreSQL, and there the ready-made image is not possible: ./setup.sh can't see whether it fits that database. Nothing was changed. To build it here, $build_here." >&2
+      exit 1
+    elif [ $uses_image = no ] && own=$(compose_line) && ! grep -qxE "$our_files" <<<"$own"; then
+      echo "In $PWD/.env there is a COMPOSE_FILE of your own. Nothing was changed. Add :compose.image.yaml at its end and run ./setup.sh again." >&2
+      exit 1
+    fi
+  fi
+  if [ $uses_image = no ] && [ -n "$(override)" ] && ! { [ -f .env ] && grep -q '^COMPOSE_FILE=' .env; }; then
+    echo "This server has $(override), and with the ready-made image Docker would not read it any more by itself. Nothing was changed. Write this line into $PWD/.env and run ./setup.sh again: COMPOSE_FILE='compose.yaml:$(override):compose.image.yaml'" >&2
+    exit 1
+  fi
+  if ! git diff --quiet "$made" HEAD -- . ../migrations ':!*_test.go'; then
+    if ! git merge-base --is-ancestor HEAD origin/main; then
+      echo "This folder has changes of its own that GitHub does not have, and it would have to go back to the files of the ready-made image. Nothing was changed. These are the changes:" >&2
+      git log --format='  %h %s' origin/main.. >&2
+      exit 1
+    fi
+    image_fits_database "$made" || exit 1
+    # This stops at a file that somebody changed, and says which one.
+    git reset -q --keep "$made" && exec ./setup.sh "${options[@]}" || exit 1
+  fi
+  image_fits_database "$made" "$([ $uses_image = no ] || echo running)" || exit 1
+fi
 
 guid='^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
 host='^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$'
@@ -187,9 +288,14 @@ if every_night; then
   fi
 fi
 
-# With this line, Compose reads the second file too.
+# With this line, Compose reads more files.
 second_file() { # $1 is its name, $2 says what for
   if uses "$1"; then return; fi
+  if grep -qxE "$our_files" <<<"$(compose_line)"; then # one of ours
+    sed -i -E "s/^$our_files\$/COMPOSE_FILE='compose.yaml\1:compose.$1.yaml'/" .env
+    echo "Added compose.$1.yaml to COMPOSE_FILE in $PWD/.env, for $2. Keep a new copy of the file."
+    return
+  fi
   if has COMPOSE_FILE; then
     problem "In $PWD/.env there is a COMPOSE_FILE of your own."
     stop_on_problems "Add :compose.$1.yaml at its end and run ./setup.sh again. Is it there already? Then write it once more, as a new last line of the file: COMPOSE_FILE='…'"
@@ -210,6 +316,7 @@ if [ "$inside" = yes ]; then
     add "$line"
   done
 fi
+if [ "$ready_made" = yes ]; then second_file image "the ready-made image"; fi
 ports="80 443"
 if [ "$behind" = yes ]; then
   ports=$(as_compose BESFORT_PORT)

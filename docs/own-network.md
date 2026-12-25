@@ -51,9 +51,9 @@ it works without that.
 **Step 6** stays as it is, on each computer that trusts the server.
 
 Does Besfort run already, and should only your network reach it from now on? Write the new address into `.env`, behind
-`BESFORT_ADDRESS=`. Run `./setup.sh --inside`, and then `docker compose up -d`. The relay and the AI clients have to connect again when the
-address is another one. To go back, delete the line `COMPOSE_FILE` in `.env`, write the public address there and do the
-same without `--inside`.
+`BESFORT_ADDRESS=`. Run `./setup.sh --inside`, and then `docker compose up -d`. The relay and the AI clients have to
+connect again when the address is another one. To go back, delete `:compose.inside.yaml` in the line `COMPOSE_FILE` in
+`.env`, write the public address there and do the same without `--inside`.
 
 Does it stand behind your own web server? Then it can stay so, and that web server has the certificate. Nothing on this
 page is needed for it.

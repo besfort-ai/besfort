@@ -33,8 +33,8 @@ In this guide, `<your address>` is the name of your server, like `besfort.exampl
   Windows, Linux or macOS.
 - **An AI client**, for example Claude Code. [Which ones can connect](ai-clients.md).
 
-Do ports 80 and 443 belong to another web server already, do you have a PostgreSQL of your own, or is the processor an
-ARM one? Then look at [Other ways to set it up](setup-other.md) first.
+Do ports 80 and 443 belong to another web server already, do you have a PostgreSQL of your own, is the processor an ARM
+one, or shall the server build nothing itself? Then look at [Other ways to set it up](setup-other.md) first.
 
 ## 1. Register the app in Microsoft Entra
 
@@ -343,6 +343,8 @@ the end. Everything is still there, and nobody has to sign in again.
 
 The backup stays in this folder. Copy it to another computer. `setup.sh` adds a setting that the new version
 needs. If it says so, keep a new copy of `.env`.
+
+With a small server, the update can [load the app instead of building it](setup-other.md#load-besfort-instead-of-building-it).
 
 **Is there no `update.sh` in the folder?** Then your version is older than the script. Update once by hand.
 [Make a backup](#back-up) first and write down the version you have, `git log -1 --format='%h from %cs'`
