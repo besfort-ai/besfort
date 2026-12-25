@@ -72,8 +72,18 @@ type(names());
 signIn();
 page = again({ forms: { "/b/rename": later() } });
 out.anotherForm = [first(page), page.notice.text.hidden, kept.size];
-type(names(), { "/part/accept": names() });
-out.aPart = kept.size;
+// A button without a field, and a form that is only a part of the page: only who pressed it is kept.
+for (const [name, forms] of [["aPart", { "/part/accept": names() }], ["aButton", { "/pause": [field("", "submit", "")] }]]) {
+  type(names(), forms);
+  const text = [...kept.values()].join().includes("laptop");
+  signIn();
+  page = open({ user: "ann", undone: true, forms });
+  const same = [first(page), page.notice.gone, page.notice.text.hidden, page.notice.focused, kept.size];
+  type(names(), forms);
+  signIn();
+  page = open({ user: "bob", undone: true, forms });
+  out[name] = [text, same, page.notice.gone, page.notice.focused, kept.size];
+}
 type(names(), { "get /audit": names() });
 out.aFilter = kept.size;
 kept.clear();

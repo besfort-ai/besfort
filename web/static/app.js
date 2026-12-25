@@ -81,8 +81,10 @@ document.addEventListener("submit", (e) => {
   const fields = [...e.target.elements].filter(isField).map((x) => [x.name, x.type, x.value, x.checked]);
   try {
     sessionStorage.removeItem(typed);
-    // A form that is only a part of the page keeps its text itself. Others beside it can have the same address.
-    if (e.target.method !== "post" || !fields.length || e.target.hasAttribute("hx-post")) return;
+    if (e.target.method !== "post") return;
+    // A form that is only a part of the page keeps its text itself. Others beside it can have the same address. Here
+    // it only counts who pressed the button, as for a button without a field.
+    if (e.target.hasAttribute("hx-post")) fields.length = 0;
     sessionStorage.setItem(typed, JSON.stringify({ user, form: e.target.getAttribute("action"), fields }));
   } catch {
     // The browser keeps nothing for this page.
@@ -102,7 +104,7 @@ function fillInAgain() {
     undone?.remove(); // somebody else pressed that button
     return;
   }
-  if (!kept || !(undone || back)) return;
+  if (!kept?.fields.length || !(undone || back)) return;
   const form = [...document.forms].find((f) => f.getAttribute("action") === kept.form);
   if (!form) return;
   const choice = (type) => type === "radio" || type === "checkbox";

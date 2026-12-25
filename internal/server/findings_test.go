@@ -144,6 +144,28 @@ func TestAcceptAFinding(t *testing.T) {
 	if open, _ = review(p.alice, old); strings.Contains(open, missing) {
 		t.Errorf("only another check was accepted: %s", open)
 	}
+	// Each finding has the reason that was given for it, also when it is open again.
+	second := url.Values{"number": {"2"}, "device": {"fw"}, "check": {"any-any"}, "severity": {"high"}, "title": {"Rule 2"}, "objects": {fmt.Sprintf(`{"rule 2":"%x"}`, md5.Sum([]byte("y")))}, "reason": {"Two has its own"}}
+	if status, page := send(p.alice, acceptPath, second, true); status != 200 || !strings.Contains(page, "Accepted.") {
+		t.Errorf("a second one: %d %s", status, page)
+	}
+	inOrder := func(when, page string, want ...string) {
+		t.Helper()
+		for _, w := range want {
+			_, after, found := strings.Cut(page, w)
+			if !found {
+				t.Errorf("%s: %q is missing or not in its place: %s", when, w, page)
+				return
+			}
+			page = after
+		}
+	}
+	_, done = review(bob, mild("x"), rule(2, "y"), old)
+	inOrder("both hold", done, "Rule 2 lets", "Two has its own", "Rule 1 lets", "the lab")
+	open, _ = review(bob, mild("z"), rule(2, "z"), old)
+	inOrder("both have changed", open, "Rule 2 lets", "Two has its own", "Rule 1 lets", "the lab")
+	p.past(t, p.alice, `DELETE FROM accepted_findings WHERE reason = 'Two has its own'`)
+
 	// With a change of the rule it is open again, and says what was accepted.
 	open, done = review(p.alice, mild("z"), rule(2, "y"), old)
 	if done != "" || !strings.Contains(open, "Accepted before:") || !strings.Contains(open, "something has changed since") || strings.Count(open, "Accept this finding") != 2 {
