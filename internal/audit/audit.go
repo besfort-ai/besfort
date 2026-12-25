@@ -127,10 +127,14 @@ type Log struct {
 	store *store.Store
 	age   time.Duration // tests write records that are this old
 	batch int           // how many records one transaction of Cut deletes, so calls never wait long
+	turns *turns
+	wait  time.Duration // for a turn
 }
 
 // New returns a Log on s.
-func New(s *store.Store) *Log { return &Log{store: s, batch: 5000} }
+func New(s *store.Store) *Log {
+	return &Log{store: s, batch: 5000, turns: newTurns(s.Connections()), wait: longestWait}
+}
 
 // Append stores one call at the end of the organization's chain. On an error the
 // record may be missing, so the caller must hold back the result. It writes the record even when ctx has
@@ -264,7 +268,7 @@ func (e *BrokenError) Error() string { return fmt.Sprintf("record %d: %s", e.Seq
 // is a *BrokenError when the chain is not intact.
 func (l *Log) Verify(ctx context.Context, tenantID string) (int64, error) {
 	var n int64
-	err := l.store.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
+	err := l.readAll(ctx, tenantID, func(tx pgx.Tx) error {
 		// One statement sees one moment, so calls and clean-ups that go on meanwhile cannot
 		// look like a break.
 		rows, err := tx.Query(ctx, `

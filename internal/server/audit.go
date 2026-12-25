@@ -106,6 +106,11 @@ func auditQuery(f audit.Filter) url.Values {
 }
 
 func (s *Server) auditFailed(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, audit.ErrBusy) {
+		s.log.WarnContext(r.Context(), "the audit trail is busy, too many long reads at the same moment", "err", err)
+		s.problem(w, r, http.StatusServiceUnavailable, "The audit trail is busy", "Too many people read it at the same moment. Try again in a few seconds.")
+		return
+	}
 	s.log.ErrorContext(r.Context(), "reading the audit trail failed", "err", err)
 	s.problem(w, r, http.StatusServiceUnavailable, "Not available right now", "The audit trail could not be read. Try again in a minute.")
 }
@@ -116,7 +121,7 @@ func (s *Server) auditList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f, notes := auditFilter(r.URL.RawQuery)
-	// Both read many records, so they run at the same time.
+	// Both read many records, so they run at the same time when there are enough connections.
 	var choices audit.Choices
 	var choicesErr, crash error
 	var wg sync.WaitGroup

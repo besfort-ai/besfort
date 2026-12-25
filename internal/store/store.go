@@ -28,6 +28,9 @@ type Store struct {
 // New returns a Store on pool.
 func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool, now: time.Now} }
 
+// Connections is how many connections to the database there are at most.
+func (s *Store) Connections() int { return int(s.pool.Config().MaxConns) }
+
 // Ping checks the database answers.
 func (s *Store) Ping(ctx context.Context) error { return s.pool.Ping(ctx) }
 
