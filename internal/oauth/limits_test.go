@@ -29,32 +29,60 @@ func TestAnAdminLowersTheLimitsOfAnAIClient(t *testing.T) {
 	read := &mcp.CallToolParams{Name: "list_firewall_rules", Arguments: map[string]any{"device": "lab"}}
 	const lowered = "3 calls in a minute, 1 at the same time"
 
-	if !strings.Contains(pat.open("/clients"), "They stay when this person signs in again with the same AI client") {
+	if !strings.Contains(pat.open("/clients"), "The limits stay when this person signs in again with the same AI client") {
 		t.Error("the form does not say how long the limits hold")
+	}
+	// Without a limit both fields are empty, and say how high a number can be.
+	for field, most := range map[string]string{"minute": "300", "once": "8"} {
+		if tag := regexp.MustCompile(`<input[^>]* name="` + field + `"[^>]*>`).FindString(pat.open("/clients")); !strings.Contains(tag, ` max="`+most+`"`) || strings.Contains(tag, " value=") || strings.Contains(tag, " required") {
+			t.Errorf("the field %q: %s", field, tag)
+		}
+	}
+	if page := pat.open("/clients"); !strings.Contains(page, "can make 60 calls in a minute, or 6 for each device of the relay if that is more, but at most 300. At the same time it is 8.") {
+		t.Error("the form does not say what a person can make")
 	}
 	if ann.offers(id, "limits") || !pat.offers(id, "limits") || strings.Contains(pat.open("/clients"), ">Limits</dt>") {
 		t.Error("the page offers limits to a viewer, not to an admin, or shows some that nobody set")
 	}
 	for what, got := range map[string][2]int{
-		"a viewer, for their own":    {set(ann, id, "3", "1"), http.StatusForbidden},
-		"an admin from outside":      {set(otto, id, "3", "1"), http.StatusNotFound},
-		"no such connection":         {set(pat, "0190a000-0000-7000-8000-000000000000", "3", "1"), http.StatusNotFound},
-		"no id":                      {set(pat, "x", "3", "1"), http.StatusNotFound},
-		"none in a minute":           {set(pat, id, "0", "1"), http.StatusBadRequest},
-		"none at the same time":      {set(pat, id, "3", "0"), http.StatusBadRequest},
-		"more than a person may":     {set(pat, id, "61", "1"), http.StatusBadRequest},
-		"more at once than a person": {set(pat, id, "3", "9"), http.StatusBadRequest},
-		"a word":                     {set(pat, id, "many", "1"), http.StatusBadRequest},
-		"nothing":                    {set(pat, id, "", ""), http.StatusBadRequest},
+		"a viewer, for their own":     {set(ann, id, "3", "1"), http.StatusForbidden},
+		"an admin from outside":       {set(otto, id, "3", "1"), http.StatusNotFound},
+		"no such connection":          {set(pat, "0190a000-0000-7000-8000-000000000000", "3", "1"), http.StatusNotFound},
+		"no id":                       {set(pat, "x", "3", "1"), http.StatusNotFound},
+		"none in a minute":            {set(pat, id, "0", "1"), http.StatusBadRequest},
+		"none at the same time":       {set(pat, id, "3", "0"), http.StatusBadRequest},
+		"more than a person ever may": {set(pat, id, "301", "1"), http.StatusBadRequest},
+		"more at once than a person":  {set(pat, id, "3", "9"), http.StatusBadRequest},
+		"a word":                      {set(pat, id, "many", "1"), http.StatusBadRequest},
+		"a number below zero":         {set(pat, id, "", "-1"), http.StatusBadRequest},
 	} {
 		if got[0] != got[1] {
 			t.Errorf("%s: %d, want %d", what, got[0], got[1])
 		}
 	}
+	if res, err := pat.http.PostForm(w.app+"/clients/"+id+"/limits", url.Values{"once": {"1"}}); err != nil || res.StatusCode != http.StatusBadRequest {
+		t.Errorf("a form without one of the fields: %+v %v", res, err)
+	}
 	if strings.Contains(pat.open("/clients"), ">Limits</dt>") {
 		t.Fatal("a refused change counts")
 	}
 
+	// The numbers of a person are limits too: with more devices the person can make more calls, this client can't.
+	if got := set(pat, id, "60", "8"); got != http.StatusOK || !strings.Contains(pat.open("/clients"), "60 calls in a minute, 8 at the same time") {
+		t.Errorf("60 and 8 are no limits: %d", got)
+	}
+	// With many devices a number above 60 is one too, and the form shows what is saved.
+	if got := set(pat, id, "300", "7"); got != http.StatusOK || !strings.Contains(pat.open("/clients"), "300 calls in a minute, 7 at the same time") {
+		t.Errorf("300 is refused: %d", got)
+	}
+	for field, saved := range map[string]string{"minute": "300", "once": "7"} {
+		if tag := regexp.MustCompile(`<input[^>]* name="` + field + `"[^>]*>`).FindString(pat.open("/clients")); !strings.Contains(tag, ` value="`+saved+`"`) {
+			t.Errorf("the field %q does not show %s: %s", field, saved, tag)
+		}
+	}
+	if got := set(pat, id, "", ""); got != http.StatusOK || strings.Contains(pat.open("/clients"), ">Limits</dt>") {
+		t.Errorf("taken back: %d", got)
+	}
 	if got := set(pat, id, " 3 ", "1"); got != http.StatusOK {
 		t.Fatalf("lower limits: %d", got)
 	}
@@ -65,7 +93,7 @@ func TestAnAdminLowersTheLimitsOfAnAIClient(t *testing.T) {
 	}
 	// The audit trail is read before the limits are taken back. After that, both sentences would be there
 	// also with the numbers the wrong way round.
-	const all = "60 calls in a minute, 8 at the same time"
+	const all = "no limits of its own"
 	down, up := "Ann laptop of ann: now "+lowered+" (before: "+all+")", "Ann laptop of ann: now "+all+" (before: "+lowered+")"
 	if page := html.UnescapeString(pat.open("/audit?kind=changes")); !strings.Contains(page, down) || strings.Contains(page, up) {
 		t.Errorf("the audit trail does not say %q, or says the opposite", down)
@@ -77,8 +105,8 @@ func TestAnAdminLowersTheLimitsOfAnAIClient(t *testing.T) {
 		}
 	}
 	for range 2 { // the second time nothing changes
-		if got := set(pat, id, "60", "8"); got != http.StatusOK {
-			t.Fatalf("the limits of the person again: %d", got)
+		if got := set(pat, id, "", " "); got != http.StatusOK {
+			t.Fatalf("no limits again: %d", got)
 		}
 	}
 	if res, err := c.CallTool(t.Context(), read); err != nil || res.IsError {
@@ -160,10 +188,10 @@ func TestTheNextConnectionKeepsTheLimits(t *testing.T) {
 	}
 
 	ann.connect("third") // while the second one still works
-	set("third", "5", "8")
+	set("third", "5", "")
 	limits("another one of the same client", "second", "3 calls in a minute, 1 at the same time")
 	ann.connect("fourth")
-	limits("the ones that were set last", "fourth", "5 calls in a minute, 8 at the same time")
+	limits("the ones that were set last", "fourth", "5 calls in a minute")
 	set("second", "3", "1") // no change for this one, but now it is the last
 	ann.connect("fifth")
 	limits("the same limits saved again", "fifth", "3 calls in a minute, 1 at the same time")
@@ -171,18 +199,18 @@ func TestTheNextConnectionKeepsTheLimits(t *testing.T) {
 	ann.connect("sixth")
 	limits("and once more", "sixth", "3 calls in a minute, 1 at the same time")
 	// What changes only when it is connected again is in the audit trail too, also when it lifts the limits.
-	set("fourth", "60", "8")
+	set("fourth", "", "")
 	set("fifth", "3", "1")
-	set("fourth", "60", "8")
+	set("fourth", "", "")
 	ann.connect("seventh")
 	limits("lifted again", "seventh", "")
 	page := html.UnescapeString(pat.open("/audit?kind=changes"))
 	for text, want := range map[string]int{
-		"second of ann: now 3 calls in a minute, 1 at the same time, when it is connected again (before: 5 calls in a minute, 8 at the same time, when it is connected again)":  1,
-		"second of ann: now 3 calls in a minute, 1 at the same time (before:":                                                                                                   0,
-		"fourth of ann: now 60 calls in a minute, 8 at the same time (before: 5 calls in a minute, 8 at the same time)":                                                         1,
-		"fifth of ann: now 3 calls in a minute, 1 at the same time, when it is connected again (before: 60 calls in a minute, 8 at the same time, when it is connected again)":  1,
-		"fourth of ann: now 60 calls in a minute, 8 at the same time, when it is connected again (before: 3 calls in a minute, 1 at the same time, when it is connected again)": 1,
+		"second of ann: now 3 calls in a minute, 1 at the same time, when it is connected again (before: 5 calls in a minute, when it is connected again)":  1,
+		"second of ann: now 3 calls in a minute, 1 at the same time (before:":                                                                               0,
+		"fourth of ann: now no limits of its own (before: 5 calls in a minute)":                                                                             1,
+		"fifth of ann: now 3 calls in a minute, 1 at the same time, when it is connected again (before: no limits of its own, when it is connected again)":  1,
+		"fourth of ann: now no limits of its own, when it is connected again (before: 3 calls in a minute, 1 at the same time, when it is connected again)": 1,
 		", when it is connected again (before: ": 3,
 	} {
 		if got := strings.Count(page, text); got != 2*want { // the page has every text twice, once for a narrow window
@@ -206,14 +234,16 @@ func TestTheNextConnectionKeepsTheLimits(t *testing.T) {
 	set("another client", "9", "3")
 	records := func() int { return strings.Count(pat.open("/audit?kind=changes"), " (before: ") }
 	was := records()
-	for _, x := range [][3]string{{"of pat", "7", "2"}, {"another client", "9", "3"}, {"fourth", "60", "8"}} {
+	for _, x := range [][3]string{{"of pat", "7", "2"}, {"another client", "9", "3"}, {"fourth", "", ""}} {
 		set(x[0], x[1], x[2])
 		if got := records(); got != was {
 			t.Errorf("%s: the limits of another person or client make a record", x[0])
 		}
 	}
 
-	set("fourth", "60", "8")
+	set("fourth", "", "")
 	ann.connect("fifth")
 	limits("taken back", "fifth", "")
+	set("fourth", "", "2")
+	limits("only at the same time", "fourth", "2 calls at the same time")
 }

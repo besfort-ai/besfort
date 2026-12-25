@@ -3,6 +3,7 @@
 package gateway
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,10 +11,12 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -29,6 +32,7 @@ import (
 
 // site is a server with two organizations. The header X-Caller stands for the sign-in.
 type site struct {
+	devices      int // how many the relay has, 3 or more
 	url          string
 	hub          *relays.Hub
 	gate         *Gateway
@@ -121,7 +125,11 @@ func (s *site) relay(t *testing.T, tenantID string) {
 		{Name: "slow", Access: link.ReadOnly}, {Name: "fails", Access: link.ReadOnly}, {Name: "large", Access: link.ReadOnly},
 		{Name: "full", Access: link.ReadOnly},
 	}, Devices: func(context.Context) []link.Device {
-		return []link.Device{{Name: "fw1", Type: "FortiGate", Since: time.Now()}, {Name: "core", Type: "FortiGate", Since: time.Now()}, {Name: "old password=canary-8", Type: "FortiGate", Since: time.Now()}}
+		list := []link.Device{{Name: "fw1", Type: "FortiGate", Since: time.Now()}, {Name: "core", Type: "FortiGate", Since: time.Now()}, {Name: "old password=canary-8", Type: "FortiGate", Since: time.Now()}}
+		for len(list) < s.devices {
+			list = append(list, link.Device{Name: fmt.Sprint("branch", len(list)), Type: "FortiGate", Since: time.Now()})
+		}
+		return list
 	}, Run: func(ctx context.Context, c link.Call) link.Result {
 		s.mu.Lock()
 		s.got = append(s.got, c.Only)
@@ -400,7 +408,7 @@ func TestLimitsOfAPerson(t *testing.T) {
 			t.Fatal("a slow call does not start")
 		}
 	}
-	if text, failed, err := call(t.Context(), ann, "echo", nil); err != nil || !failed || !strings.Contains(text, "at the same time") {
+	if text, failed, err := call(t.Context(), ann, "echo", nil); err != nil || !failed || !strings.Contains(text, "at most 8 at the same time for each person. Try again when one of them is done") {
 		t.Errorf("no limit for calls at the same time: %q %v", text, err)
 	}
 	if text, failed, err := call(t.Context(), bob, "echo", nil); failed || err != nil {
@@ -502,7 +510,7 @@ func TestLimitsOfAnAIClient(t *testing.T) {
 			t.Fatal("a slow call does not start")
 		}
 	}
-	if text, failed, err := call(t.Context(), ann, "echo", nil); err != nil || !failed || !strings.Contains(text, "an admin allows this AI client at most 2 at the same time") {
+	if text, failed, err := call(t.Context(), ann, "echo", nil); err != nil || !failed || !strings.Contains(text, "an admin allows this AI client at most 2 at the same time. Try again when one of them is done") {
 		t.Errorf("a third call at the same time: %q %v", text, err)
 	}
 	stop()
@@ -547,6 +555,130 @@ func TestLimitsOfAnAIClient(t *testing.T) {
 		} else if n == CallsPerMinute {
 			t.Error("a connection raises the limit of its person")
 		}
+	}
+}
+
+// A question about every device needs a call for each, so more devices allow more calls.
+func TestManyDevicesAllowMoreCalls(t *testing.T) {
+	for devices, want := range map[int]int{0: 60, 1: 60, 10: 60, 11: 66, 50: 300, 51: 300, 500: 300} {
+		if got := perMinute(devices); got != want {
+			t.Errorf("%d devices: %d calls, want %d", devices, got, want)
+		}
+	}
+	s := newSite(t)
+	s.devices = 12
+	s.relay(t, s.acme)
+	ann, bob := s.client(t, "acme/ann"), s.client(t, "acme/bob")
+	for n := range 73 {
+		text, failed, err := call(t.Context(), ann, "echo", nil)
+		if err != nil || failed != (n == 72) || failed && !regexp.MustCompile(`at most 72 in a minute for each person\. Try again in (\d\d seconds|a second)`).MatchString(text) {
+			t.Fatalf("call %d: %q %v", n+1, text, err)
+		}
+	}
+	// An admin can still allow one AI client less.
+	s.access["bob"] = Access{PerMinute: 61}
+	for n := range 62 {
+		if text, failed, err := call(t.Context(), bob, "echo", nil); err != nil || failed != (n == 61) || failed && !regexp.MustCompile(`at most 61 in a minute\. Try again in (\d\d seconds|a second)`).MatchString(text) {
+			t.Fatalf("call %d with a limit: %q %v", n+1, text, err)
+		}
+	}
+}
+
+// The wait is until so many calls are older than a minute that the next one fits.
+func TestHowLongToWait(t *testing.T) {
+	ago := func(all ...int) (u use) {
+		for _, s := range all {
+			u.calls = append(u.calls, time.Now().Add(time.Duration(-s)*time.Second+100*time.Millisecond))
+		}
+		return u
+	}
+	for _, x := range []struct {
+		u     use
+		limit int
+		want  string
+	}{
+		{ago(50, 30, 10), 3, "11 seconds"}, {ago(50, 30, 10), 2, "31 seconds"}, {ago(50, 30, 10), 1, "51 seconds"},
+		{ago(60, 30), 2, "a second"},
+	} {
+		if got := seconds(x.u.wait(x.limit)); got != x.want {
+			t.Errorf("limit %d: %s, want %s", x.limit, got, x.want)
+		}
+	}
+}
+
+// After the wait that a refusal names, the next call goes through, also when several limits are full.
+func TestTheNamedWaitIsEnough(t *testing.T) {
+	const laptop, night = "laptop", "night" // two AI clients of one person
+	type step struct {
+		pause  time.Duration // before the calls
+		client string
+		calls  int
+		run    int // so many of them are not done yet
+		most   int // calls of the person in a minute, 60 when it is 0
+	}
+	low := Access{PerMinute: 3, AtOnce: 2}
+	const perPerson, perClient = "at most 60 in a minute for each person. Try again in ", "an admin allows this AI client at most 3 in a minute. Try again in "
+	const done = " at the same time for each person. Try again when one of them is done"
+	for name, x := range map[string]struct {
+		steps []step
+		pause time.Duration
+		want  string
+		wait  time.Duration
+	}{
+		"only the person's":         {[]step{{client: laptop, calls: 20}, {pause: 20 * time.Second, client: laptop, calls: 40}}, 10 * time.Second, perPerson + "30 seconds", 30 * time.Second},
+		"only the client's":         {[]step{{client: night, calls: 1}, {pause: 20 * time.Second, client: night, calls: 2}}, 10 * time.Second, perClient + "30 seconds", 30 * time.Second},
+		"the client's takes longer": {[]step{{client: laptop, calls: 57}, {pause: 55 * time.Second, client: night, calls: 3}}, time.Second, perClient + "59 seconds", 59 * time.Second},
+		"the person's takes longer": {[]step{{client: night, calls: 3}, {pause: 20 * time.Second, client: laptop, calls: 69, most: 72}}, 10 * time.Second, perPerson + "50 seconds", 50 * time.Second},
+		"the person's and 8 run":    {[]step{{client: laptop, calls: 52}, {client: laptop, calls: 8, run: 8}}, 10 * time.Second, perPerson + "50 seconds", 50 * time.Second},
+		"the client's and 8 run":    {[]step{{client: night, calls: 3}, {client: laptop, calls: 8, run: 8}}, 10 * time.Second, perClient + "50 seconds", 50 * time.Second},
+		"the client's, and 2 of it": {[]step{{client: night, calls: 1}, {client: night, calls: 2, run: 2}}, 10 * time.Second, perClient + "50 seconds", 50 * time.Second},
+		"8 run":                     {[]step{{client: laptop, calls: 8, run: 8}}, 10 * time.Second, "at most 8" + done, 0},
+		"2 of the client run":       {[]step{{client: night, calls: 2, run: 2}}, 10 * time.Second, "an admin allows this AI client at most 2 at the same time. Try again when one of them is done", 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				g := &Gateway{uses: map[string]*use{}}
+				enter := func(client string, most int) (func(), error) {
+					access := Access{}
+					if client == night {
+						access = low
+					}
+					return g.enter(Caller{TenantID: "t", PersonID: "ann", ConnectionID: client}, access, most)
+				}
+				var running []func()
+				for _, s := range x.steps {
+					time.Sleep(s.pause)
+					for n := range s.calls {
+						leave, err := enter(s.client, cmp.Or(s.most, 60))
+						if err != nil {
+							t.Fatalf("call %d of %s: %v", n+1, s.client, err)
+						}
+						if n < s.run {
+							running = append(running, leave)
+						} else {
+							leave()
+						}
+					}
+				}
+				time.Sleep(x.pause)
+				if _, err := enter(night, 60); err == nil || !strings.HasSuffix(err.Error(), x.want) {
+					t.Fatalf("got %v, want %s", err, x.want)
+				}
+				if x.wait > 0 { // a second earlier is too early
+					time.Sleep(x.wait - time.Second)
+					if _, err := enter(night, 60); err == nil {
+						t.Error("the named wait is too long")
+					}
+					time.Sleep(time.Second)
+				}
+				for _, leave := range running {
+					leave()
+				}
+				if _, err := enter(night, 60); err != nil {
+					t.Error("after the named wait:", err)
+				}
+			})
+		})
 	}
 }
 

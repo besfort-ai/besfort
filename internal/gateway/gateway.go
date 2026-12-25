@@ -33,7 +33,9 @@ import (
 
 // Limits for each person, with all their AI clients together.
 const (
-	CallsPerMinute = 60
+	CallsPerMinute = 60 // or CallsPerDevice for each device of the relay, when that is more
+	CallsPerDevice = 6
+	MostPerMinute  = 300 // with any number of devices
 	CallsAtOnce    = 8
 )
 
@@ -336,7 +338,8 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 			return link.Result{}, errNotThisDevice
 		}
 	}
-	leave, err := g.enter(who, access)
+	devices, _ := relay.Devices()
+	leave, err := g.enter(who, access, perMinute(len(devices)))
 	if err != nil {
 		return link.Result{}, err
 	}
@@ -422,8 +425,13 @@ func short(name string) string {
 	return string(r[:min(len(r), 200)])
 }
 
+// perMinute is how many calls a person can make in a minute. A question about every device needs a call for each.
+func perMinute(devices int) int {
+	return min(max(CallsPerMinute, CallsPerDevice*devices), MostPerMinute)
+}
+
 // enter counts a call, for the person and for the connection. Call leave when it is over.
-func (g *Gateway) enter(who Caller, access Access) (leave func(), err error) {
+func (g *Gateway) enter(who Caller, access Access, perMinute int) (leave func(), err error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	old := time.Now().Add(-time.Minute)
@@ -436,15 +444,17 @@ func (g *Gateway) enter(who Caller, access Access) (leave func(), err error) {
 		}
 	}
 	person, client := g.use(who.TenantID+who.PersonID), g.use(who.TenantID+who.ConnectionID)
+	// When both are full, the one that takes longer is named, so that the next try goes through.
+	forPerson, forClient := person.wait(perMinute), client.wait(access.PerMinute)
 	switch {
-	case len(person.calls) >= CallsPerMinute:
-		return nil, fmt.Errorf("too many calls: at most %d in a minute for each person", CallsPerMinute)
+	case forPerson > 0 && forPerson >= forClient:
+		return nil, fmt.Errorf("too many calls: at most %d in a minute for each person. Try again in %s", perMinute, seconds(forPerson))
+	case forClient > 0:
+		return nil, fmt.Errorf("too many calls: an admin allows this AI client at most %d in a minute. Try again in %s", access.PerMinute, seconds(forClient))
 	case person.running >= CallsAtOnce:
-		return nil, fmt.Errorf("too many calls: at most %d at the same time for each person", CallsAtOnce)
-	case access.PerMinute > 0 && len(client.calls) >= access.PerMinute:
-		return nil, fmt.Errorf("too many calls: an admin allows this AI client at most %d in a minute", access.PerMinute)
+		return nil, fmt.Errorf("too many calls: at most %d at the same time for each person. Try again when one of them is done", CallsAtOnce)
 	case access.AtOnce > 0 && client.running >= access.AtOnce:
-		return nil, fmt.Errorf("too many calls: an admin allows this AI client at most %d at the same time", access.AtOnce)
+		return nil, fmt.Errorf("too many calls: an admin allows this AI client at most %d at the same time. Try again when one of them is done", access.AtOnce)
 	}
 	for _, u := range []*use{person, client} {
 		u.calls = append(u.calls, time.Now())
@@ -456,6 +466,23 @@ func (g *Gateway) enter(who Caller, access Access) (leave func(), err error) {
 		client.running--
 		g.mu.Unlock()
 	}, nil
+}
+
+// wait is how long it takes until fewer than limit calls are in the last minute, or 0 when one more fits.
+// A limit of 0 is none.
+func (u *use) wait(limit int) time.Duration {
+	if limit <= 0 || len(u.calls) < limit {
+		return 0
+	}
+	return max(0, time.Until(u.calls[len(u.calls)-limit].Add(time.Minute)))
+}
+
+// seconds is d in words, in full seconds and never too short.
+func seconds(d time.Duration) string {
+	if s := (d + time.Second - 1) / time.Second; s > 1 {
+		return fmt.Sprintf("%d seconds", s)
+	}
+	return "a second"
 }
 
 // use returns what a person or a connection did. Call it only under mu.

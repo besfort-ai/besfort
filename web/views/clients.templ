@@ -17,17 +17,31 @@ type Connection struct {
 	LastUsed string
 	Devices  string // which it may read, in words
 
-	PerMinute, AtOnce int  // the calls it may make at most
-	Lowered           bool // by an admin
+	PerMinute, AtOnce int // the calls it may make at most, 0 without a limit of its own
 }
 
-// Limits says in words how many calls are allowed.
+// MostCalls is what a person can ask at most, with all their AI clients together.
+type MostCalls struct{ PerMinute, PerDevice, Most, AtOnce int }
+
+func (m MostCalls) words() string {
+	return fmt.Sprintf("%d calls in a minute, or %d for each device of the relay if that is more, but at most %d. At the same time it is %d.", m.PerMinute, m.PerDevice, m.Most, m.AtOnce)
+}
+
+// Limits says in words how many calls an admin allows one AI client. 0 is no limit.
 func Limits(perMinute, atOnce int) string {
+	switch {
+	case perMinute == 0 && atOnce == 0:
+		return "no limits of its own"
+	case atOnce == 0:
+		return plural(perMinute, "call", "calls") + " in a minute"
+	case perMinute == 0:
+		return plural(atOnce, "call", "calls") + " at the same time"
+	}
 	return fmt.Sprintf("%s in a minute, %d at the same time", plural(perMinute, "call", "calls"), atOnce)
 }
 
 // Clients lists the connected AI clients.
-templ Clients(p Page, u User, address string, all bool, mostPerMinute, mostAtOnce int, list []Connection) {
+templ Clients(p Page, u User, address string, all bool, most MostCalls, list []Connection) {
 	@layout(p, &u) {
 		<h1 class="font-display text-3xl font-semibold">Connected AI clients</h1>
 		<p class="mt-2 max-w-2xl text-sm text-mute">
@@ -67,7 +81,7 @@ templ Clients(p Page, u User, address string, all bool, mostPerMinute, mostAtOnc
 							@fact("Connected since", c.Since)
 							@fact("Last used", c.LastUsed)
 							@fact("May read", c.Devices)
-							if c.Lowered {
+							if c.PerMinute > 0 || c.AtOnce > 0 {
 								@fact("Limits", Limits(c.PerMinute, c.AtOnce))
 							}
 						</dl>
@@ -86,11 +100,12 @@ templ Clients(p Page, u User, address string, all bool, mostPerMinute, mostAtOnc
 								<details>
 									<summary class={ smallButton } aria-label={ "Limits for " + c.Name }>Limits</summary>
 									<form method="post" action={ templ.SafeURL("/clients/" + c.ID + "/limits") } class="mt-3 max-w-sm text-sm">
-										<p>How many calls may this AI client make at most? One question can need several calls. The person it belongs to can never make more than { Limits(mostPerMinute, mostAtOnce) }, with all their AI clients together.</p>
-										<p class="mt-2">They stay when this person signs in again with the same AI client, or removes it and connects it again. Their other AI clients keep their own limits.</p>
+										<p>How many calls may this AI client make at most? One question can need several calls. An empty field is no limit of its own.</p>
+										<p class="mt-2">The person it belongs to can make { most.words() } That counts for all their AI clients together.</p>
+										<p class="mt-2">The limits stay when this person signs in again with the same AI client, or removes it and connects it again. Their other AI clients keep their own limits.</p>
 										<div class="mt-3 flex flex-wrap items-end gap-3">
-											@numberField("minute", "In a minute", c.PerMinute, mostPerMinute)
-											@numberField("once", "At the same time", c.AtOnce, mostAtOnce)
+											@numberField("minute", "In a minute", c.PerMinute, most.Most)
+											@numberField("once", "At the same time", c.AtOnce, most.AtOnce)
 											<button type="submit" class="rounded-lg bg-lime px-3 py-2 text-sm font-semibold hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Save</button>
 										</div>
 									</form>
@@ -114,7 +129,9 @@ templ Clients(p Page, u User, address string, all bool, mostPerMinute, mostAtOnc
 templ numberField(name, label string, value, most int) {
 	<label class="block">
 		<span class="block text-mute">{ label }</span>
-		<input type="number" name={ name } value={ strconv.Itoa(value) } min="1" max={ strconv.Itoa(most) } required inputmode="numeric" class="mt-1 w-24 rounded-lg border border-line px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line"/>
+		<input type="number" name={ name } if value > 0 {
+				value={ strconv.Itoa(value) }
+			} min="1" max={ strconv.Itoa(most) } inputmode="numeric" class="mt-1 w-24 rounded-lg border border-line px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line"/>
 	</label>
 }
 
