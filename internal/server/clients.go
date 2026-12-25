@@ -38,8 +38,7 @@ func (s *Server) clientList(w http.ResponseWriter, r *http.Request) {
 		const minute = "2 January 2006, 15:04"
 		v := views.Connection{ID: c.ID, Name: c.Name, Client: c.ClientName, Host: c.ClientHost, Since: c.Since.UTC().Format(minute), LastUsed: "Never",
 			Devices:   views.MayRead(c.Devices),
-			PerMinute: cmp.Or(c.Limits.PerMinute, gateway.CallsPerMinute), AtOnce: cmp.Or(c.Limits.AtOnce, gateway.CallsAtOnce),
-			Lowered: c.Limits != oauth.Limits{}}
+			PerMinute: c.Limits.PerMinute, AtOnce: c.Limits.AtOnce}
 		if !c.LastUsed.IsZero() {
 			v.LastUsed = c.LastUsed.UTC().Format(minute)
 		}
@@ -49,7 +48,7 @@ func (s *Server) clientList(w http.ResponseWriter, r *http.Request) {
 		shown[i] = v
 	}
 	if p, ok := s.userPage(w, r, u, "Connected AI clients", "clients"); ok {
-		s.render(w, r, http.StatusOK, views.Clients(p, viewUser(*u), s.oauth.Address(), u.Role == store.Admin, gateway.CallsPerMinute, gateway.CallsAtOnce, shown))
+		s.render(w, r, http.StatusOK, views.Clients(p, viewUser(*u), s.oauth.Address(), u.Role == store.Admin, mostCalls, shown))
 	}
 }
 
@@ -174,22 +173,27 @@ func (s *Server) clientRemove(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// clientLimits lowers what one AI client may ask, or takes that back. The highest numbers are those of
-// every person, so a connection with them has no limits of its own.
+// mostCalls are the limits of a person, for the form that lowers them for one AI client.
+var mostCalls = views.MostCalls{PerMinute: gateway.CallsPerMinute, PerDevice: gateway.CallsPerDevice, Most: gateway.MostPerMinute, AtOnce: gateway.CallsAtOnce}
+
+// clientLimits lowers what one AI client may ask, or takes that back. An empty field is no limit of its own:
+// what a person can ask changes with the number of devices, so no number can stand for that.
 func (s *Server) clientLimits(w http.ResponseWriter, r *http.Request) {
 	s.clientChange(w, r, "limited", func(u store.User, id string) error {
 		var to oauth.Limits
 		for field, x := range map[string]struct {
 			to   *int
 			most int
-		}{"minute": {&to.PerMinute, gateway.CallsPerMinute}, "once": {&to.AtOnce, gateway.CallsAtOnce}} {
-			n, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue(field)))
+		}{"minute": {&to.PerMinute, gateway.MostPerMinute}, "once": {&to.AtOnce, gateway.CallsAtOnce}} {
+			typed := strings.TrimSpace(r.PostFormValue(field))
+			if typed == "" && r.PostForm.Has(field) {
+				continue
+			}
+			n, err := strconv.Atoi(typed)
 			if err != nil || n < 1 || n > x.most {
 				return errLimits
 			}
-			if n < x.most {
-				*x.to = n
-			}
+			*x.to = n
 		}
 		return s.oauth.SetLimits(r.Context(), u, id, to, func(tx pgx.Tx, name, person string, before oauth.Limits, onlyNext bool) error {
 			whose := ""
@@ -198,17 +202,13 @@ func (s *Server) clientLimits(w http.ResponseWriter, r *http.Request) {
 			}
 			return s.audit.AppendChange(r.Context(), tx, u.TenantID, audit.Change{
 				UserID: u.ID, User: u.DisplayName, Role: u.Role, What: audit.ClientLimits, TargetID: id, Target: name, Of: person,
-				From: limitWords(before) + whose, To: limitWords(to) + whose,
+				From: views.Limits(before.PerMinute, before.AtOnce) + whose, To: views.Limits(to.PerMinute, to.AtOnce) + whose,
 			})
 		})
 	})
 }
 
 var errLimits = errors.New("limits out of range")
-
-func limitWords(l oauth.Limits) string {
-	return views.Limits(cmp.Or(l.PerMinute, gateway.CallsPerMinute), cmp.Or(l.AtOnce, gateway.CallsAtOnce))
-}
 
 func (s *Server) clientChange(w http.ResponseWriter, r *http.Request, what string, change func(store.User, string) error) {
 	u, err := s.currentUser(r)
@@ -231,7 +231,7 @@ func (s *Server) clientChange(w http.ResponseWriter, r *http.Request, what strin
 		s.problem(w, r, http.StatusForbidden, "Only an admin can do this", "Nothing was changed. Ask an admin of your organization.")
 	case errors.Is(err, errLimits):
 		s.problem(w, r, http.StatusBadRequest, "These limits don't work",
-			fmt.Sprintf("Nothing was changed. Go back and type whole numbers: 1 to %d calls in a minute, and 1 to %d at the same time.", gateway.CallsPerMinute, gateway.CallsAtOnce))
+			fmt.Sprintf("Nothing was changed. Go back and type whole numbers: 1 to %d calls in a minute, and 1 to %d at the same time. An empty field is no limit of its own.", gateway.MostPerMinute, gateway.CallsAtOnce))
 	case errors.Is(err, oauth.ErrNoName):
 		s.problem(w, r, http.StatusBadRequest, "The name is empty", "Nothing was changed. Go back and type a name.")
 	case err != nil:

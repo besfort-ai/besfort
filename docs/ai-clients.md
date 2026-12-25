@@ -116,12 +116,17 @@ Cursor cannot describe itself in the way Besfort needs. Its makers
   when there are [many](audit.md#many-refused-calls). Without a record there is no answer. The answer
   itself is passed on and not stored.
 - One person can make 60 calls in a minute, and 8 at the same time, with all their clients
-  together. A call may take 60 seconds, and its answer may have 640 KB.
-- An admin can lower both numbers for one client, on the page "AI clients" with "Limits", for example for one that
-  works on its own through the night. It counts from the next call on, and nobody can raise the numbers above those
-  of a person. The numbers stay when the same person signs in again with this client, or removes it and connects it
-  again. Is the same client connected on two computers of one person? Then each connection has its own numbers, and a
-  new one starts with those that an admin set last.
+  together. With more than 10 devices it is 6 calls in a minute for each device, and 300 at most. A call over
+  the limit is refused, and the answer says when to try again.
+- The relay has a limit of its own for everybody together: 60 calls in a minute, if `calls_per_minute` in its config
+  says nothing else. With many devices, set it higher there, for example to 300 with 50 devices. 600 is the most.
+  Then start the relay again.
+- A call may take 60 seconds, and its answer may have 640 KB.
+- An admin can set lower numbers for one client, on the page "AI clients" with "Limits", for example for one that
+  works on its own through the night. An empty field is no limit of its own. It counts from the next call on, and
+  nobody gets more than a person can make. The numbers stay when the same person signs in again with this client, or
+  removes it and connects it again. Is the same client connected on two computers of one person? Then each connection
+  has its own numbers, and a new one starts with those that an admin set last.
 - A request that is over 128 KB, or that Besfort cannot read, is refused. It reaches no relay and
   gets no record.
 
