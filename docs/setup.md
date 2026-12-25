@@ -11,8 +11,8 @@ In this guide, `<your address>` is the name of your server, like `besfort.exampl
 ## What you need
 
 - **A Linux server** that the internet can reach on ports 80 and 443, with 2 GB of memory and 10 GB of free disk space.
-  Cloud providers often have a firewall of their own, where you open both ports. The certificate comes from Let's
-  Encrypt, which needs them.
+  That is [enough for many people](setup-other.md#how-much-a-small-server-carries). Cloud providers often have a
+  firewall of their own, where you open both ports. The certificate comes from Let's Encrypt, which needs them.
 - **A name for it**, like `besfort.example.com`, with a DNS record that points to the server.
 - **[Docker Engine](https://docs.docker.com/engine/install/) with Compose, and Git** on that server. On Ubuntu and Debian
   take the way "Install using the `apt` repository". You don't need Docker Desktop. Then let your account use Docker, sign
