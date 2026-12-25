@@ -53,21 +53,26 @@ func TestAWrongClockDeletesNothing(t *testing.T) {
 	}
 	write()
 
-	var off, age time.Duration // how much earlier it is than this computer says, and how old the answer is
-	var noDate bool
-	status := http.StatusOK
+	type answer struct {
+		off, age time.Duration // how much earlier it is than this computer says, and how old the answer is
+		noDate   bool
+		status   int
+	}
+	// A question of the clean-up before can still be on its way when the next answer is set.
+	var next atomic.Pointer[answer]
 	clock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasSuffix(r.URL.Path, "/.well-known/openid-configuration") {
 			t.Errorf("asked for %s", r.URL.Path)
 		}
-		w.Header().Set("Date", time.Now().Add(-off-age).UTC().Format(http.TimeFormat))
-		if noDate {
+		now := next.Load()
+		w.Header().Set("Date", time.Now().Add(-now.off-now.age).UTC().Format(http.TimeFormat))
+		if now.noDate {
 			w.Header()["Date"] = nil
 		}
-		if age > 0 {
-			w.Header().Set("Age", strconv.Itoa(int(age.Seconds())))
+		if now.age > 0 {
+			w.Header().Set("Age", strconv.Itoa(int(now.age.Seconds())))
 		}
-		w.WriteHeader(status)
+		w.WriteHeader(now.status)
 	}))
 	defer clock.Close()
 
@@ -123,18 +128,17 @@ func TestAWrongClockDeletesNothing(t *testing.T) {
 		{"no date", microsoft, 0, 0, true, "no answer to compare the clock with"},
 		{"nobody answers", func(a *app) { a.google = &auth.GoogleConfig{Issuer: "http://127.0.0.1:1"} }, 0, 0, false, "no answer to compare the clock with"},
 	} {
-		off, age, noDate = c.off, c.age, c.noDate
+		next.Store(&answer{c.off, c.age, c.noDate, http.StatusOK})
 		if n, said := run(c.set); n != 1 || !strings.Contains(said, "nothing old was deleted") || !strings.Contains(said, c.want) {
 			t.Errorf("%s: %d records left, and the log says %q", c.name, n, said)
 		}
 	}
-	off, age, noDate, status = 0, 0, false, http.StatusServiceUnavailable
+	next.Store(&answer{status: http.StatusServiceUnavailable})
 	if n, said := run(microsoft); n != 1 || !strings.Contains(said, "no answer to compare the clock with") {
 		t.Errorf("an answer with an error: %d records left, and the log says %q", n, said)
 	}
-	status = http.StatusOK
 	// The answer of Google often comes from a cache, and is almost an hour old.
-	off, age, noDate = 9*time.Minute, 50*time.Minute, false
+	next.Store(&answer{off: 9 * time.Minute, age: 50 * time.Minute, status: http.StatusOK})
 	if n, said := run(google); n != 0 || !strings.Contains(said, "deleted=1") {
 		t.Errorf("with the right clock %d records are left, and the log says %q", n, said)
 	}
