@@ -139,6 +139,7 @@ templ goneNames(v Devices) {
 						if v.MayConnect {
 							<form method="post" action="/devices/device/name">
 								<input type="hidden" name="device" value={ d.Device }/>
+								<input type="hidden" name="gone" value="yes"/>
 								<button id={ "remove-name-" + d.Device } type="submit" aria-label={ "Remove name and note of " + d.Device } class="rounded-xl border border-ink bg-white px-4 py-2 font-medium hover:bg-ink hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Remove</button>
 							</form>
 						}

@@ -62,7 +62,9 @@ func (s *Server) nameDevice(w http.ResponseWriter, r *http.Request) {
 	var err error
 	status, to := http.StatusBadRequest, "/devices/device?name="+url.QueryEscape(form.Device)
 	switch name := names.Clean(form.Name); {
-	case name == "" && names.Clean(form.Note) == "" && s.deviceGone(u.TenantID, form.Device):
+	case r.PostForm.Get("gone") != "" && slices.Contains(known, form.Device): // the page was open while the device came back
+		form.Wrong = "Nothing was removed, because the relay has this device again. Its own page has its name and its note."
+	case r.PostForm.Get("gone") != "" && s.deviceGone(u.TenantID, form.Device):
 		to = "/devices" // its own page is gone, too
 		err = s.names.Set(r.Context(), *u, names.Name{Device: form.Device}, known)
 	case !slices.Contains(known, form.Device): // otherwise a form made by hand could name anything

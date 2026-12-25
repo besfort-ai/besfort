@@ -600,8 +600,8 @@ audit trail, the filter for devices and the page of a call show the name too.
 - **Everybody in your organization can read both.** Write no password there.
 - The audit trail keeps who changed a name, with the name before and after. Of a note it only says that there is one.
 - **Does a device get another name on the relay?** Then give it its name again. The old one stays with the old name on
-  the relay, and a new device with that name gets it. "Devices" lists such names below the devices, and an admin can
-  remove them there.
+  the relay, and a new device with that name gets it. While the relay is connected, "Devices" lists such
+  names below the devices, and an admin can remove them there.
 
 ### One relay
 
