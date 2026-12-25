@@ -54,6 +54,33 @@ func (s *server) daysAgo(t *testing.T, days int) {
 	s.write(t, "bin/date", fmt.Sprintf("#!/bin/bash\ncase \"$*\" in \"-u -d \"*\" days +\"*) exec %[1]s -u -d \"$((${3%% days} - %[2]d)) days\" \"$4\" ;; esac\nexec %[1]s \"$@\"\n", date, days))
 }
 
+// Somebody can have a Compose file of their own, in every form that Compose reads.
+func TestSetupInsideKeepsAnOwnComposeFile(t *testing.T) {
+	s := insideServer(t)
+	if ok, out := s.setup(t, inside(insideName)); !ok {
+		t.Fatal(out)
+	}
+	ours := s.env(t)
+	for _, form := range []string{"COMPOSE_FILE='%s'", "export COMPOSE_FILE='%s'", "COMPOSE_FILE: %s # mine"} {
+		with := func(files string) string {
+			return strings.Replace(ours, "COMPOSE_FILE='compose.yaml:compose.inside.yaml'", strings.Replace(form, "%s", files, 1), 1)
+		}
+		env := with("compose.yaml:mine.yaml")
+		s.write(t, ".env", env)
+		if ok, out := s.setup(t, "", "--inside"); ok || !strings.Contains(out, "Add :compose.inside.yaml at its end") || s.env(t) != env {
+			t.Errorf("%s: %s", form, out)
+		}
+		env = with("compose.yaml:mine.yaml:compose.inside.yaml")
+		s.write(t, ".env", env)
+		if ok, out := s.setup(t, ""); !ok || !strings.Contains(out, "Everything is ready") || s.env(t) != env {
+			t.Errorf("%s with both files: %s", form, out)
+		}
+		if ok, out := s.setup(t, "", "--behind"); ok || !strings.Contains(out, "Besfort can't have the certificate itself and stand behind") || s.env(t) != env {
+			t.Errorf("%s, behind another web server too: %s", form, out)
+		}
+	}
+}
+
 // Only the own network reaches the server: by a name and by an IP address, with a certificate that is good for nothing else.
 func TestSetupInsideTheOwnNetwork(t *testing.T) {
 	for address, others := range map[string][]string{

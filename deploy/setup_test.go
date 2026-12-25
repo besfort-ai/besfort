@@ -403,6 +403,54 @@ func TestSetupBehindAnotherWebServer(t *testing.T) {
 	if ok, out := own.setup(t, "", "--behind"); ok || !strings.Contains(out, "Add :compose.behind.yaml at its end") || own.env(t) != before {
 		t.Errorf("a COMPOSE_FILE of their own: %s", out)
 	}
+	// Compose reads all of these. A second line of ours would take the place of theirs, and the next start would come
+	// without their file, for example with a new and empty database.
+	without := strings.TrimSuffix(before, "COMPOSE_FILE='compose.yaml:mine.yaml'\n")
+	for _, form := range []string{"export COMPOSE_FILE=%s", " COMPOSE_FILE=%s", "COMPOSE_FILE =%s", "COMPOSE_FILE: %s", "\texport  COMPOSE_FILE = '%s'", `COMPOSE_FILE="%s"`, "COMPOSE_FILE=%s # mine"} {
+		own.write(t, ".env", without+strings.Replace(form, "%s", "compose.yaml:mine.yaml", 1)+"\n")
+		was := own.env(t)
+		if ok, out := own.setup(t, "", "--behind"); ok || !strings.Contains(out, "Add :compose.behind.yaml at its end") || own.env(t) != was {
+			t.Errorf("%s: %s", form, out)
+		}
+		// With both files in it, it is behind another web server, and only its own port counts.
+		own.write(t, ".env", without+strings.Replace(form, "%s", "compose.yaml:mine.yaml:compose.behind.yaml", 1)+"\nexport BESFORT_PORT = 8081\n")
+		was, own.ports = own.env(t), "443"
+		for _, option := range [][]string{{"--behind"}, nil} {
+			if ok, out := own.setup(t, "", option...); !ok || own.env(t) != was {
+				t.Errorf("%s with both files, %q: %s", form, option, out)
+			}
+		}
+		own.ports = "8081"
+		if ok, out := own.setup(t, ""); ok || !strings.Contains(out, "Port 8081 is in use") {
+			t.Errorf("%s with a port: %s", form, out)
+		}
+		own.ports = ""
+	}
+	// Compose reads these too, the first one with a mark at the start of the file. Nothing is added. Whoever does what
+	// the message says is done, also when the old line stays.
+	for _, theirs := range []string{"\ufeffCOMPOSE_FILE='compose.yaml:mine.yaml'\n" + without, without + "\u00a0COMPOSE_FILE=compose.yaml:mine.yaml\n", without + "COMPOSE_FILE\u00a0=compose.yaml:mine.yaml\n", without + "export COMPOSE_PROFILES='mine' COMPOSE_FILE='compose.yaml:mine.yaml'\n"} {
+		own.write(t, ".env", theirs)
+		if ok, out := own.setup(t, "", "--behind"); ok || !strings.Contains(out, "write it once more, as a new last line of the file: COMPOSE_FILE='…'") || own.env(t) != theirs {
+			t.Errorf("%q: %s", theirs, out)
+		}
+		theirs += "COMPOSE_FILE='compose.yaml:mine.yaml:compose.behind.yaml'\n"
+		own.write(t, ".env", theirs)
+		if ok, out := own.setup(t, "", "--behind"); !ok || !strings.Contains(out, "Everything is ready") || own.env(t) != theirs {
+			t.Errorf("%q: %s", theirs, out)
+		}
+	}
+	// These are no setting for Compose.
+	for _, other := range []string{"# COMPOSE_FILE=mine.yaml", "  # COMPOSE_FILE=mine.yaml", "MY_COMPOSE_FILE=mine.yaml", "COMPOSE_FILES=mine.yaml", "MINE=${COMPOSE_FILE:-mine.yaml}"} {
+		own.write(t, ".env", without+other+"\n")
+		if ok, out := own.setup(t, "", "--behind"); !ok || own.env(t) != without+other+"\n"+line {
+			t.Errorf("%s: %s", other, out)
+		}
+	}
+	own.write(t, ".env", without+"BESFORT_PORT=${WEB_PORT:-8080}\n"+line)
+	own.ports = "8080"
+	if ok, out := own.setup(t, ""); ok || !strings.Contains(out, "Port 8080 is in use") {
+		t.Errorf("a port with a variable: %s", out)
+	}
 	if ok, out := own.setup(t, "", "--below"); ok || !strings.Contains(out, "Usage:") {
 		t.Errorf("an unknown option: %s", out)
 	}

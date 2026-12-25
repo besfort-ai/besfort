@@ -575,7 +575,9 @@ func TestUpdateSaysThatASettingWasAdded(t *testing.T) {
 // Behind another web server, Besfort's own one says whether it is ready. The other one may listen elsewhere.
 func TestUpdateBehindAnotherWebServer(t *testing.T) {
 	const behind = "COMPOSE_FILE='compose.yaml:compose.behind.yaml'\n"
-	for port, line := range map[string]string{"8080": behind, "8081": "BESFORT_PORT=8081\n" + behind} {
+	for port, line := range map[string]string{"8080": behind, "8081": "BESFORT_PORT=8081\n" + behind, "8082": "export BESFORT_PORT=8082 # ours\n export COMPOSE_FILE = compose.yaml:compose.behind.yaml # both\n",
+		"8083": "COMPOSE_FILE=other.yaml\nCOMPOSE_FILE: \"compose.yaml:compose.behind.yaml\"\nBESFORT_PORT=\"8083\"\n", "8080 ": "BESFORT_PORT=${WEB_PORT:-8080}\n" + behind} {
+		port = strings.TrimSpace(port)
 		c := newCopy(t)
 		newest := c.release(t, "Show the devices faster", "a", "1")
 		c.write(t, "deploy/.env", "BESFORT_ADDRESS='besfort.example.com'\n"+line)
