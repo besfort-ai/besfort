@@ -542,6 +542,8 @@ func TestOnlyTheWebServerCanBeReached(t *testing.T) {
 			ReadOnly    bool     `json:"read_only"`
 			CapDrop     []string `json:"cap_drop"`
 			SecurityOpt []string `json:"security_opt"`
+			Memory      string   `json:"mem_limit"`
+			WithSwap    string   `json:"memswap_limit"`
 			Networks    map[string]any
 			Logging     struct{ Options map[string]string }
 			Tmpfs       []string
@@ -595,6 +597,9 @@ func TestOnlyTheWebServerCanBeReached(t *testing.T) {
 	}
 	if !app.ReadOnly || len(app.CapDrop) != 1 || app.CapDrop[0] != "ALL" || !slices.Contains(app.SecurityOpt, "no-new-privileges:true") {
 		t.Error("the app has more rights than it needs")
+	}
+	if app.Memory != "1073741824" || app.WithSwap != app.Memory || app.Environment["GOMEMLIMIT"] != "900MiB" {
+		t.Errorf("the app can take all memory of the server: %q, with swap %q, and it knows of %q", app.Memory, app.WithSwap, app.Environment["GOMEMLIMIT"])
 	}
 	db := config.Services["db"]
 	if _, data := db.Networks["data"]; len(app.Ports)+len(db.Ports) != 0 || !data || len(db.Networks) != 1 || !config.Networks["data"].Internal {

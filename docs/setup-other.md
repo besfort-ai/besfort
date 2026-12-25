@@ -415,6 +415,9 @@ with one AI client. A simulated relay without a limit of its own gave each answe
   one is refused. With 200 AI clients that ask every 6 seconds, 24 of 100 calls were refused when each answer took
   half a second, and 55 of 100 when it took a second. The processor was half free. So a bigger server does not help here.
 - **Memory was not the limit:** the programs together used up to 168 MB, without what the system keeps of files.
+- **The app gets 1 GB at most.** If it ever takes more, the system ends it and Docker starts it again. The database
+  goes on. `sudo dmesg | grep -i "out of memory"` shows whether that happened. Some systems can't limit the memory of a
+  container, for example a Raspberry Pi as it comes. Docker says so with a warning at the start, and there is no limit then.
 - **How it was measured:** on 25 December 2026, for 90 seconds each, with one processor of a fast Intel computer, 1.7 GB of
   memory and no swap. People signed in with the simulated sign-in for tests, and also opened pages now and then. The
   programs that asked and the simulated relay used the same processor. A small server in the cloud can have a slower one.
