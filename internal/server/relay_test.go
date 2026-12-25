@@ -447,6 +447,33 @@ func TestNoCodeWithoutASignInLeadsToTheSignIn(t *testing.T) {
 	}
 }
 
+// The page says when there is a newer release of the relay than the one that is connected, and only then.
+func TestAnOldRelay(t *testing.T) {
+	p := newPortal(t)
+	p.startRelays(t)
+	id, key, err := link.Enroll(t.Context(), p.url, link.Network{}, p.code(t, p.alice), "office")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bob := p.viewer(t)
+	for _, c := range []struct {
+		version string
+		old     bool
+	}{{"0.0.1", true}, {"v0.0.1", true}, {"commit 0123456789ab", false}, {"999.0.0", false}} {
+		ctx, stop := context.WithCancel(t.Context())
+		r := &link.Relay{Server: p.url, ID: id, Key: key, Version: c.version, Tools: []link.Tool{{Name: "list", Access: link.ReadOnly}},
+			Run: func(context.Context, link.Call) link.Result { return link.Result{} }}
+		go func() { _ = r.Connect(ctx) }()
+		for _, u := range []store.User{p.alice, bob} {
+			p.shows(t, u, "Version "+c.version+".")
+			if _, page := p.get(t, &u, "/relay"); strings.Contains(page, `There is a newer one. <a id="to-update" href="https://github.com/besfort-ai/relay/blob/main/docs/update.md"`) != c.old {
+				t.Errorf("a relay %s, old %v: %s", c.version, c.old, page)
+			}
+		}
+		stop()
+	}
+}
+
 // Two relays with the same key take turns. The page would say "Connected" all the time.
 func TestTheSameRelayTwice(t *testing.T) {
 	p := newPortal(t)
