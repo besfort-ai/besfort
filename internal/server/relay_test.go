@@ -432,4 +432,16 @@ func TestNoCodeWithoutASignInLeadsToTheSignIn(t *testing.T) {
 	if page, to := body(t, r), r.Header.Get("Location"); r.StatusCode != http.StatusSeeOther || to != "/signin?next=%2Frelay" || strings.Contains(page, "connect-line") {
 		t.Errorf("%d to %q: %s", r.StatusCode, to, page)
 	}
+	// After the sign-in, the page says why there is no code.
+	req, _ = http.NewRequest("GET", p.url+"/relay", nil)
+	req.AddCookie(p.cookies[p.alice.ID])
+	for _, c := range r.Cookies() {
+		req.AddCookie(c)
+	}
+	if r, err = client(t, false).Do(req); err != nil {
+		t.Fatal(err)
+	}
+	if page := body(t, r); r.StatusCode != http.StatusOK || !strings.Contains(page, "That did not go through, because you were signed out.") {
+		t.Errorf("%d: %s", r.StatusCode, page)
+	}
 }
