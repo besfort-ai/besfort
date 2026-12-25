@@ -60,6 +60,9 @@ templ Relay(p Page, u User, v RelayStatus) {
 				}
 			</section>
 		}
+		if v.Exists {
+			@pauseAll(p, u, v)
+		}
 		if !v.MayChange {
 			<p class="mt-5 text-sm text-mute">Only an admin can connect or disconnect the relay.</p>
 		} else if v.Exists {
@@ -78,13 +81,20 @@ templ Relay(p Page, u User, v RelayStatus) {
 		} else if v.Command == "" {
 			@relayButton("/relay/code", "Connect a relay")
 		}
-		if v.MayPause && p.Pause == nil {
-			<section class="mt-5 rounded-2xl border border-line bg-white p-6">
-				<h2 class="font-display text-lg font-semibold">Pause all AI access</h2>
-				<p class="mt-2 max-w-2xl text-sm text-mute">Running calls stop at once, and no AI client of { u.TenantName } gets an answer until an admin resumes it. The relay stays connected, and nobody has to sign in again.</p>
-				@relayButton("/relay/pause", "Pause all AI access")
-			</section>
+		if !v.Exists {
+			@pauseAll(p, u, v)
 		}
+	}
+}
+
+// pauseAll stands above the rest once there is a relay. Before that, somebody comes to connect one.
+templ pauseAll(p Page, u User, v RelayStatus) {
+	if v.MayPause && p.Pause == nil {
+		<section class="mt-5 rounded-2xl border border-line bg-white p-6">
+			<h2 class="font-display text-lg font-semibold">Pause all AI access</h2>
+			<p class="mt-2 max-w-2xl text-sm text-mute">Running calls stop at once, and no AI client of { u.TenantName } gets an answer until an admin resumes it. The relay stays connected, and nobody has to sign in again.</p>
+			@relayButton("/relay/pause", "Pause all AI access")
+		</section>
 	}
 }
 

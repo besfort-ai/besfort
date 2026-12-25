@@ -52,24 +52,12 @@ templ Clients(p Page, u User, address string, all bool, most MostCalls, list []C
 				The AI clients you let in.
 			}
 			Each can use Besfort until you remove it, for 30 days at most. <span data-zone>Times are in UTC.</span>
-		</p>
-		<section class="mt-6 rounded-2xl border border-line bg-white p-6">
-			<h2 class="font-display text-lg font-semibold">Connect an AI client</h2>
-			<p class="mt-2 text-sm text-mute">It can only read your devices. It works only while a relay is connected. <a href="/questions" class="text-ink underline underline-offset-4">What can I ask?</a></p>
-			<h3 class="mt-5 font-semibold">Claude Code</h3>
-			<p class="mt-1 text-sm text-mute">Run these two commands in a terminal, one after the other:</p>
-			@command("claude-add", "claude mcp add --transport http besfort "+address)
-			@command("claude-login", "claude mcp login besfort")
-			<p class="mt-3 max-w-2xl text-sm text-mute">Your browser opens. Sign in if it asks you to, and choose Allow. The terminal then says: Authenticated with "besfort".</p>
-			<h3 class="mt-5 font-semibold">Another AI client</h3>
-			<p class="mt-1 text-sm text-mute">Add this address to it as a remote MCP server, then sign in:</p>
-			<code class="mt-3 block rounded-lg bg-paper px-3 py-2 text-sm break-all select-all">{ address }</code>
-			if p.Inside {
-				<p class="mt-5 max-w-2xl text-sm text-mute">Only your own network reaches this server. Claude on the web, on the phone and in the chat of the desktop app connects from the internet, so it can't come here.</p>
-				<p class="mt-2 max-w-2xl text-sm text-mute">Does your AI client say that it can't verify the certificate? Then this computer has to trust the server first. <a href="https://github.com/besfort-ai/besfort/blob/main/docs/own-network.md#let-each-computer-trust-the-server" class="text-ink underline underline-offset-4">How that works</a></p>
+			if len(list) > 0 {
+				<a href="#connect" class="text-ink underline underline-offset-4">Connect another one</a>
 			}
-		</section>
+		</p>
 		if len(list) == 0 {
+			@connectClient(p, address)
 			<p class="mt-6 text-sm text-mute">No AI client is connected.</p>
 		} else {
 			<ul aria-label="Connected AI clients" class="mt-6 space-y-4">
@@ -127,8 +115,29 @@ templ Clients(p Page, u User, address string, all bool, most MostCalls, list []C
 					</li>
 				}
 			</ul>
+			@connectClient(p, address)
 		}
 	}
+}
+
+// connectClient says how to connect an AI client. Somebody who has one mostly comes for that one, so it stands above.
+templ connectClient(p Page, address string) {
+	<section id="connect" aria-labelledby="connect-title" class="mt-6 rounded-2xl border border-line bg-white p-6">
+		<h2 id="connect-title" class="font-display text-lg font-semibold">Connect an AI client</h2>
+		<p class="mt-2 text-sm text-mute">It can only read your devices. It works only while a relay is connected. <a href="/questions" class="text-ink underline underline-offset-4">What can I ask?</a></p>
+		<h3 class="mt-5 font-semibold">Claude Code</h3>
+		<p class="mt-1 text-sm text-mute">Run these two commands in a terminal, one after the other:</p>
+		@command("claude-add", "claude mcp add --transport http besfort "+address)
+		@command("claude-login", "claude mcp login besfort")
+		<p class="mt-3 max-w-2xl text-sm text-mute">Your browser opens. Sign in if it asks you to, and choose Allow. The terminal then says: Authenticated with "besfort".</p>
+		<h3 class="mt-5 font-semibold">Another AI client</h3>
+		<p class="mt-1 text-sm text-mute">Add this address to it as a remote MCP server, then sign in:</p>
+		<code class="mt-3 block rounded-lg bg-paper px-3 py-2 text-sm break-all select-all">{ address }</code>
+		if p.Inside {
+			<p class="mt-5 max-w-2xl text-sm text-mute">Only your own network reaches this server. Claude on the web, on the phone and in the chat of the desktop app connects from the internet, so it can't come here.</p>
+			<p class="mt-2 max-w-2xl text-sm text-mute">Does your AI client say that it can't verify the certificate? Then this computer has to trust the server first. <a href="https://github.com/besfort-ai/besfort/blob/main/docs/own-network.md#let-each-computer-trust-the-server" class="text-ink underline underline-offset-4">How that works</a></p>
+		}
+	</section>
 }
 
 templ numberField(name, label string, value, most int) {
