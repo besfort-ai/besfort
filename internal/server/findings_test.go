@@ -154,6 +154,10 @@ func TestAcceptAFinding(t *testing.T) {
 		t.Errorf("more serious: %s %s", open, done)
 	}
 	p.past(t, p.alice, `UPDATE accepted_findings SET severity = 'high'`)
+	// The same fingerprint with another name is the same rule.
+	if open, done = review(p.alice, strings.Replace(rule(1, "x"), `"rule 1"`, `"rule one"`, 1), rule(2, "y"), old); !strings.Contains(done, "Rule 1 lets") || strings.Contains(open, "Accepted before:") {
+		t.Errorf("with another name: %s\n\n%s", open, done)
+	}
 	// Another finding that shares a rule says nothing about one that still holds.
 	both := fmt.Sprintf(`{"id":"any-any","severity":"high","title":"Both","detail":"d","objects":{"rule 1":"%x","rule 2":"%x"}}`, md5.Sum([]byte("x")), md5.Sum([]byte("y")))
 	for _, all := range [][]string{{rule(1, "x"), both, old}, {both, rule(1, "x"), old}} {

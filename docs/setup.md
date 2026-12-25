@@ -250,8 +250,9 @@ An accepted finding comes back when
   relay no longer recognizes them.
 
 Besfort stores the check and how serious it was, the reason, the last day and the admin's name. It also stores what the
-finding is about, such as "policy 7" or the name of an interface. It does not store the finding or the rule. For each of these names it stores a fingerprint that the relay makes,
-and only this relay can make it. The names stay until somebody takes it back, also after the last day.
+finding is about, such as "policy 7" or the name of an interface. It does not store the finding or the rule. For each of
+these names it stores a fingerprint that the relay makes, and only this relay can make it. Besfort recognizes the finding
+by its fingerprints, not by the names. The names stay until somebody takes it back, also after the last day.
 
 This works for the review of a FortiGate, with a relay that is newer than v0.1.0. Otherwise the page has no "Accept this
 finding". It has none either when an answer would get too large with it, because a device has very many findings about

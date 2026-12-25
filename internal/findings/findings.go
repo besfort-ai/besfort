@@ -4,6 +4,9 @@
 // rules, each with a fingerprint of what the check looked at. So it is open again when a rule changes,
 // when one is added or when it is more serious, and stays accepted when a rule goes away.
 //
+// The fingerprint alone decides, because the relay puts the check, the device and the object into it. The
+// name beside it is for people.
+//
 // Every change becomes a record in the audit trail, in the same transaction.
 package findings
 
@@ -56,6 +59,8 @@ type Accepted struct {
 	Until                       *time.Time // the last day in UTC, nil without an end
 	By                          string     // the name of the admin
 	At                          time.Time
+
+	prints map[string]bool // of the objects, see has
 }
 
 // Listed is an accepted finding with the names of its first objects only.
@@ -107,31 +112,50 @@ func Over(until *time.Time, now time.Time) bool {
 	return until != nil && !now.Before(until.AddDate(0, 0, 1))
 }
 
+// has says whether one of the objects has this fingerprint. It is asked for every finding of a review, so the
+// fingerprints are put together only once.
+func (a *Accepted) has(print string) bool {
+	if a.prints == nil {
+		a.prints = make(map[string]bool, len(a.Objects))
+		for _, p := range a.Objects {
+			a.prints[p] = true
+		}
+	}
+	return a.prints[print]
+}
+
 // Covers says whether a finding is the one that was accepted: every object it is about was there and
 // looked the same, and it is not more serious.
-func (a Accepted) Covers(check, severity string, objects map[string]string) bool {
+func (a *Accepted) Covers(check, severity string, objects map[string]string) bool {
 	return a.same(check, objects) && !worse(severity, a.Severity)
 }
 
 // Worse says whether a finding is the one that was accepted, but more serious now.
-func (a Accepted) Worse(check, severity string, objects map[string]string) bool {
+func (a *Accepted) Worse(check, severity string, objects map[string]string) bool {
 	return a.same(check, objects) && worse(severity, a.Severity)
 }
 
-func (a Accepted) same(check string, objects map[string]string) bool {
-	for id, now := range objects {
-		if before, ok := a.Objects[id]; !ok || before != now {
+func (a *Accepted) same(check string, objects map[string]string) bool {
+	if a.Check != check {
+		return false
+	}
+	for _, print := range objects {
+		if !a.has(print) {
 			return false
 		}
 	}
-	return len(objects) > 0 && a.Check == check
+	return len(objects) > 0
 }
 
-// About says whether a finding shares an object with the one that was accepted.
-func (a Accepted) About(check string, objects map[string]string) bool {
-	for id := range objects {
-		if _, ok := a.Objects[id]; ok {
-			return a.Check == check
+// About says whether a finding shares an object with the one that was accepted. An object that has changed
+// has another fingerprint, so there the name says it.
+func (a *Accepted) About(check string, objects map[string]string) bool {
+	if a.Check != check {
+		return false
+	}
+	for name, print := range objects {
+		if a.Objects[name] != "" || a.has(print) {
+			return true
 		}
 	}
 	return false
@@ -154,11 +178,12 @@ func (f *Findings) List(ctx context.Context, tenantID, device string) ([]Listed,
 		  FROM accepted_findings WHERE device = $1 ORDER BY accepted_at DESC, id`, device, named)
 }
 
-// About returns those of some checks that have one of these objects, the newest first.
-func (f *Findings) About(ctx context.Context, tenantID, device string, checks, objects []string) ([]Accepted, error) {
+// About returns those of some checks that have one of these objects, by its name or its fingerprint, the newest first.
+func (f *Findings) About(ctx context.Context, tenantID, device string, checks, names, prints []string) ([]Accepted, error) {
 	return read[Accepted](ctx, f, tenantID, `
 		SELECT id, device, check_id, severity, objects, reason, until, user_name, accepted_at
-		  FROM accepted_findings WHERE device = $1 AND check_id = ANY($2) AND objects ?| $3 ORDER BY accepted_at DESC, id`, device, checks, objects)
+		  FROM accepted_findings WHERE device = $1 AND check_id = ANY($2)
+		   AND (objects ?| $3 OR EXISTS (SELECT FROM jsonb_each_text(objects) o WHERE o.value = ANY($4))) ORDER BY accepted_at DESC, id`, device, checks, names, prints)
 }
 
 func read[T any](ctx context.Context, f *Findings, tenantID, query string, args ...any) (all []T, err error) {
@@ -201,12 +226,10 @@ func (f *Findings) Accept(ctx context.Context, by store.User, a Accepted) error 
 	if !a.valid(time.Now()) {
 		return ErrInvalid
 	}
-	ids := make([]string, 0, len(a.Objects))
-	for id := range a.Objects {
-		ids = append(ids, id)
-	}
+	names, prints := slices.Collect(maps.Keys(a.Objects)), slices.Collect(maps.Values(a.Objects))
 	return f.change(ctx, by, func(tx pgx.Tx) (*audit.Change, error) {
-		if _, err := tx.Exec(ctx, `DELETE FROM accepted_findings WHERE device = $1 AND check_id = $2 AND objects - $3::text[] = '{}'`, a.Device, a.Check, ids); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM accepted_findings WHERE device = $1 AND check_id = $2
+			AND NOT EXISTS (SELECT FROM jsonb_each_text(objects) o WHERE o.key <> ALL($3) AND o.value <> ALL($4))`, a.Device, a.Check, names, prints); err != nil {
 			return nil, err
 		}
 		var stored, about, together, with int
@@ -215,7 +238,7 @@ func (f *Findings) Accept(ctx context.Context, by store.User, a Accepted) error 
 			  FROM accepted_findings, LATERAL (SELECT count(*) n FROM jsonb_object_keys(objects)) o`, a.Device).Scan(&stored, &about, &together, &with); err != nil {
 			return nil, err
 		}
-		if stored >= MaxStored || together >= MaxTogether || about+len(ids) > MaxStoredAbout || with+len(ids) > MaxTogetherWith {
+		if stored >= MaxStored || together >= MaxTogether || about+len(a.Objects) > MaxStoredAbout || with+len(a.Objects) > MaxTogetherWith {
 			return nil, ErrFull
 		}
 		var id string

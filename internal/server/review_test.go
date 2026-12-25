@@ -15,6 +15,7 @@ import (
 
 	"github.com/besfort-ai/besfort/internal/audit"
 	"github.com/besfort-ai/besfort/internal/store"
+	"github.com/besfort-ai/besfort/web/views"
 )
 
 func (p *portal) review(t *testing.T, ctx context.Context, u store.User, form string) (int, string) {
@@ -258,7 +259,7 @@ func TestReadLargeReview(t *testing.T) {
 	list := strings.Repeat(",{}", many)[1:]
 	start := time.Now()
 	v := readReview(link.Result{Texts: []string{fmt.Sprintf(`{"policies_reviewed":1,"total":%d,"notes":["n"],"findings":[%s],"checks":[%s]}`, many, list, list)}})
-	if took := time.Since(start); v.Problem != "" || len(v.Findings) != many || took > 5*time.Second {
+	if took := time.Since(start); v.Problem != "" || len(v.Findings) != views.FindingsOnPage || v.Total != many || took > 5*time.Second {
 		t.Errorf("%d findings after %s: %s", len(v.Findings), took, v.Problem)
 	}
 }
