@@ -64,7 +64,7 @@ templ FindingAccepted(number int, device string) {
 }
 
 // AcceptedFindings lists what was accepted for one device.
-templ AcceptedFindings(p Page, u User, device, kind string, admin bool, list []Accepted) {
+templ AcceptedFindings(p Page, u User, device, kind string, gone, admin bool, list []Accepted) {
 	@layout(p, &u) {
 		<p class="text-sm"><a href="/devices" class="underline underline-offset-4">Devices</a></p>
 		<h1 class="mt-2 font-display text-3xl font-semibold break-words">Accepted findings of { device }</h1>
@@ -72,6 +72,18 @@ templ AcceptedFindings(p Page, u User, device, kind string, admin bool, list []A
 		if len(list) == 0 {
 			<p class="mt-6 text-sm">Nothing is accepted for this device.</p>
 		} else {
+			if gone {
+				<div class="mt-6 max-w-2xl rounded-2xl border border-amber bg-amber/10 p-4 text-sm">
+					<p><strong class="font-semibold">The relay has no device with this name any more.</strong> Does it have another name now? Then all of these are open again there. Was it removed? Then nobody needs them any more.</p>
+					<p class="mt-2">
+						if admin {
+							With a new name, review it there and accept again what is still fine. Then take these back here, because they take up room for other accepted findings.
+						} else {
+							An admin accepts again there what is still fine, and then takes these back here.
+						}
+					</p>
+				</div>
+			}
 			<ul aria-label="Accepted findings" class="mt-6 divide-y divide-line rounded-2xl border border-line bg-white">
 				for _, a := range list {
 					<li class="p-5 text-sm">

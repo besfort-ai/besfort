@@ -127,6 +127,17 @@ func TestAccept(t *testing.T) {
 	if got = list(alice, "fw"); len(got) != 3 || got[2].Until != nil || len(got[2].About) != 3 {
 		t.Fatalf("%+v", got)
 	}
+	for _, c := range []struct {
+		who   store.User
+		known []string
+		most  int
+		want  int
+	}{{alice, nil, 5, 3}, {alice, []string{"other"}, 5, 3}, {alice, []string{"other", "fw"}, 5, 0}, {alice, nil, 0, 0}, {other, nil, 5, 0}} {
+		kept, err := f.Without(t.Context(), c.who.TenantID, c.known, c.most)
+		if err != nil || (c.want == 0) != (len(kept) == 0) || c.want > 0 && !slices.Equal(kept, []findings.Kept{{Device: "fw", Number: c.want}}) {
+			t.Errorf("devices with accepted findings, without %q: %+v %v", c.known, kept, err)
+		}
+	}
 	for _, id := range []string{"", "x", "00000000-0000-0000-0000-000000000000"} {
 		if err := f.TakeBack(t.Context(), alice, id); !errors.Is(err, findings.ErrNotFound) {
 			t.Errorf("%q: %v", id, err)

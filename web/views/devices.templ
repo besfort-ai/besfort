@@ -17,7 +17,22 @@ type Devices struct {
 	Found      int
 	Silent     int           // of those found, can't be read
 	Groups     []DeviceGroup // of those found
-	State      string        // changes with everything above
+	Gone       []GoneDevice  // no longer on the relay, with accepted findings
+	MoreGone   bool
+	State      string // changes with everything above
+}
+
+// GoneDevice is one that the relay no longer has, with accepted findings from before.
+type GoneDevice struct {
+	Name     string
+	Accepted int
+}
+
+func (d GoneDevice) number() string {
+	if d.Accepted == 1 {
+		return "1 accepted finding"
+	}
+	return strconv.Itoa(d.Accepted) + " accepted findings"
 }
 
 // DeviceGroup is a part of the list. It has a title only when there are many devices.
@@ -62,6 +77,27 @@ templ DevicesPage(p Page, u User, v Devices) {
 			</form>
 			@deviceList(v)
 		</div>
+		<div id="without-device">
+			@goneDevices(v)
+		</div>
+	}
+}
+
+// goneDevices comes again together with the list.
+templ goneDevices(v Devices) {
+	if len(v.Gone) > 0 {
+		<section aria-labelledby="gone" class="mt-8 max-w-2xl text-sm">
+			<h2 id="gone" class="font-display text-lg font-semibold">Accepted findings without a device</h2>
+			<p class="mt-2 text-mute">The relay has no device with these names any more. Maybe it was removed, or it has another name now.</p>
+			<ul class="mt-3 space-y-2">
+				for _, d := range v.Gone {
+					<li class="break-words"><a id={ "gone-" + d.Name } href={ templ.SafeURL(acceptedURL(d.Name)) } class="font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">{ d.Name }</a>: { d.number() }</li>
+				}
+			</ul>
+			if v.MoreGone {
+				<p class="mt-2 text-mute">There are more. They show up here when these are taken back.</p>
+			}
+		</section>
 	}
 }
 
@@ -69,7 +105,7 @@ templ DevicesPage(p Page, u User, v Devices) {
 // changed it gets no new content, and text that somebody marked stays marked. Links in it need an
 // id, or somebody with a keyboard loses their place each time.
 templ deviceList(v Devices) {
-	<section id="devices" aria-label="Devices" data-many?={ v.Many } class="mt-6 rounded-2xl border border-line bg-white" hx-get={ v.again() } hx-select="#devices" hx-swap="outerHTML" hx-trigger="every 15s">
+	<section id="devices" aria-label="Devices" data-many?={ v.Many } class="mt-6 rounded-2xl border border-line bg-white" hx-get={ v.again() } hx-select="#devices" hx-select-oob="#without-device" hx-swap="outerHTML" hx-trigger="every 15s">
 		if v.Away != "" {
 			<div class="p-6">
 				<h2 class="font-display text-lg font-semibold break-words">The relay { v.Away } has no connection to Besfort right now</h2>

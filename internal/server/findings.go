@@ -24,6 +24,7 @@ import (
 type Findings interface {
 	List(ctx context.Context, tenantID, device string) ([]findings.Listed, error)
 	About(ctx context.Context, tenantID, device string, checks, names, prints []string) ([]findings.Accepted, error)
+	Without(ctx context.Context, tenantID string, known []string, most int) ([]findings.Kept, error)
 	Accept(ctx context.Context, by store.User, a findings.Accepted) error
 	TakeBack(ctx context.Context, by store.User, id string) error
 }
@@ -208,13 +209,36 @@ func (s *Server) findingsPage(w http.ResponseWriter, r *http.Request) {
 		shown = append(shown, views.Accepted{ID: a.ID, Check: a.Check, About: a.About, More: a.More, Reason: a.Reason, By: a.By, At: a.At.UTC(), Until: a.Until, Over: findings.Over(a.Until, time.Now())})
 	}
 	kind := "" // of a device that the relay still has and can review
-	devices, _, _ := s.relays.Devices(u.TenantID)
-	if i := slices.IndexFunc(devices, func(d link.Device) bool { return d.Name == device }); i >= 0 && reviewTool[devices[i].Type] != "" {
+	devices, told, connected := s.relays.Devices(u.TenantID)
+	i := slices.IndexFunc(devices, func(d link.Device) bool { return d.Name == device })
+	if i >= 0 && reviewTool[devices[i].Type] != "" {
 		kind = devices[i].Type
 	}
+	gone := i < 0 && connected && !told.IsZero()
 	if p, ok := s.userPage(w, r, u, "Accepted findings of "+device, "devices"); ok {
-		s.render(w, r, http.StatusOK, views.AcceptedFindings(p, viewUser(*u), device, kind, u.Role == store.Admin, shown))
+		s.render(w, r, http.StatusOK, views.AcceptedFindings(p, viewUser(*u), device, kind, gone, u.Role == store.Admin, shown))
 	}
+}
+
+// goneDevices returns the devices that the relay no longer has, but that still have accepted findings.
+func (s *Server) goneDevices(ctx context.Context, tenantID string, list []link.Device) (gone []views.GoneDevice, more bool) {
+	const most = 20
+	if s.findings == nil {
+		return nil, false
+	}
+	var known []string
+	for _, d := range list {
+		known = append(known, d.Name)
+	}
+	kept, err := s.findings.Without(ctx, tenantID, known, most+1)
+	if err != nil { // the list of devices is worth more than this part
+		s.log.ErrorContext(ctx, "reading the accepted findings failed", "tenant", tenantID, "err", err)
+		return nil, false
+	}
+	for _, k := range kept[:min(len(kept), most)] {
+		gone = append(gone, views.GoneDevice{Name: k.Device, Accepted: k.Number})
+	}
+	return gone, len(kept) > most
 }
 
 func (s *Server) findingOpen(w http.ResponseWriter, r *http.Request) {

@@ -37,6 +37,9 @@ func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
 		all = append(all, s.viewDevice(u.TenantID, i, d))
 	}
 	v.Show(all, r.URL.Query().Get("q"))
+	if v.Connected && v.Told {
+		v.Gone, v.MoreGone = s.goneDevices(r.Context(), u.TenantID, list)
+	}
 	v.State = fmt.Sprintf("%.8x", sha256.Sum256(fmt.Append(nil, v)))
 	if r.Header.Get("HX-Request") == "true" && r.URL.Query().Get("state") == v.State {
 		w.WriteHeader(http.StatusNoContent) // the open page stays as it is, with what somebody marked in it
