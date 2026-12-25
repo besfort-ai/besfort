@@ -55,6 +55,16 @@ type Status struct {
 type Open struct {
 	Name string
 	*link.Conn
+
+	once sync.Once
+	made any
+}
+
+// Once returns what the first caller made out of this connection. Its tools never change, so that is worth keeping.
+// There is room for one thing only, whatever a later caller wants to make.
+func (o *Open) Once(build func() any) any {
+	o.once.Do(func() { o.made = build() })
+	return o.made
 }
 
 // Hub holds the open connections of this server.

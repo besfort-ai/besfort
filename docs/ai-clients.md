@@ -179,6 +179,8 @@ Cursor cannot describe itself in the way Besfort needs. Its makers
   says nothing else. With many devices, set it higher there, for example to 300 with 50 devices. 600 is the most.
   Then start the relay again.
 - A call may take 60 seconds, and its answer may have 640 KB.
+- One person can get the list of tools as often as they can make calls, and 60 times more in a minute. All tools together
+  may have 256 KB. With more than 64 KB, a list counts more than once.
 - An admin can set lower numbers for one client, on the page "AI clients" with "Limits", for example for one that
   works on its own through the night. An empty field is no limit of its own. It counts from the next call on, and
   nobody gets more than a person can make. The numbers stay when the same person signs in again with this client, or

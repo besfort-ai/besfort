@@ -37,12 +37,15 @@ const (
 	CallsPerDevice = 6
 	MostPerMinute  = 300 // with any number of devices
 	CallsAtOnce    = 8
+	ListsToConnect = 60 // lists of tools beside one for each call. Some clients connect again for every call
 )
 
 const (
 	callLimit  = time.Minute
 	maxAnswer  = 640 << 10 // bytes; a relay sends 512 KB and a list of what it removed
 	maxRequest = 128 << 10 // bytes
+	maxTools   = 256 << 10 // bytes of all tools of a relay together, as they are sent. Those of a real one have less than a quarter
+	oneList    = 64 << 10  // bytes. A longer list counts as several
 )
 
 // Caller is who asks: a person, through the connection of an AI client.
@@ -210,25 +213,65 @@ func (g *Gateway) whyNoTools(ctx context.Context, tenantID string) string {
 }
 
 func (g *Gateway) list(ctx context.Context, who Caller) (*mcp.ListToolsResult, error) {
+	relay, devices, tools := g.relays.Open(who.TenantID), 0, toolList{}
+	if relay != nil {
+		all, _ := relay.Devices()
+		devices, tools = len(all), toolsOf(relay)
+	}
+	if err := g.enterList(who, perMinute(devices)+ListsToConnect, 1+tools.size/oneList); err != nil {
+		return nil, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: err.Error()}
+	}
 	paused := g.notPaused(ctx, who.TenantID)
 	if paused != nil && !errors.Is(paused, stoppedByPause) {
 		return nil, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: paused.Error()}
 	}
 	// This list is made here, so it has to say itself who may keep it. Clients refuse one without.
 	res := &mcp.ListToolsResult{Tools: []*mcp.Tool{}, Cacheable: mcp.Cacheable{CacheScope: private}}
-	relay := g.relays.Open(who.TenantID)
 	if relay == nil || paused != nil { // a client that connects now hears why, see whyNoTools
 		return res, nil
 	}
-	for _, t := range relay.Tools {
-		schema := t.InputSchema
-		if len(schema) == 0 {
-			schema = json.RawMessage(`{"type":"object"}`)
-		}
-		res.Tools = append(res.Tools, &mcp.Tool{Name: t.Name, Title: t.Title, Description: t.Description, InputSchema: schema,
-			Annotations: &mcp.ToolAnnotations{Title: t.Title, ReadOnlyHint: true}})
+	if tools.tooLarge {
+		g.log.WarnContext(ctx, "the tools of a relay are too large", "tenant", who.TenantID, "tools", len(relay.Tools))
+		return nil, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: fmt.Sprintf("the relay sends a list of tools that is larger than %d KB, so Besfort does not pass it on: whoever runs the relay's computer installs the relay again", maxTools>>10)}
 	}
+	res.Tools = append(res.Tools, tools.all...)
 	return res, nil
+}
+
+// toolList is what AI clients get to see of the tools of a relay.
+type toolList struct {
+	all      []*mcp.Tool
+	size     int // bytes, as they are sent or a little more
+	tooLarge bool
+}
+
+// toolsOf makes the list once for each connection of a relay, because long ones take time.
+func toolsOf(relay *relays.Open) toolList {
+	return relay.Once(func() any {
+		var l toolList
+		for _, t := range relay.Tools {
+			schema := t.InputSchema
+			if len(schema) == 0 {
+				schema = json.RawMessage(`{"type":"object"}`)
+			}
+			tool := &mcp.Tool{Name: t.Name, Title: t.Title, Description: t.Description, InputSchema: schema,
+				Annotations: &mcp.ToolAnnotations{Title: t.Title, ReadOnlyHint: true}}
+			// Some characters get longer when they are sent. What is too large without that isn't written at all.
+			size := len(t.Name) + len(t.Title) + len(t.Description) + len(schema)
+			if l.size+size <= maxTools {
+				sent, err := json.Marshal(tool)
+				if err != nil { // not possible with what came as JSON
+					return toolList{tooLarge: true}
+				}
+				size = len(sent)
+			}
+			if l.size += size; l.size > maxTools {
+				return toolList{tooLarge: true}
+			}
+			l.all = append(l.all, tool)
+		}
+		return l
+	}).(toolList)
 }
 
 // notPaused returns why the organization cannot use AI clients right now, or nil.
@@ -435,15 +478,7 @@ func perMinute(devices int) int {
 func (g *Gateway) enter(who Caller, access Access, perMinute int) (leave func(), err error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	old := time.Now().Add(-time.Minute)
-	for id, u := range g.uses {
-		for len(u.calls) > 0 && u.calls[0].Before(old) {
-			u.calls = u.calls[1:]
-		}
-		if len(u.calls) == 0 && u.running == 0 {
-			delete(g.uses, id)
-		}
-	}
+	g.forget()
 	person, client := g.use(who.TenantID+who.PersonID), g.use(who.TenantID+who.ConnectionID)
 	// When both are full, the one that takes longer is named, so that the next try goes through.
 	forPerson, forClient := person.wait(perMinute), client.wait(access.PerMinute)
@@ -467,6 +502,34 @@ func (g *Gateway) enter(who Caller, access Access, perMinute int) (leave func(),
 		client.running--
 		g.mu.Unlock()
 	}, nil
+}
+
+// enterList counts a request for the list of tools n times.
+func (g *Gateway) enterList(who Caller, most, n int) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.forget()
+	lists := g.use(who.TenantID + who.PersonID + "/lists")
+	if wait := lists.wait(most - n + 1); wait > 0 {
+		return fmt.Errorf("too many requests: at most %d lists of tools in a minute for each person, and a long list counts more than once. Try again in %s", most, seconds(wait))
+	}
+	for range n {
+		lists.calls = append(lists.calls, time.Now())
+	}
+	return nil
+}
+
+// forget drops what is older than a minute. Call it only under mu.
+func (g *Gateway) forget() {
+	old := time.Now().Add(-time.Minute)
+	for id, u := range g.uses {
+		for len(u.calls) > 0 && u.calls[0].Before(old) {
+			u.calls = u.calls[1:]
+		}
+		if len(u.calls) == 0 && u.running == 0 {
+			delete(g.uses, id)
+		}
+	}
 }
 
 // wait is how long it takes until fewer than limit calls are in the last minute, or 0 when one more fits.
