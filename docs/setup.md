@@ -347,6 +347,9 @@ git pull &&
 
 You should see `ready` at `/readyz`. The role that was called "Owner" is now "Admin".
 
+Besfort uses PostgreSQL 18, which gets repairs until November 2030. Don't change that number in `compose.yaml` yourself:
+a newer PostgreSQL doesn't start with the data of an older one.
+
 Each update leaves files of the build behind. When the disk gets full, `docker builder prune` deletes them.
 
 **To go back**, do what `./update.sh` says behind "To go back". After an update by hand, run `git checkout` with the
