@@ -57,7 +57,7 @@ HTTPS protects both ways to the server: from the AI client and from the relay.
 - **You have to trust whoever runs the server.** They can do what stands in the table above, and with full rights
   on the database they can [change the records](audit.md#what-it-does-not-protect-against).
 - **Your Microsoft directory decides who gets in.** Everybody in it can sign in and ask, unless you
-  [choose who may](setup.md#1-register-the-app-in-microsoft-entra). Blocking somebody there doesn't stop the AI
+  [choose who may](setup.md#who-may-sign-in). Blocking somebody there doesn't stop the AI
   clients they already connected, for up to 30 days. So remove the person in Besfort too.
 - **An AI model can be wrong or misled**, for example by a text on a device. It still can't change anything
   through Besfort.

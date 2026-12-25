@@ -73,8 +73,7 @@ ARM one? Then look at [Other ways to set it up](setup-other.md) first.
    manager now. Microsoft shows it only once. It runs out after the time that you choose, two years at most. Put the day
    into your calendar: from then on nobody can sign in, until you [renew it](#renew-the-secret).
 6. **Choose who may ask.** Without a choice, everybody in your directory can sign in, ask about your devices and see the
-   review of your firewall. To let in only some, switch on "Assignment required" for the app under Enterprise
-   applications > Properties, and add the people there, yourself too.
+   review of your firewall. To let in only some, do [these steps](#who-may-sign-in) now.
 
 Besfort asks Microsoft for multi-factor authentication (MFA) at every sign-in and refuses a sign-in without it. Do your
 people confirm their sign-in with a passkey or the Microsoft Authenticator app already? Then there is nothing to do. The
@@ -212,6 +211,41 @@ open](problems.md#the-address-does-not-open) says what to do then.
 
 This address does not notice a relay that is away, an old backup or a client secret that ran out. For the relay and
 the backup, let `./healthy.sh` run once a day.
+
+## Who may sign in
+
+You don't invite anybody in Besfort. Whoever may sign in opens the address of your server and becomes a viewer. Only
+[the first person](#4-sign-in) becomes Admin.
+
+**With Microsoft,** that is everybody in your directory. To let in only some people:
+
+1. Open the [Entra admin center](https://entra.microsoft.com) > Enterprise apps > All applications, and choose your app.
+2. Under "Users and groups", click "Add user/group" and then "None Selected". Choose the people,
+   **yourself too**. Click "Select" and then "Assign".
+3. Under "Properties", set "Assignment required?" to "Yes" and click "Save".
+
+Later, step 2 is enough for each new person. To take somebody off the list, choose them under "Users and groups" and click
+"Remove". Good to know:
+
+- **A guest of your directory** can sign in too, but Microsoft first takes them to their own organization, and Besfort
+  refuses that one. On Microsoft's page they choose "Sign-in options" > "Sign in to an organization" and type the domain
+  of yours. When a list of accounts comes first, they choose "Use another account" there.
+- To add a group, you need Microsoft Entra ID P1 or P2. The members of a group inside that group don't count.
+- A Global Administrator of your directory can always sign in, also without being added.
+- Somebody who isn't added sees an error of Microsoft with the number `AADSTS50105`.
+- **Somebody was in Besfort already, and may not be any more?** Remove them on the page "Users" too, right away. Otherwise
+  they stay signed in for up to 8 hours, and the AI clients that they connect work for up to 30 days. If they may come
+  back later, add them at Microsoft and click "Let in again" on the page "Users".
+- These steps are for the directory where you registered the app. Another one in `BESFORT_ALLOWED_TENANT_IDS` needs the
+  [consent of its own admin](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/grant-admin-consent) first.
+  After that, they can do the steps there.
+
+Nobody has tried this in a real directory yet. It comes from the pages of Microsoft about
+[guests](https://learn.microsoft.com/en-us/entra/external-id/redemption-experience), about [the setting](https://learn.microsoft.com/en-us/entra/identity-platform/howto-restrict-your-app-to-a-set-of-users)
+and about [adding people](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/assign-user-or-group-access-portal).
+
+**With Google,** it is everybody in the organizations on your list, the setting `BESFORT_GOOGLE_DOMAINS`. Besfort can't
+let in only some of them. [Sign in with Google](google.md#who-gets-in) has the details.
 
 ## Who may do what
 
