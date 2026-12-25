@@ -75,7 +75,7 @@ type(names(), { "get /audit": names() });
 out.aFilter = kept.size;
 kept.clear();
 type([field("name", "text", "laptop"), field("secret", "password", "never kept"), { ...field("code", "text", "never kept"), autocomplete: "one-time-code" }, field("", "submit", "")]);
-out.aPassword = [...kept.values()].join().includes("never kept");
+out.keptAnyway = [...kept.values()].join().includes("never kept");
 // The link "Go back" of a page about a problem. Without an earlier page in this tab it is a link like any other.
 out.theLink = [2, 1].map((pages) => {
   const way = { addEventListener: (type, f) => type === "click" && (way.click = f) };
