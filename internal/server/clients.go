@@ -35,17 +35,22 @@ func (s *Server) clientList(w http.ResponseWriter, r *http.Request) {
 	}
 	shown := make([]views.Connection, len(list))
 	for i, c := range list {
-		v := views.Connection{ID: c.ID, Name: c.Name, Client: c.ClientName, Host: c.ClientHost, Since: c.Since, LastUsed: c.LastUsed,
-			Devices:   views.MayRead(c.Devices),
-			PerMinute: c.Limits.PerMinute, AtOnce: c.Limits.AtOnce}
-		if c.UserID != u.ID {
-			v.Person = c.UserName + " (" + c.UserEmail + ")"
-		}
-		shown[i] = v
+		shown[i] = viewConnection(c, *u)
 	}
 	if p, ok := s.userPage(w, r, u, "Connected AI clients", "clients"); ok {
 		s.render(w, r, http.StatusOK, views.Clients(p, viewUser(*u), s.oauth.Address(), u.Role == store.Admin, mostCalls, shown))
 	}
+}
+
+// viewConnection is a connection as a person sees it: their own without a name.
+func viewConnection(c oauth.Listed, u store.User) views.Connection {
+	v := views.Connection{ID: c.ID, Name: c.Name, Client: c.ClientName, Host: c.ClientHost, Since: c.Since, LastUsed: c.LastUsed,
+		Devices:   views.MayRead(c.Devices),
+		PerMinute: c.Limits.PerMinute, AtOnce: c.Limits.AtOnce}
+	if c.UserID != u.ID {
+		v.Person = c.UserName + " (" + c.UserEmail + ")"
+	}
+	return v
 }
 
 func (s *Server) clientRename(w http.ResponseWriter, r *http.Request) {

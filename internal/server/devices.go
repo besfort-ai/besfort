@@ -4,7 +4,13 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"net/http"
+	"slices"
+	"strings"
+	"unicode/utf8"
 
+	"github.com/besfort-ai/relay/pkg/link"
+
+	"github.com/besfort-ai/besfort/internal/audit"
 	"github.com/besfort-ai/besfort/internal/store"
 	"github.com/besfort-ai/besfort/web/views"
 )
@@ -28,8 +34,7 @@ func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
 	}
 	var all []views.Device
 	for i, d := range list {
-		all = append(all, views.Device{Number: i + 1, Name: d.Name, Type: d.Type, Address: d.Address, Version: d.Version, Reachable: d.Reachable, Since: d.Since.UTC(), Problem: d.Problem, Note: d.Note,
-			Review: d.Reachable && s.ai != nil && s.ai.Offers(u.TenantID, reviewTool[d.Type])})
+		all = append(all, s.viewDevice(u.TenantID, i, d))
 	}
 	v.Show(all, r.URL.Query().Get("q"))
 	v.State = fmt.Sprintf("%.8x", sha256.Sum256(fmt.Append(nil, v)))
@@ -39,5 +44,75 @@ func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if p, ok := s.userPage(w, r, u, "Devices", "devices"); ok {
 		s.render(w, r, http.StatusOK, views.DevicesPage(p, viewUser(*u), v))
+	}
+}
+
+func (s *Server) viewDevice(tenantID string, i int, d link.Device) views.Device {
+	return views.Device{Number: i + 1, Name: d.Name, Type: d.Type, Address: d.Address, Version: d.Version, Reachable: d.Reachable, Since: d.Since.UTC(), Problem: d.Problem, Note: d.Note,
+		Review: d.Reachable && s.ai != nil && s.ai.Offers(tenantID, reviewTool[d.Type])}
+}
+
+// devicePage shows what Besfort knows about one device in one place.
+func (s *Server) devicePage(w http.ResponseWriter, r *http.Request) {
+	u := s.needUser(w, r)
+	if u == nil {
+		return
+	}
+	unknown := func() {
+		s.problem(w, r, http.StatusNotFound, "Besfort does not know this device", "The relay has no device with this name. Maybe it has another name now. The page \"Devices\" has all of them.")
+	}
+	name := r.URL.Query().Get("name")
+	if name == "" || !utf8.ValidString(name) || strings.Contains(name, "\x00") { // no device is called that
+		unknown()
+		return
+	}
+	st, err := s.relays.Status(r.Context(), u.TenantID)
+	if err != nil {
+		s.relayFailed(w, r, err)
+		return
+	}
+	calls, more, err := s.audit.List(r.Context(), u.TenantID, audit.Filter{Device: name})
+	if err != nil {
+		s.auditFailed(w, r, err)
+		return
+	}
+	v := views.DeviceDetails{Device: views.Device{Name: name}, All: u.Role == store.Admin, Hidden: audit.WithoutSecrets(name) != name}
+	if st.Relay != nil {
+		v.Relay = st.Relay.Name
+	}
+	// Without the list of the relay, a call for this device or an AI client that may read it shows that there is one.
+	// A record has another text in place of a name that the relay didn't know or that looks like a key.
+	list, told, connected := s.relays.Devices(u.TenantID)
+	mentioned := len(calls) > 0 && name != audit.UnknownDevice && !strings.Contains(name, "[removed: secret]")
+	if i := slices.IndexFunc(list, func(d link.Device) bool { return d.Name == name }); i >= 0 {
+		v.Device, v.Known = s.viewDevice(u.TenantID, i, list[i]), true
+	} else if connected && !told.IsZero() {
+		unknown()
+		return
+	}
+	if s.oauth != nil {
+		clients, err := s.oauth.Connections(r.Context(), *u)
+		if err != nil {
+			s.clientsFailed(w, r, err)
+			return
+		}
+		for _, c := range clients {
+			if c.Devices == nil || slices.Contains(c.Devices, name) {
+				v.Clients = append(v.Clients, viewConnection(c, *u))
+				mentioned = mentioned || c.Devices != nil
+			}
+		}
+	}
+	if !v.Known && !mentioned {
+		s.problem(w, r, http.StatusNotFound, "Besfort can't say whether there is such a device", "The relay tells which devices there are, and it is not connected or has just started. The page \"Relay\" says more.")
+		return
+	}
+	const most = 10
+	v.More = more || len(calls) > most
+	for _, c := range calls[:min(most, len(calls))] {
+		v.Calls = append(v.Calls, viewCall(c))
+	}
+	if p, ok := s.userPage(w, r, u, name, "devices"); ok {
+		s.render(w, r, http.StatusOK, views.DevicePage(p, viewUser(*u), v))
 	}
 }

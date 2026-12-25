@@ -71,6 +71,13 @@ func (l *lockedBuffer) Write(p []byte) (int, error) {
 	return l.b.Write(p)
 }
 
+// String is what was logged so far. Something may still write to it, such as the end of a connection.
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
 const returnTo = "http://localhost:5123/callback"
 
 type starter func(context.Context, *url.URL, oauth.Database, *slog.Logger) (*oauth.Server, error)
@@ -248,7 +255,7 @@ func TestPersonLetsAClientIn(t *testing.T) {
 		t.Fatalf("answer has state %q, iss %q, a code: %v", q.Get("state"), q.Get("iss"), q.Has("code"))
 	}
 	w.noSecretsIn("database", w.stored(), "Claude on my laptop", p.secrets)
-	w.noSecretsIn("log", w.log.b.String(), "AI client let in", p.secrets)
+	w.noSecretsIn("log", w.log.String(), "AI client let in", p.secrets)
 
 	// Going back and answering again makes no second code.
 	if status, q := p.answer(ask, "allow", ""); status != http.StatusBadRequest || q != nil {

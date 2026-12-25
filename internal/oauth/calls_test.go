@@ -148,7 +148,7 @@ func TestAnAIClientReadsAFirewall(t *testing.T) {
 	if res, err := stranger.CallTool(t.Context(), &mcp.CallToolParams{Name: tool, Arguments: map[string]any{"device": "lab"}}); err != nil || !res.IsError {
 		t.Errorf("another organization reads the firewall: %+v %v", res, err)
 	}
-	w.noSecretsIn("log", w.log.b.String(), "AI client let in", w.secrets)
+	w.noSecretsIn("log", w.log.String(), "AI client let in", w.secrets)
 }
 
 // A client that a person removes, that signs out, whose refresh token was used twice, or whose person

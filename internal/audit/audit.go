@@ -394,6 +394,9 @@ func (l *Log) Cut(ctx context.Context, tenantID string) (int64, error) {
 	}
 }
 
+// UnknownDevice stands in a record when the relay has no device with the name in the call.
+const UnknownDevice = "(unknown device)"
+
 // maxText is the longest name or reason a record holds.
 const maxText = 300
 
