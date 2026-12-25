@@ -183,7 +183,7 @@ func TestPause(t *testing.T) {
 		t.Errorf("after the pause: %q %v", text, err)
 	}
 	late := s.client(t, "acme/ann")
-	if tools, err := late.ListTools(t.Context(), nil); err != nil || len(tools.Tools) == 0 || late.InitializeResult().Instructions != "" {
+	if tools, err := late.ListTools(t.Context(), nil); err != nil || len(tools.Tools) == 0 || late.InitializeResult().Instructions != aboutTools {
 		t.Errorf("a client that comes after the pause: %+v %v %q", tools, err, late.InitializeResult().Instructions)
 	}
 	// Nobody can say whether there is a pause.
