@@ -220,5 +220,6 @@ func (s *Server) ClaimsOf(p Person, clientID, nonce string) map[string]any {
 		"name":               p.Name,
 		"preferred_username": strings.ToLower(p.Email),
 		"amr":                []string{"pwd", "mfa"},
+		"acct":               0, // no guest
 	}
 }

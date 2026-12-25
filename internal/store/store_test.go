@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,7 +22,7 @@ import (
 func testPool(t *testing.T) *pgxpool.Pool { return dbtest.Pool(t) }
 
 func ident(tenant, subject string) store.Identity {
-	return store.Identity{IdP: "entra", IdPTenantID: tenant, Subject: subject, Email: subject + "@" + tenant, Name: subject, TenantName: tenant}
+	return store.Identity{IdP: "entra", IdPTenantID: tenant, Subject: subject, Email: subject + "@" + tenant, Name: subject, TenantName: tenant, Guest: store.GuestNo}
 }
 
 func TestFirstUserIsAdmin(t *testing.T) {
@@ -59,6 +60,9 @@ func TestWhoBecomesTheFirstAdmin(t *testing.T) {
 		id := ident(org, name)
 		id.Guest = guest
 		u, err := s.UpsertUser(t.Context(), id)
+		if errors.Is(err, store.ErrMaybeGuest) {
+			return "refused"
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -87,14 +91,28 @@ func TestWhoBecomesTheFirstAdmin(t *testing.T) {
 		{"guests", "gus", store.GuestNo, "viewer"},
 		{"becomes a member", "gus", store.GuestYes, "viewer, no admin"},
 		{"becomes a member", "gus", store.GuestNo, "admin"},
-		{"unknown", "gus", "", "admin"},
-		{"unknown", "mia", store.GuestNo, "viewer"},
+		{"unknown", "gus", "", "refused"},
+		{"unknown", "gus", "", "refused"},
+		{"unknown", "mia", store.GuestNo, "admin"},
+		{"unknown", "gus", "", "viewer"},
+		{"unknown", "mia", "", "admin"},
+		{"guest, then unknown", "gus", store.GuestYes, "viewer, no admin"},
+		{"guest, then unknown", "gus", "", "refused"},
+		{"guest, then unknown", "gus", store.GuestNo, "admin"},
 		{"admin is gone", "ann", store.GuestNo, "admin"},
 		{"made by hand", "gus", store.GuestYes, "viewer, no admin"},
 	} {
 		if got := signIn(c.org, c.name, c.guest); got != c.want {
 			t.Errorf("%s: %s, guest %q, is %s, want %s", c.org, c.name, c.guest, got, c.want)
 		}
+	}
+	unknown := ident("only refused", "gus")
+	unknown.Guest = ""
+	if _, err := s.UpsertUser(t.Context(), unknown); !errors.Is(err, store.ErrMaybeGuest) {
+		t.Errorf("nobody knows whether the first person is a guest: %v", err)
+	}
+	if all, err := s.Tenants(t.Context()); err != nil || slices.ContainsFunc(all, func(o store.Tenant) bool { return o.Name == "only refused" }) {
+		t.Errorf("a refused sign-in leaves an organization: %+v %v", all, err)
 	}
 	inDatabase("admin is gone", `UPDATE users SET role = 'viewer'`)
 	if got := signIn("admin is gone", "bob", store.GuestNo); got != "viewer" {
@@ -114,7 +132,13 @@ func TestWhoBecomesTheFirstAdmin(t *testing.T) {
 		for n, guest := range guests {
 			id := ident(fmt.Sprint("name ", i), strconv.Itoa(n%3))
 			id.TenantName, id.Guest = strconv.Itoa(n)+".example", guest
-			if want == store.NoName && guest != store.GuestYes {
+			if want == store.NoName && guest == "" { // it would be the first admin
+				if _, err := s.UpsertUser(t.Context(), id); !errors.Is(err, store.ErrMaybeGuest) {
+					t.Errorf("guests %q: sign-in %d is not refused: %v", guests, n, err)
+				}
+				continue
+			}
+			if want == store.NoName && guest == store.GuestNo {
 				want = id.TenantName
 			}
 			if u, err := s.UpsertUser(t.Context(), id); err != nil || u.TenantName != want {

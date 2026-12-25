@@ -1,11 +1,14 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/besfort-ai/besfort/internal/audit"
 	"github.com/besfort-ai/besfort/internal/store"
@@ -130,6 +133,65 @@ func TestUsersPage(t *testing.T) {
 	}
 }
 
+// says is a sign-in with Microsoft that says this about a guest.
+type says struct {
+	refusingProvider
+	guest *string
+}
+
+func (s says) Exchange(context.Context, string, string, string) (store.Identity, error) {
+	return store.Identity{IdP: "entra", IdPTenantID: "new", Subject: "pat", Email: "pat@new.example", Name: "Pat", TenantName: "new.example", Guest: *s.guest}, nil
+}
+
+// Without the claim "acct" nobody becomes the first admin. With it, the next sign-in simply works.
+func TestFirstAdminNeedsTheAccountType(t *testing.T) {
+	p := newPortal(t)
+	guest := ""
+	p.srv.providers["microsoft"] = says{guest: &guest}
+	p.srv.cfg.EntraClientID, p.srv.cfg.AllowedTenantIDs = "client", []string{"new"}
+	c := client(t, false)
+	signIn := func() (*http.Response, string) {
+		t.Helper()
+		r, err := c.Post(p.url+"/signin/microsoft", "application/x-www-form-urlencoded", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		to, _ := url.Parse(r.Header.Get("Location"))
+		if r, err = c.Get(p.url + "/auth/callback/microsoft?" + url.Values{"state": {to.Query().Get("state")}, "code": {"c"}}.Encode()); err != nil {
+			t.Fatal(err)
+		}
+		return r, body(t, r)
+	}
+	home := func() string {
+		t.Helper()
+		r, err := c.Get(p.url + "/")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return body(t, r)
+	}
+	r, page := signIn()
+	if r.StatusCode != http.StatusForbidden || !strings.Contains(page, "Nobody can become the admin yet") || !strings.Contains(page, "&#34;acct&#34; claim") || !strings.Contains(page, "docs/setup.md#1-register-the-app-in-microsoft-entra") {
+		t.Errorf("without the claim: %d %s", r.StatusCode, page)
+	}
+	for _, cookie := range r.Cookies() {
+		if cookie.Name == p.srv.sessionCookie() && cookie.Value != "" {
+			t.Error("a refused sign-in gives a session")
+		}
+	}
+	if page := home(); strings.Contains(page, "You are") {
+		t.Errorf("signed in although it was refused: %s", page)
+	}
+	guest = store.GuestNo
+	if r, page := signIn(); r.StatusCode != http.StatusSeeOther || !strings.Contains(home(), "You are Admin") {
+		t.Errorf("with the claim: %d %s", r.StatusCode, page)
+	}
+	guest = "" // it is gone again, and there is an admin now
+	if r, page := signIn(); r.StatusCode != http.StatusSeeOther || !strings.Contains(home(), "You are Admin") {
+		t.Errorf("the admin without the claim: %d %s", r.StatusCode, page)
+	}
+}
+
 // The first person of a directory becomes the admin, but not a guest. The pages say what is missing.
 func TestFirstAdminAndGuests(t *testing.T) {
 	p := newPortal(t)
@@ -160,7 +222,14 @@ func TestFirstAdminAndGuests(t *testing.T) {
 	if _, page := p.get(t, &mia, "/users"); strings.Count(page, ">Guest<") != 1 || strings.Contains(page, note) || !strings.Contains(page, "signed in at customer.example.") {
 		t.Errorf("the users: %s", page)
 	}
-	ann := signIn("silent", "Ann", "silent.example", "")
+	// Before, somebody could become the first admin although Microsoft didn't say whether that is a guest.
+	ann := signIn("silent", "Ann", "silent.example", store.GuestNo)
+	if err := p.own.InTenant(t.Context(), ann.TenantID, func(tx pgx.Tx) error {
+		_, err := tx.Exec(t.Context(), `UPDATE users SET guest = ''`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if _, page := p.get(t, &ann, "/users"); !strings.Contains(page, note) || !strings.Contains(page, "Is Ann the right admin?") || strings.Contains(page, ">Guest<") {
 		t.Errorf("without the claim: %s", page)
 	}

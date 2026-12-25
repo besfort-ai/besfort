@@ -246,6 +246,12 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, err := s.store.UpsertUser(r.Context(), id)
+	if errors.Is(err, store.ErrMaybeGuest) {
+		s.log.WarnContext(r.Context(), "sign-in refused", "provider", p.ID(), "err", err)
+		s.problemWay(w, r, http.StatusForbidden, "Nobody can become the admin yet", "Microsoft did not say whether you are a guest in this directory, and a guest must not become the first admin of Besfort. Nothing was stored. Whoever runs the server has to add the \"acct\" claim to the app registration of Besfort. Then sign in again.",
+			views.Way{URL: "https://github.com/besfort-ai/besfort/blob/main/docs/setup.md#1-register-the-app-in-microsoft-entra", Text: "See how, in point 4"})
+		return
+	}
 	if errors.Is(err, store.ErrRemoved) {
 		s.log.WarnContext(r.Context(), "sign-in refused: this person was removed", "provider", p.ID())
 		s.problemWay(w, r, http.StatusForbidden, "You have no access", "An admin of your organization removed your access to Besfort. Ask them to let you in again.", views.Way{URL: "/signin", Text: "Sign in with another account"})

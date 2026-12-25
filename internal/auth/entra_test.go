@@ -89,8 +89,8 @@ func TestEntraExchange(t *testing.T) {
 			want string
 		}{{0, store.GuestNo}, {"0", store.GuestNo}, {1, store.GuestYes}, {"1", store.GuestYes}, {2, store.GuestYes}, {"", store.GuestYes}, {nil, store.GuestYes}, {false, store.GuestYes}, {"not sent", ""}} {
 			f.Claims = goodClaims(f, homeTID, "n1")
-			if c.acct != "not sent" {
-				f.Claims["acct"] = c.acct
+			if f.Claims["acct"] = c.acct; c.acct == "not sent" {
+				delete(f.Claims, "acct")
 			}
 			if id, err := e.Exchange(ctx, "code", "ver", "n1"); err != nil || id.Guest != c.want {
 				t.Errorf("acct %#v: guest %q, want %q: %v", c.acct, id.Guest, c.want, err)

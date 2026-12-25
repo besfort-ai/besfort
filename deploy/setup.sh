@@ -7,7 +7,7 @@ set -f # a star in an answer is only a star
 cd "$(dirname "$0")"
 
 options=("$@")
-address_is_right=no behind=no inside=no nightly=no ready_made=no
+address_is_right=no behind=no inside=no nightly=no ready_made=no new=no
 for option in "$@"; do
   case $option in
     --address-is-right) address_is_right=yes ;;
@@ -263,6 +263,7 @@ BESFORT_DB_APP_PASSWORD='$(password)'
 BESFORT_DB_ADMIN_PASSWORD='$(password)'
 SETTINGS
   mv .env.new .env
+  new=yes
   echo "Wrote $PWD/.env. Only you can read it. Keep a copy in a safe place."
 fi
 
@@ -396,4 +397,7 @@ else
   done
 fi
 stop_on_problems "Correct this and run ./setup.sh again. Your settings are kept."
+if [ "$new" = yes ]; then
+  echo "Does the app registration ask for the claims amr and acct (step 1 of the guide, point 4)? Without amr nobody can sign in. Without acct nobody can become the first admin."
+fi
 echo "Everything is ready. Start Besfort with: docker compose up -d --build"
