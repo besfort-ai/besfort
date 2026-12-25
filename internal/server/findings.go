@@ -27,6 +27,7 @@ type Findings interface {
 	Without(ctx context.Context, tenantID string, known []string, most int) ([]findings.Kept, error)
 	Accept(ctx context.Context, by store.User, a findings.Accepted) error
 	TakeBack(ctx context.Context, by store.User, id string) error
+	TakeBackAll(ctx context.Context, by store.User, device string) error
 }
 
 // WithFindings lets admins accept findings. Call it before Handler.
@@ -167,7 +168,7 @@ func (s *Server) findingAccept(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, http.StatusOK, views.FindingAccepted(form.Number, form.Device))
 		return
 	case err == nil:
-		http.Redirect(w, r, "/devices/findings?device="+url.QueryEscape(form.Device), http.StatusSeeOther)
+		http.Redirect(w, r, acceptedPage(form.Device), http.StatusSeeOther)
 		return
 	case errors.Is(err, findings.ErrInvalid):
 		form.Wrong = "Nothing was accepted. Write a reason of up to 250 characters, and choose today or a later day."
@@ -209,15 +210,20 @@ func (s *Server) findingsPage(w http.ResponseWriter, r *http.Request) {
 		shown = append(shown, views.Accepted{ID: a.ID, Check: a.Check, About: a.About, More: a.More, Reason: a.Reason, By: a.By, At: a.At.UTC(), Until: a.Until, Over: findings.Over(a.Until, time.Now())})
 	}
 	kind := "" // of a device that the relay still has and can review
-	devices, told, connected := s.relays.Devices(u.TenantID)
-	i := slices.IndexFunc(devices, func(d link.Device) bool { return d.Name == device })
-	if i >= 0 && reviewTool[devices[i].Type] != "" {
+	devices, _, _ := s.relays.Devices(u.TenantID)
+	if i := slices.IndexFunc(devices, func(d link.Device) bool { return d.Name == device }); i >= 0 && reviewTool[devices[i].Type] != "" {
 		kind = devices[i].Type
 	}
-	gone := i < 0 && connected && !told.IsZero()
+	gone := s.deviceGone(u.TenantID, device)
 	if p, ok := s.userPage(w, r, u, "Accepted findings of "+device, "devices"); ok {
 		s.render(w, r, http.StatusOK, views.AcceptedFindings(p, viewUser(*u), device, kind, gone, u.Role == store.Admin, shown))
 	}
+}
+
+// deviceGone says whether the relay is connected and has no device with this name.
+func (s *Server) deviceGone(tenantID, device string) bool {
+	devices, told, connected := s.relays.Devices(tenantID)
+	return connected && !told.IsZero() && !slices.ContainsFunc(devices, func(d link.Device) bool { return d.Name == device })
 }
 
 // goneDevices returns the devices that the relay no longer has, but that still have accepted findings.
@@ -246,13 +252,34 @@ func (s *Server) findingOpen(w http.ResponseWriter, r *http.Request) {
 	if u == nil {
 		return
 	}
-	switch err := s.findings.TakeBack(r.Context(), *u, r.PathValue("id")); {
+	s.takenBack(w, r, s.findings.TakeBack(r.Context(), *u, r.PathValue("id")))
+}
+
+// findingsOpen takes back everything of a device that is gone. While the relay has it, or nobody knows, each one is
+// still needed.
+func (s *Server) findingsOpen(w http.ResponseWriter, r *http.Request) {
+	u := s.admin(w, r, askForFindings)
+	if u == nil {
+		return
+	}
+	device := r.PostFormValue("device")
+	if !s.deviceGone(u.TenantID, device) {
+		s.problemWay(w, r, http.StatusConflict, "Nothing was taken back", "This works only while the relay is connected and has no device with this name. You can still take back one after the other.", views.Way{URL: acceptedPage(device), Text: "See the accepted findings"})
+		return
+	}
+	s.takenBack(w, r, s.findings.TakeBackAll(r.Context(), *u, device))
+}
+
+func acceptedPage(device string) string { return "/devices/findings?device=" + url.QueryEscape(device) }
+
+func (s *Server) takenBack(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
 	case errors.Is(err, findings.ErrNotAdmin):
 		s.problem(w, r, http.StatusForbidden, "Only an admin can do this", askForFindings)
 	case err != nil && !errors.Is(err, findings.ErrNotFound): // somebody else took it back a moment ago
 		s.findingsFailed(w, r, err)
 	default:
-		http.Redirect(w, r, "/devices/findings?device="+url.QueryEscape(r.PostFormValue("device")), http.StatusSeeOther)
+		http.Redirect(w, r, acceptedPage(r.PostFormValue("device")), http.StatusSeeOther)
 	}
 }
 

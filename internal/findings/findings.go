@@ -281,6 +281,20 @@ func (f *Findings) TakeBack(ctx context.Context, by store.User, id string) error
 	})
 }
 
+// TakeBackAll removes all accepted findings of a device in one step, and records it once with their number.
+func (f *Findings) TakeBackAll(ctx context.Context, by store.User, device string) error {
+	return f.change(ctx, by, func(tx pgx.Tx) (*audit.Change, error) {
+		done, err := tx.Exec(ctx, `DELETE FROM accepted_findings WHERE device = $1`, device)
+		if err == nil && done.RowsAffected() == 0 {
+			err = ErrNotFound
+		}
+		if err != nil {
+			return nil, err
+		}
+		return &audit.Change{What: audit.FindingOpen, Target: "all accepted findings of " + device + ": " + strconv.FormatInt(done.RowsAffected(), 10)}, nil
+	})
+}
+
 // change runs do when by is an admin at this moment, one change of an organization at a time.
 func (f *Findings) change(ctx context.Context, by store.User, do func(tx pgx.Tx) (*audit.Change, error)) error {
 	return f.store.InTenant(ctx, by.TenantID, func(tx pgx.Tx) error {

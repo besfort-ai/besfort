@@ -15,6 +15,7 @@ import (
 
 	"github.com/besfort-ai/relay/pkg/link"
 
+	"github.com/besfort-ai/besfort/internal/audit"
 	"github.com/besfort-ai/besfort/internal/findings"
 	"github.com/besfort-ai/besfort/internal/store"
 )
@@ -333,6 +334,44 @@ func TestAcceptAFinding(t *testing.T) {
 	if _, page := p.get(t, &p.alice, "/devices"); strings.Count(page, ": 1 accepted finding<") != 20 || !strings.Contains(page, "There are more.") {
 		t.Errorf("many of them: %s", page)
 	}
+
+	// All of a device that is gone, in one step.
+	p.past(t, p.alice, `INSERT INTO accepted_findings (tenant_id, device, check_id, severity, objects, reason, user_name)
+		SELECT DISTINCT tenant_id, d, 'check ' || n, 'high', '{"rule 1": "x"}'::jsonb, 'x', 'x' FROM accepted_findings, generate_series(1, 3) n, unnest(ARRAY['fw', 'away & <gone>']) d`)
+	const all, takeAll = "Yes, take back all 3", "/devices/findings/open"
+	left := func(device string) int {
+		_, page := p.get(t, &p.alice, "/devices/findings?device="+url.QueryEscape(device))
+		return strings.Count(page, "Reason:</strong>")
+	}
+	gone := url.Values{"device": {"away & <gone>"}}
+	for _, x := range []struct {
+		who    *store.User
+		device string
+		want   bool
+	}{{&p.alice, "away & <gone>", true}, {&bob, "away & <gone>", false}, {&p.alice, "fw", false}, {&p.alice, "old 10", false}} {
+		if _, page := p.get(t, x.who, "/devices/findings?device="+url.QueryEscape(x.device)); strings.Contains(page, "Take all back") != x.want || strings.Contains(page, all) != x.want {
+			t.Errorf("%s sees at %s: %.4000s", x.who.DisplayName, x.device, page)
+		}
+	}
+	if status, _ := send(bob, takeAll, gone, false); status != http.StatusForbidden || left("away & <gone>") != 3 {
+		t.Errorf("a viewer takes all back: %d", status)
+	}
+	if status, page := send(p.alice, takeAll, url.Values{"device": {"fw"}}, false); status != http.StatusConflict || !strings.Contains(page, `href="/devices/findings?device=fw"`) || left("fw") != 3 {
+		t.Errorf("all of a device that the relay has: %d %s", status, page)
+	}
+	for range 2 { // the second time they are gone already, and that is fine
+		if status, _ := send(p.alice, takeAll, gone, false); status != http.StatusSeeOther || left("away & <gone>") != 0 || left("old 10") != 1 || left("fw") != 3 {
+			t.Errorf("taking all back: %d", status)
+		}
+	}
+	records, _, err := p.trail.List(t.Context(), p.alice.TenantID, audit.Filter{})
+	if err != nil || records[0].Target != "all accepted findings of away & <gone>: 3" || strings.HasPrefix(records[1].Target, "all ") {
+		t.Fatalf("%v, %+v", err, records)
+	}
+	if _, page := p.get(t, &p.alice, fmt.Sprintf("/audit/%d", records[0].Seq)); !strings.Contains(page, "Finding open again") || !strings.Contains(page, "all accepted findings of away &amp; &lt;gone&gt;: 3") {
+		t.Errorf("the record: %.6000s", page)
+	}
+	p.past(t, p.alice, `DELETE FROM accepted_findings WHERE device = 'fw'`)
 	p.past(t, p.alice, `ALTER TABLE accepted_findings RENAME TO away`)
 	if status, page := p.get(t, &p.alice, "/devices"); status != 200 || strings.Contains(page, without) || !strings.Contains(page, "Review this firewall") {
 		t.Errorf("the devices without the accepted findings: %d %s", status, page)
@@ -353,5 +392,8 @@ func TestAcceptAFinding(t *testing.T) {
 	}
 	if _, page := p.get(t, &p.alice, "/devices/findings?device=old+10"); !strings.Contains(page, "any-any") || strings.Contains(page, "any more") {
 		t.Errorf("the list while the relay is away: %.3000s", page)
+	}
+	if status, _ := send(p.alice, takeAll, url.Values{"device": {"old 10"}}, false); status != http.StatusConflict || left("old 10") != 1 {
+		t.Errorf("all of a device while the relay is away: %d", status)
 	}
 }

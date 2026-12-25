@@ -168,6 +168,7 @@ func (s *Server) routes() *http.ServeMux {
 			mux.HandleFunc("GET /devices/findings", limited(s.pageLimit, s.findingsPage))
 			mux.HandleFunc("POST "+acceptPath, limited(s.pageLimit, s.findingAccept))
 			mux.HandleFunc("POST /devices/findings/{id}/open", limited(s.pageLimit, s.findingOpen))
+			mux.HandleFunc("POST /devices/findings/open", limited(s.pageLimit, s.findingsOpen))
 		}
 		mux.Handle("GET /devices/review", http.RedirectHandler("/devices", http.StatusSeeOther)) // the result has no address
 	}

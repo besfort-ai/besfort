@@ -288,7 +288,8 @@ An accepted finding comes back when
   relay no longer recognizes them.
 
 When the relay no longer has a device with that name, the page "Devices" lists the old name at the end. An admin accepts
-again under the new name what is still fine, and then takes back the old ones behind the link on that page.
+again under the new name what is still fine, and then takes back the old ones behind the link on that page, one by one or
+with "Take all back" in one step.
 
 Besfort stores the check and how serious it was, the reason, the last day and the admin's name. It also stores what the
 finding is about, such as "policy 7" or the name of an interface. It does not store the finding or the rule. For each of
