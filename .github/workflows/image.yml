@@ -88,11 +88,11 @@ jobs:
             echo "There is an image of this commit already. Build one from a newer commit." >&2
             exit 1
           fi
+          # From the file straight into the registry. "docker push" would point to layers that other projects uploaded
+          # before, when an image on this machine has the same ones.
           for kind in amd64 arm64; do
-            docker load --input "$kind.tar"
-            [ "$(docker image inspect --format '{{.Architecture}}' "besfort-image:$kind")" = "$kind" ]
-            docker tag "besfort-image:$kind" "$IMAGE:$GITHUB_SHA-$kind"
-            docker push "$IMAGE:$GITHUB_SHA-$kind"
+            [ "$(skopeo inspect --config --format '{{.Architecture}}' "docker-archive:$kind.tar")" = "$kind" ]
+            skopeo copy "docker-archive:$kind.tar" "docker://$IMAGE:$GITHUB_SHA-$kind"
           done
           docker buildx imagetools create --tag "$IMAGE:$GITHUB_SHA" "$IMAGE:$GITHUB_SHA-amd64" "$IMAGE:$GITHUB_SHA-arm64"
           digest=$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$IMAGE:$GITHUB_SHA")
