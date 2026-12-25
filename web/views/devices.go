@@ -44,6 +44,26 @@ func (v *Devices) Show(all []Device, search string) {
 	}
 }
 
+// versionText is the version for a person. A domain has a functional level instead.
+func (d Device) versionText() string {
+	what, version := "Software version", d.Version
+	if d.Type == "Active Directory" {
+		what, version = "Functional level", strings.TrimPrefix(version, "functional level ")
+	}
+	if version == "" {
+		version = "not known"
+	}
+	return what + " " + version
+}
+
+// reviewLabel is on the button that reviews a device.
+func (d Device) reviewLabel() string {
+	if d.Type == "Active Directory" {
+		return "Review this domain"
+	}
+	return "Review this firewall"
+}
+
 func (d Device) has(text string) bool {
 	return slices.ContainsFunc([]string{d.Name, d.Type, d.Address, d.Version}, func(s string) bool { return strings.Contains(strings.ToLower(s), text) })
 }

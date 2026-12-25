@@ -34,7 +34,7 @@ type Device struct {
 	Note                         string // what to know about its version
 	Reachable                    bool
 	Since                        time.Time // UTC
-	Review                       bool      // the relay can review its rules
+	Review                       bool      // the relay can review it
 }
 
 func (d Device) what() string {
@@ -115,11 +115,7 @@ templ deviceList(v Devices) {
 								}
 								<p class="mt-1 text-sm break-words text-mute">{ d.what() }</p>
 								<p class="mt-1 text-sm break-words text-mute">
-									if d.Version == "" {
-										Software version not known
-									} else {
-										{ "Software version " + d.Version }
-									}
+									{ d.versionText() }
 								</p>
 								if !d.Reachable {
 									<p class="mt-3 max-w-2xl text-sm break-words">
@@ -143,7 +139,7 @@ templ deviceList(v Devices) {
 								}
 								<p class="mt-1 text-sm text-mute">since <time datetime={ d.Since.Format(time.RFC3339) }>{ d.Since.Format("2 January 2006 at 15:04") }</time> UTC</p>
 								if d.Review {
-									@reviewButton("review-"+strconv.Itoa(d.Number), d.Name, 0, "Review this firewall")
+									@reviewButton("review-"+strconv.Itoa(d.Number), d.Name, d.Type, 0, d.reviewLabel())
 								}
 							</div>
 						</li>

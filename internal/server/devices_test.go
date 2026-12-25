@@ -71,11 +71,13 @@ func TestDevicesPage(t *testing.T) {
 	list.Store(&[]link.Device{
 		{Name: "fw <b>one</b>", Type: "FortiGate", Address: "10.0.0.1", Version: "v8.0.1", Reachable: true, Since: since, Note: "v8.0.1 is <i>untested</i>"},
 		{Name: "fw-two", Type: "FortiGate", Address: "10.0.0.2", Since: since, Problem: "the key was <i>refused</i>"},
+		{Name: "office", Type: "Active Directory", Address: "10.0.0.3", Version: "functional level Windows Server 2016", Reachable: true, Since: since},
+		{Name: "branch", Type: "Active Directory", Address: "10.0.0.4", Since: since, Problem: "no answer"},
 	})
 	_, empty := p.get(t, &bob, "/devices")
 	stop = connect()
 	devices("fw &lt;b&gt;one", "FortiGate at 10.0.0.1", "Software version v8.0.1", ">Can be read<", "3 December 2026 at 04:05", "fw-two", ">Can't be read<", "Software version not known",
-		"Why it can't be read:</strong> the key was &lt;i&gt;refused", "Good to know:</strong> v8.0.1 is &lt;i&gt;untested")
+		"Why it can't be read:</strong> the key was &lt;i&gt;refused", "Good to know:</strong> v8.0.1 is &lt;i&gt;untested", "Active Directory at 10.0.0.3", "Functional level Windows Server 2016", "Functional level not known")
 	// What the open page asks for: nothing new keeps it as it is, a change brings the new list.
 	_, page := p.get(t, &bob, "/devices")
 	again := regexp.MustCompile(`/devices\?state=\w{16}`)
@@ -86,7 +88,7 @@ func TestDevicesPage(t *testing.T) {
 		t.Errorf("the open page does not get the new list: %s", part)
 	}
 	// The page about the relay says it too, because "Connected" alone looks as if all were well.
-	shows("/relay", ">Connected<", "It can&#39;t read 1 of its 2 devices.", `<a id="to-devices" href="/devices" class="underline underline-offset-4">See the devices</a>`)
+	shows("/relay", ">Connected<", "It can&#39;t read 2 of its 4 devices.", `<a id="to-devices" href="/devices" class="underline underline-offset-4">See the devices</a>`)
 	if _, page := p.get(t, &p.carol, "/devices"); strings.Contains(page, "fw-two") || !strings.Contains(page, "No relay is connected") {
 		t.Errorf("another organization sees the devices: %s", page)
 	}

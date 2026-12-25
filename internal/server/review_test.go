@@ -62,7 +62,7 @@ func TestReviewDevice(t *testing.T) {
 	var wait atomic.Bool
 	started := make(chan struct{}, 1)
 	r := &link.Relay{Server: p.url, ID: id, Key: key, Version: "v1",
-		Tools: []link.Tool{{Name: "review_firewall", Access: link.ReadOnly, InputSchema: json.RawMessage(schema)}},
+		Tools: []link.Tool{{Name: "review_firewall", Access: link.ReadOnly, InputSchema: json.RawMessage(schema)}, {Name: "review_directory", Access: link.ReadOnly, InputSchema: json.RawMessage(schema)}},
 		Run: func(ctx context.Context, _ link.Call) link.Result {
 			if wait.Load() {
 				time.Sleep(2500 * time.Millisecond)
@@ -75,14 +75,15 @@ func TestReviewDevice(t *testing.T) {
 			return link.Result{}
 		},
 		Devices: func(context.Context) []link.Device {
-			return []link.Device{{Name: "fw1", Type: "FortiGate", Reachable: true, Since: time.Now()}, {Name: "sw1", Type: "Switch", Reachable: true, Since: time.Now()}, {Name: "off", Type: "FortiGate", Since: time.Now()}}
+			return []link.Device{{Name: "fw1", Type: "FortiGate", Reachable: true, Since: time.Now()}, {Name: "sw1", Type: "Switch", Reachable: true, Since: time.Now()}, {Name: "off", Type: "FortiGate", Since: time.Now()},
+				{Name: "ad1", Type: "Active Directory", Reachable: true, Since: time.Now()}}
 		}}
 	ctx, stop := context.WithCancel(t.Context())
 	go func() { _ = r.Connect(ctx) }()
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
 		if _, page := p.get(t, &bob, "/devices"); strings.Contains(page, "sw1") {
-			if strings.Count(page, "Review this firewall") != 1 {
-				t.Errorf("only the firewall that can be read has the button: %s", page)
+			if strings.Count(page, "Review this firewall") != 1 || strings.Count(page, "Review this domain") != 1 || strings.Count(page, `action="/devices/review"`) != 2 {
+				t.Errorf("only the firewall and the domain that can be read have the button: %s", page)
 			}
 			break
 		} else if time.Now().After(end) {
@@ -122,6 +123,14 @@ func TestReviewDevice(t *testing.T) {
 		t.Errorf("record %+v", rec)
 	}
 
+	says(`{"policies_reviewed":1,"counts":{"low":1},"total":1,"notes":["n"],"findings":[{"severity":"low","title":"t"}]}`)
+	if page := shows("device=fw1&type=Active+Directory", 200, `name="type" value="FortiGate"`); strings.Contains(page, ">Check ") {
+		t.Errorf("a finding without a number: %s", page)
+	}
+	if rec := p.lastRecord(t, bob); rec.Tool != "review_firewall" { // the relay says what it is, not the page
+		t.Errorf("record %+v", rec)
+	}
+
 	// Nothing found is not the same as all is fine.
 	says(`{"policies_reviewed":3,"counts":{},"total":0,"notes":["Hit counters could not be read"],"findings":[]}`)
 	shows("device=fw1", 200, "Hit counters could not be read", "No findings in what was checked", "does not mean that everything is fine")
@@ -142,6 +151,19 @@ func TestReviewDevice(t *testing.T) {
 	shows("device=fw1", 200, "No findings in what was checked")
 	says(`{"counts":{},"total":0,"notes":["n"],"findings":[]}`)
 	shows("device=fw1", 200, "It is not known what was reviewed", "The relay does not say what it looked at, so")
+
+	// A domain has a tool of its own. This is an answer in the form of the relay.
+	says(`{"device":"ad1","domain":"example.com","generated_at":"2026-12-25T01:00:00Z","users_reviewed":308,"users_enabled":285,"computers_reviewed":26,"counts":{"high":1,"low":1},"counts_by_id":{"AD-010":1,"AD-021":1},"total":2,"offset":0,
+		"not_checked":[{"id":"AD-020","title":"Groups contain each other","reason":"The relay's account can't see which groups are in others."}],"notes":["Disabled accounts count only for AD-010."],
+		"checks":[{"id":"AD-010","title":"A disabled account is still in an admin group","reason":"r1","fix":"Take it out of the group."},{"id":"AD-021","title":"Everybody is in an admin group","reason":"r2","fix":"f2"}],
+		"findings":[{"id":"AD-010","severity":"low","object":"user jdoe","title":"The disabled account jdoe is still in an admin group","detail":"It is in Domain Admins."},{"id":"AD-021","severity":"high","object":"o","title":"Everyone has the rights of an administrator","detail":"d"}]}`)
+	page = shows("device=ad1", 200, "Review of ad1", "example.com, 26 computers, 308 users.", "AD-020 Groups contain each other: The relay&#39;s account", "Check AD-010", "1 high, 0 medium, 1 low", "The disabled account jdoe is still in an admin group", "Take it out of the group.")
+	if strings.Index(page, "Everyone has the rights") > strings.Index(page, "The disabled account") {
+		t.Error("the most severe finding comes first")
+	}
+	if rec := p.lastRecord(t, bob); rec.Tool != "review_directory" || rec.Device != "ad1" {
+		t.Errorf("record %+v", rec)
+	}
 
 	// A large rule set comes in parts.
 	many := strings.Repeat(`,{"severity":"low","title":"t"}`, 100)[1:]
@@ -177,7 +199,7 @@ func TestReviewDevice(t *testing.T) {
 	shows("device=sw1", 404)
 	shows("device=other", 404)
 	shows("", 404)
-	if status, page := p.review(t, t.Context(), p.carol, "device=fw1"); status != 200 || !strings.Contains(page, "No relay is connected") {
+	if status, page := p.review(t, t.Context(), p.carol, "device=fw1&type=FortiGate"); status != 200 || !strings.Contains(page, "No relay is connected") {
 		t.Errorf("another organization: %d %s", status, page)
 	}
 	if n := p.lastRecord(t, bob).Seq; n != before {
@@ -215,9 +237,19 @@ func TestReviewDevice(t *testing.T) {
 	for hub.Open(p.alice.TenantID) != nil {
 		time.Sleep(20 * time.Millisecond)
 	}
-	if status, page := p.review(t, t.Context(), p.alice, url.Values{"device": {"fw1"}}.Encode()); status != 200 || !strings.Contains(page, "is not connected") {
-		t.Errorf("a stopped relay: %d %s", status, page)
+	for kind, tool := range reviewTool {
+		if status, page := p.review(t, t.Context(), p.alice, url.Values{"device": {"one"}, "type": {kind}}.Encode()); status != 200 || !strings.Contains(page, "is not connected") {
+			t.Errorf("a stopped relay: %d %s", status, page)
+		}
+		if rec := p.lastRecord(t, p.alice); rec.Tool != tool || rec.Decision != audit.Denied {
+			t.Errorf("a %s without a relay: record %+v", kind, rec)
+		}
 	}
+	before = p.lastRecord(t, p.alice).Seq
+	if status, _ := p.review(t, t.Context(), p.alice, "device=one&type=list_devices"); status != http.StatusNotFound || p.lastRecord(t, p.alice).Seq != before {
+		t.Errorf("a kind that no tool can review: %d", status)
+	}
+
 }
 
 // A relay can send as many findings and checks as fit into an answer. Reading them must not keep the server busy.

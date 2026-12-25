@@ -14,6 +14,7 @@ const FindingsOnPage = 100
 // Review is the result of the review of a device, or why there is none.
 type Review struct {
 	Device  string
+	Type    string // of the device
 	At      time.Time // UTC
 	Problem string
 
@@ -59,9 +60,12 @@ func (p Part) String() string {
 
 // Gap is a check that could not be done, or not completely.
 type Gap struct {
+	ID     string `json:"id"` // of the check
 	Title  string `json:"title"`
 	Reason string `json:"reason"`
 }
+
+func (g Gap) about() string { return strings.TrimSpace(g.ID + " " + g.Title) }
 
 // Finding is one thing the review found.
 type Finding struct {
@@ -186,7 +190,7 @@ templ ReviewPage(p Page, u User, v Review) {
 			<section class="mt-6 rounded-2xl border border-red bg-white p-6">
 				<h2 class="font-display text-lg font-semibold">There is no result</h2>
 				<p class="mt-2 text-sm break-words">{ v.Problem }</p>
-				@reviewButton("", v.Device, v.From, "Try again")
+				@reviewButton("", v.Device, v.Type, v.From, "Try again")
 			</section>
 		} else {
 			<p class="mt-2 max-w-2xl text-sm break-words text-mute">
@@ -209,7 +213,7 @@ templ ReviewPage(p Page, u User, v Review) {
 					<h3 class="mt-5 font-medium">Not checked, or not completely</h3>
 					<ul class="mt-2 list-disc space-y-2 pl-5 text-sm">
 						for _, g := range v.NotChecked {
-							<li class="break-words">{ g.Title }: { g.Reason }</li>
+							<li class="break-words">{ g.about() }: { g.Reason }</li>
 						}
 					</ul>
 				}
@@ -234,6 +238,9 @@ templ ReviewPage(p Page, u User, v Review) {
 								<li class="p-5">
 									<h4 class="font-medium break-words">{ f.Title }</h4>
 									<p class="mt-1 text-sm break-words text-mute">{ f.Detail }</p>
+									if f.ID != "" {
+										<p class="mt-1 text-sm break-words text-mute">Check { f.ID }</p>
+									}
 									if f.Why != "" {
 										<p class="mt-2 text-sm break-words"><strong class="font-semibold">Why it matters:</strong> { f.Why }</p>
 									}
@@ -248,13 +255,13 @@ templ ReviewPage(p Page, u User, v Review) {
 			}
 			<div class="mt-6 flex flex-wrap gap-x-3">
 				if v.From > 0 {
-					@reviewButton("", v.Device, v.previous(), v.previousLabel())
+					@reviewButton("", v.Device, v.Type, v.previous(), v.previousLabel())
 				}
 				if len(v.Findings) > 0 && v.next() < v.Total {
-					@reviewButton("", v.Device, v.next(), v.nextLabel())
+					@reviewButton("", v.Device, v.Type, v.next(), v.nextLabel())
 				}
 				if v.From == 0 {
-					@reviewButton("", v.Device, 0, "Review again")
+					@reviewButton("", v.Device, v.Type, 0, "Review again")
 				}
 			</div>
 		}
@@ -270,9 +277,10 @@ templ noFindings(title, text string) {
 
 // reviewButton starts a review. It can take a minute, so the button says that it runs. One in a list of
 // devices has an id, and says for which device it is to people who only hear the page.
-templ reviewButton(id, device string, from int, label string) {
+templ reviewButton(id, device, kind string, from int, label string) {
 	<form method="post" action="/devices/review" class="mt-4" data-busy="Reviewing, up to a minute">
 		<input type="hidden" name="device" value={ device }/>
+		<input type="hidden" name="type" value={ kind }/>
 		if from > 0 {
 			<input type="hidden" name="from" value={ strconv.Itoa(from) }/>
 		}

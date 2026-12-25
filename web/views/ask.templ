@@ -13,11 +13,11 @@ type Ask struct {
 	Tools     []string // the titles of what the relay offers
 }
 
-// AskKind is one kind of device, or a directory.
+// AskKind is one kind of device.
 type AskKind struct {
 	Title     string
 	Devices   []string
-	Silent    bool // it has devices, and none of them answers now
+	Silent    bool // none of its devices answers now
 	Questions []string
 }
 
@@ -48,15 +48,10 @@ templ AskPage(p Page, u User, v Ask) {
 		} else if len(v.Kinds) == 0 {
 			@askNothing("No devices yet", "The relay is connected, but no device is set up on it. Whoever runs the relay's computer adds one there, and examples for it show up here.", "/devices", "See how to add one")
 		} else {
-			if !v.Told {
-				<p class="mt-6 rounded-2xl border border-line bg-white p-4 text-sm">The relay still checks its devices. Examples for them show up here in a few seconds. <a href="/questions" class="underline underline-offset-4">Look again</a></p>
-			}
 			for i, k := range v.Kinds {
 				<section class="mt-6 rounded-2xl border border-line bg-white p-6">
 					<h2 class="font-display text-lg font-semibold break-words">{ k.Title }</h2>
-					if len(k.Devices) > 0 {
-						<p class="mt-1 text-sm break-words text-mute">{ k.names() }</p>
-					}
+					<p class="mt-1 text-sm break-words text-mute">{ k.names() }</p>
 					if k.Silent {
 						<p class="mt-2 text-sm">{ k.silence() } <a href="/devices" class="underline underline-offset-4">See why</a></p>
 					}
