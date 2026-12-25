@@ -280,6 +280,24 @@ again until an admin lets them. The last admin cannot be removed or made a viewe
 **When somebody leaves,** block them in Microsoft and remove them on the page "Users" too. Blocking them in Microsoft
 alone doesn't stop the AI clients that they connected, for up to 30 days.
 
+### What changed since the review before
+
+Leave the page of a review open, change something on the device, and click "Review again" there. The new page says which
+findings are new, which are gone, and which are different from before.
+
+Besfort stores no review for this. The page in your browser takes along the title, the severity and the check of each
+finding, and what it is about, such as "policy 3 (guest)". When you close it, there is nothing to compare with any more.
+
+**When the page can't tell, it says so:**
+
+- A check could not be done in one of the two reviews, or not completely.
+- There are more than 100 findings. A page shows no more.
+
+For an OPNsense, "Review again" shows the new review without a comparison. The number of a rule there is only its place
+in the list, so it changes with every rule before it.
+
+A rule with a new name counts as gone and new. After an update of the relay, findings of new checks count as new too.
+
 ### Accept a finding
 
 A review shows what looks risky. Some of it is meant that way, like a rule for a guest network. On the page of the
