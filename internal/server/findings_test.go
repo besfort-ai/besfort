@@ -359,6 +359,17 @@ func TestAcceptAFinding(t *testing.T) {
 	if status, page := send(p.alice, takeAll, url.Values{"device": {"fw"}}, false); status != http.StatusConflict || !strings.Contains(page, `href="/devices/findings?device=fw"`) || left("fw") != 3 {
 		t.Errorf("all of a device that the relay has: %d %s", status, page)
 	}
+	for _, name := range []string{"", "a\x00b", "\xff"} { // the database refuses such a text
+		if status, page := send(p.alice, takeAll, url.Values{"device": {name}}, false); status != http.StatusSeeOther {
+			t.Errorf("all of %q: %d %s", name, status, page)
+		}
+	}
+	// The way to the device is there only when it has a page.
+	for name, want := range map[string]bool{"fw": true, "away & <gone>": false} {
+		if _, page := p.get(t, &bob, "/devices/findings?device="+url.QueryEscape(name)); strings.Contains(page, `href="/devices/device?name=`) != want || want && !strings.Contains(page, `href="/devices/device?name=fw"`) {
+			t.Errorf("the way to the device from %s: %.4000s", name, page)
+		}
+	}
 	for range 2 { // the second time they are gone already, and that is fine
 		if status, _ := send(p.alice, takeAll, gone, false); status != http.StatusSeeOther || left("away & <gone>") != 0 || left("old 10") != 1 || left("fw") != 3 {
 			t.Errorf("taking all back: %d", status)
@@ -392,6 +403,9 @@ func TestAcceptAFinding(t *testing.T) {
 	}
 	if _, page := p.get(t, &p.alice, "/devices/findings?device=old+10"); !strings.Contains(page, "any-any") || strings.Contains(page, "any more") {
 		t.Errorf("the list while the relay is away: %.3000s", page)
+	}
+	if _, page := p.get(t, &p.alice, "/devices/findings?device=fw"); strings.Contains(page, `href="/devices/device`) {
+		t.Errorf("a way to a device that may have no page now: %.3000s", page)
 	}
 	if status, _ := send(p.alice, takeAll, url.Values{"device": {"old 10"}}, false); status != http.StatusConflict || left("old 10") != 1 {
 		t.Errorf("all of a device while the relay is away: %d", status)

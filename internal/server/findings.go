@@ -196,7 +196,7 @@ func (s *Server) findingsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	device := r.URL.Query().Get("device")
-	if device == "" || !utf8.ValidString(device) || strings.ContainsRune(device, 0) { // no device is called that
+	if !deviceName(device) {
 		http.Redirect(w, r, "/devices", http.StatusSeeOther)
 		return
 	}
@@ -211,13 +211,19 @@ func (s *Server) findingsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	kind := "" // of a device that the relay still has and can review
 	devices, _, _ := s.relays.Devices(u.TenantID)
-	if i := slices.IndexFunc(devices, func(d link.Device) bool { return d.Name == device }); i >= 0 && reviewTool[devices[i].Type] != "" {
+	i := slices.IndexFunc(devices, func(d link.Device) bool { return d.Name == device })
+	if i >= 0 && reviewTool[devices[i].Type] != "" {
 		kind = devices[i].Type
 	}
 	gone := s.deviceGone(u.TenantID, device)
 	if p, ok := s.userPage(w, r, u, "Accepted findings of "+device, "devices"); ok {
-		s.render(w, r, http.StatusOK, views.AcceptedFindings(p, viewUser(*u), device, kind, gone, u.Role == store.Admin, shown))
+		s.render(w, r, http.StatusOK, views.AcceptedFindings(p, viewUser(*u), device, kind, i >= 0, gone, u.Role == store.Admin, shown))
 	}
+}
+
+// deviceName says whether a device can be called that.
+func deviceName(name string) bool {
+	return name != "" && utf8.ValidString(name) && !strings.ContainsRune(name, 0)
 }
 
 // deviceGone says whether the relay is connected and has no device with this name.
@@ -263,6 +269,10 @@ func (s *Server) findingsOpen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	device := r.PostFormValue("device")
+	if !deviceName(device) {
+		http.Redirect(w, r, "/devices", http.StatusSeeOther)
+		return
+	}
 	if !s.deviceGone(u.TenantID, device) {
 		s.problemWay(w, r, http.StatusConflict, "Nothing was taken back", "This works only while the relay is connected and has no device with this name. You can still take back one after the other.", views.Way{URL: acceptedPage(device), Text: "See the accepted findings"})
 		return
