@@ -67,6 +67,6 @@ HTTPS protects both ways to the server: from the AI client and from the relay.
 
 ## What is your part
 
-Keep the server up to date, and `.env` and the backups safe. Give the relay a
-[read-only key](https://github.com/besfort-ai/relay/blob/main/docs/fortigate-setup.md) to each device: then the
-device refuses changes too, whatever happens to the rest.
+Keep the server up to date, and `.env` and the backups safe. Give the relay a key that
+can only read, where the device has one: then the device refuses changes too, whatever happens to the rest.
+[The guide for each device](https://github.com/besfort-ai/relay/blob/main/docs/devices.md) says what its key can do.
