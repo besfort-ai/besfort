@@ -31,6 +31,14 @@ func (s *Server) stateCookie() string {
 	return "besfort_signin"
 }
 
+// undoneCookie is there from a button that did nothing until the next page of somebody who is signed in.
+func (s *Server) undoneCookie() string {
+	if s.cfg.SecureCookies() {
+		return "__Host-besfort_undone"
+	}
+	return "besfort_undone"
+}
+
 func (s *Server) setCookie(w http.ResponseWriter, name, value string, expires time.Time) {
 	c := &http.Cookie{ //nolint:gosec // Secure is false only on a local http run (config refuses http elsewhere).
 		Name:     name,
@@ -77,10 +85,9 @@ func (s *Server) currentUser(r *http.Request) (*store.User, error) {
 func (s *Server) needUser(w http.ResponseWriter, r *http.Request) *store.User {
 	u, err := s.currentUser(r)
 	signIn, next := "/signin", r.URL.RequestURI()
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		// Nothing is at the address of a button. The page with the button has its first part.
-		first, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
-		next = "/" + first
+	button := r.Method != http.MethodGet && r.Method != http.MethodHead
+	if button {
+		next = pageOf(r)
 	}
 	if next = ownPage(next); next != "/" {
 		signIn += "?" + url.Values{"next": {next}}.Encode()
@@ -92,9 +99,33 @@ func (s *Server) needUser(w http.ResponseWriter, r *http.Request) *store.User {
 		w.Header().Set("HX-Redirect", signIn) // the whole page goes there, not only a part of it
 		w.WriteHeader(http.StatusUnauthorized)
 	case u == nil:
+		if button {
+			s.setCookie(w, s.undoneCookie(), "1", time.Now().Add(store.LoginTTL))
+		}
 		http.Redirect(w, r, signIn, http.StatusSeeOther)
 	}
 	return u
+}
+
+// pageOf returns the page that has the form of this request. Nothing is at the address of a button.
+func pageOf(r *http.Request) string {
+	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
+	switch {
+	case r.URL.Path == "/oauth/authorize":
+		return r.URL.RequestURI() // what the AI client asks for stands in it
+	case len(parts) == 3 && parts[0] == "clients" && parts[2] == "devices":
+		return r.URL.Path
+	}
+	return "/" + parts[0]
+}
+
+// undone says once, on the first page after a sign-in, that a button did nothing because the person was signed out.
+func (s *Server) undone(w http.ResponseWriter, r *http.Request) bool {
+	if _, err := r.Cookie(s.undoneCookie()); err != nil || r.Method != http.MethodGet || r.Header.Get("HX-Request") == "true" {
+		return false
+	}
+	s.setCookie(w, s.undoneCookie(), "", time.Time{})
+	return true
 }
 
 // ownPage returns next if it is a page of this server that can follow the sign-in, and "/" for
@@ -119,7 +150,7 @@ func (s *Server) sessionFailed(w http.ResponseWriter, r *http.Request, err error
 }
 
 func viewUser(u store.User) views.User {
-	return views.User{Name: u.DisplayName, Email: u.Email, Role: u.Role, TenantName: u.TenantName, NoAdmin: u.NoAdmin, MayConnect: u.Role == store.Admin}
+	return views.User{ID: u.ID, Name: u.DisplayName, Email: u.Email, Role: u.Role, TenantName: u.TenantName, NoAdmin: u.NoAdmin, MayConnect: u.Role == store.Admin}
 }
 
 func (s *Server) signInPage(w http.ResponseWriter, r *http.Request) {
@@ -148,7 +179,7 @@ func (s *Server) renderSignIn(w http.ResponseWriter, r *http.Request, status int
 func (s *Server) startSignIn(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.providers[r.PathValue("provider")]
 	if !ok {
-		s.problem(w, r, http.StatusNotFound, "Not found", "This sign-in method does not exist.")
+		s.problemWay(w, r, http.StatusNotFound, "Not found", "This sign-in method does not exist.", views.Way{URL: "/signin", Text: "Sign in"})
 		return
 	}
 	if address := s.crowdAddress(r); address != "" && !s.crowd.signIn(address) {
@@ -169,7 +200,7 @@ func (s *Server) startSignIn(w http.ResponseWriter, r *http.Request) {
 func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.providers[r.PathValue("provider")]
 	if !ok {
-		s.problem(w, r, http.StatusNotFound, "Not found", "This sign-in method does not exist.")
+		s.problemWay(w, r, http.StatusNotFound, "Not found", "This sign-in method does not exist.", views.Way{URL: "/signin", Text: "Sign in"})
 		return
 	}
 	q := r.URL.Query()
@@ -209,7 +240,7 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 	u, err := s.store.UpsertUser(r.Context(), id)
 	if errors.Is(err, store.ErrRemoved) {
 		s.log.WarnContext(r.Context(), "sign-in refused: this person was removed", "provider", p.ID())
-		s.problem(w, r, http.StatusForbidden, "You have no access", "An admin of your organization removed your access to Besfort. Ask them to let you in again.")
+		s.problemWay(w, r, http.StatusForbidden, "You have no access", "An admin of your organization removed your access to Besfort. Ask them to let you in again.", views.Way{URL: "/signin", Text: "Sign in with another account"})
 		return
 	}
 	if err != nil {
@@ -233,7 +264,7 @@ func (s *Server) signOut(w http.ResponseWriter, r *http.Request) {
 		if err := s.store.RevokeSession(r.Context(), c.Value); err != nil {
 			// The session is still valid, so the cookie stays and signing out can be tried again.
 			s.log.ErrorContext(r.Context(), "revoke session failed", "err", err)
-			s.problem(w, r, http.StatusServiceUnavailable, "You are still signed in", "Signing out did not work. Go back and try again in a minute.")
+			s.problemWay(w, r, http.StatusServiceUnavailable, "You are still signed in", "Signing out did not work. Go back and try again in a minute.", views.Way{URL: "/", Text: "Go back", Back: true})
 			return
 		}
 	}

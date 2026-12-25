@@ -9,15 +9,21 @@ import (
 	"testing"
 )
 
-// The script writes each time in the time zone of the browser, and the filter for a day sends that zone.
-func TestTimesOfTheBrowser(t *testing.T) {
-	node, err := exec.LookPath("node")
+// node is the program that runs the script of the pages in a test.
+func node(t *testing.T) string {
+	t.Helper()
+	path, err := exec.LookPath("node")
 	if err != nil {
 		if os.Getenv("CI") != "" {
 			t.Fatal("needs Node, and the computers of GitHub have it")
 		}
 		t.Skip("needs Node")
 	}
+	return path
+}
+
+// The script writes each time in the time zone of the browser, and the filter for a day sends that zone.
+func TestTimesOfTheBrowser(t *testing.T) {
 	type result struct {
 		First, Swapped, Changed []string
 		Said, Zone, Label       string
@@ -39,7 +45,7 @@ func TestTimesOfTheBrowser(t *testing.T) {
 			Swapped: []string{"1 July 2026 at 19:30"}, Changed: []string{"America/New_York", "Day (America/New_York)"},
 		}},
 	} {
-		cmd := exec.CommandContext(t.Context(), node, "app_test.mjs", x.chosen)
+		cmd := exec.CommandContext(t.Context(), node(t), "app_test.mjs", x.chosen)
 		cmd.Env = append(os.Environ(), "TZ="+x.zone)
 		var errOut strings.Builder
 		cmd.Stderr = &errOut

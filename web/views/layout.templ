@@ -13,6 +13,8 @@ type Page struct {
 	Added    []MenuLink  // entries of pages that a build added
 	Inactive []MenuEntry // greyed-out entries below the menu
 
+	Undone bool // the last button did nothing, because the person was signed out
+
 	Pause *Pause // nil while AI clients may work
 }
 
@@ -61,7 +63,12 @@ templ layout(p Page, user *User) {
 			<script src={ p.Assets.HTMX } defer></script>
 			<script src={ p.Assets.App } defer></script>
 		</head>
-		<body class="min-h-full bg-paper text-ink antialiased break-words">
+		<body
+			if user != nil {
+				data-user={ user.ID }
+			}
+			class="min-h-full bg-paper text-ink antialiased break-words"
+		>
 			if user != nil {
 				<a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-20 focus:rounded-lg focus:bg-ink focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white">Skip the menu</a>
 			}
@@ -135,6 +142,9 @@ templ layout(p Page, user *User) {
 				</section>
 			}
 			<main id="main" tabindex="-1" class="outline-none mx-auto max-w-6xl px-6 py-8">
+				if p.Undone {
+					<p id="undone" tabindex="-1" class="my-4 outline-none rounded-lg border border-amber bg-amber/10 px-3 py-2 text-sm"><strong>That did not go through, because you were signed out.</strong> Nothing has changed. <span hidden>What you filled in is there again. </span>Please do it again.</p>
+				}
 				{ children... }
 			</main>
 		</body>

@@ -19,7 +19,8 @@ const document = {
   querySelectorAll: (q) => page[q] ?? [],
   querySelector: (q) => (q === "input[name=day]" ? day : null),
   createElement: () => ({ setAttribute() {} }),
-  body: { append() {} },
+  body: { append() {}, dataset: {} },
+  getElementById: () => null,
 };
 vm.runInNewContext(fs.readFileSync(new URL("static/app.js", import.meta.url), "utf8"), {
   document, navigator: {}, window: {}, addEventListener() {}, setTimeout, clearTimeout, Intl, Date,

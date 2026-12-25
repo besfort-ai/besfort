@@ -71,6 +71,63 @@ if (zone) {
   if (day?.value) day.addEventListener("change", here);
   else if (day) here();
 }
+// What somebody filled in stays in this tab until the server has taken it. It comes back into the form when they had to
+// sign in again, or go back from a page about a problem, and only for the same person.
+const typed = "besfort-typed";
+const isField = (x) => x.name && !["hidden", "password", "submit"].includes(x.type) && x.autocomplete !== "one-time-code";
+document.addEventListener("submit", (e) => {
+  const user = document.body.dataset.user;
+  if (!user) return; // a step of the sign-in, and the text waits for its end
+  const fields = [...e.target.elements].filter(isField).map((x) => [x.name, x.type, x.value, x.checked]);
+  try {
+    sessionStorage.removeItem(typed);
+    if (e.target.method !== "post" || !fields.length) return;
+    sessionStorage.setItem(typed, JSON.stringify({ user, form: e.target.getAttribute("action"), fields }));
+  } catch {
+    // The browser keeps nothing for this page.
+  }
+});
+function fillInAgain() {
+  const undone = document.getElementById("undone");
+  let kept;
+  try {
+    kept = JSON.parse(sessionStorage.getItem(typed));
+    sessionStorage.removeItem(typed);
+  } catch {
+    return;
+  }
+  const back = performance.getEntriesByType("navigation")[0]?.type === "back_forward";
+  if (kept && kept.user !== document.body.dataset.user) {
+    undone?.remove(); // somebody else pressed that button
+    return;
+  }
+  if (!kept || !(undone || back)) return;
+  const form = [...document.forms].find((f) => f.getAttribute("action") === kept.form);
+  if (!form) return;
+  const choice = (type) => type === "radio" || type === "checkbox";
+  for (const x of [...form.elements].filter(isField)) {
+    const was = kept.fields.find(([name, type, value]) => name === x.name && type === x.type && (!choice(type) || value === x.value));
+    if (was && choice(x.type)) x.checked = was[3];
+    else if (was) x.value = was[2];
+  }
+  const hidden = form.closest("details");
+  if (hidden) hidden.open = true;
+  if (undone) {
+    undone.querySelector("[hidden]").hidden = false;
+    form.before(undone);
+  } else {
+    form.scrollIntoView({ block: "center" });
+  }
+}
+if (document.body.dataset.user) fillInAgain(); // the page for signing in leaves it alone
+document.getElementById("undone")?.focus(); // so that it is on the screen, and a screen reader says it
+for (const a of document.querySelectorAll("a[data-back]")) {
+  a.addEventListener("click", (e) => {
+    if (history.length < 2) return; // the link leads to the page with the form
+    e.preventDefault();
+    history.back();
+  });
+}
 const labels = new Map(); // what stood on a button before it was busy
 let noAnswer;
 // A form that takes long says so on its button and cannot be sent twice. Parts of the page that

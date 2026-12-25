@@ -243,7 +243,7 @@ func (s *Server) auditRecord(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err != nil {
-		s.problem(w, r, http.StatusNotFound, "Not found", "There is no record with this number in the last 7 days.")
+		s.problemWay(w, r, http.StatusNotFound, "Not found", "There is no record with this number in the last 7 days.", views.Way{URL: "/audit", Text: "See the audit trail"})
 		return
 	}
 	if p, ok := s.userPage(w, r, u, fmt.Sprintf("Record %d", seq), "audit"); ok {

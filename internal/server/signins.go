@@ -35,7 +35,7 @@ func (s *Server) signInsEnd(w http.ResponseWriter, r *http.Request) {
 	ended, err := s.store.EndSignIns(r.Context(), *u, s.sessionToken(r))
 	if err != nil {
 		s.log.ErrorContext(r.Context(), "ending sign-ins failed", "err", err)
-		s.problem(w, r, http.StatusServiceUnavailable, "Not available right now", "Your other sign-ins are still there. Go back and try again in a minute.")
+		s.problemWay(w, r, http.StatusServiceUnavailable, "Not available right now", "Your other sign-ins are still there. Go back and try again in a minute.", back(r))
 		return
 	}
 	s.log.InfoContext(r.Context(), "a person ended their other sign-ins", "tenant", u.TenantID, "user", u.ID, "ended", ended)
