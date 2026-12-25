@@ -64,8 +64,14 @@ func auditFilter(query string) (f audit.Filter, notes []string) {
 		notes = append(notes, "The address asks for something else than calls or changes. Both are shown.")
 	}
 	if d := text("day"); d != "" {
-		day, err := time.Parse(dayFormat, d)
-		if err != nil || day.IsZero() {
+		zone, err := time.LoadLocation(text("zone")) // of the browser. Empty is UTC
+		if err != nil || zone == time.Local {
+			notes = append(notes, "The address asks for an unknown time zone. The day is one in UTC.")
+			zone = time.UTC
+		}
+		// Noon, because there are days without midnight: the clock goes from 23:59 to 01:00.
+		day, err := time.ParseInLocation(dayFormat+" 15", d+" 12", zone)
+		if err != nil || day.Year() == 1 {
 			notes = append(notes, "The day in the address is not a valid date. All days are shown.")
 		} else {
 			f.Day = day
@@ -92,6 +98,9 @@ func auditQuery(f audit.Filter) url.Values {
 	}
 	if !f.Day.IsZero() {
 		q.Set("day", f.Day.Format(dayFormat))
+		if zone := f.Day.Location(); zone != time.UTC {
+			q.Set("zone", zone.String())
+		}
 	}
 	return q
 }
@@ -141,6 +150,7 @@ func (s *Server) auditList(w http.ResponseWriter, r *http.Request) {
 		Kind:     f.Kind,
 		Search:   f.Search,
 		Day:      q.Get("day"),
+		Zone:     q.Get("zone"),
 		Empty:    len(choices.Users) == 0,
 		Cut:      choices.Cut,
 	}

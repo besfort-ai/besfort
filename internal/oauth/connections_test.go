@@ -57,7 +57,7 @@ func TestConnectedClients(t *testing.T) {
 		}
 		return c.ID
 	}
-	const minute = "2 January 2006, 15:04"
+	const minute = "2 January 2006 at 15:04 UTC"
 	before := time.Now().UTC().Format(minute)
 	laptop, desk := ann.connect("Ann laptop"), ann.connect("Ann desk")
 	bobs, others := bob.connect("Bob laptop"), stranger.connect("Sam laptop")

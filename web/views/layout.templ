@@ -125,7 +125,7 @@ templ layout(p Page, user *User) {
 			if p.Pause != nil {
 				<section aria-label="AI access" class="border-b border-line bg-amber/20">
 					<div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-3">
-						<p class="min-w-0 text-sm break-words"><strong>All AI access is paused.</strong> { p.Pause.By } paused it on <time datetime={ p.Pause.At.Format(time.RFC3339) }>{ p.Pause.At.Format("2 January 2006 at 15:04") }</time> UTC. No AI client gets an answer until an admin resumes it.</p>
+						<p class="min-w-0 text-sm break-words"><strong>All AI access is paused.</strong> { p.Pause.By } paused it on <time { inWords.attrs(p.Pause.At)... }>{ inWords.of(p.Pause.At) }</time>. No AI client gets an answer until an admin resumes it.</p>
 						if p.Pause.MayResume {
 							<form method="post" action="/relay/resume">
 								<button type="submit" class="rounded-lg border border-ink bg-white px-3 py-1.5 text-sm font-medium hover:bg-ink hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">Resume</button>

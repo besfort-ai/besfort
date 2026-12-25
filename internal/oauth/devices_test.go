@@ -50,8 +50,8 @@ func (p *person) devices(limits bool, names ...string) {
 		p.t.Fatal(err)
 	}
 	go func() { _ = r.Connect(p.t.Context()) }()
-	last := html.EscapeString(names[len(names)-1])
-	for end := time.Now().Add(10 * time.Second); !strings.Contains(p.page("/devices", nil), last); time.Sleep(20 * time.Millisecond) {
+	last := regexp.MustCompile(`<h[23][^>]*>\s*` + regexp.QuoteMeta(html.EscapeString(names[len(names)-1])) + `\s*</h[23]>`)
+	for end := time.Now().Add(10 * time.Second); !last.MatchString(p.page("/devices", nil)); time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(end) {
 			p.t.Fatal("the relay does not tell its devices")
 		}

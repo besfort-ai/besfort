@@ -137,7 +137,7 @@ templ deviceList(v Devices) {
 								} else {
 									<span class="inline-block rounded-full border border-red px-2.5 py-0.5 text-xs font-semibold text-red">Can't be read</span>
 								}
-								<p class="mt-1 text-sm text-mute">since <time datetime={ d.Since.Format(time.RFC3339) }>{ d.Since.Format("2 January 2006 at 15:04") }</time> UTC</p>
+								<p class="mt-1 text-sm text-mute">since <time { inWords.attrs(d.Since)... }>{ inWords.of(d.Since) }</time></p>
 								if d.Review {
 									@reviewButton("review-"+strconv.Itoa(d.Number), d.Name, d.Type, 0, d.reviewLabel())
 								}

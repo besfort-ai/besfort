@@ -25,7 +25,7 @@ type Filter struct {
 	Decision string    // of a call, so changes are left out
 	Kind     string    // "calls" or "changes"
 	Search   string    // part of a tool or device name, upper and lower case are the same
-	Day      time.Time // the start of a day in UTC
+	Day      time.Time // any time of a day, in the time zone that the person means
 	Before   int64     // only records with a smaller number, for the next page
 }
 
@@ -55,12 +55,31 @@ func scanRecord(row pgx.CollectableRow) (r Record, err error) {
 	return r, err
 }
 
+// begins returns the first moment of the day that is some days after t, in the time zone of t. Where the clock changes at
+// midnight, a day can begin at 01:00, or have 00:30 twice.
+func begins(t time.Time, days int) time.Time {
+	at := time.Date(t.Year(), t.Month(), t.Day()+days, 0, 0, 0, 0, t.Location())
+	want := time.Date(t.Year(), t.Month(), t.Day()+days, 12, 0, 0, 0, t.Location()).Day()
+	from, to := at.ZoneBounds()
+	if at.Day() != want { // there is no midnight, and this is the hour before
+		return to
+	}
+	if !from.IsZero() { // with the clock of before the last change, midnight can have been there already
+		_, now := at.Zone()
+		_, before := from.Add(-time.Nanosecond).Zone()
+		if first := at.Add(time.Duration(now-before) * time.Second); first.Before(from) {
+			return first
+		}
+	}
+	return at
+}
+
 // List returns the newest records of the last 7 days that match f, and whether there are more.
 func (l *Log) List(ctx context.Context, tenantID string, f Filter) (records []Record, more bool, err error) {
 	var from, to *time.Time
 	if !f.Day.IsZero() {
-		end := f.Day.AddDate(0, 0, 1)
-		from, to = &f.Day, &end
+		first, next := begins(f.Day, 0), begins(f.Day, 1)
+		from, to = &first, &next
 	}
 	err = l.store.InTenant(ctx, tenantID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT `+readColumns+` FROM audit_records

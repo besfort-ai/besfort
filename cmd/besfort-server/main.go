@@ -19,6 +19,7 @@ import (
 	"os/signal"
 	"runtime/debug"
 	"syscall"
+	_ "time/tzdata" // the audit trail filters by a day in the time zone of the browser, also on a computer without this list
 
 	"github.com/jackc/pgx/v5/pgxpool"
 

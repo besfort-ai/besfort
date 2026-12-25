@@ -53,7 +53,7 @@ templ UsersPage(p Page, u User, v Users) {
 							}
 						</div>
 						<p class="mt-1 text-sm break-words text-mute">{ one.Email }</p>
-						<p class="mt-1 text-sm text-mute">Last sign-in on <time datetime={ one.LastSignIn.Format(time.RFC3339) }>{ one.LastSignIn.Format("2 January 2006 at 15:04") }</time> UTC</p>
+						<p class="mt-1 text-sm text-mute">Last sign-in on <time { inWords.attrs(one.LastSignIn)... }>{ inWords.of(one.LastSignIn) }</time></p>
 					</div>
 					if one.LastAdmin {
 						<p class="max-w-xs text-sm text-mute">The only admin. Make somebody else an admin first to change this.</p>

@@ -34,6 +34,43 @@ for (const b of document.querySelectorAll("button[data-copy]")) {
     setTimeout(() => (said.textContent = b.textContent), 100); // the same words twice are said twice
   });
 }
+// The server writes every time in UTC and says so. Here they become the time of this browser, in the same
+// words. The exact time in UTC stays in the title.
+const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const local = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric", month: "long", year: "numeric",
+  hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3, hourCycle: "h23",
+});
+function localTimes() {
+  for (const e of document.querySelectorAll("time[data-time]")) {
+    const at = new Date(e.dateTime);
+    if (isNaN(at)) continue;
+    const p = Object.fromEntries(local.formatToParts(at).map((x) => [x.type, x.value]));
+    const clock = `${p.hour}:${p.minute}`;
+    const day = `${p.day} ${p.month} ${p.year}`;
+    if (e.dataset.time === "words") e.textContent = `${day} at ${clock}`;
+    if (e.dataset.time === "clock") e.textContent = clock;
+    if (e.dataset.time === "seconds") e.textContent = `${clock}:${p.second}`;
+    if (e.dataset.time === "exact") e.textContent = `${day}, ${clock}:${p.second}.${p.fractionalSecond} (${e.title})`;
+    if (e.dataset.time === "row") {
+      e.children[0].textContent = `${p.day} ${p.month.slice(0, 3)}`;
+      e.children[1].textContent = `${clock}:${p.second}`;
+    }
+  }
+  for (const e of document.querySelectorAll("[data-zone]")) e.textContent = `Times are in the time zone of your browser, ${zone}.`;
+}
+if (zone) {
+  localTimes();
+  document.addEventListener("htmx:afterSwap", localTimes); // a part of the page came new
+  // The filter for a day means a day here. One that is chosen already keeps its time zone until it is changed.
+  const day = document.querySelector("input[name=day]");
+  const here = () => {
+    day.form.elements.zone.value = zone;
+    day.form.querySelector("[data-zone-label]").textContent = `Day (${zone})`;
+  };
+  if (day?.value) day.addEventListener("change", here);
+  else if (day) here();
+}
 const labels = new Map(); // what stood on a button before it was busy
 let noAnswer;
 // A form that takes long says so on its button and cannot be sent twice. Parts of the page that

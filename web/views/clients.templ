@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Connection is an AI client that somebody connected.
@@ -13,8 +14,8 @@ type Connection struct {
 	Client   string // as the client calls itself
 	Host     string // the website that describes it
 	Person   string // empty when it is the person who looks at the page
-	Since    string
-	LastUsed string
+	Since    time.Time
+	LastUsed time.Time // zero when it never was
 	Devices  string // which it may read, in words
 
 	PerMinute, AtOnce int // the calls it may make at most, 0 without a limit of its own
@@ -50,7 +51,7 @@ templ Clients(p Page, u User, address string, all bool, most MostCalls, list []C
 			} else {
 				The AI clients you let in.
 			}
-			Each can use Besfort until you remove it, for 30 days at most. Times are in UTC.
+			Each can use Besfort until you remove it, for 30 days at most. <span data-zone>Times are in UTC.</span>
 		</p>
 		<section class="mt-6 rounded-2xl border border-line bg-white p-6">
 			<h2 class="font-display text-lg font-semibold">Connect an AI client</h2>
@@ -78,8 +79,8 @@ templ Clients(p Page, u User, address string, all bool, most MostCalls, list []C
 							} else {
 								@fact("Person", c.Person)
 							}
-							@fact("Connected since", c.Since)
-							@fact("Last used", c.LastUsed)
+							@factTime("Connected since", c.Since, "")
+							@factTime("Last used", c.LastUsed, "Never")
 							@fact("May read", c.Devices)
 							if c.PerMinute > 0 || c.AtOnce > 0 {
 								@fact("Limits", Limits(c.PerMinute, c.AtOnce))
@@ -156,6 +157,20 @@ templ command(id, line string) {
 }
 
 const smallButton = "inline-block cursor-pointer list-none rounded-lg border border-line px-3 py-2 text-sm font-medium hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line"
+
+// factTime is a time, or never when there is none.
+templ factTime(name string, value time.Time, never string) {
+	<div class="min-w-0">
+		<dt class="text-mute">{ name }</dt>
+		<dd class="break-words">
+			if value.IsZero() {
+				{ never }
+			} else {
+				<time { inWords.attrs(value)... }>{ inWords.of(value) }</time>
+			}
+		</dd>
+	</div>
+}
 
 templ fact(name, value string) {
 	<div class="min-w-0">
