@@ -212,7 +212,12 @@ templ AuditRecord(p Page, u User, c AuditCall, chain *AuditChain) {
 // ChainResult says whether the records of the organization check out.
 templ ChainResult(c AuditChain) {
 	if c.Failed {
-		<p class="rounded-2xl border border-amber bg-amber/10 p-4 text-sm">The records could not be checked right now. Open this page again in a minute.</p>
+		<p class="rounded-2xl border border-amber bg-amber/10 p-4 text-sm">The records could not be checked right now. Open this page again.</p>
+	} else if c.Running {
+		<p class="rounded-2xl border border-line bg-white p-4 text-sm" hx-get={ c.URL } hx-trigger="load delay:500ms, every 10s" hx-target="#chain">
+			<span aria-hidden="true">The check goes on: { thousands(c.Records) } of { thousands(c.Of) } records so far, and no change.</span>
+			<noscript>{ " " }<a href={ templ.SafeURL(c.URL) } class="underline underline-offset-4">Go on with the check</a></noscript>
+		</p>
 	} else if c.Broken {
 		<p class="rounded-2xl border border-red bg-white p-4 text-sm">
 			<strong class="text-red">Something is wrong at record { strconv.FormatInt(c.BrokenAt, 10) }:</strong>
@@ -224,9 +229,13 @@ templ ChainResult(c AuditChain) {
 			if c.Records == 1 {
 				Your organization has one record, and it is unchanged.
 			} else {
-				The { strconv.FormatInt(c.Records, 10) } records of your organization fit together without a gap.
+				The { thousands(c.Records) } records of your organization fit together without a gap.
 			}
-			Checked at <time { seconds.attrs(c.Checked)... }>{ seconds.of(c.Checked) }</time>.
+			if c.Began.IsZero() {
+				Checked at <time { seconds.attrs(c.Checked)... }>{ seconds.of(c.Checked) }</time>.
+			} else {
+				Checked from <time { seconds.attrs(c.Began)... }>{ seconds.of(c.Began) }</time> to <time { seconds.attrs(c.Checked)... }>{ seconds.of(c.Checked) }</time>.
+			}
 		</p>
 	}
 }

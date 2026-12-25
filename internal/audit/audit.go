@@ -14,6 +14,7 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -126,6 +127,7 @@ const columns = `tenant_id, seq, time, user_id, user_name, client, relay, device
 type Log struct {
 	store *store.Store
 	age   time.Duration // tests write records that are this old
+	part  int           // how many records one statement of a check reads
 	batch int           // how many records one transaction of Cut deletes, so calls never wait long
 	turns *turns
 	wait  time.Duration // for a turn
@@ -133,7 +135,7 @@ type Log struct {
 
 // New returns a Log on s.
 func New(s *store.Store) *Log {
-	return &Log{store: s, batch: 5000, turns: newTurns(s.Connections()), wait: longestWait}
+	return &Log{store: s, part: 5000, batch: 5000, turns: newTurns(s.Connections()), wait: longestWait}
 }
 
 // Append stores one call at the end of the organization's chain. On an error the
@@ -264,11 +266,37 @@ type BrokenError struct {
 
 func (e *BrokenError) Error() string { return fmt.Sprintf("record %d: %s", e.Seq, e.Reason) }
 
-// Verify checks one organization's chain and returns how many records it holds. The error
-// is a *BrokenError when the chain is not intact.
+// Check is how far the check of one organization's chain has come. The zero value begins at the first record.
+type Check struct {
+	Records int64 // intact so far
+	Left    int64 // how many came after them when the last part was read
+	Done    bool  // the end of the chain was reached. Another part then checks what came since
+
+	begun bool
+	seq   int64  // the last record that is intact,
+	hash  string // and its hash
+}
+
+// Verify checks the organization's whole chain and returns how many records are intact. The error is a *BrokenError
+// when a record was changed, is missing or is out of place.
 func (l *Log) Verify(ctx context.Context, tenantID string) (int64, error) {
-	var n int64
-	err := l.readAll(ctx, tenantID, func(tx pgx.Tx) error {
+	var c Check
+	for !c.Done {
+		if err := l.VerifyPart(ctx, tenantID, &c); err != nil {
+			return c.Records, err
+		}
+	}
+	return c.Records, nil
+}
+
+// VerifyPart goes on with c by a few thousand records, so that a long chain does not keep the database for itself.
+// On an error c stays where it was.
+func (l *Log) VerifyPart(ctx context.Context, tenantID string, c *Check) error {
+	return l.readAll(ctx, tenantID, func(tx pgx.Tx) error {
+		from := int64(math.MinInt64) // a forged record can have any number
+		if c.begun {
+			from = c.seq + 1
+		}
 		// One statement sees one moment, so calls and clean-ups that go on meanwhile cannot
 		// look like a break.
 		rows, err := tx.Query(ctx, `
@@ -284,15 +312,18 @@ func (l *Log) Verify(ctx context.Context, tenantID string) (int64, error) {
 			       coalesce(r.connection_id, ''), coalesce(r.role, ''), coalesce(r.access, ''), coalesce(r.relay_version, ''),
 			       coalesce(r.change, ''), coalesce(r.target_id, ''), coalesce(r.target, ''),
 			       coalesce(r.changed_from, ''), coalesce(r.changed_to, '')
-			  FROM audit_chains c FULL JOIN audit_records r ON r.tenant_id = c.tenant_id
-			 WHERE coalesce(c.tenant_id, r.tenant_id) = $1
-			 ORDER BY r.seq`, tenantID)
+			  FROM (SELECT * FROM audit_chains WHERE tenant_id = $1) c
+			  FULL JOIN (SELECT * FROM audit_records WHERE tenant_id = $1 AND seq >= $2 ORDER BY seq LIMIT $3) r
+			         ON r.tenant_id = c.tenant_id
+			 ORDER BY r.seq`, tenantID, from, l.part)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
-		var seq, end int64
-		var prev, endHash string
+		seq, hash, n := c.seq, c.hash, 0
+		var end int64
+		var endHash string
+		begun := c.begun // an organization without a record has no chain yet, and no place to go on from
 		for first := true; rows.Next(); first = false {
 			var entry, found bool
 			var cutSeq int64
@@ -308,30 +339,33 @@ func (l *Log) Verify(ctx context.Context, tenantID string) (int64, error) {
 			if !entry {
 				return &BrokenError{r.Seq, "the entry that says where the chain starts and ends is missing"}
 			}
-			if first {
-				seq, prev = cutSeq, cutHash
+			begun = true
+			// The clean-up can have come past the place where the part before ended.
+			if first && (!c.begun || cutSeq > seq) {
+				seq, hash = cutSeq, cutHash
 			}
 			if !found {
 				break
 			}
-			if err := follows(r, seq, prev); err != nil {
+			if err := follows(r, seq, hash); err != nil {
 				return err
 			}
-			seq, prev = r.Seq, r.Hash
+			seq, hash = r.Seq, r.Hash
 			n++
 		}
 		if err := rows.Err(); err != nil {
 			return err
 		}
-		if seq < end {
+		done := n < l.part
+		if done && seq < end {
 			return &BrokenError{seq + 1, "it is missing, and so is everything after it"}
 		}
-		if seq != end || prev != endHash {
+		if done && (seq != end || hash != endHash) {
 			return &BrokenError{seq, "it is not the record the chain ended with"}
 		}
+		*c = Check{Records: c.Records + int64(n), Left: max(end-seq, 0), Done: done, begun: begun, seq: seq, hash: hash}
 		return nil
 	})
-	return n, err
 }
 
 // follows checks that r is intact and comes right after the record seq with hash prev.

@@ -9,11 +9,27 @@ import (
 
 // Aged returns a Log whose records are d old when they are written.
 func (l *Log) Aged(d time.Duration) *Log {
-	return &Log{store: l.store, age: d, batch: l.batch, turns: l.turns, wait: l.wait}
+	c := *l
+	c.age = d
+	return &c
 }
 
 // Batch returns a Log whose clean-up deletes n records at a time.
-func (l *Log) Batch(n int) *Log { return &Log{store: l.store, batch: n, turns: l.turns, wait: l.wait} }
+func (l *Log) Batch(n int) *Log {
+	c := *l
+	c.batch = n
+	return &c
+}
+
+// Parts returns a Log whose check reads n records at a time.
+func (l *Log) Parts(n int) *Log {
+	c := *l
+	c.part = n
+	return &c
+}
+
+// Part says how many records a check reads at a time.
+func (l *Log) Part() int { return l.part }
 
 // Sum calculates the hash again.
 func (r Record) Sum() (string, error) { return r.sum() }
@@ -25,7 +41,9 @@ func (l *Log) ReadMany(ctx context.Context, tenantID string, fn func() error) er
 
 // Waits returns a Log with the same turns that waits d for one.
 func (l *Log) Waits(d time.Duration) *Log {
-	return &Log{store: l.store, batch: l.batch, turns: l.turns, wait: d}
+	c := *l
+	c.wait = d
+	return &c
 }
 
 // ReadAll holds the turn of a check while do runs.
