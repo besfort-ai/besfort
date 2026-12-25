@@ -22,8 +22,6 @@ By default your server builds the app from the source in this folder, so you can
 app that GitHub built from the same source. That is a file of about 30 MB: the start takes seconds instead of minutes,
 and an update needs 1 GB of free disk space instead of 3.
 
-**Today there is no such image.** `./setup.sh --ready-made` says so and changes nothing.
-
 In [step 2](setup.md#2-prepare-the-server) of the guide, run this in place of `./setup.sh`:
 
 ```sh
@@ -36,6 +34,8 @@ All other steps and commands stay the same. `./update.sh` loads the new version 
   one, also when somebody changes the image where it is stored.
 - **It can be a little older** than the newest source. An update goes to the newest version that has an image.
   `./healthy.sh` says when there is a newer one.
+- **We look every week** whether Go, the base image or a part of Besfort has a security fix. If one matters for Besfort,
+  a new image follows within a week. Your server gets it with `./update.sh`, not by itself.
 - **The server loads it from** `ghcr.io` and `pkg-containers.githubusercontent.com`. Nobody has to sign in there.
 
 **For a server that builds it so far,** run `git pull`, then the same line, then `docker compose up -d --build`. When your folder is
@@ -480,6 +480,11 @@ A script stood in for two AI clients, and its questions went on without a new si
 **From an old version straight to the newest:** on 24 December 2026, from the first one with this setup, a day old, and with
 made-up data: 3 organizations, 110 people and 100,300 records in the audit trail. The people, sign-ins, AI connections,
 relays and the audit trail were the same afterwards, and `audit verify` found every record unchanged. The database had 60 MB, its backup 10 MB.
+
+**The ready-made image:** on 25 December 2026 a separate Docker environment without a sign-in and without data loaded it as
+above, with a made-up organization and certificate. `./setup.sh --ready-made`, the start, `./healthy.sh` and
+`./update.sh` worked, nothing was built, and Besfort was ready after 15 seconds on a fast connection. That was on an Intel
+computer. The ARM image was started only where GitHub builds it.
 
 **Your own PostgreSQL:** the steps [above](#your-own-postgresql) were tried on 24 December 2026 with PostgreSQL 16 and
 18, each in a container that stands for another server. Not tried: one on another computer, or at a cloud provider.
