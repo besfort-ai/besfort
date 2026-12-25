@@ -7,6 +7,11 @@ stop() { echo "$1" >&2; exit 1; }
 within() { timeout -k 5 "$@"; }
 # How much space there is, in GB. Empty when nobody can say.
 free() { awk 'NR == 2 && $4 ~ /^[0-9]+$/ {print int($4 / 1048576)}'; }
+# A line of .env as Compose reads it, see setup.sh.
+as_compose() {
+  sed -nE "s/^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*[=:][[:space:]]*//p" .env | tail -n 1 |
+    sed -E "s/^'([^']*)'.*/\1/; t; s/^\"([^\"]*)\".*/\1/; t; s/ #.*//; s/[[:space:]]+\$//"
+}
 runs() { within 20 docker compose exec -T app /besfort-server version </dev/null 2>/dev/null; }
 # The number of the last change of the database, as the database says it, and as a version has it.
 database() {
@@ -102,9 +107,9 @@ The new version could not be fetched from GitHub, so nothing was changed."
   old=$(git rev-parse HEAD) new=$(git rev-parse origin/main)
   address=$(sed -n "s/^BESFORT_ADDRESS=[\"']\{0,1\}\([^\"' ]*\).*/\1/p" .env | tail -n 1)
   port= # only behind another web server
-  if grep -q '^COMPOSE_FILE=.*compose\.behind\.yaml' .env; then
-    port=$(sed -n "s/^BESFORT_PORT=[\"']\{0,1\}\([0-9]*\).*/\1/p" .env | tail -n 1)
-    port=${port:-8080}
+  if [[ $(as_compose COMPOSE_FILE) == *compose.behind.yaml* ]]; then
+    port=$(as_compose BESFORT_PORT)
+    [[ $port =~ ^[0-9]+ ]] && port=${BASH_REMATCH[0]} || port=8080
   fi
   git merge-base --is-ancestor "$old" "$new" ||
     stop "This folder has changes of its own that GitHub does not have, so there is no simple update. \"git log origin/main..\" shows them."

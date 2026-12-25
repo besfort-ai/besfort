@@ -84,12 +84,21 @@ add() {
 
 password() { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 
+# For lines that Compose reads and somebody may have written by hand. Compose takes the last one, also with "export" or
+# blanks in front. Without quotes, a comment needs a blank in front. Variables are not looked at. Compose reads some more
+# forms, such as a second setting on a line. "has" finds those too, so that no line of ours takes the place of theirs.
+has() { grep -qE "(^|[^[:alnum:]_.\${-])$1[^[:alnum:]_.-]*[=:]" <(grep -av '^[[:space:]]*#' .env); }
+as_compose() {
+  sed -nE "s/^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*[=:][[:space:]]*//p" .env | tail -n 1 |
+    sed -E "s/^'([^']*)'.*/\1/; t; s/^\"([^\"]*)\".*/\1/; t; s/ #.*//; s/[[:space:]]+\$//"
+}
+
 if [ "$inside" = yes ] && [ "$behind" = yes ]; then
   echo "Choose one: with --behind, your own web server has the certificate, also in a network of your own." >&2
   exit 2
 fi
 # Compose reads more files with this line. Without such a line, only compose.yaml.
-uses() { [ -f .env ] && grep -q "^COMPOSE_FILE=.*compose\.$1\.yaml" .env; }
+uses() { [ -f .env ] && [[ $(as_compose COMPOSE_FILE) == *compose.$1.yaml* ]]; }
 if uses inside; then inside=yes; fi
 if uses behind; then behind=yes; fi
 if [ "$inside" = yes ] && [ "$behind" = yes ]; then
@@ -156,16 +165,11 @@ SETTINGS
   echo "Wrote $PWD/.env. Only you can read it. Keep a copy in a safe place."
 fi
 
-# Compose takes the last line. Without quotes, a comment needs a blank in front. Variables are not looked at.
-every_night() {
-  sed -nE 's/^[[:space:]]*(export[[:space:]]+)?COMPOSE_PROFILES[[:space:]]*[=:][[:space:]]*//p' .env | tail -n 1 |
-    sed -E "s/^'([^']*)'.*/\1/; t; s/^\"([^\"]*)\".*/\1/; t; s/ #.*//; s/[[:space:]]+\$//" |
-    grep -E '(^|,)[[:space:]]*(backup|\*)[[:space:]]*(,|$)' >/dev/null
-}
+every_night() { as_compose COMPOSE_PROFILES | grep -E '(^|,)[[:space:]]*(backup|\*)[[:space:]]*(,|$)' >/dev/null; }
 if [ "$nightly" = yes ] && ! every_night; then
-  if grep -qE '^[[:space:]]*(export[[:space:]]+)?COMPOSE_PROFILES[[:space:]]*[=:]' .env; then
+  if has COMPOSE_PROFILES; then
     problem "In $PWD/.env there is a COMPOSE_PROFILES of your own."
-    stop_on_problems "Add ,backup at its end and run ./setup.sh again."
+    stop_on_problems "Add ,backup at its end and run ./setup.sh again. Is it there already? Then write it once more, as a new last line of the file: COMPOSE_PROFILES='…'"
   fi
   add "COMPOSE_PROFILES='backup'"
   echo "Added COMPOSE_PROFILES to $PWD/.env, for a backup every night. They come into $PWD/backups."
@@ -183,11 +187,12 @@ if every_night; then
   fi
 fi
 
+# With this line, Compose reads the second file too.
 second_file() { # $1 is its name, $2 says what for
   if uses "$1"; then return; fi
-  if grep -q '^COMPOSE_FILE=' .env; then
+  if has COMPOSE_FILE; then
     problem "In $PWD/.env there is a COMPOSE_FILE of your own."
-    stop_on_problems "Add :compose.$1.yaml at its end and run ./setup.sh again."
+    stop_on_problems "Add :compose.$1.yaml at its end and run ./setup.sh again. Is it there already? Then write it once more, as a new last line of the file: COMPOSE_FILE='…'"
   fi
   add "COMPOSE_FILE='compose.yaml:compose.$1.yaml'"
   echo "Added COMPOSE_FILE to $PWD/.env, for $2. Keep a new copy of the file."
@@ -207,8 +212,8 @@ if [ "$inside" = yes ]; then
 fi
 ports="80 443"
 if [ "$behind" = yes ]; then
-  ports=$(sed -n "s/^BESFORT_PORT=[\"']\{0,1\}\([0-9]*\).*/\1/p" .env | tail -n 1)
-  ports=${ports:-8080}
+  ports=$(as_compose BESFORT_PORT)
+  [[ $ports =~ ^[0-9]+ ]] && ports=${BASH_REMATCH[0]} || ports=8080
 fi
 
 # The containers read these files as other users. They hold no secrets.
