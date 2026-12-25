@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -32,7 +33,8 @@ import (
 
 // site is a server with two organizations. The header X-Caller stands for the sign-in.
 type site struct {
-	devices      int // how many the relay has, 3 or more
+	devices      int         // how many the relay has, 3 or more
+	extra        []link.Tool // more tools of the relay
 	url          string
 	hub          *relays.Hub
 	gate         *Gateway
@@ -150,6 +152,7 @@ func (s *site) relay(t *testing.T, tenantID string) {
 		}
 		return link.Result{Texts: []string{string(c.Args), c.Person.ID + " " + c.Person.Name + " " + c.Connection.ID + " " + c.Connection.Name}, Device: s.device}
 	}}
+	r.Tools = append(r.Tools, s.extra...)
 	go func() { _ = r.Connect(t.Context()) }()
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 		if list, _, _ := s.hub.Devices(tenantID); len(list) > 0 {
@@ -409,6 +412,151 @@ func TestOnlyAPageAsksForTheObjects(t *testing.T) {
 	defer s.mu.Unlock()
 	if !slices.Equal(s.objects, []bool{false, true, false}) {
 		t.Errorf("an AI client, a page that asks, and one that does not: %v", s.objects)
+	}
+}
+
+// A list of tools can be long, so nobody gets it without end. Calls go on meanwhile.
+func TestLimitsOfTheListOfTools(t *testing.T) {
+	s := newSite(t)
+	s.relay(t, s.acme)
+	s.relay(t, s.globex)
+	list := func(c *mcp.ClientSession) error { _, err := c.ListTools(t.Context(), nil); return err }
+	ann, phone, bob, carol := s.client(t, "acme/ann"), s.client(t, "acme/ann/phone"), s.client(t, "acme/bob"), s.client(t, "globex/ann")
+	const most = 120 // 60 calls, and as many to connect
+	for n := range most {
+		if err := list([]*mcp.ClientSession{ann, phone}[n%2]); err != nil {
+			t.Fatalf("list %d: %v", n+1, err)
+		}
+	}
+	for what, c := range map[string]*mcp.ClientSession{"the same AI client": ann, "another one of the same person": phone} {
+		if err := list(c); err == nil || !strings.Contains(err.Error(), "at most 120 lists of tools in a minute for each person, and a long list counts more than once. Try again in ") {
+			t.Errorf("%s gets lists without end: %v", what, err)
+		}
+	}
+	for what, c := range map[string]*mcp.ClientSession{"another person": bob, "the same name in another organization": carol} {
+		if err := list(c); err != nil {
+			t.Errorf("%s gets no list: %v", what, err)
+		}
+	}
+	if text, failed, err := call(t.Context(), ann, "echo", nil); failed || err != nil {
+		t.Errorf("the lists count as calls: %q %v", text, err)
+	}
+	s.gate.mu.Lock()
+	for _, u := range s.gate.uses {
+		for i := range u.calls {
+			u.calls[i] = u.calls[i].Add(-time.Minute)
+		}
+	}
+	s.gate.mu.Unlock()
+	if err := list(ann); err != nil {
+		t.Errorf("no list a minute later: %v", err)
+	}
+}
+
+// Some clients connect again for each call, and then every call brings a list.
+func TestAListForEachCall(t *testing.T) {
+	s := newSite(t)
+	s.devices = 50
+	s.relay(t, s.acme)
+	ann := s.client(t, "acme/ann")
+	for n := range MostPerMinute {
+		if text, failed, err := call(t.Context(), ann, "echo", nil); failed || err != nil {
+			t.Fatalf("call %d: %q %v", n+1, text, err)
+		}
+		if _, err := ann.ListTools(t.Context(), nil); err != nil {
+			t.Fatalf("the list after call %d: %v", n+1, err)
+		}
+	}
+}
+
+// A long list counts for each 64 KB that it has.
+func TestLongListsCountMore(t *testing.T) {
+	s := newSite(t)
+	s.devices = 11 // 66 calls and 60 lists more, which is 31 times 4 and a rest
+	s.extra = []link.Tool{{Name: "long", Description: strings.Repeat("x", 193<<10), Access: link.ReadOnly}}
+	s.relay(t, s.acme)
+	c, n := s.client(t, "acme/ann"), 0
+	for ; n < 200; n++ {
+		if _, err := c.ListTools(t.Context(), nil); err != nil {
+			break
+		}
+	}
+	if n != 31 {
+		t.Errorf("%d lists of about 200 KB in a minute, want 31", n)
+	}
+
+	// The same when all of them come at the same moment.
+	s.relay(t, s.globex)
+	var through atomic.Int64
+	var wg sync.WaitGroup
+	for range 10 {
+		c := s.client(t, "globex/ann")
+		for range 10 {
+			wg.Go(func() {
+				if _, err := c.ListTools(t.Context(), nil); err == nil {
+					through.Add(1)
+				}
+			})
+		}
+	}
+	wg.Wait()
+	if n := through.Load(); n != 31 {
+		t.Errorf("%d lists of about 200 KB at the same moment, want 31", n)
+	}
+}
+
+// The list is kept for one connection: never for another organization, and not after the relay came with other tools.
+func TestTheListBelongsToTheConnection(t *testing.T) {
+	s := newSite(t)
+	last := func(person string) string {
+		l, err := s.client(t, person).ListTools(t.Context(), nil)
+		if err != nil || len(l.Tools) == 0 {
+			t.Fatalf("%s: %v", person, err)
+		}
+		return l.Tools[len(l.Tools)-1].Name
+	}
+	for tenant, name := range map[string]string{s.acme: "of_acme", s.globex: "of_globex"} {
+		s.extra = []link.Tool{{Name: name, Access: link.ReadOnly}}
+		s.relay(t, tenant)
+	}
+	if a, g := last("acme/ann"), last("globex/ann"); a != "of_acme" || g != "of_globex" {
+		t.Errorf("acme gets %q and globex %q", a, g)
+	}
+	before := s.hub.Open(s.acme)
+	before.Once(func() any { t.Error("the list is made again for each request"); return nil })
+	s.extra = []link.Tool{{Name: "newer", Access: link.ReadOnly}}
+	s.relay(t, s.acme)
+	for end := time.Now().Add(10 * time.Second); s.hub.Open(s.acme) == before || s.hub.Open(s.acme) == nil; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("no new connection")
+		}
+	}
+	if name := last("acme/ann"); name != "newer" {
+		t.Errorf("after a new connection acme still gets %q", name)
+	}
+}
+
+// A relay can send up to 2 MB of tools.
+func TestToolsThatAreTooLarge(t *testing.T) {
+	s := newSite(t)
+	s.extra = []link.Tool{{Name: "long", Description: strings.Repeat("x", 240<<10), Access: link.ReadOnly}}
+	s.relay(t, s.globex)
+	if got, err := s.client(t, "globex/ann").ListTools(t.Context(), nil); err != nil || len(got.Tools) != 6 {
+		t.Errorf("a list just below the limit: %v", err)
+	}
+	// What counts is what the client gets: the title twice, and some characters are longer there.
+	for what, more := range map[string]link.Tool{
+		"parameters":  {Name: "longer", Access: link.ReadOnly, InputSchema: json.RawMessage(`{"type":"object","description":"` + strings.Repeat("x", 16<<10) + `"}`)},
+		"one of them": {Name: "longer", Access: link.ReadOnly, Title: strings.Repeat("<", 1500<<10)},
+		"a title":     {Name: "longer", Access: link.ReadOnly, Title: strings.Repeat("x", 9<<10)},
+		"signs":       {Name: "longer", Access: link.ReadOnly, Description: strings.Repeat("\x01", 3<<10)},
+	} {
+		s := newSite(t)
+		s.extra = []link.Tool{{Name: "long", Description: strings.Repeat("x", 240<<10), Access: link.ReadOnly}, more}
+		s.relay(t, s.acme)
+		if _, err := s.client(t, "acme/ann").ListTools(t.Context(), nil); err == nil || !strings.Contains(err.Error(), "larger than 256 KB") {
+			t.Errorf("a list above the limit because of %s: %v", what, err)
+		}
 	}
 }
 
