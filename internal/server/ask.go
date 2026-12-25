@@ -33,6 +33,11 @@ var kinds = []kind{
 		{"Which VPN tunnels on {} are down?", []string{"list_vpn_tunnels"}},
 		{"On which interfaces of {} can somebody reach its admin page or SSH?", []string{"list_interfaces"}},
 	}},
+	{device: "OPNsense", title: "OPNsense firewalls", some: "my firewall", questions: []question{
+		{"Which rules on {} are too open, and why?", []string{"list_firewall_rules", "list_address_objects", "list_interfaces"}},
+		{"Which aliases do the rules on {} use, and what is behind them?", []string{"list_firewall_rules", "list_address_objects"}},
+		{"Which version does {} run, and is a VPN down right now?", []string{"get_device_status", "list_vpn_tunnels", "list_interfaces"}},
+	}},
 	{device: "Switch", title: "Network switches", some: "my switch", questions: []question{
 		{"Which ports on {} are down, and for how long?", []string{"list_interfaces"}},
 		{"What is connected to {}, and at which port?", []string{"list_neighbors", "list_mac_addresses"}},
