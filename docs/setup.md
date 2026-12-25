@@ -1,6 +1,6 @@
 # Set up Besfort on your own server
 
-From an empty Linux server to the first answer about your firewall. Steps 1 to 6 are all you need for that.
+From an empty Linux server to the first answer about your devices. Steps 1 to 6 are all you need for that.
 
 There are two programs. The server, which this guide sets up, is what people sign in to, for example on a small cloud
 server. The relay is a small program on a computer in your network. It reads your devices and connects out to the
@@ -27,8 +27,9 @@ In this guide, `<your address>` is the name of your server, like `besfort.exampl
 
   Whoever is in this group can do everything on the server, like an administrator.
 - **An admin of your Microsoft Entra directory**, with the role Cloud Application Administrator or a higher one.
-- **A device that Besfort can read**, today a FortiGate with FortiOS 7.4. [All devices that work](https://besfort.ai/devices).
-- **A computer in your network** that is always on and can open the admin page of the device. The relay runs there, on
+- **A device that Besfort can read**, for example a FortiGate firewall or an Active Directory.
+  [All devices that work](https://besfort.ai/devices).
+- **A computer in your network** that is always on and can reach the device. The relay runs there, on
   Windows, Linux or macOS.
 - **An AI client**, for example Claude Code. [Which ones can connect](ai-clients.md).
 
@@ -296,7 +297,7 @@ finding is about, such as "policy 7" or the name of an interface. It does not st
 these names it stores a fingerprint that the relay makes, and only this relay can make it. Besfort recognizes the finding
 by its fingerprints, not by the names. The names stay until somebody takes it back, also after the last day.
 
-This works for the review of a FortiGate, with a relay that is newer than v0.1.0. Otherwise the page has no "Accept this
+This works for the review of a FortiGate, with a relay from v0.2.0 on. Otherwise the page has no "Accept this
 finding". It has none either when an answer would get too large with it, because a device has very many findings about
 very many rules. The page says so when some of them were accepted.
 
