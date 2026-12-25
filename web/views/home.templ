@@ -178,7 +178,13 @@ templ check(text string) {
 }
 
 // Problem is a page that says what does not work. With help it links to the guide for whoever runs the server.
-templ Problem(p Page, title, message string, help bool) {
+// Way is where somebody can go from a page about a problem.
+type Way struct {
+	URL, Text string
+	Back      bool // back to the page before, where the form still has what was typed
+}
+
+templ Problem(p Page, title, message string, way Way, help bool) {
 	@layout(p, nil) {
 		<section class="mx-auto mt-10 max-w-md rounded-2xl border border-line bg-white p-8">
 			<h1 class="font-display text-2xl font-semibold">{ title }</h1>
@@ -186,7 +192,7 @@ templ Problem(p Page, title, message string, help bool) {
 			if help {
 				@problemGuide()
 			}
-			<a href="/" class="mt-6 inline-block rounded-xl border border-ink px-4 py-2 text-sm font-medium hover:bg-ink hover:text-white">Back to the start</a>
+			<a href={ templ.SafeURL(way.URL) } data-back?={ way.Back } class="mt-6 inline-block rounded-xl border border-ink px-4 py-2 text-sm font-medium hover:bg-ink hover:text-white">{ way.Text }</a>
 		</section>
 	}
 }

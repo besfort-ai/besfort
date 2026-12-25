@@ -207,7 +207,7 @@ func TestTheEndOfAnAccessStopsItsCall(t *testing.T) {
 			}
 			<-waiting // the relay stopped too
 			if person != "" {
-				if text := w.finishSignIn(sam, w.app+"/signin", "sam@example.com"); !strings.Contains(text, "removed your access to Besfort") {
+				if text := w.finishSignIn(sam, w.app+"/signin", "sam@example.com"); !strings.Contains(text, "removed your access to Besfort") || !strings.Contains(text, ">Sign in with another account</a>") {
 					t.Errorf("a removed person signs in: %s", text)
 				}
 				pat.page("/users/"+person+"/restore", url.Values{}) // that gives back no client

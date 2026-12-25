@@ -203,7 +203,7 @@ func (w *world) ask(verifier string) url.Values {
 
 func (p *person) answer(ask url.Values, answer, name string) (int, url.Values) {
 	p.t.Helper()
-	res, err := p.http.PostForm(p.authorize, url.Values{"request": {ask.Encode()}, "answer": {answer}, "name": {name}, "which": {"all"}})
+	res, err := p.http.PostForm(p.authorize+"?"+ask.Encode(), url.Values{"answer": {answer}, "name": {name}, "which": {"all"}})
 	if err != nil {
 		p.t.Fatal(err)
 	}
@@ -513,9 +513,9 @@ func TestAnotherWebsiteCannotAnswer(t *testing.T) {
 	if !strings.Contains(policy, "frame-ancestors 'none'") || !strings.Contains(policy, "form-action 'self' http://localhost:5123;") {
 		t.Errorf("policy of the page: %s", policy)
 	}
-	form := url.Values{"request": {ask.Encode()}, "answer": {"allow"}}
+	form := url.Values{"answer": {"allow"}}
 	for header, value := range map[string]string{"Origin": "https://attacker.example", "Sec-Fetch-Site": "cross-site"} {
-		r, _ := http.NewRequest(http.MethodPost, w.authorize, strings.NewReader(form.Encode()))
+		r, _ := http.NewRequest(http.MethodPost, w.authorize+"?"+ask.Encode(), strings.NewReader(form.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		r.Header.Set(header, value)
 		res, err := p.http.Do(r)
@@ -527,12 +527,14 @@ func TestAnotherWebsiteCannotAnswer(t *testing.T) {
 			t.Errorf("%s: %s gets %d", header, value, res.StatusCode)
 		}
 	}
-	res, err = http.PostForm(w.authorize, form)
+	// Somebody who is signed out signs in and comes back to the same question.
+	stranger := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err = stranger.PostForm(w.authorize+"?"+ask.Encode(), form)
 	if err != nil {
 		t.Fatal(err)
 	}
 	res.Body.Close()
-	if res.StatusCode != http.StatusUnauthorized {
-		t.Errorf("somebody who isn't signed in gets %d", res.StatusCode)
+	if to, _ := res.Location(); res.StatusCode != http.StatusSeeOther || to.Path != "/signin" || to.Query().Get("next") != "/oauth/authorize?"+ask.Encode() {
+		t.Errorf("somebody who isn't signed in gets %d and %v", res.StatusCode, to)
 	}
 }

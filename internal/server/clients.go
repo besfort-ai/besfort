@@ -123,7 +123,7 @@ func (s *Server) clientDevicesPage(w http.ResponseWriter, r *http.Request) {
 	}
 	c, err := s.ownClient(r, *u)
 	if errors.Is(err, oauth.ErrNoConnection) {
-		s.problem(w, r, http.StatusNotFound, "Not found", "This AI client is not connected, or it is not yours to change.")
+		s.problemWay(w, r, http.StatusNotFound, "Not found", "This AI client is not connected, or it is not yours to change.", views.Way{URL: "/clients", Text: "See the AI clients"})
 		return
 	}
 	if err != nil {
@@ -207,29 +207,24 @@ func (s *Server) clientLimits(w http.ResponseWriter, r *http.Request) {
 var errLimits = errors.New("limits out of range")
 
 func (s *Server) clientChange(w http.ResponseWriter, r *http.Request, what string, change func(store.User, string) error) {
-	u, err := s.currentUser(r)
-	if err != nil {
-		s.sessionFailed(w, r, err)
-		return
-	}
+	u := s.needUser(w, r)
 	if u == nil {
-		s.problem(w, r, http.StatusUnauthorized, "You are signed out", "Nothing was changed. Sign in and try again.")
 		return
 	}
 	id := r.PathValue("id")
 	switch err := change(*u, id); {
 	case errors.Is(err, oauth.ErrNoConnection):
 		// The same answer for a connection of somebody else, so that nobody learns that it exists.
-		s.problem(w, r, http.StatusNotFound, "Not found", "This AI client is not connected anymore, or it is not yours to change. Look at the page \"AI clients\" again.")
+		s.problemWay(w, r, http.StatusNotFound, "Not found", "This AI client is not connected anymore, or it is not yours to change. Look at the page \"AI clients\" again.", views.Way{URL: "/clients", Text: "See the AI clients"})
 	case errors.As(err, new(wrongChoice)):
-		s.problem(w, r, http.StatusBadRequest, "Nothing was changed", err.Error()+" Go back and choose again.")
+		s.problemWay(w, r, http.StatusBadRequest, "Nothing was changed", err.Error()+" Go back and choose again.", back(r))
 	case errors.Is(err, oauth.ErrNotAdmin):
 		s.problem(w, r, http.StatusForbidden, "Only an admin can do this", "Nothing was changed. Ask an admin of your organization.")
 	case errors.Is(err, errLimits):
-		s.problem(w, r, http.StatusBadRequest, "These limits don't work",
-			fmt.Sprintf("Nothing was changed. Go back and type whole numbers: 1 to %d calls in a minute, and 1 to %d at the same time. An empty field is no limit of its own.", gateway.MostPerMinute, gateway.CallsAtOnce))
+		s.problemWay(w, r, http.StatusBadRequest, "These limits don't work",
+			fmt.Sprintf("Nothing was changed. Go back and type whole numbers: 1 to %d calls in a minute, and 1 to %d at the same time. An empty field is no limit of its own.", gateway.MostPerMinute, gateway.CallsAtOnce), back(r))
 	case errors.Is(err, oauth.ErrNoName):
-		s.problem(w, r, http.StatusBadRequest, "The name is empty", "Nothing was changed. Go back and type a name.")
+		s.problemWay(w, r, http.StatusBadRequest, "The name is empty", "Nothing was changed. Go back and type a name.", back(r))
 	case err != nil:
 		s.clientsFailed(w, r, err)
 	default:

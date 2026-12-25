@@ -68,7 +68,7 @@ func (s *Server) userRole(w http.ResponseWriter, r *http.Request) {
 	case store.Viewer:
 		role = store.Viewer
 	default:
-		s.problem(w, r, http.StatusBadRequest, "No such role", "Nothing was changed. A person is an admin or a viewer.")
+		s.problemWay(w, r, http.StatusBadRequest, "No such role", "Nothing was changed. A person is an admin or a viewer.", views.Way{URL: "/users", Text: "See the users"})
 		return
 	}
 	s.changeUser(w, r, "a role was changed", func(u store.User, id string) error { return s.people.SetRole(r.Context(), u, id, role) })
@@ -100,12 +100,12 @@ func (s *Server) changeUser(w http.ResponseWriter, r *http.Request, done string,
 	id := r.PathValue("id")
 	switch err := change(*u, id); {
 	case errors.Is(err, people.ErrLastAdmin):
-		s.problem(w, r, http.StatusConflict, "This is the only admin", "Nothing was changed. Make somebody else an admin first.")
+		s.problemWay(w, r, http.StatusConflict, "This is the only admin", "Nothing was changed. Make somebody else an admin first.", views.Way{URL: "/users", Text: "See the users"})
 	case errors.Is(err, people.ErrNotAdmin):
 		s.problem(w, r, http.StatusForbidden, "Only an admin can do this", askForUsers)
 	case errors.Is(err, people.ErrNoPerson):
 		// The same answer for somebody of another organization, so that nobody learns they exist.
-		s.problem(w, r, http.StatusNotFound, "Not found", "This person is not in your organization, or an admin removed them. Look at the page \"Users\" again.")
+		s.problemWay(w, r, http.StatusNotFound, "Not found", "This person is not in your organization, or an admin removed them. Look at the page \"Users\" again.", views.Way{URL: "/users", Text: "See the users"})
 	case err != nil:
 		s.usersFailed(w, r, err)
 	default:

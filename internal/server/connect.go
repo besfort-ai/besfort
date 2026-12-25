@@ -89,22 +89,18 @@ func (s *Server) connectPage(w http.ResponseWriter, r *http.Request) {
 // connectAnswer takes the person's answer. Another website can't send it: the cross-origin check
 // stops its form, and the page can't be put into a frame.
 func (s *Server) connectAnswer(w http.ResponseWriter, r *http.Request) {
-	u, err := s.currentUser(r)
-	if err != nil {
-		s.sessionFailed(w, r, err)
-		return
-	}
+	u := s.needUser(w, r)
 	if u == nil {
-		s.problem(w, r, http.StatusUnauthorized, "You are signed out", "Sign in and start the connection in your AI client again.")
 		return
 	}
-	req, err := s.oauth.Read(r.Context(), r.PostFormValue("request"))
+	answer := r.PostFormValue("answer")
+	req, err := s.oauth.Read(r.Context(), r.URL.RawQuery)
 	if err != nil {
 		s.connectProblem(w, r, err)
 		return
 	}
 	s.mayGoTo(w, req.ReturnTo)
-	switch r.PostFormValue("answer") {
+	switch answer {
 	case "allow":
 		last, err := s.oauth.LastDevices(r.Context(), *u, req)
 		if err != nil {
@@ -113,7 +109,7 @@ func (s *Server) connectAnswer(w http.ResponseWriter, r *http.Request) {
 		}
 		devices, wrong := s.chosenDevices(r, u.TenantID, last)
 		if wrong != "" {
-			s.problem(w, r, http.StatusBadRequest, "The AI client is not connected", wrong+" Go back and choose again.")
+			s.problemWay(w, r, http.StatusBadRequest, "The AI client is not connected", wrong+" Go back and choose again.", back(r))
 			return
 		}
 		if err := s.oauth.Allow(r.Context(), w, *u, req, r.PostFormValue("name"), devices); err != nil {
@@ -124,7 +120,7 @@ func (s *Server) connectAnswer(w http.ResponseWriter, r *http.Request) {
 	case "refuse":
 		s.oauth.Refuse(r.Context(), w, req)
 	default:
-		s.problem(w, r, http.StatusBadRequest, "This does not work", "Go back and choose Allow or Refuse.")
+		s.problemWay(w, r, http.StatusBadRequest, "This does not work", "Go back and choose Allow or Refuse.", back(r))
 	}
 }
 

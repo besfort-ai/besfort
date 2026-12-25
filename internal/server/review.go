@@ -47,13 +47,13 @@ func (s *Server) reviewDevice(w http.ResponseWriter, r *http.Request) {
 	}
 	tool := reviewTool[kind]
 	if tool == "" || name == "" {
-		s.problem(w, r, http.StatusNotFound, "Nothing to review", "The relay does not know this device, or cannot review it. Look at the page \"Devices\" again.")
+		s.problemWay(w, r, http.StatusNotFound, "Nothing to review", "The relay does not know this device, or cannot review it. Look at the page \"Devices\" again.", views.Way{URL: "/devices", Text: "See the devices"})
 		return
 	}
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(reviewTime)) // longer than for a page
 	args, err := json.Marshal(map[string]any{"device": name, "offset": from, "limit": views.FindingsOnPage})
 	if err != nil {
-		s.problem(w, r, http.StatusBadRequest, "Nothing to review", "This is not the name of a device.")
+		s.problemWay(w, r, http.StatusBadRequest, "Nothing to review", "This is not the name of a device.", views.Way{URL: "/devices", Text: "See the devices"})
 		return
 	}
 	res := s.ai.FromPage(r.Context(), *u, func(ctx context.Context) (bool, error) {

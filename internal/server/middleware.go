@@ -124,6 +124,22 @@ func short(s string) string {
 	return s
 }
 
+// crashed answers after a panic. A program gets one line, and so does a browser when the page itself is what fails.
+func (s *Server) crashed(w http.ResponseWriter, r *http.Request) {
+	const what = "Go back and try again. If it happens again, whoever runs the server finds the cause in its log."
+	plain := func() { http.Error(w, "Something went wrong in Besfort. "+what, http.StatusInternalServerError) }
+	if !strings.Contains(r.Header.Get("Accept"), "text/html") {
+		plain()
+		return
+	}
+	defer func() {
+		if recover() != nil {
+			plain()
+		}
+	}()
+	s.problem(w, r, http.StatusInternalServerError, "Something went wrong", what)
+}
+
 func (s *Server) recoverer(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
@@ -132,7 +148,7 @@ func (s *Server) recoverer(next http.Handler) http.Handler {
 					panic(v)
 				}
 				s.log.ErrorContext(r.Context(), "panic", "value", v, "stack", string(debug.Stack()))
-				http.Error(w, "Something went wrong in Besfort. Go back and try again. If it happens again, whoever runs the server finds the cause in its log.", http.StatusInternalServerError)
+				s.crashed(w, r)
 			}
 		}()
 		next.ServeHTTP(w, r)

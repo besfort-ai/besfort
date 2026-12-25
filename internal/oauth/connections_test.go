@@ -118,8 +118,8 @@ func TestConnectedClients(t *testing.T) {
 			t.Errorf("%s the connection of somebody else: %d", what, got)
 		}
 	}
-	nobody := &person{world: ann.world, http: &http.Client{Transport: ann.http.Transport}} // without the cookie
-	if got := nobody.change(id(laptop), "remove", ""); got != http.StatusUnauthorized {
+	nobody := &person{world: ann.world, http: &http.Client{Transport: ann.http.Transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}} // without the cookie
+	if got := nobody.change(id(laptop), "remove", ""); got != http.StatusSeeOther {
 		t.Errorf("somebody who is signed out removes a connection: %d", got)
 	}
 	if !w.works(laptop.Access) || !strings.Contains(ann.open("/clients"), "Ann laptop") {

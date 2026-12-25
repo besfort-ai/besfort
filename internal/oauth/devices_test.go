@@ -106,10 +106,9 @@ func TestTheNextConnectionStartsWithTheLastChoice(t *testing.T) {
 	}
 	allow := func(form url.Values) int {
 		t.Helper()
-		form.Set("request", eve.ask(xoauth2.GenerateVerifier()).Encode()) // each request is answered once
 		form.Set("answer", "allow")
 		form.Set("name", "Eve laptop")
-		res, err := eve.http.PostForm(eve.authorize, form)
+		res, err := eve.http.PostForm(eve.authorize+"?"+eve.ask(xoauth2.GenerateVerifier()).Encode(), form) // each request is answered once
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -159,10 +158,9 @@ func TestAPersonChoosesTheDevices(t *testing.T) {
 		t.Errorf("the page offers %q, with a tick %q", all, ticked)
 	}
 	allow := func(form url.Values) (int, string) {
-		form.Set("request", ask.Encode())
 		form.Set("answer", "allow")
 		form.Set("name", "Eve laptop")
-		res, err := eve.http.PostForm(eve.authorize, form)
+		res, err := eve.http.PostForm(eve.authorize+"?"+ask.Encode(), form)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -349,5 +347,40 @@ func TestFiveHundredDevices(t *testing.T) {
 	}
 	if text, ok := reads(t, c, list[499]); !ok {
 		t.Errorf("a choice that is too long changes something: %s", text)
+	}
+}
+
+// A form that Besfort can't take leads back to it, and app.js brings back what was typed. Who asks for a person that
+// isn't there gets to the list of them.
+func TestAWrongFormLeadsBack(t *testing.T) {
+	w := newWorld(t, nil)
+	pat := w.signIn("pat@example.com") // the first one is the admin
+	pat.connect("Pat laptop")
+	client := regexp.MustCompile(`/clients/[^/"]+/`).FindString(pat.open("/clients"))
+	ask := "/oauth/authorize?" + pat.ask(xoauth2.GenerateVerifier()).Encode()
+	const goBack = ` data-back class="[^"]*">Go back</a>`
+	for name, c := range map[string]struct {
+		path   string
+		form   url.Values
+		status int
+		way    string
+	}{
+		"no name":                     {client + "rename", url.Values{"name": {" "}}, http.StatusBadRequest, `"/clients"` + goBack},
+		"limits that are too high":    {client + "limits", url.Values{"minute": {"999999"}, "once": {""}}, http.StatusBadRequest, `"/clients"` + goBack},
+		"no choice of devices":        {client + "devices", url.Values{"which": {"some"}}, http.StatusBadRequest, `"` + client + `devices"` + goBack},
+		"no answer to the question":   {ask, url.Values{"name": {"x"}}, http.StatusBadRequest, `"` + regexp.QuoteMeta(html.EscapeString(ask)) + `"` + goBack},
+		"no device for the AI client": {ask, url.Values{"answer": {"allow"}, "which": {"some"}}, http.StatusBadRequest, `"` + regexp.QuoteMeta(html.EscapeString(ask)) + `"` + goBack},
+		"nobody with this number":     {"/users/00000000-0000-4000-8000-000000000001/remove", nil, http.StatusNotFound, `"/users" class="[^"]*">See the users</a>`},
+		"no such role":                {"/users/x/role", url.Values{"role": {"boss"}}, http.StatusBadRequest, `"/users" class="[^"]*">See the users</a>`},
+	} {
+		res, err := pat.http.PostForm(w.app+c.path, c.form)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if res.StatusCode != c.status || !regexp.MustCompile(`<a href=`+c.way).Match(page) {
+			t.Errorf("%s: %d, without the way %s: %s", name, res.StatusCode, c.way, page)
+		}
 	}
 }

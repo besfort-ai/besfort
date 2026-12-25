@@ -9,6 +9,7 @@ import (
 
 // User is the signed-in person as the pages show them.
 type User struct {
+	ID         string // two people can have the same address
 	Name       string
 	Email      string
 	Role       string

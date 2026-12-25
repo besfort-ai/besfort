@@ -168,7 +168,7 @@ func (s *Server) routes() *http.ServeMux {
 		mux.HandleFunc("POST /dev/signin", s.devSignInPost)
 	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		s.problem(w, r, http.StatusNotFound, "Not found", "There is no page at this address.")
+		s.problem(w, r, http.StatusNotFound, "Not found", "There is no page at this address. Is it typed right? The start page leads to every other one.")
 	})
 	return mux
 }
@@ -192,10 +192,25 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, c te
 }
 
 func (s *Server) problem(w http.ResponseWriter, r *http.Request, status int, title, msg string) {
-	// A missing page or a wrong click has nothing to do with the server's setup.
-	help := status == http.StatusServiceUnavailable || title == noClient
-	s.render(w, r, status, views.Problem(s.page(title), title, msg, help))
+	way := views.Way{URL: "/", Text: "Back to the start"}
+	switch status {
+	case http.StatusServiceUnavailable, http.StatusTooManyRequests:
+		if again := ownPage(r.URL.RequestURI()); r.Method == http.MethodGet && again != "/" {
+			way = views.Way{URL: again, Text: "Try again"}
+		}
+	}
+	s.problemWay(w, r, status, title, msg, way)
 }
+
+// problemWay is problem with a way on that fits better than the start page.
+func (s *Server) problemWay(w http.ResponseWriter, r *http.Request, status int, title, msg string, way views.Way) {
+	// A missing page or a wrong click has nothing to do with the server's setup.
+	help := status == http.StatusServiceUnavailable || status == http.StatusInternalServerError || title == noClient
+	s.render(w, r, status, views.Problem(s.page(title), title, msg, way, help))
+}
+
+// back is the way to the form that somebody has to fill in differently. With what they typed, see app.js.
+func back(r *http.Request) views.Way { return views.Way{URL: pageOf(r), Text: "Go back", Back: true} }
 
 func (s *Server) healthz(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")

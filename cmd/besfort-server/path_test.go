@@ -181,11 +181,11 @@ func (r *run) connect(t *testing.T, browser *http.Client, name string) *mcp.Clie
 			}
 			asked = true
 			_, page := r.open(t, browser, args.URL, nil)
-			request := regexp.MustCompile(`name="request" value="([^"]+)"`).FindStringSubmatch(page)
+			request := regexp.MustCompile(`action="(/oauth/authorize\?[^"]+)"`).FindStringSubmatch(page)
 			if request == nil || !strings.Contains(page, "Path test") {
 				t.Fatalf("no page that asks: %s", page)
 			}
-			at, _ := r.open(t, browser, r.App+"/oauth/authorize", url.Values{"request": {html.UnescapeString(request[1])}, "name": {name}, "answer": {"allow"}, "which": {"all"}})
+			at, _ := r.open(t, browser, r.App+html.UnescapeString(request[1]), url.Values{"name": {name}, "answer": {"allow"}, "which": {"all"}})
 			return &mcpauth.AuthorizationResult{Code: at.Query().Get("code"), State: at.Query().Get("state"), Iss: at.Query().Get("iss")}, nil
 		},
 	})
