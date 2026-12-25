@@ -40,6 +40,7 @@ type Comparison struct {
 	Before                 int       // findings in it
 	AllBefore, AllNow      bool      // whether the pages have all findings of their review. Otherwise nobody knows what is new or gone
 	New, MaybeNew, Changed int       // findings on this page
+	Alike, AlikeBefore     int       // findings about rules that nobody can tell apart, on this page and on the one before
 	Gone                   []PastFinding
 	Unsure                 []PastFinding // not there, but nobody can tell whether they are gone
 }
@@ -51,6 +52,15 @@ type PastFinding struct {
 }
 
 func (f PastFinding) details() string { return "Check " + f.Check + ", " + f.Severity }
+
+// alike says what could not be compared, and what helps.
+func (c Comparison) alike() string {
+	now := fmt.Sprintf("Not compared, and not in these numbers: %d findings about rules without a name, with one that is not shown, or with the same one as another rule. The review before had %d.", c.Alike, c.AlikeBefore)
+	if c.Alike == 1 {
+		now = fmt.Sprintf("Not compared, and not in these numbers: 1 finding about a rule without a name, with one that is not shown, or with the same one as another rule. The review before had %d.", c.AlikeBefore)
+	}
+	return now + " When each rule has a description of its own, this page can tell them apart."
+}
 
 func (c Comparison) summary() string {
 	same := fmt.Sprintf("%d of the others are different from before.", c.Changed)
@@ -71,7 +81,7 @@ func (c Comparison) summary() string {
 		first = fmt.Sprintf("%d new on this page. There are more findings than it shows, so it can't say what is gone.", c.New)
 	case !c.AllBefore:
 		first = fmt.Sprintf("%d gone of the first %d. The review before had %d findings, and its page did not show them all. So this one can't say what is new.", len(c.Gone), FindingsOnPage, c.Before)
-	case c.New == 0 && c.MaybeNew == 0 && c.Changed == 0 && len(c.Gone) == 0 && len(c.Unsure) == 0:
+	case c.New == 0 && c.MaybeNew == 0 && c.Changed == 0 && c.Alike == 0 && len(c.Gone) == 0 && len(c.Unsure) == 0:
 		return "The same findings."
 	}
 	return strings.Join(strings.Fields(strings.Join([]string{first, maybe, same}, " ")), " ")
@@ -401,6 +411,9 @@ templ comparison(c Comparison) {
 	<section aria-labelledby="compared" class="mt-6 rounded-2xl border border-line bg-white p-6 text-sm">
 		<h2 id="compared" class="font-display text-lg font-semibold">Since the review before</h2>
 		<p class="mt-2">Compared with the one of <time { inWords.attrs(c.At)... }>{ inWords.of(c.At) }</time>. { c.summary() }</p>
+		if c.Alike > 0 {
+			<p class="mt-2 text-mute">{ c.alike() }</p>
+		}
 		if len(c.Gone) > 0 {
 			<h3 class="mt-4 font-medium">Gone</h3>
 			@pastFindings(c.Gone)

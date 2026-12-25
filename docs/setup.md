@@ -294,8 +294,12 @@ finding, and what it is about, such as "policy 3 (guest)". When you close it, th
 - A check could not be done in one of the two reviews, or not completely.
 - There are more than 100 findings. A page shows no more.
 
-For an OPNsense, "Review again" shows the new review without a comparison. The number of a rule there is only its place
-in the list, so it changes with every rule before it.
+**The number of a rule in an OPNsense** is only its place in the list, and changes with every rule before it. So the page
+recognizes a rule by its description. It doesn't compare rules without one, or with the same one as another rule in the
+review, and says how many. The relay leaves out a description that looks like a password or like an order to an AI, so
+such a rule counts as one without. Two rules can also share a description while each review has a finding about only one
+of them. Then the page takes them for the same rule. Give each rule a description of its own, then the page can tell
+them apart.
 
 A rule with a new name counts as gone and new. After an update of the relay, findings of new checks count as new too.
 
