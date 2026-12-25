@@ -3,6 +3,7 @@
 Most people don't need this page: [the guide](setup.md) goes from an empty server to the first answer. Here is what is
 different when you already have a web server or a PostgreSQL, or run the app in another way.
 
+- [Only in your own network](own-network.md)
 - [Behind your own web server](#behind-your-own-web-server)
 - [Out only through a proxy](#out-only-through-a-proxy)
 - [Your own PostgreSQL](#your-own-postgresql)
@@ -325,6 +326,7 @@ address of Docker. We have not tried it. Without IPv6 on your server it cannot h
 | `BESFORT_ENTRA_CLIENT_SECRET` | The client secret |
 | `BESFORT_ALLOWED_TENANT_IDS` | Your directory (tenant) id. Several: separate with commas |
 | `BESFORT_GOOGLE_CLIENT_ID`, `BESFORT_GOOGLE_CLIENT_SECRET`, `BESFORT_GOOGLE_DOMAINS` | [Sign in with Google](google.md), off by default |
+| `BESFORT_ONLY_INSIDE` | `yes` when the internet can't reach the server. The page "AI clients" then says which clients can't either |
 | `BESFORT_ADDR` | Listen address, default `:8080` |
 | `BESFORT_PROXIES` | Your web server, as an address, a network like `10.0.0.0/24` or a name, so that the log and the limits use the address of the visitor. Several: separate with commas. Without it the log has the address of the web server |
 

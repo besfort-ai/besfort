@@ -64,6 +64,10 @@ templ Clients(p Page, u User, address string, all bool, most MostCalls, list []C
 			<h3 class="mt-5 font-semibold">Another AI client</h3>
 			<p class="mt-1 text-sm text-mute">Add this address to it as a remote MCP server, then sign in:</p>
 			<code class="mt-3 block rounded-lg bg-paper px-3 py-2 text-sm break-all select-all">{ address }</code>
+			if p.Inside {
+				<p class="mt-5 max-w-2xl text-sm text-mute">Only your own network reaches this server. Claude on the web, on the phone and in the chat of the desktop app connects from the internet, so it can't come here.</p>
+				<p class="mt-2 max-w-2xl text-sm text-mute">Does your AI client say that it can't verify the certificate? Then this computer has to trust the server first. <a href="https://github.com/besfort-ai/besfort/blob/main/docs/own-network.md#let-each-computer-trust-the-server" class="text-ink underline underline-offset-4">How that works</a></p>
+			}
 		</section>
 		if len(list) == 0 {
 			<p class="mt-6 text-sm text-mute">No AI client is connected.</p>

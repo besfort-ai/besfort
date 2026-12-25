@@ -34,13 +34,16 @@ func newServer(t *testing.T) *server {
 		t.Skip("setup.sh is for Linux servers")
 	}
 	s := &server{dir: t.TempDir(), dns: "203.0.113.7 STREAM x\n203.0.113.7 DGRAM", addresses: "2: eth0 inet 203.0.113.7/24 scope global eth0", docker: "exit 0"}
-	script, err := os.ReadFile("setup.sh")
-	if err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"setup.sh", "certificate.sh"} {
+		script, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.write(t, name, string(script))
 	}
-	s.write(t, "setup.sh", string(script))
 	s.write(t, "Caddyfile", "")
 	s.write(t, "Caddyfile.behind", "")
+	s.write(t, "Caddyfile.inside", "")
 	s.write(t, "database.sh", "")
 	return s
 }
@@ -83,7 +86,7 @@ func (s *server) env(t *testing.T) string {
 
 func (s *server) containersCanRead(t *testing.T, after string) {
 	t.Helper()
-	for _, name := range []string{"Caddyfile", "Caddyfile.behind", "database.sh"} {
+	for _, name := range []string{"Caddyfile", "Caddyfile.behind", "Caddyfile.inside", "database.sh"} {
 		if info, err := os.Stat(filepath.Join(s.dir, name)); err != nil || info.Mode().Perm()&0o044 != 0o044 {
 			t.Errorf("the containers cannot read %s after %s: %v", name, after, err)
 		}
@@ -91,7 +94,7 @@ func (s *server) containersCanRead(t *testing.T, after string) {
 }
 
 func answers(address, tenant, client, secret string) string {
-	return strings.Join([]string{address, tenant, client, secret, ""}, "\n")
+	return strings.Join([]string{"internet", address, tenant, client, secret, ""}, "\n")
 }
 
 var good = answers("besfort.example.com", tenant, client, secret)
@@ -115,7 +118,7 @@ func TestSetupWritesTheSettingsOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	// An update writes files again that only their owner can read.
-	for _, name := range []string{"Caddyfile", "Caddyfile.behind", "database.sh"} {
+	for _, name := range []string{"Caddyfile", "Caddyfile.behind", "Caddyfile.inside", "database.sh"} {
 		if err := os.Chmod(filepath.Join(s.dir, name), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -144,7 +147,7 @@ func TestSetupSaysWhatIsWrong(t *testing.T) {
 		wrote   bool
 	}{
 		"address with https":  {answers("https://besfort.example.com", tenant, client, secret), nil, "No https://", !wrote},
-		"IP address":          {answers("203.0.113.7", tenant, client, secret), nil, "no IP address", !wrote},
+		"IP address":          {answers("203.0.113.7", tenant, client, secret), nil, "An IP address works only for a server that nobody can reach from the internet", !wrote},
 		"no directory":        {answers("besfort.example.com", "", client, secret), nil, "directory (tenant) ID is missing", !wrote},
 		"any directory":       {answers("besfort.example.com", "*", client, secret), nil, `Directory (tenant) ID "*"`, !wrote},
 		"two without a comma": {answers("besfort.example.com", tenant+" "+client, client, secret), nil, "put a comma between them", !wrote},

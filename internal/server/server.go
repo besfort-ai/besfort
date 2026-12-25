@@ -174,7 +174,7 @@ func (s *Server) routes() *http.ServeMux {
 }
 
 func (s *Server) page(title string) views.Page {
-	p := views.Page{Title: title, Stage: s.cfg.Stage, Assets: s.assets}
+	p := views.Page{Title: title, Stage: s.cfg.Stage, Assets: s.assets, Inside: s.cfg.OnlyInside}
 	for _, e := range s.cfg.InactiveMenu {
 		p.Inactive = append(p.Inactive, views.MenuEntry(e))
 	}

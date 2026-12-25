@@ -1,0 +1,24 @@
+# For a server that only your own network can reach, see docs/own-network.md. compose.inside.yaml uses it. The certificate
+# comes from the folder "certificate", and nothing here asks Let's Encrypt.
+{
+	admin off
+	auto_https disable_certs
+	# Whoever opens an IP address does not say which one, and gets this certificate.
+	default_sni {$BESFORT_ADDRESS}
+	# HTTP/3 needs a port that compose.yaml does not open, so nobody is told to try it.
+	servers {
+		protocols h1 h2
+	}
+	# An address can hold a sign-in code after the question mark. It never goes into the log.
+	log {
+		format filter {
+			request>uri regexp \?.* ?...
+			request>headers delete
+		}
+	}
+}
+
+{$BESFORT_ADDRESS} {
+	tls /certificate/server.pem /certificate/server.key
+	reverse_proxy app:8080
+}

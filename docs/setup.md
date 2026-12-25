@@ -8,6 +8,9 @@ server. [How Besfort is secured](security.md) says what each of them can and can
 
 In this guide, `<your address>` is the name of your server, like `besfort.example.com`.
 
+**Should only your own network reach the server?** That works too, without an open port and without a public DNS record.
+[Besfort only in your own network](own-network.md) says what is different. Read it next to this page.
+
 ## What you need
 
 - **A Linux server** that the internet can reach on ports 80 and 443, with 2 GB of memory and 10 GB of free disk space.
@@ -87,7 +90,7 @@ cd besfort/deploy
 ./setup.sh
 ```
 
-It asks for the name of the server and the three things from step 1: the two IDs and the value of the secret. Then it
+It asks who can reach the server, for its name, and for the three things from step 1: the two IDs and the value of the secret. Then it
 asks whether it should make a backup every night. Say yes, unless you save this server in another way.
 [Every night](#every-night) says what you get. At the end it checks the server.
 
@@ -330,7 +333,9 @@ in front of the name: `backup=backups/besfort-nightly-2027-01-15.dump`.
 **These backups are on the same disk as Besfort.** When the server is lost, they are lost too. And after a week, a
 mistake that nobody noticed is in all seven. So fetch one now and then with
 `scp "<server>:besfort/deploy/backups/<file>*" .`, or let the tool that saves your other servers take the folder. They
-don't hold `.env` and the certificate. Keep a copy of `.env` apart from them. The certificate comes again by itself.
+don't hold `.env` and the certificate. Keep a copy of `.env` apart from them. The certificate comes again by itself, but
+[not on a server for only your own network](own-network.md#let-each-computer-trust-the-server): there, keep a copy of the
+folder `certificate` too.
 
 To turn it off, delete the line with `COMPOSE_PROFILES` in `.env` and run `docker compose rm -sf backup`. The backups
 that are there stay.
@@ -345,7 +350,8 @@ that are there stay.
    `docker compose run --rm --no-deps app audit verify`. At the end run `docker compose down`. That keeps the data there.
 2. Point the DNS record to the new server.
 3. On the new server, get everything from "What you need" and clone Besfort as in step 2. Put your copy of `.env`,
-   the backup and its checksum into the folder `besfort/deploy`, and run `./setup.sh`. It keeps the settings in `.env`,
+   the backup and its checksum into the folder `besfort/deploy`, for a server in your own network also the folder
+   `certificate`, and run `./setup.sh`. It keeps the settings in `.env`,
    and may ask you once more to compare the address.
 4. **Don't start Besfort yet**, although `setup.sh` says so: the block below starts it. Until then the database is
    empty. The relay would give up there and can stay off, and the first person who signs in would become Admin.

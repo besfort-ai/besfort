@@ -30,6 +30,9 @@ it, for example certbot.
 Otherwise the certificate comes from Let's Encrypt, which opens the address from the internet. So it needs a right DNS record and
 an open port 80. After you corrected something, run `docker compose restart web`: the next try is then at once.
 
+Is the server [only in your own network](own-network.md)? Then [that page](own-network.md#when-it-does-not-work) has the reasons
+for a warning about the certificate.
+
 ## Sign-in with Microsoft
 
 | The page says | What to do |

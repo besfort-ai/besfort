@@ -42,6 +42,7 @@ func newCopy(t *testing.T) *copyOfBesfort {
 	up.write(t, "deploy/healthy.sh", "#!/bin/sh\necho \"healthy $*\" >> \"$ASKED\"\n[ ! -e fail-healthy ]\n")
 	up.write(t, "deploy/Caddyfile", "one")
 	up.write(t, "deploy/Caddyfile.behind", "one")
+	up.write(t, "deploy/Caddyfile.inside", "one")
 	up.write(t, "migrations/1.sql", "one")
 	c.git(t, c.github, "init", "-q", "-b", "main")
 	c.git(t, c.github, "add", ".")
@@ -72,7 +73,7 @@ func (c *copyOfBesfort) update(t *testing.T, answer string, more map[string]stri
 		"docker": `case "$*" in *"/besfort-server version") cat "$RUNNING";; *goose_db_version*) cat "$RUNNING.db";; *pg_restore*) grep -q "a backup";;
 			*pg_dump*) ! ls besfort-*.dump 2>/dev/null | grep -vxF "$(cat "$RUNNING.backups")" || exit 1; echo a backup;; # half of one never has its name
 			*" df "*) printf 'x\nx 1 1 41943040 1%% /\n';; "compose up -d --build") git rev-parse --short=12 HEAD > "$RUNNING"; ls ../migrations | tr -dc '0-9\n' | sort -n | tail -n 1 > "$RUNNING.db";; esac`,
-		"curl":    `case "$*" in "-sk --noproxy * --max-time 5 --resolve besfort.example.com:443:127.0.0.1 https://besfort.example.com/readyz") echo ready;; esac`,
+		"curl":    `case "$*" in "-sk --noproxy * --max-time 5 --connect-to besfort.example.com:443:127.0.0.1:443 https://besfort.example.com/readyz") echo ready;; esac`,
 		"date":    `case "$1" in *S) echo 2027-01-15-183001;; *) echo 2027-01-15-1830;; esac`,
 		"df":      `printf 'x\nx 1 1 41943040 1%% /\n'`,
 		"sleep":   ``,
@@ -254,12 +255,12 @@ func TestUpdateWithoutGit(t *testing.T) {
 
 // goBack is what the script says when the database was changed: only with the backup.
 func goBack(version, backup string) string {
-	return `To go back: "git checkout ` + version[:12] + ` && chmod a+r Caddyfile Caddyfile.behind", then restore ` + filepath.Base(backup) + " as in the guide"
+	return `To go back: "git checkout ` + version[:12] + ` && chmod a+r Caddyfile Caddyfile.behind Caddyfile.inside", then restore ` + filepath.Base(backup) + " as in the guide"
 }
 
 // goBackAlone is what it says when the database still fits the version from before.
 func goBackAlone(version string) string {
-	return `To go back: "git checkout ` + version[:12] + ` && chmod a+r Caddyfile Caddyfile.behind && docker compose up -d --build && docker compose restart web"`
+	return `To go back: "git checkout ` + version[:12] + ` && chmod a+r Caddyfile Caddyfile.behind Caddyfile.inside && docker compose up -d --build && docker compose restart web"`
 }
 
 const newestAlready = "You have the newest version"
