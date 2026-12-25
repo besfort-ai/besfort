@@ -77,19 +77,25 @@ func TestDevicePage(t *testing.T) {
 		{Name: "silent", Type: "Active Directory", Since: since, Problem: "no <i>answer</i>"},
 		{Name: likeAKey, Type: "FortiGate", Since: since},
 		{Name: "quiet", Type: "FortiGate", Since: since},
+		{Name: "core", Type: "Switch", Reachable: true, Since: since},
 	}
 	stop := relay(p.alice, func(context.Context) []link.Device { return devices })
 	until(bob, "/devices", shown)
 	shows("the list leads to it", bob, "/devices", `href="/devices/device?name=Site+1%2F%3Cb%3Efw%3C%2Fb%3E%26x"`, `href="/devices/device?name=silent"`)
 
 	page := shows("a device that answers", bob, path, shown, ">Can be read<", "FortiGate", "10.0.0.1", "Software version", "v8.0.1", "office", "3 December 2026 at 04:05",
-		"Good to know:</strong> it is &lt;i&gt;new", "Review this firewall", "None of yours", "Nobody asked for this device")
+		"Good to know:</strong> it is &lt;i&gt;new", "Review this firewall", `<a href="/questions" class="underline underline-offset-4">What can I ask?</a>`,
+		`href="/devices/findings?device=Site+1%2F%3Cb%3Efw%3C%2Fb%3E%26x"`, "None of yours", "Nobody asked for this device")
 	if strings.Contains(page, "hides it") || strings.Contains(page, "<b>fw") || strings.Contains(page, "Why it can't be read") || strings.Contains(page, "All calls about") {
 		t.Errorf("a device that answers: %s", page)
 	}
-	page = shows("one that doesn't", bob, "/devices/device?name=silent", ">Can't be read<", "Functional level", "not known", "Why it can't be read:</strong> no &lt;i&gt;answer", "What to do about it")
-	if strings.Contains(page, "Review this") || strings.Contains(page, ">Address<") {
+	page = shows("one that doesn't", bob, "/devices/device?name=silent", ">Can't be read<", "Functional level", "not known", "Why it can't be read:</strong> no &lt;i&gt;answer", "What to do about it", "What can I ask?</a>")
+	if strings.Contains(page, "Review this") || strings.Contains(page, "Accepted findings") || strings.Contains(page, ">Address<") {
 		t.Errorf("a device that doesn't answer: %s", page)
+	}
+	page = shows("one without a review", bob, "/devices/device?name=core", ">Can be read<", "What can I ask?</a>")
+	if strings.Contains(page, "Review this") || strings.Contains(page, "Accepted findings") {
+		t.Errorf("a device without a review: %s", page)
 	}
 
 	if page = shows("a name that the audit trail hides", bob, "/devices/device?name="+likeAKey, "so the audit trail hides it", "If somebody asked for it"); strings.Contains(page, "Nobody asked") {
@@ -149,7 +155,7 @@ func TestDevicePage(t *testing.T) {
 	stop()
 	until(bob, path, away)
 	page = shows("the relay is away", bob, path, shown, "bobs laptop", "newest", "See the relay")
-	if strings.Contains(page, ">Can be read<") || strings.Contains(page, "Review this") {
+	if strings.Contains(page, ">Can be read<") || strings.Contains(page, "Review this") || strings.Contains(page, "What can I ask") {
 		t.Errorf("the relay is away: %s", page)
 	}
 	shows("only given to an AI client", p.alice, "/devices/device?name=quiet", away, "alices other", "Nobody asked for this device")
