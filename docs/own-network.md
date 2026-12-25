@@ -10,7 +10,7 @@ what is different.
 |---|---|
 | Claude Code | It works in your network, also over a VPN |
 | Goose and Open WebUI | They don't work, because they sign in only to a server with a public address |
-| [Other AI clients](ai-clients.md) that run on the computer of a person | Codex and VS Code should work. Nobody has tried it at such an address |
+| [Other AI clients](ai-clients.md) that run on the computer of a person | Codex and VS Code should work. Nobody has tried it at such an address. For the others we do not know it yet |
 | Claude on the web, on the phone and in the chat of the desktop app | They can't reach the server, because they connect from the computers of Anthropic |
 | The relay | It works, on each computer that can reach the server |
 | Signing in with Microsoft | Its page opens in the browser, so each person needs the internet for it |
