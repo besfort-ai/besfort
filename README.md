@@ -13,7 +13,8 @@ Besfort knows who is asking, lets the assistant read, refuses everything else, a
 ![Claude Code runs on your people's computers and connects to your server. The server, besfort, checks who asks and writes down every call. The relay runs in your network, reads your devices, keeps their keys and connects out to the server.](docs/where-it-runs.svg)
 
 - **besfort**, this repo, is the server. You host it yourself, for example on a small cloud server. It needs
-  a name and an address that your people and the relay can reach.
+  a name and an address that your people and the relay can reach. It can also stay
+  [inside your own network](docs/own-network.md), with no port open to the internet.
 - The **[relay](https://github.com/besfort-ai/relay)** is a small program on a computer in your network. It
   reads your devices and keeps their keys. It connects out to the server, so you open no port.
 
@@ -55,7 +56,9 @@ server can ask and read. They can't change your devices through it, and the keys
 
 This is an early version. It can read what your relay can read:
 [which devices that is today](https://github.com/besfort-ai/relay#what-works-today).
-It was tried with Claude Code. [Which other AI clients can connect](docs/ai-clients.md).
+It was tried with Claude Code, from the sign-in to the answers. On Linux, Codex, Goose, OpenCode, Kilo Code,
+Hermes Agent and Zed could sign in and get the list of tools.
+[Which other AI clients can connect](docs/ai-clients.md).
 
 ## Try it
 
