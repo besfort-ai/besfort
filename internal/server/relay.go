@@ -97,7 +97,7 @@ func (s *Server) relayCode(w http.ResponseWriter, r *http.Request) {
 	}
 	code, err := s.relays.NewCode(r.Context(), *u, s.sessionToken(r))
 	if errors.Is(err, store.ErrNotFound) { // signed out a moment ago, in another browser or by an admin
-		http.Redirect(w, r, "/signin?next=%2Frelay", http.StatusSeeOther)
+		s.signInAgain(w, r)
 		return
 	}
 	if err != nil {

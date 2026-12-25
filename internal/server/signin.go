@@ -84,6 +84,18 @@ func (s *Server) currentUser(r *http.Request) (*store.User, error) {
 // needUser returns the signed-in user. For everybody else it answers the request and returns nil.
 func (s *Server) needUser(w http.ResponseWriter, r *http.Request) *store.User {
 	u, err := s.currentUser(r)
+	switch {
+	case err != nil:
+		s.sessionFailed(w, r, err)
+	case u == nil:
+		s.signInAgain(w, r)
+	}
+	return u
+}
+
+// signInAgain leads to the sign-in and from there back to this page. When the request was a button, that page then says
+// that nothing has changed.
+func (s *Server) signInAgain(w http.ResponseWriter, r *http.Request) {
 	signIn, next := "/signin", r.URL.RequestURI()
 	button := r.Method != http.MethodGet && r.Method != http.MethodHead
 	if button {
@@ -92,21 +104,15 @@ func (s *Server) needUser(w http.ResponseWriter, r *http.Request) *store.User {
 	if next = ownPage(next); next != "/" {
 		signIn += "?" + url.Values{"next": {next}}.Encode()
 	}
-	switch {
-	case err != nil:
-		s.sessionFailed(w, r, err)
-	case u == nil:
-		if button {
-			s.setCookie(w, s.undoneCookie(), "1", time.Now().Add(store.LoginTTL))
-		}
-		if r.Header.Get("HX-Request") == "true" {
-			w.Header().Set("HX-Redirect", signIn) // the whole page goes there, not only a part of it
-			w.WriteHeader(http.StatusUnauthorized)
-			return nil
-		}
-		http.Redirect(w, r, signIn, http.StatusSeeOther)
+	if button {
+		s.setCookie(w, s.undoneCookie(), "1", time.Now().Add(store.LoginTTL))
 	}
-	return u
+	if r.Header.Get("HX-Request") == "true" {
+		w.Header().Set("HX-Redirect", signIn) // the whole page goes there, not only a part of it
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	http.Redirect(w, r, signIn, http.StatusSeeOther)
 }
 
 // pageOf returns the page that has the form of this request. Nothing is at the address of a button.
