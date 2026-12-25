@@ -119,6 +119,7 @@ func readReview(res link.Result) views.Review {
 	if !ok || a.Findings == nil || len(a.Notes) == 0 || a.Offset < 0 || a.Total == nil || *a.Total < 0 || *a.Total == 0 && counted > 0 || *a.Total < a.Offset+len(a.Findings) && len(a.Findings) > 0 {
 		return views.Review{Problem: unreadable}
 	}
+	a.Findings = a.Findings[:min(len(a.Findings), views.FindingsOnPage)] // no relay sends more, because the page asks for so many
 	if a.Version != "" {
 		a.Notes = slices.Insert(a.Notes, 0, a.Version)
 	}

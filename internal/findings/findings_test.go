@@ -92,7 +92,7 @@ func TestAccept(t *testing.T) {
 	}
 	about := func(u store.User, device, check, object string) []findings.Accepted {
 		t.Helper()
-		all, err := f.About(t.Context(), u.TenantID, device, []string{"x", check}, []string{"rule 5", object})
+		all, err := f.About(t.Context(), u.TenantID, device, []string{"x", check}, []string{"rule 5", object}, []string{fp("5"), object})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -101,7 +101,10 @@ func TestAccept(t *testing.T) {
 	if all := about(alice, "fw", "any-any", "rule 7"); len(all) != 1 || all[0].Severity != "medium" || all[0].Objects["rule 7"] != fp("y") || len(all[0].Objects) != 2 {
 		t.Errorf("for a review: %+v", all)
 	}
-	if len(about(other, "fw", "any-any", "rule 7"))+len(about(alice, "fw2", "any-any", "rule 7"))+len(about(alice, "fw", "no-log", "rule 7"))+len(about(alice, "fw", "any-any", "rule 70")) != 0 {
+	if all := about(alice, "fw", "any-any", fp("y")); len(all) != 1 || len(all[0].Objects) != 2 {
+		t.Errorf("a review with another name for the same rule: %+v", all)
+	}
+	if len(about(other, "fw", "any-any", fp("y")))+len(about(alice, "fw", "any-any", fp("q")))+len(about(other, "fw", "any-any", "rule 7"))+len(about(alice, "fw2", "any-any", "rule 7"))+len(about(alice, "fw", "no-log", "rule 7"))+len(about(alice, "fw", "any-any", "rule 70")) != 0 {
 		t.Error("a review gets what it doesn't need")
 	}
 	if err := f.TakeBack(t.Context(), other, got[0].ID); !errors.Is(err, findings.ErrNotFound) {
@@ -152,10 +155,15 @@ func TestAccept(t *testing.T) {
 
 	// One that shares only a rule with another leaves that one alone.
 	first, second := rules, rules
-	first.Device, first.Objects = "shared", map[string]string{"rule 1": fp("x"), "rule 2": fp("x")}
-	second.Device, second.Objects = "shared", map[string]string{"rule 2": fp("x"), "rule 3": fp("x")}
+	first.Device, first.Objects = "shared", map[string]string{"rule 1": fp("x"), "rule 2": fp("y")}
+	second.Device, second.Objects = "shared", map[string]string{"rule 2": fp("y"), "rule 3": fp("z")}
 	if err := errors.Join(f.Accept(t.Context(), alice, first), f.Accept(t.Context(), alice, second)); err != nil || len(list(alice, "shared")) != 2 {
 		t.Errorf("a shared rule: %v %+v", err, list(alice, "shared"))
+	}
+	// The same finding takes its place also when the relay shows a rule with another name.
+	first.Objects = map[string]string{"rule one": fp("x"), "rule 2": fp("y")}
+	if err := f.Accept(t.Context(), alice, first); err != nil || len(list(alice, "shared")) != 2 || !slices.Equal(list(alice, "shared")[0].About, []string{"rule 2", "rule one"}) {
+		t.Errorf("another name: %v %+v", err, list(alice, "shared"))
 	}
 
 	// A record holds all of the longest reason, and as many names as there is room for.
@@ -239,6 +247,23 @@ func TestAccept(t *testing.T) {
 	}
 }
 
+// A review compares every finding with every accepted one. That must not keep the server busy.
+func TestCoversManyObjects(t *testing.T) {
+	objects := make(map[string]string, findings.MaxObjects)
+	for i := range findings.MaxObjects {
+		objects[fmt.Sprint(i)] = fmt.Sprintf("%032x", i)
+	}
+	a, start := findings.Accepted{Check: "c", Severity: "low", Objects: objects}, time.Now()
+	for range 100 {
+		if !a.Covers("c", "low", objects) {
+			t.Fatal("it is the same finding")
+		}
+	}
+	if took := time.Since(start); took > 3*time.Second {
+		t.Errorf("100 findings took %s", took)
+	}
+}
+
 func TestCovers(t *testing.T) {
 	a := findings.Accepted{Check: "c", Severity: "medium", Objects: map[string]string{"1": "x", "2": "y"}}
 	for name, x := range map[string]struct {
@@ -248,9 +273,13 @@ func TestCovers(t *testing.T) {
 	}{
 		"the same":          {"c", map[string]string{"1": "x", "2": "y"}, true, true},
 		"one went away":     {"c", map[string]string{"2": "y"}, true, true},
-		"one was added":     {"c", map[string]string{"1": "x", "2": "y", "3": "x"}, false, true},
-		"one has changed":   {"c", map[string]string{"1": "x", "2": "x"}, false, true},
-		"another one":       {"c", map[string]string{"3": "x"}, false, false},
+		"one was added":     {"c", map[string]string{"1": "x", "2": "y", "3": "z"}, false, true},
+		"one has changed":   {"c", map[string]string{"1": "x", "2": "z"}, false, true},
+		"another one":       {"c", map[string]string{"3": "z"}, false, false},
+		"another name":      {"c", map[string]string{"3": "x", "2": "y"}, true, true},
+		"only the print":    {"c", map[string]string{"3": "x"}, true, true},
+		"print and a new":   {"c", map[string]string{"3": "x", "4": "z"}, false, true},
+		"only a name left":  {"c", map[string]string{"1": "z"}, false, true},
 		"another check":     {"d", map[string]string{"1": "x"}, false, false},
 		"about nothing":     {"c", nil, false, false},
 		"empty fingerprint": {"c", map[string]string{"3": ""}, false, false},

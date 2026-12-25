@@ -23,7 +23,7 @@ import (
 // Findings keeps which findings an admin accepted.
 type Findings interface {
 	List(ctx context.Context, tenantID, device string) ([]findings.Listed, error)
-	About(ctx context.Context, tenantID, device string, checks, objects []string) ([]findings.Accepted, error)
+	About(ctx context.Context, tenantID, device string, checks, names, prints []string) ([]findings.Accepted, error)
 	Accept(ctx context.Context, by store.User, a findings.Accepted) error
 	TakeBack(ctx context.Context, by store.User, id string) error
 }
@@ -50,12 +50,12 @@ func (s *Server) markAccepted(ctx context.Context, u store.User, v *views.Review
 	if s.findings == nil || len(v.Findings) == 0 {
 		return
 	}
-	checks, objects := map[string]bool{}, map[string]bool{}
+	checks, names, prints := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, f := range v.Findings {
 		if findings.CanAccept(f.ID, f.Severity, f.Objects) {
 			checks[f.ID] = true
-			for id := range f.Objects {
-				objects[id] = true
+			for name, print := range f.Objects {
+				names[name], prints[print] = true, true
 			}
 		}
 	}
@@ -63,31 +63,45 @@ func (s *Server) markAccepted(ctx context.Context, u store.User, v *views.Review
 		s.sayWhatIsMissing(ctx, u, v)
 		return
 	}
-	list, err := s.findings.About(ctx, u.TenantID, v.Device, slices.Collect(maps.Keys(checks)), slices.Collect(maps.Keys(objects)))
+	list, err := s.findings.About(ctx, u.TenantID, v.Device, slices.Collect(maps.Keys(checks)), slices.Collect(maps.Keys(names)), slices.Collect(maps.Keys(prints)))
 	if err != nil {
 		s.cantReadAccepted(ctx, u, v, err)
 		return
 	}
 	now := time.Now()
-	holds := map[string]bool{} // for a finding of this page
+	holds := map[string]bool{}                                               // for a finding of this page
+	first := func(fits func(a *findings.Accepted) bool) *findings.Accepted { // the newest
+		for i := range list {
+			if fits(&list[i]) {
+				return &list[i]
+			}
+		}
+		return nil
+	}
 	for i := range v.Findings {
+		if ctx.Err() != nil {
+			return // nobody waits for the page any more
+		}
 		f := &v.Findings[i]
-		if j := slices.IndexFunc(list, func(a findings.Accepted) bool { // the newest first
+		if a := first(func(a *findings.Accepted) bool {
 			return a.Covers(f.ID, f.Severity, f.Objects) && !findings.Over(a.Until, now)
-		}); j >= 0 {
-			f.Accepted, holds[list[j].ID] = acceptedView(list[j], now), true
+		}); a != nil {
+			f.Accepted, holds[a.ID] = acceptedView(*a, now), true
 		}
 	}
 	for i := range v.Findings {
+		if ctx.Err() != nil {
+			return // nobody waits for the page any more
+		}
 		f := &v.Findings[i]
-		if !findings.CanAccept(f.ID, f.Severity, f.Objects) {
+		if f.Accepted != nil || !findings.CanAccept(f.ID, f.Severity, f.Objects) {
 			continue
 		}
-		if j := slices.IndexFunc(list, func(a findings.Accepted) bool { return a.About(f.ID, f.Objects) && !holds[a.ID] }); f.Accepted == nil && j >= 0 {
-			f.Before = acceptedView(list[j], now)
-			f.Before.Worse = list[j].Worse(f.ID, f.Severity, f.Objects)
+		if a := first(func(a *findings.Accepted) bool { return a.About(f.ID, f.Objects) && !holds[a.ID] }); a != nil {
+			f.Before = acceptedView(*a, now)
+			f.Before.Worse = a.Worse(f.ID, f.Severity, f.Objects)
 		}
-		if f.Accepted == nil && u.Role == store.Admin {
+		if u.Role == store.Admin {
 			objects, _ := json.Marshal(f.Objects)
 			f.Form = &views.AcceptForm{Number: i + 1, Device: v.Device, Check: f.ID, Severity: f.Severity, Title: f.Title, Objects: string(objects), Today: now.UTC().Format(time.DateOnly)}
 		}
