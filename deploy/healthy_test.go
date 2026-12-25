@@ -27,7 +27,7 @@ func healthy(t *testing.T, more map[string]string, change func(s *server)) (ok b
 	for name, does := range map[string]string{
 		"docker": `case "$*" in *"ps -a"*) echo "running healthy";; *" version") echo abc1234def56;; *pg_size_pretty*) echo "12 MB";; *"FROM relays"*) echo "1|1";;
 			*"pg_restore -l") cat >/dev/null; echo ";"; echo "; Archive created at $(LC_ALL=C date -u -d "${MADE:-1 hour ago}" '+%F %T UTC')";; *pg_restore*) cat >/dev/null;; *" df "*) ` + df + `;; esac`,
-		"curl":    `case "$*" in */readyz*) echo ready;; esac`,
+		"curl":    `case "$*" in */readyz*) echo ready;; *"-D - "*) case "$*" in *--suppress-connect-headers*) ;; *) printf 'HTTP/1.1 200 Connection established\r\nDate: Fri, 01 Jan 2021 00:00:00 GMT\r\n\r\n';; esac; printf 'HTTP/2 200\r\n%s: %s\r\n%s\r\n\r\n' "${DATE:-date}" "$(LC_ALL=C date -u -d "${CLOCK:-now}" '+%a, %d %b %Y %T GMT')" "$AGE";; esac`,
 		"openssl": `case "$1" in x509) echo "notAfter=$(LC_ALL=C date -u -d '+60 days +12 hours' '+%b %e %T %Y GMT')";; esac`,
 		"git":     `case "$1" in ls-remote) printf 'abc1234def567890\trefs/heads/main\n';; rev-parse) echo abc1234def567890;; esac`,
 		"df":      df,
@@ -113,7 +113,7 @@ func TestHealthyWhenAllIsWell(t *testing.T) {
 	for _, want := range []string{
 		"Version abc1234def56 runs. It is the newest.", "All three parts are running", "The address answers", "good for 60 more days",
 		"40 GB of disk space are free in this folder", "40 GB of disk space are free for the database", "The database has 12 MB", "besfort-2027-01-15-1830.dump, was made in the last 24 hours and can be read",
-		"The relay is connected", "The sign-in service of Microsoft answers", "All is well.",
+		"The relay is connected", "The sign-in service of Microsoft answers", "The clock of this server is right", "All is well.",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in\n%s", want, out)
@@ -172,6 +172,7 @@ func TestHealthySaysWhatIsWrong(t *testing.T) {
 		"a folder of another account":              {more: map[string]string{"git": "exit 128"}, want: "Git can't read which version is in this folder"},
 		"a Docker that stops answering":            {more: docker(`*"ps -a"*" db"`, "exit 124"), want: `Docker did not say how "db" is.`},
 		"no web server":                            {more: docker(`*"ps -a"*" web"`, `echo "exited "`), want: `"web" is exited. "docker compose logs --tail 50 web"`},
+		"a clock that is weeks off":                {more: map[string]string{"curl": `case "$*" in *microsoftonline*) exit 60;; esac`}, want: "Is its clock far off? \"timedatectl\" shows it."},
 		"nobody answers":                           {more: map[string]string{"curl": `case "$*" in */readyz*) exit 28;; esac`}, want: "as it should: no answer"},
 		"an ended certificate":                     {more: ends("2026-01-02 12:00"), want: "The certificate ended on 2026-01-02"},
 		"a strange date":                           {more: map[string]string{"openssl": `[ "$1" != x509 ] || { echo "notAfter=soon"; exit; }`}, want: "The certificate could not be looked at"},
@@ -187,6 +188,12 @@ func TestHealthySaysWhatIsWrong(t *testing.T) {
 		"the ID in double quotes":                  {change: env(`BESFORT_ENTRA_CLIENT_ID="` + client + `" # ours` + "\n"), more: map[string]string{"curl": `case "$*" in *microsoftonline*) exit 28;; esac`}, want: "Microsoft does not answer"},
 		"the ID without quotes":                    {change: env("BESFORT_ENTRA_CLIENT_ID=" + client + "\n"), more: map[string]string{"curl": `case "$*" in *microsoftonline*) exit 28;; esac`}, want: "Microsoft does not answer"},
 		"the address in double quotes":             {change: env(`BESFORT_ADDRESS="besfort.example.org" # new` + "\nBESFORT_ENTRA_CLIENT_ID='" + client + "'\n"), want: "Besfort at https://besfort.example.org\n", fine: true},
+		"a clock 3 hours ahead":                    {more: map[string]string{"curl": "CLOCK='3 hours ago'"}, want: "is 180 minutes ahead. Sign-in can fail"},
+		"a clock 10 minutes behind":                {more: map[string]string{"curl": "CLOCK='10 minutes 40 seconds'"}, want: "is 10 minutes behind"},
+		"a clock 9 minutes ahead":                  {more: map[string]string{"curl": "CLOCK='9 minutes ago'"}, want: "The clock of this server is right", fine: true},
+		"an old answer from a cache":               {more: map[string]string{"curl": "CLOCK='2 hours ago' DATE=Date AGE='age: 7200'"}, want: "The clock of this server is right", fine: true},
+		"an answer without a time":                 {more: map[string]string{"curl": "DATE=x-date"}, want: "so the clock of this server was not checked"},
+		"a backup from days still to come":         {more: made("2 days"), want: "and that is still to come. The clock was wrong then, or is wrong now"},
 		"no way to Google":                         {change: env("BESFORT_GOOGLE_CLIENT_ID='x.apps.googleusercontent.com'\n"), more: map[string]string{"curl": `case "$*" in *accounts.google*) exit 28;; esac`}, want: "Google does not answer"},
 		"only Google":                              {change: env("BESFORT_GOOGLE_CLIENT_ID='x.apps.googleusercontent.com'\n"), want: "The sign-in service of Google answers", fine: true},
 		"no sign-in service":                       {change: env("BESFORT_ENTRA_CLIENT_ID=''\n"), want: "so the sign-in was not checked"},

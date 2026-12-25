@@ -162,6 +162,9 @@ func TestUpdate(t *testing.T) {
 	if !strings.Contains(out, goBack(c.first, list[0])) || !strings.Contains(out, "The update to "+newest[:12]+" is done.") {
 		t.Errorf("it does not say how to go back: %s", out)
 	}
+	if strings.Contains(out, "too new") {
+		t.Errorf("it warns of the very backup that fits: %s", out)
+	}
 
 	ok, out, asked = c.update(t, "yes\n", nil)
 	if !ok || !strings.Contains(out, "You have the newest version, "+newest[:12]) || slices.ContainsFunc(asked, changing.MatchString) {

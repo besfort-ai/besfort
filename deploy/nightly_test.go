@@ -136,7 +136,7 @@ func TestABackupEveryNight(t *testing.T) {
 		t.Errorf("after a stop: %v %s", ok, out)
 	}
 
-	// After a power cut, the database needs a while. It gets 5 minutes.
+	// After a power cut, the database needs a while. It gets 60 tries.
 	n.now, n.away = "2027-01-25 03", 60
 	if ok, out := n.run(t); !ok || !slices.Contains(n.files(t), "besfort-nightly-2027-01-25.dump") {
 		t.Errorf("a database that starts slowly: %v %s", ok, out)
@@ -208,7 +208,7 @@ func TestSetupTurnsOnTheBackupEveryNight(t *testing.T) {
 	if ok, out := linked.setup(t, "", "--backup-every-night"); !ok || !strings.HasSuffix(linked.env(t), line+user) {
 		t.Errorf("a link to another disk: %s %s", out, linked.env(t))
 	}
-	for _, profiles := range []string{"'mine'", "'my-backup'", "'backups,mine'"} {
+	for _, profiles := range []string{"'mine'", "'my-backup'", "'backups,mine'", "mine # ,backup", "backup# both", "backup\t# both", "'backup'\nCOMPOSE_PROFILES='mine'"} {
 		own := newServer(t)
 		own.setup(t, good)
 		own.write(t, ".env", own.env(t)+"COMPOSE_PROFILES="+profiles+"\n")
@@ -217,7 +217,7 @@ func TestSetupTurnsOnTheBackupEveryNight(t *testing.T) {
 			t.Errorf("a COMPOSE_PROFILES of their own, %s: %s", profiles, out)
 		}
 	}
-	for _, profiles := range []string{"'mine,backup'", "backup", `"backup,mine"`} {
+	for _, profiles := range []string{"'mine,backup'", "backup", `"backup,mine"`, "'mine,backup' # both", "backup # every night", "backup,mine# both", "backup# both,backup", "'mine'\nCOMPOSE_PROFILES='backup'"} {
 		own := newServer(t)
 		own.setup(t, good)
 		own.write(t, ".env", own.env(t)+"COMPOSE_PROFILES="+profiles+"\n")
