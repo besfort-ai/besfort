@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -30,8 +31,28 @@ func TestUsersPage(t *testing.T) {
 	bob := p.viewer(t)
 
 	// A viewer has no menu entry, no page and no way around it. Nor has another organization.
-	if _, page := p.get(t, &bob, "/"); strings.Contains(page, ">Connect a relay<") || !strings.Contains(page, "Only an admin can connect a relay.") {
+	if _, page := p.get(t, &bob, "/"); strings.Contains(page, ">Connect a relay<") || !strings.Contains(page, "An admin has to connect one first.") {
 		t.Error("the start page offers a viewer to connect a relay")
+	}
+	// The address comes from the settings, whatever name the request has. One that is only for this computer helps nobody.
+	users := func() string {
+		_, page := p.get(t, &p.alice, "/users")
+		return strings.Join(strings.Fields(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(page, " ")), " ")
+	}
+	if text := users(); !strings.Contains(text, "The address of this Besfort works only on this computer") || strings.Contains(text, "Send them this address.") {
+		t.Errorf("an address that is only for this computer: %s", text)
+	}
+	local := p.srv.cfg.PublicURL
+	p.srv.cfg.PublicURL = &url.URL{Scheme: "http", Host: "besfort.example.com"} // with https, the cookie would have another name
+	text := users()
+	p.srv.cfg.PublicURL = local
+	if !strings.Contains(text, "Let a colleague in Send them this address.") || !strings.Contains(text, "Then add them there first. http://besfort.example.com Copy") || strings.Contains(text, "your own network") {
+		t.Errorf("the page doesn't say how a colleague gets in: %s", text)
+	}
+	for host, want := range map[string]bool{"localhost": true, "besfort.localhost": true, "127.0.0.1": true, "127.0.1.1": true, "::1": true, "::ffff:127.0.0.1": true, "LOCALHOST": true, "localhost.": true, "besfort.localhost.": true, "notlocalhost": false, "besfort.example.com": false, "192.168.1.20": false, "localhost.example.com": false, "": false} {
+		if onlyHere(host) != want {
+			t.Errorf("%q is only for this computer: %v", host, !want)
+		}
 	}
 	if _, page := p.get(t, &p.alice, "/"); !strings.Contains(page, ">Connect a relay<") || !strings.Contains(page, `href="https://besfort.ai/devices"`) {
 		t.Error("the start page doesn't offer an admin to connect a relay, or doesn't say which devices work")

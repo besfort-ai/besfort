@@ -45,6 +45,10 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 // looks finds what somebody should look at. Each look has one step to take. It returns false when
 // it has answered with a problem.
 func (s *Server) looks(w http.ResponseWriter, r *http.Request, u *store.User, v *views.Start) bool {
+	ask := "" // what somebody can do who can't repair it
+	if u.Role != store.Admin {
+		ask = " Tell an admin."
+	}
 	if v.Connected {
 		list, told, _ := s.relays.Devices(u.TenantID)
 		var silent []string
@@ -56,9 +60,9 @@ func (s *Server) looks(w http.ResponseWriter, r *http.Request, u *store.User, v 
 		v.Devices, v.NoDevices = len(list), len(list) == 0 && !told.IsZero()
 		switch {
 		case len(silent) == 1:
-			v.Looks = append(v.Looks, views.Look{Text: "The relay can't read the device " + silent[0] + ".", Step: "See why", URL: "/devices"})
+			v.Looks = append(v.Looks, views.Look{Text: "The relay can't read the device " + silent[0] + "." + ask, Step: "See why", URL: "/devices"})
 		case len(silent) > 1:
-			v.Looks = append(v.Looks, views.Look{Text: fmt.Sprintf("The relay can't read %d of its %d devices.", len(silent), len(list)), Step: "See which ones", URL: "/devices"})
+			v.Looks = append(v.Looks, views.Look{Text: fmt.Sprintf("The relay can't read %d of its %d devices.", len(silent), len(list)) + ask, Step: "See which ones", URL: "/devices"})
 		}
 	}
 

@@ -27,8 +27,6 @@ func firstSteps(page string) (done, next string, is []string) {
 			is = append(is, regexp.MustCompile(`<p[^>]*>([^<]*)</p>`).FindStringSubmatch(m[1])[1])
 		} else if link := regexp.MustCompile(`<a href="(/[^"]*)"`).FindStringSubmatch(m[1]); link != nil {
 			next += title + "|" + link[1]
-		} else if strings.Contains(m[1], "Only an admin can connect a relay.") {
-			next += title + "|Only an admin can connect a relay."
 		}
 	}
 	return done, next, is
@@ -104,12 +102,24 @@ func TestTheStartPageSaysWhatNeedsALook(t *testing.T) {
 		t.Helper()
 		page := page(u)
 		gotDone, gotNext, gotIs := firstSteps(page)
-		if gotDone != done || gotNext != next || !slices.Equal(gotIs, is) || strings.Contains(page, well) || strings.Contains(page, look) {
+		if gotDone != done || gotNext != next || !slices.Equal(gotIs, is) || strings.Contains(page, "As a viewer") || strings.Contains(page, well) || strings.Contains(page, look) {
 			t.Errorf("%s, %s sees %q, next %q, done %q\n%s", when, u.Role, gotDone, gotNext, gotIs, page)
 		}
 	}
 	first("without a relay", p.alice, "0 of 3 done", "Connect a relay|/relay")
-	first("without a relay", bob, "0 of 3 done", "Connect a relay|Only an admin can connect a relay.")
+	// A viewer sees no list of steps that others did. They see what it is for, and what they wait for or do.
+	viewer := func(when string, u store.User, want, not string) {
+		t.Helper()
+		page := page(u)
+		if done, _, _ := firstSteps(page); done != "" || !strings.Contains(page, "With Besfort, you ask your AI client about the devices of") || !strings.Contains(page, want) || strings.Contains(page, not) || strings.Contains(page, well) || strings.Contains(page, look) {
+			t.Errorf("%s, %s doesn't see %q, or sees steps or %q\n%s", when, u.Role, want, not, page)
+		}
+	}
+	const waits, connects = "Not ready yet", ">Connect an AI client</a>"
+	viewer("without a relay", bob, "No relay is connected. An admin has to connect one first.", connects)
+	client(bob, "6f1c2a53-3c1e-4c53-9f5e-0d8a1f0b7a26", "too early", "1 day", "NULL")
+	viewer("with an AI client before the relay", bob, waits, connects)
+	p.past(t, bob, `DELETE FROM ai_connections WHERE name = 'too early'`)
 	client(p.alice, "6f1c2a53-3c1e-4c53-9f5e-0d8a1f0b7a25", "too early", "1 day", "NULL")
 	first("with an AI client before the relay", p.alice, "1 of 3 done", "Connect a relay|/relay", "An AI client is connected.")
 	p.past(t, p.alice, `DELETE FROM ai_connections WHERE name = 'too early'`)
@@ -123,6 +133,10 @@ func TestTheStartPageSaysWhatNeedsALook(t *testing.T) {
 	has("without a relay", p.carol, "Nobody has used the AI client old one for 14 days.|/clients|Keep or remove it", refused)
 	p.past(t, p.carol, `DELETE FROM ai_connections; UPDATE audit_records SET time = time - interval '1 day'`)
 	stop := relay(p.alice, device("fw1", true), device("fw2", true))
+	viewer("without an AI client", bob, connects, "resumes AI access")
+	p.past(t, p.alice, `INSERT INTO ai_pauses (tenant_id, user_name) VALUES ('`+p.alice.TenantID+`', 'alice')`)
+	viewer("without an AI client while AI access is paused", bob, "it gets answers when an admin resumes AI access.", waits)
+	p.past(t, p.alice, `DELETE FROM ai_pauses`)
 	first("without an AI client", p.alice, "2 of 3 done", "Connect an AI client|/clients", "The relay office is connected.", "The relay knows 2 devices.")
 	client(p.alice, "6f1c2a53-3c1e-4c53-9f5e-0d8a1f0b7a21", "laptop", "20 days", "now() - interval '13 days'")
 	client(bob, "6f1c2a53-3c1e-4c53-9f5e-0d8a1f0b7a22", "new one", "13 days", "NULL")
@@ -190,6 +204,9 @@ func TestTheStartPageSaysWhatNeedsALook(t *testing.T) {
 	} {
 		end := relay(p.carol, c.devices...)
 		has("with devices", p.carol, c.want)
+		p.past(t, p.carol, `UPDATE users SET role = 'viewer' WHERE id = '`+p.carol.ID+`'`)
+		has("with devices, as a viewer", p.carol, strings.Replace(c.want, ".|", ". Tell an admin.|", 1))
+		p.past(t, p.carol, `UPDATE users SET role = 'admin' WHERE id = '`+p.carol.ID+`'`)
 		end()
 	}
 	// A relay without a device is a first step again, and nothing to look at.
@@ -198,11 +215,7 @@ func TestTheStartPageSaysWhatNeedsALook(t *testing.T) {
 		t.Errorf("without a device: %s, %s", done, next)
 	}
 	p.past(t, p.carol, `UPDATE users SET role = 'viewer' WHERE id = '`+p.carol.ID+`'`)
-	if page := page(p.carol); !strings.Contains(page, "You are Viewer") || strings.Contains(page, "Only an admin can") {
-		t.Errorf("a viewer without a device: %s", page)
-	} else if done, next, _ := firstSteps(page); done != "2 of 3 done" || next != "Add a device|/devices" {
-		t.Errorf("a viewer without a device: %s, %s", done, next)
-	}
+	viewer("without a device", p.carol, "The relay office has no device yet.", ">See how to add one</a>")
 	p.past(t, p.carol, `UPDATE users SET role = 'admin' WHERE id = '`+p.carol.ID+`'`)
 	end()
 	// An old relay does not tell its devices.
@@ -234,6 +247,8 @@ func TestTheStartPageSaysWhatNeedsALook(t *testing.T) {
 	if page := page(p.alice); strings.Contains(page, "First steps") || !strings.Contains(page, "The relay office is not connected") {
 		t.Errorf("while the relay is away, without an AI client: %s", page)
 	}
+	p.past(t, bob, `DELETE FROM ai_connections`)
+	viewer("while the relay is away, without an AI client", bob, "Tell an admin.", "Check that it runs")
 	p.past(t, p.alice, `UPDATE relays SET last_seen_at = '2026-12-03 04:05Z'`)
 	if page := page(p.alice); !strings.Contains(page, "It was last seen on") || !strings.Contains(page, "3 December 2026 at 04:05") || strings.Contains(page, well) || strings.Contains(page, "devices.</p>") {
 		t.Errorf("while the relay is away: %s", page)
