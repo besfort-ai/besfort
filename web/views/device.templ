@@ -37,6 +37,12 @@ templ DevicePage(p Page, u User, v DeviceDetails) {
 				if v.Review {
 					@reviewButton("", v.Name, v.Type, 0, v.reviewLabel())
 				}
+				<p class="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+					<a href="/questions" class="underline underline-offset-4">What can I ask?</a>
+					if v.Review {
+						<a href={ templ.SafeURL(acceptedURL(v.Name)) } class="underline underline-offset-4">Accepted findings</a>
+					}
+				</p>
 			} else {
 				<h2 class="font-display text-lg font-semibold">Besfort can't say how this device is right now</h2>
 				<p class="mt-2 max-w-2xl text-sm text-mute">The relay tells it, and the relay is not connected or has just started. <a href="/relay" class="text-ink underline underline-offset-4">See the relay</a></p>
