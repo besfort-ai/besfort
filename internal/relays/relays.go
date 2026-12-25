@@ -77,8 +77,8 @@ type Hub struct {
 	link  http.Handler
 	every time.Duration // seenEvery, shorter in a test
 	look  time.Duration // lookEvery, shorter in a test
-
-	strangers chan struct{} // holds one while the database looks up a code or a relay
+	limit time.Duration // strangerLimit, shorter in a test
+	lines *lines        // for the database, while it looks up a code or a relay
 
 	mu       sync.Mutex
 	open     map[string]*Open // by organization
@@ -89,7 +89,7 @@ type Hub struct {
 
 // New returns a Hub for the server at address. Every connection ends with done.
 func New(done context.Context, s *store.Store, trail *audit.Log, address string, log *slog.Logger) (*Hub, error) {
-	h := &Hub{store: s, trail: trail, log: log, done: done, every: seenEvery, look: lookEvery, open: map[string]*Open{}, came: map[string]*arrivals{}, strangers: make(chan struct{}, 1)}
+	h := &Hub{store: s, trail: trail, log: log, done: done, every: seenEvery, look: lookEvery, limit: strangerLimit, lines: newLines(s.Connections()), open: map[string]*Open{}, came: map[string]*arrivals{}}
 	var err error
 	h.link, err = (&link.Server{Address: address, Directory: h, Connected: h.connected, Log: log}).Handler()
 	return h, err
@@ -190,16 +190,21 @@ func (h *Hub) Disconnect(ctx context.Context, by store.User) error {
 	return err
 }
 
-// forStranger is InTenant for somebody who still has to show who they are. They wait for each other,
-// so that many of them at once don't take the connections to the database from everybody else.
-func (h *Hub) forStranger(ctx context.Context, tenantID string, f func(pgx.Tx) error) error {
-	select {
-	case h.strangers <- struct{}{}:
-		defer func() { <-h.strangers }()
-		return h.store.InTenant(ctx, tenantID, f)
-	case <-ctx.Done():
-		return ctx.Err()
+// forStranger is InTenant for somebody who still has to show who they are, see lines. relay is who they say they are,
+// if anybody. f gets a context with a shorter limit, and has to use it.
+func (h *Hub) forStranger(ctx context.Context, tenantID, relay string, f func(context.Context, pgx.Tx) error) error {
+	h.mu.Lock()
+	came := h.came[tenantID]
+	known := relay != "" && came != nil && came.relay == relay
+	h.mu.Unlock()
+	leave, err := h.lines.enter(ctx, tenantID, known)
+	if err != nil {
+		return err
 	}
+	defer leave()
+	ctx, cancel := context.WithTimeout(ctx, h.limit)
+	defer cancel()
+	return h.store.InTenant(ctx, tenantID, func(tx pgx.Tx) error { return f(ctx, tx) })
 }
 
 // Enroll implements link.Directory. The new relay takes the place of the one before.
@@ -210,7 +215,7 @@ func (h *Hub) Enroll(ctx context.Context, code string, key ed25519.PublicKey, na
 	var id string
 	err := link.ErrBadCode
 	if ok {
-		err = h.forStranger(ctx, tenantID, func(tx pgx.Tx) error {
+		err = h.forStranger(ctx, tenantID, "", func(ctx context.Context, tx pgx.Tx) error {
 			// Of two calls with the same code, the second waits here and then finds nothing.
 			// A code works only as long as the person who asked for it may ask for one. It can be
 			// written at the moment in which they are removed, so its row alone says nothing.
@@ -264,7 +269,7 @@ func (h *Hub) Key(ctx context.Context, relay string) (ed25519.PublicKey, error) 
 		return nil, link.ErrUnknownRelay
 	}
 	var key []byte
-	err := h.forStranger(ctx, tenantID, func(tx pgx.Tx) error {
+	err := h.forStranger(ctx, tenantID, id, func(ctx context.Context, tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `SELECT public_key FROM relays WHERE id::text = $1`, id).Scan(&key)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {

@@ -5,10 +5,12 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -211,6 +213,115 @@ func TestManyStrangersAtOnce(t *testing.T) {
 			}
 		}
 		cancel()
+	}
+}
+
+// An organization whose rows are slow keeps nobody else waiting, and a relay that was here before not even when
+// several of them are slow.
+func TestSlowOrganizations(t *testing.T) {
+	s := store.New(dbtest.Pool(t))
+	hub, err := New(t.Context(), s, audit.New(s), "http://127.0.0.1", slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub.limit, hub.lines = time.Second, newLines(5) // the database of the tests has more connections
+	var users []store.User
+	var codes []string
+	for _, name := range []string{"slow1", "slow2", "fine", "here"} {
+		u, err := s.UpsertUser(t.Context(), store.Identity{IdP: "dev", IdPTenantID: name, Subject: "a", Name: "a", TenantName: name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		code := u.TenantID + "." + name
+		if err := s.InTenant(t.Context(), u.TenantID, func(tx pgx.Tx) error {
+			_, err := tx.Exec(t.Context(), `INSERT INTO relay_codes (tenant_id, code_hash, expires_at, user_id) VALUES ($1, $2, now() + interval '1 hour', $3)`, u.TenantID, hash(code), u.ID)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		users, codes = append(users, u), append(codes, code)
+	}
+	slow1, slow2, fine, here := users[0].TenantID, users[1].TenantID, users[2].TenantID, users[3].TenantID
+	id, err := hub.Enroll(t.Context(), codes[3], make([]byte, 32), "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub.mu.Lock()
+	hub.arrived(here, strings.TrimPrefix(id, here+"."), time.Now())
+	hub.mu.Unlock()
+
+	quick := func(what string, ask func() error) {
+		t.Helper()
+		begin := time.Now()
+		if err := ask(); err != nil || time.Since(begin) > 700*time.Millisecond {
+			t.Errorf("%s: %v after %v", what, err, time.Since(begin))
+		}
+	}
+	unknown := func() error {
+		if _, err := hub.Key(t.Context(), fine+".unknown"); !errors.Is(err, link.ErrUnknownRelay) {
+			return fmt.Errorf("want an unknown relay: %w", err)
+		}
+		return nil
+	}
+	known := func() error { _, err := hub.Key(t.Context(), id); return err }
+	// slowly holds the code of an organization and lets several use it.
+	slowly := func(tenantID, code string, then func()) {
+		t.Helper()
+		var wait sync.WaitGroup
+		if err := s.InTenant(t.Context(), tenantID, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(t.Context(), `SELECT FROM relay_codes FOR UPDATE`); err != nil {
+				return err
+			}
+			for range 4 {
+				wait.Go(func() { // it ends with the limit
+					ctx, cancel := context.WithTimeout(t.Context(), 1500*time.Millisecond)
+					defer cancel()
+					if _, err := hub.Enroll(ctx, code, nil, "x"); !errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+						t.Errorf("a code that nobody can look up: %v", err)
+					}
+				})
+			}
+			time.Sleep(150 * time.Millisecond) // until they wait
+			then()
+			wait.Wait()
+			return nil
+		}); err != nil {
+			t.Error(err)
+		}
+	}
+	slowly(slow1, codes[0], func() {
+		quick("another organization, while one is slow", unknown)
+		slowly(slow2, codes[1], func() {
+			quick("a relay that was here, while two are slow", known)
+			ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+			defer cancel()
+			if _, err := hub.Key(ctx, here+".unknown"); !errors.Is(err, context.DeadlineExceeded) {
+				t.Errorf("another relay of the same organization doesn't wait: %v", err)
+			}
+		})
+	})
+	quick("after that", unknown)
+	if err := s.InTenant(t.Context(), slow1, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), `LOCK TABLE relay_codes, relays IN ACCESS EXCLUSIVE MODE`); err != nil {
+			return err
+		}
+		for what, ask := range map[string]func() error{
+			"a code":  func() error { _, err := hub.Enroll(t.Context(), codes[0], nil, "x"); return err },
+			"a relay": func() error { _, err := hub.Key(t.Context(), slow1+".unknown"); return err },
+		} {
+			begin := time.Now()
+			if err := ask(); !errors.Is(err, context.DeadlineExceeded) || time.Since(begin) > 5*time.Second {
+				t.Errorf("%s is looked up without an end: %v after %v", what, err, time.Since(begin))
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Error(err)
+	}
+	hub.lines.mu.Lock()
+	defer hub.lines.mu.Unlock()
+	if len(hub.lines.each) != 0 || len(hub.lines.known) != 0 || len(hub.lines.others) != 0 {
+		t.Errorf("somebody still has a place: %+v", hub.lines)
 	}
 }
 
