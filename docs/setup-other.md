@@ -262,8 +262,8 @@ Then start it with `docker compose up -d --build`. What is different from now on
   the block in [Update](setup.md#update) that begins with `git pull`.
 - **`./healthy.sh` can't be used**, also not for monitoring: it always finds something wrong, and it doesn't know whether
   the relay is connected or how your backup is. Watch `/readyz`, and look at the page "Relay".
-- **"Remove" doesn't delete your database.** The names, email addresses and records stay in it, until an administrator
-  runs `DROP DATABASE besfort;`, `DROP ROLE besfort_app;` and `DROP ROLE besfort;` there.
+- **[Removing Besfort](remove.md) doesn't delete your database.** The names, email addresses and records stay in it,
+  until an administrator runs `DROP DATABASE besfort;`, `DROP ROLE besfort_app;` and `DROP ROLE besfort;` there.
 
 ## Podman instead of Docker
 

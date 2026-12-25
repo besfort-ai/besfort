@@ -423,16 +423,8 @@ Sign in once yourself. Then delete the old secret in the app registration.
 
 ## Remove
 
-This **deletes** the database, the certificate and the settings. In the folder `besfort/deploy`:
-
-```sh
-docker compose down --volumes --rmi all
-rm .env
-```
-
-Your backups in this folder and in `backups` stay, and they hold names and email addresses. Delete them and your
-copies of `.env` too when you no longer need them. `docker builder prune` deletes what is left of the build. Delete
-the app registration in Microsoft Entra as well.
+[This page](remove.md) says how to take Besfort away again: the server with its data, the relay, the AI clients and the
+app registration.
 
 ## Good to know
 
