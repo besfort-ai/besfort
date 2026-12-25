@@ -185,6 +185,11 @@ Cursor cannot describe itself in the way Besfort needs. Its makers
   nobody gets more than a person can make. The numbers stay when the same person signs in again with this client, or
   removes it and connects it again. Is the same client connected on two computers of one person? Then each connection
   has its own numbers, and a new one starts with those that an admin set last.
+- Does a client make as many calls in an hour as one person can make in ten minutes, so 600 with up to 10 devices? Then the
+  page "Home" names it and leads to it. It may be stuck in a loop. An admin can slow it down with "Limits" or remove it, and
+  the person it belongs to can remove it. After a new limit, "Home" can name it for up to an hour more, because the calls from
+  before still count. It looks only at the newest 10,000 calls of the organization. While no relay is connected, it takes 3,000
+  calls, because it doesn't know the number of devices then.
 - A request that is over 128 KB, or that Besfort cannot read, is refused. It reaches no relay and
   gets no record.
 

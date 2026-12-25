@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/besfort-ai/relay/pkg/link"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/besfort-ai/besfort/internal/audit"
 	"github.com/besfort-ai/besfort/internal/store"
@@ -183,6 +184,44 @@ func TestTheStartPageSaysWhatNeedsALook(t *testing.T) {
 		return fmt.Sprintf(`INSERT INTO audit_records SELECT tenant_id, seq + n, now(), user_id, user_name, client, relay, device, tool, args, 'allowed', reason, outcome, duration_ms, result_bytes,
 			result_sha256, prev_hash, hash FROM (SELECT * FROM audit_records ORDER BY seq DESC LIMIT 1) r, generate_series(1, %d) n; UPDATE audit_records SET time = now() - interval '1 day' WHERE seq <= %d`, n, before)
 	}
+	// A client in a loop. Nothing is refused, so only the number of its calls shows it.
+	loop := func(n int, name string, u store.User) {
+		t.Helper()
+		p.past(t, u, fmt.Sprintf(`INSERT INTO audit_records SELECT tenant_id, seq + n, now(), '%s', user_name, '%s', relay, device, tool, args, 'allowed', reason, outcome, duration_ms, result_bytes,
+			result_sha256, prev_hash, hash FROM (SELECT * FROM audit_records ORDER BY seq DESC LIMIT 1) r, generate_series(1, %d) n`, u.ID, name, n))
+	}
+	loop(599, "laptop", p.alice)
+	has("with 599 calls of a client in an hour", p.alice)
+	loop(1, "laptop", p.alice)
+	loop(700, "new one", bob)
+	loop(800, "removed", p.alice)
+	loop(650, "laptop", bob) // Bob's own was removed, and Alice's with the same name is another one
+	var laptop, newOne string
+	if err := p.own.InTenant(t.Context(), p.alice.TenantID, func(tx pgx.Tx) error {
+		return tx.QueryRow(t.Context(), `SELECT (SELECT id FROM ai_connections WHERE name = 'laptop'), (SELECT id FROM ai_connections WHERE name = 'new one')`).Scan(&laptop, &newOne)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	has("with two busy clients", p.alice, "The AI client new one of Bob made at least 700 calls in the last hour. It may be stuck in a loop.|/clients#client-"+newOne+"|Slow it down or remove it",
+		"Your AI client laptop made at least 600 calls in the last hour. It may be stuck in a loop.|/clients#client-"+laptop+"|Slow it down or remove it")
+	has("with a busy client of their own", bob, "Your AI client new one made at least 700 calls in the last hour. It may be stuck in a loop.|/clients#client-"+newOne+"|Keep or remove it")
+	p.past(t, p.alice, `UPDATE audit_records SET time = time - interval '61 minutes'`)
+	has("an hour later", p.alice)
+	// A record has the name without what looks like a secret, and nothing that tells two with the same name apart.
+	client(p.alice, "6f1c2a53-3c1e-4c53-9f5e-0d8a1f0b7a27", "password=abcdefgh", "1 day", "now()")
+	client(p.alice, "6f1c2a53-3c1e-4c53-9f5e-0d8a1f0b7a28", "twin", "1 day", "now()")
+	client(p.alice, "6f1c2a53-3c1e-4c53-9f5e-0d8a1f0b7a29", "twin", "1 day", "now()")
+	hidden := audit.ClientName("password=abcdefgh")
+	if strings.Contains(hidden, "abcdefgh") {
+		t.Fatalf("the name in a record is %q", hidden)
+	}
+	loop(800, hidden, p.alice)
+	loop(700, "twin", p.alice)
+	has("with a hidden name and two with the same name", p.alice, "Your AI client "+hidden+" made at least 800 calls in the last hour. It may be stuck in a loop.|/clients#client-6f1c2a53-3c1e-4c53-9f5e-0d8a1f0b7a27|Slow it down or remove it",
+		"Your AI client twin made at least 700 calls in the last hour. It may be stuck in a loop.|/clients|Slow it down or remove it")
+	p.past(t, p.alice, `DELETE FROM ai_connections WHERE name IN ('twin', 'password=abcdefgh')`)
+	p.past(t, p.alice, `UPDATE audit_records SET time = time - interval '1 day'`)
+
 	many := "There were very many calls today (UTC). This page did not look through all of them for refused ones.|/audit?day=" + today + "&amp;decision=denied|See the refused ones"
 	p.past(t, p.alice, calls(10_000, 0))
 	has("after 10,000 calls today", p.alice)
@@ -249,6 +288,16 @@ func TestTheStartPageSaysWhatNeedsALook(t *testing.T) {
 	has("another organization", p.alice)
 
 	stop()
+	// While the relay is away, nobody knows how many devices there are, so it takes as many calls as with the most.
+	loop(2999, "laptop", p.alice)
+	if page := page(p.alice); strings.Contains(page, "in the last hour") {
+		t.Errorf("while the relay is away, a client is named that made fewer calls than somebody with many devices can make: %s", page)
+	}
+	loop(1, "laptop", p.alice)
+	if page := page(p.alice); !strings.Contains(page, "Your AI client laptop made at least 3000 calls in the last hour.") {
+		t.Errorf("while the relay is away, a busy client: %s", page)
+	}
+	p.past(t, p.alice, `UPDATE audit_records SET time = time - interval '1 day'`)
 	p.past(t, p.alice, `DELETE FROM ai_connections`)
 	if page := page(p.alice); strings.Contains(page, "First steps") || !strings.Contains(page, "The relay office is not connected") {
 		t.Errorf("while the relay is away, without an AI client: %s", page)

@@ -738,6 +738,9 @@ func (f failingTrail) List(context.Context, string, audit.Filter) ([]audit.Recor
 func (failingTrail) Refused(context.Context, string, time.Time) (int, bool, error) {
 	return 0, false, io.ErrUnexpectedEOF
 }
+func (failingTrail) Busiest(context.Context, string, time.Time, int) ([]audit.Busy, error) {
+	return nil, io.ErrUnexpectedEOF
+}
 func (f failingTrail) Choices(context.Context, string) (audit.Choices, error) {
 	if f.onlyList {
 		return audit.Choices{}, nil

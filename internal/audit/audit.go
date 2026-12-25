@@ -148,7 +148,7 @@ func (l *Log) Append(ctx context.Context, tenantID string, c Call) (Record, erro
 	r := Record{
 		UserID:      clean(c.UserID),
 		User:        clean(c.User),
-		Client:      clean(hideSecrets(c.Client)),
+		Client:      ClientName(c.Client),
 		Relay:       clean(c.Relay),
 		Device:      clean(c.Device),
 		Tool:        clean(c.Tool),
