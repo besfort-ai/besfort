@@ -56,8 +56,8 @@ server can ask and read. They can't change your devices through it, and the keys
 
 This is an early version. It can read what your relay can read:
 [which devices that is today](https://github.com/besfort-ai/relay#what-works-today).
-It was tried with Claude Code, from the sign-in to the answers. On Linux, Codex, Goose, OpenCode, Kilo Code,
-Hermes Agent and Zed could sign in and get the list of tools.
+It was tried with Claude Code, from the sign-in to the answers. On Linux, Goose, OpenCode and Kilo Code could sign in
+and make one call, with a made-up AI model. Codex, Hermes Agent and Zed could sign in and get the list of tools.
 [Which other AI clients can connect](docs/ai-clients.md).
 
 ## Try it
@@ -89,7 +89,7 @@ MIT, see [LICENSE](LICENSE). Paid features in [`cx/`](cx/README.md) are under th
 [Besfort Commercial License](cx/LICENSE). [`internal/gateway`](internal/gateway) is under
 [Apache-2.0](internal/gateway/LICENSE).
 The [Besfort name and logo](TRADEMARKS.md) are not included.
-[Contributing](CONTRIBUTING.md), [security reports](SECURITY.md), [third-party licences](THIRD_PARTY_NOTICES).
+[Contributing](CONTRIBUTING.md), [security reports](SECURITY.md), [third-party licenses](THIRD_PARTY_NOTICES).
 
 Microsoft and Entra are trademarks of Microsoft. Google is a trademark of Google LLC.
 Other product names belong to their owners. This project is not affiliated with or endorsed by any of them.
