@@ -1,6 +1,7 @@
 package views
 
 import (
+	"slices"
 	"strconv"
 	"time"
 )
@@ -12,7 +13,44 @@ type Start struct {
 	LastSeen  time.Time // zero when the relay was never connected
 	Client    bool      // somebody connected an AI client: an admin sees everybody's, the others only their own
 	Devices   int
+	NoDevices bool // the relay says that it has none. An old one says nothing
 	Looks     []Look
+}
+
+// firstStep is one of the things that have to be there before somebody can ask.
+type firstStep struct {
+	Title, Do, Button, URL string
+	Is                     string // what is there, when it is done
+	Done                   bool
+}
+
+// steps are the first steps in their order, the number of the first that is not done, and how many are done.
+// When the relay is away, nobody knows what it has, and that it is away matters more.
+func (v Start) steps() (steps []firstStep, next, done int) {
+	if v.Relay != "" && !v.Connected {
+		return nil, 0, 0
+	}
+	devices := "The relay has not said yet which devices it has."
+	if v.Devices > 0 {
+		devices = "The relay knows " + plural(v.Devices, "device", "devices") + "."
+	}
+	steps = []firstStep{
+		{Title: "Connect a relay", Do: "The relay is a small program on your own network. It lets an AI client, such as Claude Code, read your devices, and it cannot change them.", Button: "Connect a relay", URL: "/relay",
+			Is: "The relay " + v.Relay + " is connected.", Done: v.Relay != ""},
+		{Title: "Add a device", Do: "The relay has no device yet. Whoever runs the computer of the relay adds one there, for example your firewall.", Button: "See how to add one", URL: "/devices",
+			Is: devices, Done: v.Relay != "" && !v.NoDevices},
+		{Title: "Connect an AI client", Do: "Let Claude Code or another AI client in, and ask it about your devices.", Button: "Connect an AI client", URL: "/clients",
+			Is: "An AI client is connected.", Done: v.Client},
+	}
+	next = len(steps)
+	for i, one := range slices.Backward(steps) {
+		if one.Done {
+			done++
+		} else {
+			next = i
+		}
+	}
+	return steps, next, done
 }
 
 // Look is something that somebody should look at, with the step to take.
@@ -34,10 +72,45 @@ templ Home(p Page, u User, v Start) {
 			</section>
 		}
 		<section class="mt-8 rounded-2xl border border-line bg-white p-6">
-			if v.Connected && !v.Client {
-				<h2 class="font-display text-lg font-semibold">Next step: connect an AI client</h2>
-				<p class="mt-2 mb-4 max-w-2xl text-sm break-words text-mute">The relay { v.Relay } is connected. Now let Claude Code or another AI client in, and ask it about your devices.</p>
-				@pageLink("/clients", "Connect an AI client")
+			if steps, next, done := v.steps(); done < len(steps) {
+				<div class="flex flex-wrap items-baseline justify-between gap-x-4">
+					<h2 class="font-display text-lg font-semibold">First steps</h2>
+					<p class="text-sm text-mute">{ strconv.Itoa(done) } of { strconv.Itoa(len(steps)) } done</p>
+				</div>
+				<ol class="mt-2 -mb-3 divide-y divide-line">
+					for i, one := range steps {
+						<li class="flex items-start gap-3 py-4">
+							if one.Done {
+								<span aria-hidden="true" class="grid size-7 shrink-0 place-items-center rounded-lg bg-lime text-sm font-bold text-ink">✓</span>
+							} else {
+								<span aria-hidden="true" class="grid size-7 shrink-0 place-items-center rounded-lg border border-line text-sm font-semibold">{ strconv.Itoa(i + 1) }</span>
+							}
+							<div class="min-w-0">
+								<h3 class={ "font-semibold", templ.KV("text-mute", !one.Done && i != next) }>
+									{ one.Title }
+									if one.Done {
+										<span class="sr-only">(done)</span>
+									}
+								</h3>
+								if one.Done {
+									<p class="mt-0.5 text-sm break-words text-mute">{ one.Is }</p>
+								} else if i == next {
+									<p class="mt-0.5 mb-3 max-w-2xl text-sm break-words text-mute">
+										{ one.Do }
+										if i == 0 {
+											<a href="https://besfort.ai/devices" class="text-ink underline underline-offset-4">See which devices work today</a>
+										}
+									</p>
+									if one.URL == "/relay" && !u.MayConnect {
+										<p class="text-sm">Only an admin can connect a relay.</p>
+									} else {
+										@pageLink(one.URL, one.Button)
+									}
+								}
+							</div>
+						</li>
+					}
+				</ol>
 			} else if v.Connected {
 				<h2 class="font-display text-lg font-semibold">Ask about your devices</h2>
 				<p class="mt-2 mb-4 max-w-2xl text-sm break-words text-mute">
@@ -61,16 +134,6 @@ templ Home(p Page, u User, v Start) {
 					Until it is back, AI clients get no answers from your devices. Check that it runs and reaches Besfort.
 				</p>
 				@pageLink("/relay", "See the relay")
-			} else {
-				<h2 class="font-display text-lg font-semibold">Connect your IT</h2>
-				<p class="mt-2 max-w-2xl text-sm text-mute">The Besfort relay runs on your own network. It lets an AI client, such as Claude Code, read your devices, and it cannot change them. <a href="https://besfort.ai/devices" class="text-ink underline underline-offset-4">See which devices work today</a></p>
-				<div class="mt-4">
-					if u.MayConnect {
-						@pageLink("/relay", "Connect a relay")
-					} else {
-						<p class="text-sm text-mute">Only an admin can connect a relay.</p>
-					}
-				</div>
 			}
 		</section>
 		if len(v.Looks) > 0 {
