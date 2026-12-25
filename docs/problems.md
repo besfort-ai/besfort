@@ -39,7 +39,7 @@ for a warning about the certificate.
 |---|---|
 | Microsoft did not say whether you used multi-factor authentication | The claim `amr` is missing: [step 1](setup.md#1-register-the-app-in-microsoft-entra), point 4 |
 | Microsoft signed you in without multi-factor authentication | Sign in again in a private window, with a passkey or the Microsoft Authenticator app. If the page comes back, require MFA for Besfort in Microsoft Entra |
-| Your organization may not sign in to Besfort | The ID of your directory is not in `BESFORT_ALLOWED_TENANT_IDS` in `.env`. Correct it and run `docker compose up -d` |
+| Your organization may not sign in to Besfort | The ID of your directory is not in `BESFORT_ALLOWED_TENANT_IDS` in `.env`. Correct it and run `docker compose up -d`. Is this person a guest in your directory? Then don't add theirs, or everybody there gets in: [Who may sign in](setup.md#who-may-sign-in) |
 | Sign-in failed | Mostly the client secret: it ran out, or `.env` holds its ID and not its value. [Renew it](setup.md#renew-the-secret). `docker compose logs app` has a line `sign-in failed` with the answer of Microsoft. Does it say `token is expired` or `before the nbf`? Then [the clock is wrong](#the-clock-is-wrong) |
 | Sign-in is not available right now | The app does not reach its database: see [above](#the-address-does-not-open) |
 | Sign-in was stopped or refused | Somebody clicked "Cancel", or Microsoft refused. The line `identity provider returned an error` in the log of `app` has its short reason |
@@ -53,7 +53,7 @@ An error on Microsoft's own page has a number that begins with `AADSTS`:
 | `AADSTS50011` | The redirect URI has to be exactly `https://<your address>/auth/callback/microsoft` |
 | `AADSTS700016` | The application (client) ID in `.env` is wrong |
 | `AADSTS50194` | The app is registered for one directory only: [step 1](setup.md#1-register-the-app-in-microsoft-entra) |
-| `AADSTS50105` | "Assignment required" is on, and this person is not added |
+| `AADSTS50105` | "Assignment required?" is on, and this person is not added: [Who may sign in](setup.md#who-may-sign-in) |
 | `AADSTS65001`, or a page that asks for an admin | Click "Grant admin consent" in the app registration |
 
 Microsoft has a [list of all numbers](https://learn.microsoft.com/entra/identity-platform/reference-error-codes).

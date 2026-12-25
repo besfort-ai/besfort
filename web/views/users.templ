@@ -41,7 +41,7 @@ templ UsersPage(p Page, u User, v Users) {
 			if v.OnlyHere {
 				<p class="mt-1 max-w-2xl text-sm text-mute">The address of this Besfort works only on this computer, so your colleagues can't use it. <a href="https://github.com/besfort-ai/besfort/blob/main/docs/setup.md" class="text-ink underline underline-offset-4">Set it up on a server</a>, and they can.</p>
 			} else {
-				<p class="mt-1 max-w-2xl text-sm text-mute break-words">Send them this address. They sign in with their account of { u.TenantName } and become a viewer. You don't have to invite them here. Does your organization <a href="https://github.com/besfort-ai/besfort/blob/main/docs/setup.md#1-register-the-app-in-microsoft-entra" class="text-ink underline underline-offset-4">limit who may use Besfort</a>? Then add them there first.</p>
+				<p class="mt-1 max-w-2xl text-sm text-mute break-words">Send them this address. They sign in with their account of { u.TenantName } and become a viewer. You don't have to invite them here. Does your organization <a href="https://github.com/besfort-ai/besfort/blob/main/docs/setup.md#who-may-sign-in" class="text-ink underline underline-offset-4">limit who may use Besfort</a>? Then add them there first.</p>
 				@command("address", v.Address)
 				if p.Inside {
 					<p class="mt-3 max-w-2xl text-sm text-mute">It works only on your own network. Does their browser warn about the certificate? Then <a href="https://github.com/besfort-ai/besfort/blob/main/docs/own-network.md#let-each-computer-trust-the-server" class="text-ink underline underline-offset-4">their computer has to trust the server first</a>.</p>
