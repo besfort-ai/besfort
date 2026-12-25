@@ -162,8 +162,8 @@ terminal there: as root on Linux, as Administrator on Windows, as yourself on ma
   [keep the relay running](https://github.com/besfort-ai/relay/blob/main/docs/connect.md#2-keep-it-running).
 
 You should see "Connected" on the page "Relay", and your device on the page "Devices". If the relay can't read it,
-that page says why. A click on "Review this firewall" or "Review this domain" shows what is risky there, also without an
-AI client. Not every device has a review.
+that page says why. A click on "Review this firewall", "Review this switch" or "Review this domain" shows what is risky there, also
+without an AI client. For an OPNsense and a switch, the relay has to be newer than v0.2.0.
 
 The relay connects out to your server over HTTPS and needs no open port in your network. If a firewall opens encrypted
 connections to look inside, make an exception for `<your address>`.

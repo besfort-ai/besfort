@@ -20,7 +20,7 @@ import (
 )
 
 // reviewTool has the tool that reviews a type of device.
-var reviewTool = map[string]string{"FortiGate": "review_firewall", "Active Directory": "review_directory"}
+var reviewTool = map[string]string{"FortiGate": "review_firewall", "OPNsense": "review_firewall", "Switch": "review_switch", "Active Directory": "review_directory"}
 
 // reviewTime is a bit more than the longest time a call may take.
 const reviewTime = 90 * time.Second
@@ -200,7 +200,15 @@ func reviewed(answer string) (parts []views.Part, ok bool) {
 		if err := json.Unmarshal(all[key], &n); err != nil || n < 0 {
 			return nil, false
 		}
-		parts = append(parts, views.Part{Name: strings.ReplaceAll(m[1], "_", " "), Count: n})
+		part := views.Part{Name: strings.ReplaceAll(m[1], "_", " "), Count: n}
+		for _, in := range []string{"enabled", "on", "up"} { // how many of them do something, such as "ports_up"
+			var some *int
+			if json.Unmarshal(all[m[1]+"_"+in], &some) == nil && some != nil && 0 <= *some && *some <= n {
+				part.Some = strconv.Itoa(*some) + " " + in
+				break
+			}
+		}
+		parts = append(parts, part)
 	}
 	return parts, true
 }

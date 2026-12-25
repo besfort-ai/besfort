@@ -33,7 +33,7 @@ func TestFindingsOfOneKindStandTogether(t *testing.T) {
 	last := 0
 	for _, want := range []string{
 		"Medium Policy 2 Policy 2 has no log Accept this finding", "Policy 4 Policy 4 has no log Accept this finding",
-		"For all 2 findings above Check FGT-004 Why it matters: Nobody can see it later. How to fix it: Switch the log on.",
+		"For both findings above Check FGT-004 Why it matters: Nobody can see it later. How to fix it: Switch the log on.",
 		"Policy 5 hidden Check FGT-006 Why it matters: It never applies. How to fix it: Move it.",
 		"Policy 6 hidden Check FGT-006 Why it matters: It never applies. How to fix it: Delete it.",
 		"Policy 7 hidden Check FGT-006 Why it matters: Nobody sees it. How to fix it: Move it.",
@@ -50,7 +50,7 @@ func TestFindingsOfOneKindStandTogether(t *testing.T) {
 	if n := strings.Count(text, "Why it matters: Nobody can"); n != 2 {
 		t.Errorf("the explanation of the log is there %d times, not once for each severity", n)
 	}
-	if n := strings.Count(text, "For all"); n != 1 {
+	if n := strings.Count(text, "For all") + strings.Count(text, "For both"); n != 1 {
 		t.Errorf("%d kinds with more than one finding", n)
 	}
 	if n := strings.Count(html.String(), `<li class="p-5">`); n != 8 {
@@ -58,7 +58,7 @@ func TestFindingsOfOneKindStandTogether(t *testing.T) {
 	}
 	// Each form stands once, below its own finding.
 	at := -1
-	for _, want := range []string{">Policy 2<", `id="accept-1"`, ">Policy 4<", `id="accept-3"`, ">For all 2 findings above<"} {
+	for _, want := range []string{">Policy 2<", `id="accept-1"`, ">Policy 4<", `id="accept-3"`, ">For both findings above<"} {
 		i := strings.Index(html.String(), want)
 		if i <= at || strings.Count(html.String(), want) != 1 {
 			t.Errorf("%s is there %d times, or not in its place", want, strings.Count(html.String(), want))

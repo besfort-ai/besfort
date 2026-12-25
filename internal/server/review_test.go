@@ -64,7 +64,8 @@ func TestReviewDevice(t *testing.T) {
 	var wait atomic.Bool
 	started := make(chan struct{}, 1)
 	r := &link.Relay{Server: p.url, ID: id, Key: key, Version: "v1",
-		Tools: []link.Tool{{Name: "review_firewall", Access: link.ReadOnly, InputSchema: json.RawMessage(schema)}, {Name: "review_directory", Access: link.ReadOnly, InputSchema: json.RawMessage(schema)}},
+		Tools: []link.Tool{{Name: "review_firewall", Access: link.ReadOnly, InputSchema: json.RawMessage(schema)}, {Name: "review_directory", Access: link.ReadOnly, InputSchema: json.RawMessage(schema)},
+			{Name: "review_switch", Access: link.ReadOnly, InputSchema: json.RawMessage(schema)}},
 		Run: func(ctx context.Context, _ link.Call) link.Result {
 			if wait.Load() {
 				time.Sleep(2500 * time.Millisecond)
@@ -77,15 +78,15 @@ func TestReviewDevice(t *testing.T) {
 			return link.Result{}
 		},
 		Devices: func(context.Context) []link.Device {
-			return []link.Device{{Name: "fw1", Type: "FortiGate", Reachable: true, Since: time.Now()}, {Name: "sw1", Type: "Switch", Reachable: true, Since: time.Now()}, {Name: "off", Type: "FortiGate", Since: time.Now()},
+			return []link.Device{{Name: "edge", Type: "OPNsense", Reachable: true, Since: time.Now()}, {Name: "sw1", Type: "Switch", Reachable: true, Since: time.Now()}, {Name: "fw1", Type: "FortiGate", Reachable: true, Since: time.Now()}, {Name: "nas1", Type: "Storage", Reachable: true, Since: time.Now()}, {Name: "off", Type: "FortiGate", Since: time.Now()},
 				{Name: "ad1", Type: "Active Directory", Reachable: true, Since: time.Now()}}
 		}}
 	ctx, stop := context.WithCancel(t.Context())
 	go func() { _ = r.Connect(ctx) }()
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
-		if _, page := p.get(t, &bob, "/devices"); strings.Contains(page, "sw1") {
-			if strings.Count(page, "Review this firewall") != 1 || strings.Count(page, "Review this domain") != 1 || strings.Count(page, `action="/devices/review"`) != 2 {
-				t.Errorf("only the firewall and the domain that can be read have the button: %s", page)
+		if _, page := p.get(t, &bob, "/devices"); strings.Contains(page, "nas1") {
+			if strings.Count(page, "Review this firewall") != 2 || strings.Count(page, "Review this switch") != 1 || strings.Count(page, "Review this domain") != 1 || strings.Count(page, `action="/devices/review"`) != 4 {
+				t.Errorf("only a firewall, a switch and a domain that can be read have the button: %s", page)
 			}
 			break
 		} else if time.Now().After(end) {
@@ -113,7 +114,7 @@ func TestReviewDevice(t *testing.T) {
 		{"id":"FGT-001","severity":"high","title":"Policy 1 (<script>alert(1)</script>) is open","detail":"javascript:alert(1)","recommendation":"narrow it"}]}`,
 		`{"removed_total":3}`)
 	page := shows("device=fw1", 200, "Read this first", "v8.0.1 is &lt;b&gt;untested", "No interface has the role WAN", "took out 3 texts", "2 findings", "1 high, 0 medium, 1 low, 0 info",
-		"(&lt;script&gt;alert(1)&lt;/script&gt;) is open", "narrow it", "hq, v8.0.1, 12 policies", "Admin access from the internet: No interface has &lt;i&gt;the role.")
+		"(&lt;script&gt;alert(1)&lt;/script&gt;) is open", "narrow it", "hq, v8.0.1, 12 policies", "Check FGT-010, &#34;Admin access from the internet&#34;: No interface has &lt;i&gt;the role.")
 	if strings.Count(page, "Why it matters:") != 1 || !strings.Contains(page, "Anybody can reach everything.") {
 		t.Errorf("only the first finding has a reason: %s", page)
 	}
@@ -137,7 +138,7 @@ func TestReviewDevice(t *testing.T) {
 	says(`{"policies_reviewed":3,"counts":{},"total":0,"notes":["Hit counters could not be read"],"findings":[]}`)
 	shows("device=fw1", 200, "Hit counters could not be read", "No findings in what was checked", "does not mean that everything is fine")
 	says(`{"policies_reviewed":0,"counts":{},"total":0,"notes":["The FortiGate sent no policies at all"],"findings":[]}`)
-	shows("device=fw1", 200, "No policies were reviewed", "The device sent no policies, so this says nothing about the security of the device. If the device has some, check what the relay&#39;s key for the device is allowed to read.")
+	shows("device=fw1", 200, "No policies were reviewed", "The device sent no policies, so this says nothing about the security of the device. If the device has some, check what the relay&#39;s key or account for the device is allowed to read.")
 
 	// Other kinds of devices have other parts, and say how to fix something once for each check.
 	says(`{"domain":"corp.example.com","version":"26.7","users_reviewed":40,"access_points_reviewed":1,"addresses_reviewed":1,"rules_checked":3,"policies_reviewed":1,"Ports<b>_reviewed":7,"ipv6_rules_reviewed":2,"a_very_long_name_that_a_relay_may_send_too_reviewed":3,"counts":{"low":2},"total":2,"notes":["n"],
@@ -159,12 +160,29 @@ func TestReviewDevice(t *testing.T) {
 		"not_checked":[{"id":"AD-020","title":"Groups contain each other","reason":"The relay's account can't see which groups are in others."}],"notes":["Disabled accounts count only for AD-010."],
 		"checks":[{"id":"AD-010","title":"A disabled account is still in an admin group","reason":"r1","fix":"Take it out of the group."},{"id":"AD-021","title":"Everybody is in an admin group","reason":"r2","fix":"f2"}],
 		"findings":[{"id":"AD-010","severity":"low","object":"user jdoe","title":"The disabled account jdoe is still in an admin group","detail":"It is in Domain Admins."},{"id":"AD-021","severity":"high","object":"o","title":"Everyone has the rights of an administrator","detail":"d"}]}`)
-	page = shows("device=ad1", 200, "Review of ad1", "example.com, 26 computers, 308 users.", "AD-020 Groups contain each other: The relay&#39;s account", "Check AD-010", "1 high, 0 medium, 1 low", "The disabled account jdoe is still in an admin group", "Take it out of the group.")
+	page = shows("device=ad1", 200, "Review of ad1", "Domain example.com, 26 computers, 308 users (285 enabled).", "Check AD-020, &#34;Groups contain each other&#34;: The relay&#39;s account", "Check AD-010", "1 high, 0 medium, 1 low", "The disabled account jdoe is still in an admin group", "Take it out of the group.")
 	if strings.Index(page, "Everyone has the rights") > strings.Index(page, "The disabled account") {
 		t.Error("the most severe finding comes first")
 	}
 	if rec := p.lastRecord(t, bob); rec.Tool != "review_directory" || rec.Device != "ad1" {
 		t.Errorf("record %+v", rec)
+	}
+
+	// So has a switch. An OPNsense shares the one of the FortiGate.
+	says(`{"device":"sw1","ports_reviewed":5,"ports_up":3,"ports_state_unknown":0,"counts":{},"total":0,"offset":0,"notes":["n"],"findings":[]}`)
+	shows("device=sw1", 200, "Review of sw1", "5 ports (3 up).", "No findings in what was checked", `name="type" value="Switch"`)
+	if rec := p.lastRecord(t, bob); rec.Tool != "review_switch" || rec.Device != "sw1" {
+		t.Errorf("record %+v", rec)
+	}
+	says(`{"device":"edge","version":"26.7.11p3","rules_reviewed":10,"rules_on":9,"counts":{},"total":0,"offset":0,"notes":["n"],"findings":[]}`)
+	shows("device=edge", 200, "OPNsense 26.7.11p3, 10 rules (9 on).", `name="type" value="OPNsense"`)
+	if rec := p.lastRecord(t, bob); rec.Tool != "review_firewall" || rec.Device != "edge" {
+		t.Errorf("record %+v", rec)
+	}
+	// A number that can't be right is left out, and so is one of nothing.
+	for some, want := range map[string]string{`11`: "10 rules.", `-1`: "10 rules.", `"9"`: "10 rules.", `null`: "10 rules.", `0`: "10 rules (0 on)."} {
+		says(`{"rules_reviewed":10,"rules_on":` + some + `,"counts":{},"total":0,"notes":["n"],"findings":[]}`)
+		shows("device=edge", 200, want)
 	}
 
 	// A large rule set comes in parts.
@@ -198,7 +216,7 @@ func TestReviewDevice(t *testing.T) {
 	p.srv.pageLimit = limit
 
 	before := p.lastRecord(t, bob).Seq
-	shows("device=sw1", 404)
+	shows("device=nas1", 404)
 	shows("device=other", 404)
 	shows("", 404)
 	if status, page := p.review(t, t.Context(), p.carol, "device=fw1&type=FortiGate"); status != 200 || !strings.Contains(page, "No relay is connected") {
