@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 
 	"github.com/besfort-ai/besfort/internal/audit"
@@ -35,6 +36,11 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		}
 		if !s.looks(w, r, u, &v) {
 			return
+		}
+	}
+	if u.Role == store.Admin {
+		if l := s.certificateLook(time.Now()); l != nil {
+			v.Looks = slices.Insert(v.Looks, 0, *l) // without it, nobody gets to this page any more
 		}
 	}
 	if p, ok := s.userPage(w, r, u, "Home", "home"); ok {

@@ -127,7 +127,7 @@ else
     good "The certificate is good for $days more days. After that you need a new one."
   elif [ $left -le 0 ]; then
     wrong "The certificate ended on $(date -d "@$ends" +%F). \"docker compose logs web\" says why there is no new one."
-  elif [ $days -lt 14 ]; then
+  elif [ $days -lt 15 ]; then # like the page "Home"
     wrong "The certificate ends in $days days and should have been renewed by now. \"docker compose logs web\" says why not."
   else
     good "The certificate is good for $days more days and renews itself."

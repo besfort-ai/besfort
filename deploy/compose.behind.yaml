@@ -6,3 +6,6 @@ services:
     ports: !override ["127.0.0.1:${BESFORT_PORT:-8080}:80"] # with Docker 28 or newer, only programs on this computer reach it
     volumes: !override ["./Caddyfile.behind:/etc/caddy/Caddyfile:ro"]
     tmpfs: ["/config", "/data"]
+  app:
+    environment:
+      BESFORT_CERTIFICATE_FROM: "" # the certificate is with that other web server

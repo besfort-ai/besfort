@@ -166,6 +166,16 @@ func TestParse(t *testing.T) {
 		}
 	})
 
+	t.Run("certificate", func(t *testing.T) {
+		m := base()
+		for from, good := range map[string]bool{"": true, " web:443 ": true, "10.0.0.1:443": true, "[2001:db8::1]:443": true, "web": false, ":443": false, "web:": false, "https://web": false} {
+			m["BESFORT_CERTIFICATE_FROM"] = from
+			if c, err := parse(env(m)); (err == nil) != good || good && c.CertificateFrom != strings.TrimSpace(from) {
+				t.Errorf("%q: %q %v", from, c.CertificateFrom, err)
+			}
+		}
+	})
+
 	t.Run("only inside", func(t *testing.T) {
 		m := base()
 		open, err := parse(env(m))

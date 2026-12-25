@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/netip"
 	"net/url"
 	"os"
@@ -85,6 +86,9 @@ type Config struct {
 	// OnlyInside says that the internet can't reach this server. The pages then say which AI clients can't either.
 	OnlyInside bool
 
+	// CertificateFrom is the web server in front, like web:443, that says when its certificate ends. Empty without one.
+	CertificateFrom string
+
 	// InactiveMenu are greyed-out entries of the menu that lead nowhere. Never on prod: there
 	// the setting is not read, and InactiveMenuIgnored says that it was there.
 	InactiveMenu        []MenuEntry
@@ -122,6 +126,7 @@ func parse(get func(string) string) (Config, error) {
 		EntraClientID:      get("BESFORT_ENTRA_CLIENT_ID"),
 		DevSignIn:          get("BESFORT_DEV_SIGNIN") == "1",
 		OnlyInside:         get("BESFORT_ONLY_INSIDE") == "yes",
+		CertificateFrom:    strings.TrimSpace(get("BESFORT_CERTIFICATE_FROM")),
 
 		EntraClientSecret: get("BESFORT_ENTRA_CLIENT_SECRET"),
 		AllowedTenantIDs:  list(get("BESFORT_ALLOWED_TENANT_IDS")),
@@ -132,6 +137,11 @@ func parse(get func(string) string) (Config, error) {
 	}
 
 	var errs []error
+	if c.CertificateFrom != "" {
+		if host, port, err := net.SplitHostPort(c.CertificateFrom); err != nil || host == "" || strings.Trim(port, "0123456789") != "" || port == "" {
+			errs = append(errs, errors.New("BESFORT_CERTIFICATE_FROM must be a name and a port, like web:443"))
+		}
+	}
 	switch c.Stage {
 	case StageLocal, StageDev, StageTest, StageProd:
 	default:
