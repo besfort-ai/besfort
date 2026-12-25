@@ -2,6 +2,9 @@
 
 Thanks for helping. Small, focused pull requests are easiest to review.
 
+Does somebody with a server have to do something because of your change, such as give a setting another name? Then say so
+in the pull request, and [what it means for the version](docs/setup.md#what-the-numbers-mean).
+
 We take changes to the MIT part. The `cx/` folder is not open for contributions.
 
 ## Sign-off (DCO)
