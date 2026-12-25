@@ -11,10 +11,10 @@ wrong() { echo "  look at  $1"; bad=$((bad + 1)); }
 stop() { echo "$1" >&2; exit 1; }
 # Nothing here may wait forever: a monitoring needs an answer most when something hangs.
 within() { timeout -k 5 "$@"; }
-# A setting can stand in single quotes, in double quotes or in none.
+# A setting on one line: in single quotes, in double quotes or in none. A variable in it stays as it is.
 setting() {
-  sed -nE "s/^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=[[:space:]]*//p" .env | tail -n 1 |
-    sed -E "s/^'([^']*)'.*/\1/; t; s/^\"([^\"]*)\".*/\1/; t; s/[[:space:]]+#.*//; s/[[:space:]]+\$//"
+  sed -nE "s/^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*[=:][[:space:]]*//p" .env | tail -n 1 |
+    sed -E "s/^'([^']*)'.*/\1/; t; s/^\"([^\"]*)\".*/\1/; t; s/ #.*//; s/[[:space:]]+\$//"
 }
 # Only this script's own fixed questions, read as the database's administrator.
 ask() { within 20 docker compose exec -T db psql -U postgres -qAtX besfort -c "$1" </dev/null 2>/dev/null; }
@@ -60,7 +60,7 @@ fi
 
 up=yes
 nightly=no
-[[ ,$(setting COMPOSE_PROFILES), != *,backup,* ]] || nightly=yes
+! setting COMPOSE_PROFILES | grep -E '(^|,)[[:space:]]*(backup|\*)[[:space:]]*(,|$)' >/dev/null || nightly=yes
 for name in app db web $([ $nightly = no ] || echo backup); do
   state=$(within 20 docker compose ps -a --format '{{.State}} {{.Health}}' "$name" 2>/dev/null </dev/null) || state=unknown
   state=${state% }
@@ -189,17 +189,29 @@ esac
 asked=no
 clock=
 signin() {
-  local head date age code=0
+  local head date age proxy code=0
   asked=yes
-  head=$(curl -sf --max-time 10 --suppress-connect-headers -o /dev/null -D - "$2") || code=$?
+  head=$(curl -sf --max-time 10 --suppress-connect-headers -o /dev/null -D - -w '\nproxy=%{http_connect}\n' "$2") || code=$?
+  # What a proxy on the way says to the wish for a connection. Nothing or 000 without one.
+  proxy=$(sed -n 's/^proxy=\([0-9]*\)$/\1/p' <<<"$head" | tail -n 1)
   if [ $code -eq 0 ]; then
     good "The sign-in service of $1 answers. Whether your client secret still works, only a sign-in shows."
     # An answer from a cache says how old it is.
     date=$(tr -d '\r' <<<"$head" | sed -n 's/^[Dd]ate: *//p' | tail -n 1)
     age=$(tr -d '\r' <<<"$head" | sed -nE 's/^[Aa]ge: *([0-9]{1,9})$/\1/p' | tail -n 1)
     [ -z "$date" ] || ! date=$(date -d "$date" +%s 2>/dev/null) || clock=${clock:-$(($(date +%s) - date - 10#${age:-0}))}
+  elif [ "$proxy" = 407 ]; then
+    wrong "The proxy that this server uses wants a user name and a password (answer 407), so nothing gets to the sign-in service of $1."
+  elif [[ $proxy == 5* ]]; then # it lets the name through, but its own way there is down
+    wrong "The proxy that this server uses could not reach the sign-in service of $1 (answer $proxy). Mostly that is over in a few minutes. If it stays, ask whoever looks after the proxy."
+  elif [[ $proxy == [34]* ]]; then
+    wrong "The proxy that this server uses refuses the way to the sign-in service of $1 (answer $proxy). Allow $(cut -d/ -f3 <<<"$2") there."
   elif [ $code -eq 60 ]; then # to a clock that is weeks off, a good certificate looks too old or too new
     wrong "This server does not accept the certificate of the sign-in service of $1. Is its clock far off? \"timedatectl\" shows it. If the clock is right, a firewall or proxy may open encrypted connections: make an exception there."
+  elif [ $code -eq 22 ]; then
+    wrong "The sign-in service of $1 can be reached, but it answers with an error. Mostly that is over in a few minutes. If it stays, look whether a firewall or proxy answers in its place."
+  elif [ $code -eq 77 ]; then
+    wrong "This server can't read its own list of trusted certificates, so the sign-in service of $1 was not checked. On Ubuntu and Debian, \"sudo apt install --reinstall ca-certificates\" repairs it."
   else
     wrong "The sign-in service of $1 does not answer from this server. Is outgoing HTTPS allowed?"
   fi

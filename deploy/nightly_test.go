@@ -3,6 +3,7 @@ package deploy
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -217,12 +218,59 @@ func TestSetupTurnsOnTheBackupEveryNight(t *testing.T) {
 			t.Errorf("a COMPOSE_PROFILES of their own, %s: %s", profiles, out)
 		}
 	}
+	export := newServer(t)
+	export.setup(t, good)
+	export.write(t, ".env", export.env(t)+"export COMPOSE_PROFILES='mine'\n")
+	if ok, out := export.setup(t, "", "--backup-every-night"); ok || !strings.Contains(out, "Add ,backup at its end") {
+		t.Errorf("a COMPOSE_PROFILES of their own with export: %s", out)
+	}
 	for _, profiles := range []string{"'mine,backup'", "backup", `"backup,mine"`, "'mine,backup' # both", "backup # every night", "backup,mine# both", "backup# both,backup", "'mine'\nCOMPOSE_PROFILES='backup'"} {
 		own := newServer(t)
 		own.setup(t, good)
 		own.write(t, ".env", own.env(t)+"COMPOSE_PROFILES="+profiles+"\n")
 		if ok, out := own.setup(t, ""); !ok || !strings.HasSuffix(own.env(t), profiles+"\n"+user) {
 			t.Errorf("turned on by hand, %s: %s", profiles, out)
+		}
+	}
+}
+
+// Compose, setup.sh and healthy.sh read the same line, so all three have to understand it in the same way.
+func TestTheBackupEveryNightIsOnForAll(t *testing.T) {
+	compose := exec.CommandContext(t.Context(), "docker", "compose", "version").Run() == nil
+	for line, on := range map[string]bool{
+		"COMPOSE_PROFILES='mine, backup'": true, "COMPOSE_PROFILES=' backup '": true, `COMPOSE_PROFILES="mine ,backup"`: true, "COMPOSE_PROFILES='*'": true,
+		"export COMPOSE_PROFILES=backup": true, " COMPOSE_PROFILES = backup": true, "COMPOSE_PROFILES: backup": true, "COMPOSE_PROFILES='mine'\nexport COMPOSE_PROFILES='backup'": true,
+		"COMPOSE_PROFILES=backup\t# both": false, "COMPOSE_PROFILES=backup# both": false, "COMPOSE_PROFILES='mine backup'": false, "#COMPOSE_PROFILES=backup": false,
+	} {
+		s := newServer(t)
+		s.setup(t, good)
+		s.write(t, ".env", s.env(t)+line+"\n")
+		_, err := os.Stat(filepath.Join(s.dir, "backups"))
+		if err == nil {
+			t.Fatal("it was on before")
+		}
+		_, out := s.setup(t, "")
+		if _, err = os.Stat(filepath.Join(s.dir, "backups")); (err == nil) != on {
+			t.Errorf("setup.sh, %q: %s", line, out)
+		}
+		_, out = healthy(t, map[string]string{"docker": `case "$*" in *"ps -a"*" backup") echo "exited "; exit;; esac`}, func(s *server) {
+			s.write(t, ".env", "BESFORT_ADDRESS='besfort.example.com'\n"+line+"\n")
+		})
+		if strings.Contains(out, `"backup" is exited`) != on {
+			t.Errorf("healthy.sh, %q: %s", line, out)
+		}
+		if !compose {
+			continue
+		}
+		dir := t.TempDir()
+		if err := errors.Join(os.WriteFile(filepath.Join(dir, ".env"), []byte(line+"\n"), 0o600),
+			os.WriteFile(filepath.Join(dir, "compose.yaml"), []byte("services: {a: {image: x}, night: {image: x, profiles: [backup]}}\n"), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.CommandContext(t.Context(), "docker", "compose", "config", "--services")
+		cmd.Dir = dir
+		if b, err := cmd.CombinedOutput(); err != nil || strings.Contains(string(b), "night") != on {
+			t.Errorf("Compose, %q: %v %s", line, err, b)
 		}
 	}
 }

@@ -100,6 +100,17 @@ func TestEveryReasonHasANextStep(t *testing.T) {
 	if n := WhatNext(`the relay "secret-`); n == nil || n.Short != "Relay not connected" {
 		t.Errorf("a relay with a name that gets cut: %+v", n)
 	}
+	// Whoever started a review on a page can't ask for less.
+	for reason, want := range map[string]string{
+		"the call took longer than 90 seconds and was stopped: try again":                          "Start the review again.",
+		"the call took longer than 90 seconds and was stopped: try again, or ask for less at once": "Ask for less at once",
+		"the answer is larger than 640 KB":                                                         "besfort review --device NAME",
+		"the answer is larger than 640 KB: ask for less":                                           "Ask for less at once",
+	} {
+		if n := WhatNext(reason); n == nil || !strings.Contains(n.Text, want) {
+			t.Errorf("%q: %+v", reason, n)
+		}
+	}
 	for _, reason := range []string{"", "something else", `a device says: the relay has no such tool`} {
 		if n := WhatNext(reason); n != nil {
 			t.Errorf("%q has the next step %+v", reason, n)
