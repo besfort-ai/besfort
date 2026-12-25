@@ -4,6 +4,7 @@ Most people don't need this page: [the guide](setup.md) goes from an empty serve
 different when you already have a web server or a PostgreSQL, or run the app in another way.
 
 - [Only in your own network](own-network.md)
+- [Load Besfort instead of building it](#load-besfort-instead-of-building-it)
 - [Behind your own web server](#behind-your-own-web-server)
 - [Out only through a proxy](#out-only-through-a-proxy)
 - [Your own PostgreSQL](#your-own-postgresql)
@@ -14,6 +15,43 @@ different when you already have a web server or a PostgreSQL, or run the app in 
 - [Only one copy](#only-one-copy)
 - [How much a small server carries](#how-much-a-small-server-carries)
 - [What was tried](#what-was-tried)
+
+## Load Besfort instead of building it
+
+By default your server builds the app from the source in this folder, so you can read what runs. It can also load the
+app that GitHub built from the same source. That is a file of about 30 MB: the start takes seconds instead of minutes,
+and an update needs 1 GB of free disk space instead of 3.
+
+**Today there is no such image.** `./setup.sh --ready-made` says so and changes nothing.
+
+In [step 2](setup.md#2-prepare-the-server) of the guide, run this in place of `./setup.sh`:
+
+```sh
+./setup.sh --ready-made
+```
+
+All other steps and commands stay the same. `./update.sh` loads the new version then.
+
+- **It is exactly the right one.** `compose.image.yaml` holds the fingerprint of the image. Docker refuses any other
+  one, also when somebody changes the image where it is stored.
+- **It can be a little older** than the newest source. An update goes to the newest version that has an image.
+  `./healthy.sh` says when there is a newer one.
+- **The server loads it from** `ghcr.io` and `pkg-containers.githubusercontent.com`. Nobody has to sign in there.
+
+**For a server that builds it so far,** run `git pull`, then the same line, then `docker compose up -d --build`. When your folder is
+newer than the newest image, `setup.sh` takes it back to the files of that image. It first asks your database: when a
+newer version has changed it already, nothing is changed, and you try again after the next image. It also stops when
+the database does not answer, when Compose files of your own need a line in `.env` first, and when your folder has
+commits of its own. Each time it says what to do.
+
+**Not possible with [your own PostgreSQL](#your-own-postgresql).** There `setup.sh` can't see whether the image fits your
+database. Your server builds the app as before.
+
+**To [restore](setup.md#restore) a backup on a new server,** set that server up without `--ready-made`. The backup can be
+from a newer version than the image, and then the app from the image does not start. Change to the image afterwards, with
+the line above.
+
+**To build it yourself again,** delete `:compose.image.yaml` in the line `COMPOSE_FILE` in `.env`, and run `./update.sh`.
 
 ## Behind your own web server
 

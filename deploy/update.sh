@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Updates Besfort on your own server. It says what is new and asks once. Then it makes a backup, builds and
-# starts the new version, and checks it. Before you say yes, it changes nothing that runs.
+# Updates Besfort on your own server. It says what is new and asks once. Then it makes a backup, builds or
+# loads the new version, starts it, and checks it. Before you say yes, it changes nothing that runs.
 set -uo pipefail
 
 stop() { echo "$1" >&2; exit 1; }
@@ -13,11 +13,37 @@ as_compose() {
     sed -E "s/^'([^']*)'.*/\1/; t; s/^\"([^\"]*)\".*/\1/; t; s/ #.*//; s/[[:space:]]+\$//"
 }
 runs() { within 20 docker compose exec -T app /besfort-server version </dev/null 2>/dev/null; }
+# Whether the app that runs is a ready-made image. The version does not say it: it can also be built here.
+loaded() { [[ $(within 20 docker compose ps --format '{{.Image}}' app </dev/null 2>/dev/null) == ghcr.io/besfort-ai/besfort@* ]]; }
 # The number of the last change of the database, as the database says it, and as a version has it.
 database() {
   within 20 docker compose exec -T db psql -U postgres -d besfort -Atc "SELECT max(version_id) FROM goose_db_version" </dev/null 2>/dev/null | grep -xE '[0-9]+'
 }
 last_change() { git ls-tree --full-tree --name-only "$1:migrations" | sed -n 's/^0*\([0-9][0-9]*\).*\.sql$/\1/p' | sort -n | tail -n 1; }
+# With a ready-made image, an update goes from one commit that names an image to the next one. The version that
+# runs is then an older commit, the one that the image was made from.
+image=compose.image.yaml
+version_of() {
+  local v=
+  [ "$ready_made" = no ] || v=$(git show "$1:./$image" 2>/dev/null | sed -n 's/^# version: \([0-9a-f]\{40\}\)$/\1/p')
+  echo "${v:-$1}"
+}
+# The commit whose files belong to the version $1 that runs.
+files_of() {
+  local c
+  if [ "$ready_made" = yes ]; then
+    while read -r c; do
+      [[ $(version_of "$c") != "$1"* ]] || { echo "$c"; return; }
+    done < <(git log --format=%H origin/main -- $image)
+  fi
+  git rev-parse -q --verify "$1^{commit}" 2>/dev/null
+}
+# Sets which commit is here, and which one an update goes to.
+versions() {
+  old=$(git rev-parse HEAD) new=$(git rev-parse origin/main)
+  [ "$ready_made" = yes ] || return
+  new=$(git log -1 --format=%H origin/main -- $image)
+}
 # Whether the database with the number $1 is still one that the version $2 knows.
 knows() { [ -n "$1" ] && [ "$1" -le "$(last_change "$2")" ] 2>/dev/null; }
 # What this server itself answers, so without looking at the certificate and without a proxy. Behind another
@@ -47,18 +73,18 @@ make_backup() {
 # An update that has begun leaves a note until it is done: the version from before, the one it goes to, and
 # the backup that fits the one from before. Without it, a second try could name a version that never worked.
 read_note() {
-  note_from="" note_to="" note_backup=""
+  note_from="" note_to="" note_backup="" note_image=""
   [ -r "$note" ] || return
-  { read -r note_from; read -r note_to; read -r note_backup; } <"$note"
+  { read -r note_from; read -r note_to; read -r note_backup; read -r note_image; } <"$note"
 }
-write_note() { printf '%s\n' "$1" "$2" "$3" >"$note.new" && mv "$note.new" "$note"; }
+write_note() { printf '%s\n' "$1" "$2" "$3" "$4" >"$note.new" && mv "$note.new" "$note"; }
 
 # Which version answers, and whether it works. Only one that is ready counts as one that works. One that
 # merely runs can be a failed update.
 look() {
   now=$(runs) works=""
   if [[ $now =~ ^[0-9a-f]{12}$ ]] && { ready || { sleep 3 && ready; }; }; then
-    works=$(git rev-parse -q --verify "$now^{commit}" 2>/dev/null)
+    works=$(files_of "$now")
   fi
   read_note
   # Another version works by now, so what the note says is over. That is also so when the version it goes to
@@ -70,7 +96,9 @@ look() {
 }
 
 is_newest() {
-  [ ! -e "$note" ] && [ -n "$now" ] && [ "${new#"$now"}" != "$new" ] || return
+  [ ! -e "$note" ] && [ -n "$now" ] && [[ $(version_of "$new") == "$now"* ]] || return
+  # It can have been built here. Then the files still name an older image, and that one must not start.
+  [ "$ready_made" = no ] || [[ $(version_of "$old") == "$now"* ]] || return
   echo "You have the newest version, $now."
   exit 0
 }
@@ -90,7 +118,7 @@ main() {
   git rev-parse HEAD >/dev/null || stop "Git can't read this folder. The line above says why."
   [ "$(git symbolic-ref -q --short HEAD)" = main ] ||
     stop "This folder is not on the newest line of Besfort, for example because you went back to an older version. \"git switch main\" returns to it. Then run ./update.sh again."
-  local note note_from note_to note_backup
+  local note note_from note_to note_backup note_image
   note=$(git rev-parse --git-path besfort-update)
   command -v flock >/dev/null || stop "The program \"flock\" is missing. It is part of the package util-linux."
   exec 9>"$note.lock" || stop "This account can't write to $note.lock. It belongs to \"$(stat -c %U "$note.lock" 2>/dev/null || stat -c %U .)\". Run this as the account that set Besfort up."
@@ -103,15 +131,16 @@ $changed
   says=$(within 60 git fetch -q origin main </dev/null 2>&1) || stop "${says:-There was no answer for 60 seconds.}
 The new version could not be fetched from GitHub, so nothing was changed."
 
-  local old new now works address
-  old=$(git rev-parse HEAD) new=$(git rev-parse origin/main)
+  local old new now works address ready_made=no
+  ! grep -q '^COMPOSE_FILE=.*compose\.image\.yaml' .env || ready_made=yes
+  versions
   address=$(sed -n "s/^BESFORT_ADDRESS=[\"']\{0,1\}\([^\"' ]*\).*/\1/p" .env | tail -n 1)
   port= # only behind another web server
   if [[ $(as_compose COMPOSE_FILE) == *compose.behind.yaml* ]]; then
     port=$(as_compose BESFORT_PORT)
     [[ $port =~ ^[0-9]+ ]] && port=${BASH_REMATCH[0]} || port=8080
   fi
-  git merge-base --is-ancestor "$old" "$new" ||
+  git merge-base --is-ancestor "$old" origin/main ||
     stop "This folder has changes of its own that GitHub does not have, so there is no simple update. \"git log origin/main..\" shows them."
   look
   is_newest
@@ -119,7 +148,8 @@ The new version could not be fetched from GitHub, so nothing was changed."
   says=$(./setup.sh "$@" </dev/null 2>&1) || stop "$says
 Nothing was changed. The lines above are from ./setup.sh. When they are settled, run ./update.sh$([ $# -gt 0 ] || echo ", or ./update.sh --address-is-right if they ask for that")."
   sed -n '/^Added /p' <<<"$says"
-  if [ -z "$now" ]; then
+  if [ -z "$now" ] || [ "$(git rev-parse HEAD)" != "$old" ]; then
+    versions
     look
     is_newest
   fi
@@ -127,31 +157,43 @@ Nothing was changed. The lines above are from ./setup.sh. When they are settled,
     stop "The database did not answer, so there can be no backup, and nothing was changed. ./healthy.sh says more."
 
   # The version from before is the last one that worked. The note keeps it, also when it is not known.
-  local from=$note_from
+  local from=$note_from from_image=$note_image
   if [ -e "$note" ]; then
     echo "The last update did not come to its end. This one goes on with it."
   else
-    from=$works
+    from=$works from_image=no
+    if [ "$ready_made" = no ] || [ -z "$from" ]; then
+      :
+    elif loaded; then
+      from_image=yes
+    else # built here, so the files of that version itself belong to it, and not those that name its image
+      from=$(git rev-parse -q --verify "$now^{commit}")
+    fi
   fi
-  local since=${from:-$old} n
+  # What is new goes from version to version, not to the commit that names the image of one.
+  local since=${from:-$old} to n
+  [ "$from_image" != yes ] || since=$(version_of "$from")
+  to=$(version_of "$new")
   if [ -n "$from" ]; then
-    echo "The version from before is ${from:0:12} from $(git log -1 --format=%cs "$from"). The newest is ${new:0:12} from $(git log -1 --format=%cs "$new")."
+    echo "The version from before is ${since:0:12} from $(git log -1 --format=%cs "$since"). The newest is ${to:0:12} from $(git log -1 --format=%cs "$to")."
   else
-    echo "The app does not name a version that works, so only you know which one worked last. The files here are ${old:0:12} from $(git log -1 --format=%cs "$old"). The newest is ${new:0:12} from $(git log -1 --format=%cs "$new")."
+    echo "The app does not name a version that works, so only you know which one worked last. The files here are ${old:0:12} from $(git log -1 --format=%cs "$old"). The newest is ${to:0:12} from $(git log -1 --format=%cs "$to")."
   fi
-  n=$(git rev-list --count "$since..$new")
+  n=$(git rev-list --count "$since..$to")
   if [ "$n" -gt 0 ]; then
     echo "What is new ($n):"
-    git log --format='  - %s' -n 40 "$since..$new" | LC_ALL=C tr -d '\000-\010\013-\037\177'
-    [ "$n" -le 40 ] || echo "  and $((n - 40)) more, see \"git log ${since:0:12}..origin/main\""
+    git log --format='  - %s' -n 40 "$since..$to" | LC_ALL=C tr -d '\000-\010\013-\037\177'
+    [ "$n" -le 40 ] || echo "  and $((n - 40)) more, see \"git log ${since:0:12}..${to:0:12}\""
   fi
-  if ! git diff --quiet "$since" "$new" -- ../migrations; then
+  if ! git diff --quiet "$since" "$to" -- ../migrations; then
     echo "It changes the database. So you can go back only together with the backup, and lose what happened after it."
   fi
   local space
+  local need=3
+  [ "$ready_made" = no ] || need=1
   for space in "$(df -Pk . | free)" "$(within 20 docker compose exec -T db df -Pk /var/lib/postgresql </dev/null 2>/dev/null | free)"; do
-    [ -z "$space" ] || [ "$space" -ge 3 ] ||
-      stop "Only $space GB of disk space are free, and an update needs 3. Nothing was changed. The guide says how to make space: ../docs/problems.md"
+    [ -z "$space" ] || [ "$space" -ge "$need" ] ||
+      stop "Only $space GB of disk space are free, and an update needs $need. Nothing was changed. The guide says how to make space: ../docs/problems.md"
   done
   echo "Besfort is away for some seconds at the end. Nobody has to sign in again."
   local answer=
@@ -170,10 +212,10 @@ Nothing was changed. The lines above are from ./setup.sh. When they are settled,
     fits=$backup
   fi
   local again="Correct it and run ./update.sh again."
-  write_note "$from" "$new" "$fits" || stop "Nothing was changed, because this folder can't be written to. The line above says why."
+  write_note "$from" "$new" "$fits" "$from_image" || stop "Nothing was changed, because this folder can't be written to. The line above says why."
   git merge -q --ff-only "$new" || stop "The new files could not be put here, so what ran before still runs. The line above says why. $again"
   ./setup.sh "$@" | sed '/^Everything is ready/d' || stop "What ran before still runs. $again"
-  echo "Building the new version. This takes a few minutes."
+  if [ "$ready_made" = yes ]; then echo "Loading the new version."; else echo "Building the new version. This takes a few minutes."; fi
   docker compose up -d --build || stop "The new version did not start. ./healthy.sh says what runs now. $again
 $(back "$from" "$fits" "$backup" "$is")"
   docker compose restart web || stop "The new version runs, but the web server did not start again. $again"
@@ -186,7 +228,7 @@ $(back "$from" "$fits" "$backup" "$is")"
     sleep 2
   done
   now=$(runs)
-  [ -n "$now" ] && [ "${new#"$now"}" != "$new" ] || stop "Besfort answers, but not with the new version. ./healthy.sh says more. $again"
+  [ -n "$now" ] && [[ $(version_of "$new") == "$now"* ]] || stop "Besfort answers, but not with the new version. ./healthy.sh says more. $again"
   rm -f "$note"
   echo
   echo "The update to $now is done."
@@ -203,6 +245,8 @@ back() {
     return
   fi
   local is file go="git checkout ${1:0:12}" readable=
+  # When the version from before was built here, the image must not start in its place.
+  [ "$ready_made" = no ] || [ "$from_image" = yes ] || go="sed -i 's/:compose.image.yaml//' .env && $go"
   is=$(database)
   # Docker reads these as another account, and Git gives them the rights that this account likes.
   for file in Caddyfile Caddyfile.behind Caddyfile.inside database.sh; do

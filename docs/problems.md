@@ -163,7 +163,7 @@ docker compose restart db
 docker compose up -d
 ```
 
-An update and a restore build the app again and need about 3 GB of free space for it. Old backups in `besfort/deploy` need space too. Move them to another computer.
+An update and a restore build the app again and need about 3 GB of free space for it, or 1 GB [without building](setup-other.md#load-besfort-instead-of-building-it). Old backups in `besfort/deploy` need space too. Move them to another computer.
 Never delete the volume `besfort-server_database`: it holds everything.
 
 ## After an update

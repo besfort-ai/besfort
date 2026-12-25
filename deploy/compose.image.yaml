@@ -1,0 +1,11 @@
+# Besfort from a ready-made image, so this server builds nothing. The steps are in docs/setup-other.md.
+# ./setup.sh --ready-made turns it on with this line in .env:
+# COMPOSE_FILE=compose.yaml:compose.image.yaml
+#
+# Docker takes only the image with exactly this fingerprint. scripts/image.sh writes the next two values together.
+# version: 0000000000000000000000000000000000000000
+services:
+  app: &ready
+    build: !reset null
+    image: ghcr.io/besfort-ai/besfort@sha256:0000000000000000000000000000000000000000000000000000000000000000
+  migrate: *ready

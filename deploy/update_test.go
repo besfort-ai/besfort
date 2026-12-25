@@ -70,7 +70,7 @@ func (c *copyOfBesfort) release(t *testing.T, title, file, text string) string {
 func (c *copyOfBesfort) update(t *testing.T, answer string, more map[string]string, args ...string) (ok bool, out string, asked []string) {
 	t.Helper()
 	for name, does := range map[string]string{
-		"docker": `case "$*" in *"/besfort-server version") cat "$RUNNING";; *goose_db_version*) cat "$RUNNING.db";; *pg_restore*) grep -q "a backup";;
+		"docker": `case "$*" in *"/besfort-server version") cat "$RUNNING";; *goose_db_version*) cat "$RUNNING.db";; "compose ps --format {{.Image}} app") cat "$RUNNING.image" 2>/dev/null || echo besfort-server-app;; *pg_restore*) grep -q "a backup";;
 			*pg_dump*) ! ls besfort-*.dump 2>/dev/null | grep -vxF "$(cat "$RUNNING.backups")" || exit 1; echo a backup;; # half of one never has its name
 			*" df "*) printf 'x\nx 1 1 41943040 1%% /\n';; "compose up -d --build") git rev-parse --short=12 HEAD > "$RUNNING"; ls ../migrations | tr -dc '0-9\n' | sort -n | tail -n 1 > "$RUNNING.db";; esac`,
 		"curl":    `case "$*" in "-sk --noproxy * --max-time 5 --connect-to besfort.example.com:443:127.0.0.1:443 https://besfort.example.com/readyz") echo ready;; esac`,

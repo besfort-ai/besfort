@@ -84,7 +84,7 @@ func onlyLooks(t *testing.T, line string) {
 			t.Errorf("it runs docker %s", args)
 		}
 	case "git":
-		if args == "rev-parse HEAD" || args == "rev-parse --git-path besfort-update" {
+		if args == "rev-parse HEAD" || args == "rev-parse --git-path besfort-update" || args == "remote get-url origin" {
 			return // reads one small file, or none
 		}
 		if args != "ls-remote origin refs/heads/main" {
