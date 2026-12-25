@@ -679,6 +679,7 @@ func TestARefusedCallLeadsToTheNextStep(t *testing.T) {
 		{audit.Call{Tool: "a", Decision: audit.Denied, Outcome: audit.Failed, Reason: "all AI access of your organization is paused: an admin can resume it in Besfort"}, ">Access paused<", "An admin can resume it with the button at the top of every page.", ""},
 		{audit.Call{Tool: "a", Decision: audit.Denied, Outcome: audit.Failed, Reason: "too many calls: an admin allows this AI client at most 3 in a minute"}, ">Too many calls<", "an admin can raise it.", `href="/clients"`},
 		{audit.Call{Tool: "a", Outcome: audit.Failed, Reason: "the call took longer than 60 seconds and was stopped"}, ">Failed: took too long<", "Ask for less at once", `href="/devices"`},
+		{audit.Call{Tool: "a", Outcome: audit.Failed, Reason: "the answer is larger than 640 KB"}, ">Failed: too large<", `"besfort review --device NAME" shows all of it.`, ""},
 		{audit.Call{Tool: "a", Outcome: audit.Canceled, Reason: "the AI client stopped the call"}, ">Stopped: by the AI client<", "Often nothing is wrong", ""},
 		{audit.Call{Tool: "a", Decision: audit.Denied, Outcome: audit.Canceled, Reason: "the AI client stopped the call"}, ">Stopped: by the AI client<", "Often nothing is wrong", ""},
 		{audit.Call{Tool: "a", Outcome: audit.Failed, Reason: link.ErrBusy.Error()}, ">Failed: relay is busy<", "Ask again in a moment.", ""},

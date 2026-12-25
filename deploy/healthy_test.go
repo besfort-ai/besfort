@@ -2,6 +2,8 @@ package deploy
 
 import (
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -105,6 +107,18 @@ func onlyLooks(t *testing.T, line string) {
 	}
 }
 
+// refused gives a curl that is the real one, with a proxy that lets nobody through.
+func refused(t *testing.T, code int) string {
+	t.Helper()
+	curl, err := exec.LookPath("curl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(code) }))
+	t.Cleanup(proxy.Close)
+	return `case "$*" in *microsoftonline*) https_proxy=` + proxy.URL + ` no_proxy= exec ` + curl + ` "$@";; esac`
+}
+
 func TestHealthyWhenAllIsWell(t *testing.T) {
 	ok, out := healthy(t, nil, nil)
 	if !ok || strings.Contains(out, "look at") {
@@ -163,6 +177,12 @@ func TestHealthySaysWhatIsWrong(t *testing.T) {
 		"no backup":                                {change: func(s *server) { _ = os.Remove(filepath.Join(s.dir, "besfort-2027-01-15-1830.dump")) }, want: "There is no backup in this folder"},
 		"the relay is away":                        {more: map[string]string{"docker": `case "$*" in *"FROM relays"*) echo "1|0"; exit;; esac`}, want: "The relay is not connected"},
 		"no relay yet":                             {more: map[string]string{"docker": `case "$*" in *"FROM relays"*) echo "0|0"; exit;; esac`}, want: "No relay is set up yet", fine: true},
+		"Microsoft has a bad day":                  {more: map[string]string{"curl": `case "$*" in *microsoftonline*) exit 22;; esac`}, want: "can be reached, but it answers with an error"},
+		"no list of certificates":                  {more: map[string]string{"curl": `case "$*" in *microsoftonline*) exit 77;; esac`}, want: "can't read its own list of trusted certificates"},
+		"a proxy says no":                          {more: map[string]string{"curl": refused(t, 403)}, want: "refuses the way to the sign-in service of Microsoft (answer 403). Allow login.microsoftonline.com there."},
+		"a proxy wants a password":                 {more: map[string]string{"curl": refused(t, 407)}, want: "wants a user name and a password (answer 407)"},
+		"a proxy with a login page":                {more: map[string]string{"curl": refused(t, 302)}, want: "refuses the way to the sign-in service of Microsoft (answer 302)"},
+		"a proxy whose own way is down":            {more: map[string]string{"curl": refused(t, 503)}, want: "could not reach the sign-in service of Microsoft (answer 503)"},
 		"no way to Microsoft":                      {more: map[string]string{"curl": `case "$*" in *microsoftonline*) exit 28;; esac`}, want: "Microsoft does not answer from this server"},
 		"an older app runs":                        {more: docker(`*" version"`, "echo 0123456789ab"), want: "Version 0123456789ab runs, but the files in this folder are abc1234def56"},
 		"an update that stopped":                   {more: map[string]string{"git": `case "$*" in *besfort-update) echo besfort-update; exit;; esac`}, change: func(s *server) { s.write(t, "besfort-update", "") }, want: "the last update did not come to its end"},

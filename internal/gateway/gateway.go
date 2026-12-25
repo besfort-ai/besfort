@@ -349,11 +349,10 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 		Person: link.Party{ID: who.PersonID, Name: short(who.Person)}, Connection: link.Party{ID: who.ConnectionID, Name: short(who.Connection)}})
 	switch {
 	case errors.Is(err, link.ErrTimeLimit):
-		or := ", or ask for less at once"
 		if who.ConnectionID == pageID { // nobody can choose there what to ask
-			or = ""
+			return link.Result{}, fmt.Errorf("the call took longer than %d seconds and was stopped: try again", int(g.limit.Seconds()))
 		}
-		return link.Result{}, fmt.Errorf("the call took longer than %d seconds and was stopped: try again%s", int(g.limit.Seconds()), or)
+		return link.Result{}, fmt.Errorf("the call took longer than %d seconds and was stopped: try again, or ask for less at once", int(g.limit.Seconds()))
 	case errors.Is(err, link.ErrDisconnected):
 		return link.Result{}, errors.New("the connection to the relay ended before it answered: try again in a minute")
 	case err != nil:
@@ -365,11 +364,10 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 		size += len(t) // as the relay counts, so before quotes get a second character
 	}
 	if size > maxAnswer {
-		less := ": ask for less"
 		if who.ConnectionID == pageID {
-			less = ""
+			return link.Result{}, fmt.Errorf("the answer is larger than %d KB", maxAnswer>>10)
 		}
-		return link.Result{}, fmt.Errorf("the answer is larger than %d KB%s", maxAnswer>>10, less)
+		return link.Result{}, fmt.Errorf("the answer is larger than %d KB: ask for less", maxAnswer>>10)
 	}
 	b, err := json.Marshal(res.Texts)
 	if err != nil {

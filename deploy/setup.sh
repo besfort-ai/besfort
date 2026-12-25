@@ -111,13 +111,14 @@ SETTINGS
   echo "Wrote $PWD/.env. Only you can read it. Keep a copy in a safe place."
 fi
 
-# Compose takes the last line. Without quotes, a comment needs a blank in front.
+# Compose takes the last line. Without quotes, a comment needs a blank in front. Variables are not looked at.
 every_night() {
-  sed -n 's/^COMPOSE_PROFILES=//p' .env | tail -n 1 |
-    sed -E "s/^'([^']*)'.*/\1/; t; s/^\"([^\"]*)\".*/\1/; t; s/ #.*//; s/[[:space:]]+\$//" | grep -E '(^|,)backup(,|$)' >/dev/null
+  sed -nE 's/^[[:space:]]*(export[[:space:]]+)?COMPOSE_PROFILES[[:space:]]*[=:][[:space:]]*//p' .env | tail -n 1 |
+    sed -E "s/^'([^']*)'.*/\1/; t; s/^\"([^\"]*)\".*/\1/; t; s/ #.*//; s/[[:space:]]+\$//" |
+    grep -E '(^|,)[[:space:]]*(backup|\*)[[:space:]]*(,|$)' >/dev/null
 }
 if [ "$nightly" = yes ] && ! every_night; then
-  if grep -q '^COMPOSE_PROFILES=' .env; then
+  if grep -qE '^[[:space:]]*(export[[:space:]]+)?COMPOSE_PROFILES[[:space:]]*[=:]' .env; then
     problem "In $PWD/.env there is a COMPOSE_PROFILES of your own."
     stop_on_problems "Add ,backup at its end and run ./setup.sh again."
   fi
