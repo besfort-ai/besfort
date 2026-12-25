@@ -8,6 +8,8 @@ import (
 // Users is what the page about the people of an organization shows.
 type Users struct {
 	People     []Person
+	Address    string // of this server, for the browser
+	OnlyHere   bool   // no other computer can open that address
 	FirstAdmin string // became the admin by signing in first, and nobody knows whether as a guest
 }
 
@@ -34,6 +36,18 @@ templ UsersPage(p Page, u User, v Users) {
 				<p class="mt-1 text-sm text-mute break-words">{ v.FirstAdmin } signed in first and became an admin that way. Besfort cannot tell whether that is a guest of your directory, because Microsoft did not say it at their last sign-in. If this is the wrong person, make somebody else an admin below, then remove { v.FirstAdmin } or make them a viewer. To let Besfort tell it, the app registration has to ask for the claim <code>acct</code>. The guide shows <a href="https://github.com/besfort-ai/besfort/blob/main/docs/setup.md#1-register-the-app-in-microsoft-entra" class="text-ink underline underline-offset-4">the line for it</a>. The note goes away when { v.FirstAdmin } signs in after that.</p>
 			</section>
 		}
+		<section class="mt-5 rounded-2xl border border-line bg-white p-5">
+			<h2 class="font-medium">Let a colleague in</h2>
+			if v.OnlyHere {
+				<p class="mt-1 max-w-2xl text-sm text-mute">The address of this Besfort works only on this computer, so your colleagues can't use it. <a href="https://github.com/besfort-ai/besfort/blob/main/docs/setup.md" class="text-ink underline underline-offset-4">Set it up on a server</a>, and they can.</p>
+			} else {
+				<p class="mt-1 max-w-2xl text-sm text-mute break-words">Send them this address. They sign in with their account of { u.TenantName } and become a viewer. You don't have to invite them here. Does your organization <a href="https://github.com/besfort-ai/besfort/blob/main/docs/setup.md#1-register-the-app-in-microsoft-entra" class="text-ink underline underline-offset-4">limit who may use Besfort</a>? Then add them there first.</p>
+				@command("address", v.Address)
+				if p.Inside {
+					<p class="mt-3 max-w-2xl text-sm text-mute">It works only on your own network. Does their browser warn about the certificate? Then <a href="https://github.com/besfort-ai/besfort/blob/main/docs/own-network.md#let-each-computer-trust-the-server" class="text-ink underline underline-offset-4">their computer has to trust the server first</a>.</p>
+				}
+			}
+		</section>
 		<ul class="mt-6 divide-y divide-line rounded-2xl border border-line bg-white">
 			for i, one := range v.People {
 				<li id={ "user-" + strconv.Itoa(i+1) } class="grid gap-4 p-5 md:grid-cols-[1fr_auto] md:items-start">

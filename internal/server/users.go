@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/netip"
+	"strings"
 
 	"github.com/besfort-ai/besfort/internal/people"
 	"github.com/besfort-ai/besfort/internal/store"
@@ -27,6 +29,13 @@ func (s *Server) WithPeople(p People) *Server {
 
 const askForUsers = "Ask an admin of your organization to change who may use Besfort."
 
+// onlyHere says whether a name or an address leads each computer to itself.
+func onlyHere(host string) bool {
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	ip, err := netip.ParseAddr(host)
+	return host == "localhost" || strings.HasSuffix(host, ".localhost") || err == nil && ip.Unmap().IsLoopback()
+}
+
 func (s *Server) usersPage(w http.ResponseWriter, r *http.Request) {
 	u := s.admin(w, r, askForUsers)
 	if u == nil {
@@ -43,7 +52,7 @@ func (s *Server) usersPage(w http.ResponseWriter, r *http.Request) {
 			admins++
 		}
 	}
-	var v views.Users
+	v := views.Users{Address: s.cfg.PublicURL.String(), OnlyHere: onlyHere(s.cfg.PublicURL.Hostname())}
 	for _, p := range all {
 		v.People = append(v.People, views.Person{
 			ID: p.ID, User: views.User{Name: p.Name, Email: p.Email, Role: p.Role}, Guest: p.Guest == store.GuestYes, LastSignIn: p.LastSignIn.UTC(),

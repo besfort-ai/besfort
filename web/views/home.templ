@@ -53,6 +53,17 @@ func (v Start) steps() (steps []firstStep, next, done int) {
 	return steps, next, done
 }
 
+// waits says what an admin has to do before a viewer can ask, and nothing when it is the viewer's turn.
+func (v Start) waits() string {
+	switch {
+	case v.Relay == "":
+		return "No relay is connected. An admin has to connect one first. The relay is a small program on your own network that reads the devices."
+	case v.NoDevices:
+		return "The relay " + v.Relay + " has no device yet. Whoever runs its computer has to add one first."
+	}
+	return ""
+}
+
 // Look is something that somebody should look at, with the step to take.
 type Look struct{ Text, Step, URL string }
 
@@ -72,7 +83,24 @@ templ Home(p Page, u User, v Start) {
 			</section>
 		}
 		<section class="mt-8 rounded-2xl border border-line bg-white p-6">
-			if steps, next, done := v.steps(); done < len(steps) {
+			if !u.MayConnect && (!v.Client || v.waits() != "") {
+				<p class="mb-5 max-w-2xl text-sm break-words text-mute">With Besfort, you ask your AI client about the devices of { u.TenantName }. It can read them, and it cannot change them. As a viewer you can also see the devices, review a firewall and read the audit trail. An admin connects the relay and decides who may use Besfort.</p>
+			}
+			if wait := v.waits(); wait != "" && !u.MayConnect {
+				<h2 class="font-display text-lg font-semibold">Not ready yet</h2>
+				<p class="mt-2 max-w-2xl text-sm break-words text-mute">{ wait }</p>
+			} else if v.Connected && !v.Client && !u.MayConnect {
+				<h2 class="font-display text-lg font-semibold">Connect your AI client</h2>
+				<p class="mt-2 mb-4 max-w-2xl text-sm text-mute">
+					That is your only step. Let Claude Code or another AI client in.
+					if p.Pause == nil {
+						Then ask it about the devices.
+					} else {
+						You can do that now, and it gets answers when an admin resumes AI access.
+					}
+				</p>
+				@pageLink("/clients", "Connect an AI client")
+			} else if steps, next, done := v.steps(); done < len(steps) {
 				<div class="flex flex-wrap items-baseline justify-between gap-x-4">
 					<h2 class="font-display text-lg font-semibold">First steps</h2>
 					<p class="text-sm text-mute">{ strconv.Itoa(done) } of { strconv.Itoa(len(steps)) } done</p>
@@ -101,11 +129,7 @@ templ Home(p Page, u User, v Start) {
 											<a href="https://besfort.ai/devices" class="text-ink underline underline-offset-4">See which devices work today</a>
 										}
 									</p>
-									if one.URL == "/relay" && !u.MayConnect {
-										<p class="text-sm">Only an admin can connect a relay.</p>
-									} else {
-										@pageLink(one.URL, one.Button)
-									}
+									@pageLink(one.URL, one.Button)
 								}
 							</div>
 						</li>
@@ -131,7 +155,12 @@ templ Home(p Page, u User, v Start) {
 					if !v.LastSeen.IsZero() {
 						It was last seen on <time { inWords.attrs(v.LastSeen)... }>{ inWords.of(v.LastSeen) }</time>.
 					}
-					Until it is back, AI clients get no answers from your devices. Check that it runs and reaches Besfort.
+					Until it is back, AI clients get no answers from your devices.
+					if u.MayConnect {
+						Check that it runs and reaches Besfort.
+					} else {
+						Tell an admin.
+					}
 				</p>
 				@pageLink("/relay", "See the relay")
 			}

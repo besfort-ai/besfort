@@ -331,7 +331,7 @@ func TestOnlyAnAdminConnectsARelay(t *testing.T) {
 }
 
 func TestTheStartPageSaysWhatComesNext(t *testing.T) {
-	const relay, ask, client, devices, away = ">Connect a relay</a>", "Only an admin can connect a relay.", ">Connect an AI client</a>", ">See the devices</a>", "The relay office is not connected"
+	const relay, ask, client, devices, away = ">Connect a relay</a>", "An admin has to connect one first.", ">Connect an AI client</a>", ">See the devices</a>", "The relay office is not connected"
 	p := newPortal(t)
 	p.startRelays(t)
 	bob := p.viewer(t)
