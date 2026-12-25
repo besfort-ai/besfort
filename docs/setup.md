@@ -454,6 +454,9 @@ again too. Besfort does not store the list and never gets the credentials or set
 With more than 10 devices, the page has a search by name, type, address or version. The devices that
 the relay can't read come first, and the others are grouped by type.
 
+The name of a device leads to its own page. There you also see which AI clients may read it, and the
+newest calls about it. An admin sees the AI clients of everybody, and others only their own.
+
 ### One relay
 
 An organization has one relay. A new one takes the place of the one before. "Disconnect" ends the

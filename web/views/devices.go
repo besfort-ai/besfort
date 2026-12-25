@@ -44,15 +44,20 @@ func (v *Devices) Show(all []Device, search string) {
 	}
 }
 
-// versionText is the version for a person. A domain has a functional level instead.
-func (d Device) versionText() string {
-	what, version := "Software version", d.Version
+// versionParts is what the version is called and the version for a person. A domain has a functional level instead.
+func (d Device) versionParts() (what, version string) {
+	what, version = "Software version", d.Version
 	if d.Type == "Active Directory" {
 		what, version = "Functional level", strings.TrimPrefix(version, "functional level ")
 	}
 	if version == "" {
 		version = "not known"
 	}
+	return what, version
+}
+
+func (d Device) versionText() string {
+	what, version := d.versionParts()
 	return what + " " + version
 }
 

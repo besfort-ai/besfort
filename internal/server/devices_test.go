@@ -175,7 +175,7 @@ func TestManyDevices(t *testing.T) {
 		go func() { _ = r.Connect(ctx) }()
 		return cancel
 	}
-	names := regexp.MustCompile(`<h[23] class="font-medium break-words">([^<]*)<`)
+	names := regexp.MustCompile(`<h[23] class="font-medium break-words"><a [^>]*>([^<]*)</a></h`)
 	shows := func(path, want string) (page string, found []string) {
 		t.Helper()
 		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {

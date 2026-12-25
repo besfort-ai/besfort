@@ -416,7 +416,7 @@ func (g *Gateway) deviceAsked(tenantID string, args json.RawMessage) string {
 			}
 		}
 	}
-	return "(unknown device)"
+	return audit.UnknownDevice
 }
 
 // short cuts a name to what a relay takes.

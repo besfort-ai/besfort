@@ -1,0 +1,165 @@
+package server
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/besfort-ai/relay/pkg/link"
+
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/store"
+)
+
+func TestDevicePage(t *testing.T) {
+	const name = "Site 1/<b>fw</b>&x"
+	const shown = "Site 1/&lt;b&gt;fw&lt;/b&gt;&amp;x"
+	const likeAKey = "sk-bratislava-firewall-01"
+	const away = "say how this device is right now"
+	path := "/devices/device?name=" + url.QueryEscape(name)
+	p := newPortal(t)
+	p.startRelays(t)
+	bob := p.viewer(t)
+	unknown := func(when string, u store.User, path string) {
+		t.Helper()
+		if status, page := p.get(t, &u, path); status != http.StatusNotFound || !strings.Contains(page, "Besfort does not know this device") {
+			t.Errorf("%s: %d %s", when, status, page)
+		}
+	}
+	cantSay := func(when string, u store.User, name string) {
+		t.Helper()
+		status, page := p.get(t, &u, "/devices/device?name="+url.QueryEscape(name))
+		if status != http.StatusNotFound || !strings.Contains(page, "say whether there is such a device") || strings.Contains(page, "does not know") {
+			t.Errorf("%s: %d %s", when, status, page)
+		}
+	}
+	shows := func(when string, u store.User, path string, want ...string) (page string) {
+		t.Helper()
+		status, page := p.get(t, &u, path)
+		for _, s := range want {
+			if status != http.StatusOK || !strings.Contains(page, s) {
+				t.Errorf("%s: %d, without %q: %s", when, status, s, page)
+			}
+		}
+		return page
+	}
+	if status, _ := p.get(t, nil, path); status != http.StatusSeeOther {
+		t.Errorf("without a sign-in: %d", status)
+	}
+	cantSay("no relay yet", bob, name)
+
+	since := time.Date(2026, 12, 3, 4, 5, 6, 0, time.UTC)
+	relay := func(u store.User, devices func(context.Context) []link.Device) (stop func()) {
+		id, key, err := link.Enroll(t.Context(), p.url, link.Network{}, p.code(t, u), "office")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		r := &link.Relay{Server: p.url, ID: id, Key: key, Version: "v1", Tools: []link.Tool{{Name: "list", Access: link.ReadOnly}, {Name: "review_firewall", Access: link.ReadOnly}},
+			Run: func(context.Context, link.Call) link.Result { return link.Result{} }, Devices: devices}
+		go func() { _ = r.Connect(ctx) }()
+		return cancel
+	}
+	until := func(u store.User, path string, want string) {
+		t.Helper()
+		for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+			if _, page := p.get(t, &u, path); strings.Contains(page, want) {
+				return
+			}
+		}
+		t.Fatalf("%s never shows %q", path, want)
+	}
+	devices := []link.Device{
+		{Name: name, Type: "FortiGate", Address: "10.0.0.1", Version: "v8.0.1", Reachable: true, Since: since, Note: "it is <i>new</i>"},
+		{Name: "silent", Type: "Active Directory", Since: since, Problem: "no <i>answer</i>"},
+		{Name: likeAKey, Type: "FortiGate", Since: since},
+		{Name: "quiet", Type: "FortiGate", Since: since},
+	}
+	stop := relay(p.alice, func(context.Context) []link.Device { return devices })
+	until(bob, "/devices", shown)
+	shows("the list leads to it", bob, "/devices", `href="/devices/device?name=Site+1%2F%3Cb%3Efw%3C%2Fb%3E%26x"`, `href="/devices/device?name=silent"`)
+
+	page := shows("a device that answers", bob, path, shown, ">Can be read<", "FortiGate", "10.0.0.1", "Software version", "v8.0.1", "office", "3 December 2026 at 04:05",
+		"Good to know:</strong> it is &lt;i&gt;new", "Review this firewall", "None of yours", "Nobody asked for this device")
+	if strings.Contains(page, "hides it") || strings.Contains(page, "<b>fw") || strings.Contains(page, "Why it can't be read") || strings.Contains(page, "All calls about") {
+		t.Errorf("a device that answers: %s", page)
+	}
+	page = shows("one that doesn't", bob, "/devices/device?name=silent", ">Can't be read<", "Functional level", "not known", "Why it can't be read:</strong> no &lt;i&gt;answer", "What to do about it")
+	if strings.Contains(page, "Review this") || strings.Contains(page, ">Address<") {
+		t.Errorf("a device that doesn't answer: %s", page)
+	}
+
+	if page = shows("a name that the audit trail hides", bob, "/devices/device?name="+likeAKey, "so the audit trail hides it", "If somebody asked for it"); strings.Contains(page, "Nobody asked") {
+		t.Errorf("a name that the audit trail hides: %s", page)
+	}
+
+	// The AI clients: every device, this one, and another one.
+	client := func(u store.User, id, name, devices string) {
+		p.past(t, u, `INSERT INTO ai_connections (id, tenant_id, user_id, name, client_id, client_name, resource, connected_at, devices)
+			VALUES ('`+id+`', '`+u.TenantID+`', '`+u.ID+`', '`+name+`', 'c', 'C', '`+publicAddress+`/mcp', now(), `+devices+`);
+			INSERT INTO ai_tokens (token_hash, tenant_id, connection_id, kind, request, expires_at) VALUES ('`+id+`', '`+u.TenantID+`', '`+id+`', 'access', '{}', now() + interval '1 hour')`)
+	}
+	client(p.alice, "00000000-0000-4000-8000-000000000001", "alices laptop", "NULL")
+	client(p.alice, "00000000-0000-4000-8000-000000000002", "alices other", "ARRAY['silent', 'quiet']")
+	client(bob, "00000000-0000-4000-8000-000000000003", "bobs laptop", "ARRAY['"+name+"', 'silent']")
+	client(p.carol, "00000000-0000-4000-8000-000000000004", "carols laptop", "NULL")
+	page = shows("an admin", p.alice, path, "alices laptop", "yours, may read: Every device", "bobs laptop", "Bob (b@acme), may read: "+shown+", silent")
+	if strings.Contains(page, "alices other") || strings.Contains(page, "carols") || strings.Contains(page, "your own") {
+		t.Errorf("an admin sees the wrong clients: %s", page)
+	}
+	page = shows("a viewer", bob, path, "bobs laptop", "These are your own")
+	if strings.Contains(page, "alices") || strings.Contains(page, "carols") {
+		t.Errorf("a viewer sees the clients of others: %s", page)
+	}
+
+	// The newest ten calls, only of this device and organization.
+	call := func(u store.User, tool, device string) {
+		p.add(t, u, audit.Call{UserID: u.ID, User: "Somebody", Client: "C", Device: device, Tool: tool})
+	}
+	call(p.alice, "tool_oldest", name)
+	for range 9 {
+		call(p.alice, "tool_next", name)
+	}
+	call(p.alice, "tool_elsewhere", "silent")
+	call(p.carol, "tool_of_carol", name)
+	const all = "All calls about this device"
+	if page = shows("ten calls", bob, path, "oldest", "Somebody, C, "); strings.Contains(page, all) || strings.Contains(page, "elsewhere") || strings.Contains(page, "carol") || strings.Count(page, `href="/audit/`) != 10 {
+		t.Errorf("ten calls: %s", page)
+	}
+	call(p.alice, "tool_newest", name)
+	page = shows("eleven calls", bob, path, "newest", `href="/audit?device=Site+1%2F%3Cb%3Efw%3C%2Fb%3E%26x"`, all)
+	if strings.Contains(page, "oldest") || strings.Count(page, `href="/audit/`) != 10 || strings.Index(page, "newest") > strings.Index(page, "next</a>") {
+		t.Errorf("eleven calls: %s", page)
+	}
+
+	call(p.alice, "tool_once", "gone") // somebody asked for it, and now the relay has no such device
+	unknown("a device that is gone", bob, "/devices/device?name=gone")
+	cantSay("another organization", p.carol, "silent")
+	for when, query := range map[string]string{"another name": "?name=other", "no name": "", "an empty name": "?name=", "not UTF-8": "?name=%ff", "a zero": "?name=a%00", "too long": "?name=" + strings.Repeat("a", 401)} {
+		unknown(when, bob, "/devices/device"+query)
+	}
+
+	// Without the list of the relay, a device is known when somebody asked for it, or when an AI client that this
+	// person sees was given it by name.
+	call(p.alice, "tool_wrong", audit.UnknownDevice)
+	call(p.alice, "tool_hidden", audit.WithoutSecrets(likeAKey)) // as the gateway does it
+	stop()
+	until(bob, path, away)
+	page = shows("the relay is away", bob, path, shown, "bobs laptop", "newest", "See the relay")
+	if strings.Contains(page, ">Can be read<") || strings.Contains(page, "Review this") {
+		t.Errorf("the relay is away: %s", page)
+	}
+	shows("only given to an AI client", p.alice, "/devices/device?name=quiet", away, "alices other", "Nobody asked for this device")
+	for _, name := range []string{"made-up", "quiet", likeAKey, audit.WithoutSecrets(likeAKey), audit.UnknownDevice} {
+		cantSay("while the relay is away", bob, name)
+	}
+
+	// A relay that has just started has not told its devices yet.
+	relay(p.carol, func(ctx context.Context) []link.Device { <-ctx.Done(); return nil })
+	until(p.carol, "/devices", "Waiting for the relay")
+	shows("the relay has just started", p.carol, path, away, "of_<wbr>carol")
+	cantSay("the relay has just started", p.carol, "silent")
+}

@@ -176,7 +176,7 @@ func TestTheWholeWay(t *testing.T) {
 	if w.works(second.Access) || w.refresh(second.Refresh).Error != "invalid_grant" {
 		t.Error("access goes on after the client signed out")
 	}
-	w.noSecretsIn("log", w.log.b.String(), "AI client let in", p.secrets)
+	w.noSecretsIn("log", w.log.String(), "AI client let in", p.secrets)
 }
 
 // twoAtOnce sends form twice. Neither request can use the token up before the other one is there,
