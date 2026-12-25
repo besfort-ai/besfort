@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"os"
 	"slices"
 	"strconv"
@@ -90,19 +91,26 @@ func (f fixture) row(t *testing.T, tenant string) (row string) {
 	return row
 }
 
+// parts are sizes for the parts of a check. No size may miss a break or see one that isn't there.
+var parts = []int{1, 2, 3, 5000}
+
 func (f fixture) intact(t *testing.T, tenant string, want int64) {
 	t.Helper()
-	if n, err := f.log.Verify(context.Background(), tenant); err != nil || n != want {
-		t.Fatalf("Verify = %d, %v; want %d intact records", n, err, want)
+	for _, part := range parts {
+		if n, err := f.log.Parts(part).Verify(context.Background(), tenant); err != nil || n != want {
+			t.Fatalf("Verify = %d, %v; want %d intact records, %d at a time", n, err, want, part)
+		}
 	}
 }
 
 func (f fixture) brokenAt(t *testing.T, tenant string, seq int64) {
 	t.Helper()
-	_, err := f.log.Verify(context.Background(), tenant)
-	var b *audit.BrokenError
-	if !errors.As(err, &b) || b.Seq != seq {
-		t.Fatalf("Verify = %v; want record %d broken", err, seq)
+	for _, part := range parts {
+		_, err := f.log.Parts(part).Verify(context.Background(), tenant)
+		var b *audit.BrokenError
+		if !errors.As(err, &b) || b.Seq != seq {
+			t.Fatalf("Verify = %v; want record %d broken, %d at a time", err, seq, part)
+		}
 	}
 }
 
@@ -264,17 +272,18 @@ func TestVerifyFindsChangesMadeWithTheTriggersOff(t *testing.T) {
 		seq int64
 	}
 	changes := map[string]change{
-		"endless time":         {sql: `UPDATE audit_records SET time = 'infinity' WHERE seq = 3`, seq: 3},
-		"time without a start": {sql: `UPDATE audit_records SET time = '-infinity' WHERE seq = 3`, seq: 3},
-		"no arguments":         {sql: `UPDATE audit_records SET args = NULL WHERE seq = 3`, seq: 3},
-		"first of two":         {sql: `UPDATE audit_records SET tool = 'x' WHERE seq IN (2, 4)`, seq: 2},
-		"deleted first":        {sql: `DELETE FROM audit_records WHERE seq = 1`, seq: 1},
-		"deleted middle":       {sql: `DELETE FROM audit_records WHERE seq = 3`, seq: 3},
-		"deleted last":         {sql: `DELETE FROM audit_records WHERE seq = 5`, seq: 5},
-		"deleted all":          {sql: `DELETE FROM audit_records`, seq: 1},
-		"entry removed":        {sql: `DELETE FROM audit_chains`, seq: 1},
-		"not cut":              {sql: `UPDATE audit_chains SET cut_seq = 2, cut_hash = (SELECT hash FROM audit_records WHERE seq = 2)`, seq: 1},
-		"entry moved back":     {sql: `UPDATE audit_chains SET last_seq = 4`, seq: 5},
+		"endless time":                 {sql: `UPDATE audit_records SET time = 'infinity' WHERE seq = 3`, seq: 3},
+		"time without a start":         {sql: `UPDATE audit_records SET time = '-infinity' WHERE seq = 3`, seq: 3},
+		"no arguments":                 {sql: `UPDATE audit_records SET args = NULL WHERE seq = 3`, seq: 3},
+		"first of two":                 {sql: `UPDATE audit_records SET tool = 'x' WHERE seq IN (2, 4)`, seq: 2},
+		"deleted first":                {sql: `DELETE FROM audit_records WHERE seq = 1`, seq: 1},
+		"deleted middle":               {sql: `DELETE FROM audit_records WHERE seq = 3`, seq: 3},
+		"deleted last":                 {sql: `DELETE FROM audit_records WHERE seq = 5`, seq: 5},
+		"deleted all":                  {sql: `DELETE FROM audit_records`, seq: 1},
+		"entry removed":                {sql: `DELETE FROM audit_chains`, seq: 1},
+		"not cut":                      {sql: `UPDATE audit_chains SET cut_seq = 2, cut_hash = (SELECT hash FROM audit_records WHERE seq = 2)`, seq: 1},
+		"entry moved back":             {sql: `UPDATE audit_chains SET last_seq = 4`, seq: 5},
+		"added with the lowest number": {sql: `INSERT INTO audit_records SELECT (jsonb_populate_record(r, '{"seq": -9223372036854775808, "user_name": "mallory"}')).* FROM audit_records r WHERE seq = 3`, seq: math.MinInt64},
 	}
 	for column, value := range map[string]string{
 		"time": "time - interval '1 ms'", "user_id": "'u2'", "user_name": "'mallory'", "client": "''", "relay": "'x'",
@@ -345,6 +354,58 @@ func TestOrganizationsAreKeptApart(t *testing.T) {
 	var n int
 	if err := f.pool.QueryRow(ctx, `SELECT count(*) FROM audit_records`).Scan(&n); err != nil || n != 0 {
 		t.Errorf("no organization set: %d records, %v", n, err)
+	}
+}
+
+// A check in parts goes on while calls and the clean-up change the chain.
+func TestACheckInParts(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	if n := f.log.Part(); n < 1000 || n > 10000 {
+		t.Errorf("a part has %d records: too few take long, too many keep the database for one check", n)
+	}
+	two := f.log.Parts(2)
+	var c audit.Check
+	next := func(records, left int64, done bool) {
+		t.Helper()
+		if err := two.VerifyPart(ctx, f.a, &c); err != nil || c.Records != records || c.Left != left || c.Done != done {
+			t.Fatalf("%d records, %d left, done: %v, %v; want %d, %d, %v", c.Records, c.Left, c.Done, err, records, left, done)
+		}
+	}
+	next(0, 0, true) // nothing there yet
+	f.add(t, f.log.Aged(9*24*time.Hour), f.a, 5)
+	f.add(t, f.log, f.a, 2)
+	next(2, 5, false)
+	if n, err := f.log.Cut(ctx, f.a); err != nil || n != 5 { // past the place where the check is
+		t.Fatalf("Cut = %d, %v", n, err)
+	}
+	f.add(t, f.log, f.a, 1)
+	next(4, 1, false)
+	gone, leave := context.WithCancel(ctx)
+	leave()
+	if err := two.VerifyPart(gone, f.a, &c); !errors.Is(err, context.Canceled) {
+		t.Errorf("a part that nobody waits for: %v", err)
+	}
+	next(5, 0, true) // it went on where it was
+	next(5, 0, true)
+	f.add(t, f.log, f.a, 1)
+	next(6, 0, true) // only what came since
+
+	// What was changed behind the place is noticed by the next part, and the check stays before it.
+	f.add(t, f.log, f.a, 2)
+	if err := f.exec(f.a, `ALTER TABLE audit_records DISABLE TRIGGER USER; UPDATE audit_records SET tool = 'x' WHERE seq = 10; ALTER TABLE audit_records ENABLE TRIGGER USER`); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := two.VerifyPart(ctx, f.a, &c); err == nil || !strings.Contains(err.Error(), "record 10:") || c.Records != 6 {
+			t.Errorf("a changed record: %v after %d records", err, c.Records)
+		}
+	}
+	if err := f.exec(f.a, `ALTER TABLE audit_records DISABLE TRIGGER USER; ALTER TABLE audit_chains DISABLE TRIGGER USER; DELETE FROM audit_records; DELETE FROM audit_chains; ALTER TABLE audit_records ENABLE TRIGGER USER; ALTER TABLE audit_chains ENABLE TRIGGER USER`); err != nil {
+		t.Fatal(err)
+	}
+	if err := two.VerifyPart(ctx, f.a, &c); err == nil {
+		t.Error("the whole chain is gone, and the check says nothing")
 	}
 }
 

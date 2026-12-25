@@ -50,16 +50,16 @@ type countingTrail struct {
 	down   atomic.Bool
 }
 
-func (c *countingTrail) Verify(ctx context.Context, tenantID string) (int64, error) {
+func (c *countingTrail) VerifyPart(ctx context.Context, tenantID string, check *audit.Check) error {
 	c.checks.Add(1)
 	time.Sleep(50 * time.Millisecond)
 	if c.down.Load() {
-		return 0, io.ErrUnexpectedEOF
+		return io.ErrUnexpectedEOF
 	}
 	if end, ok := ctx.Deadline(); !ok || time.Until(end) > 20*time.Second || time.Until(end) < 18*time.Second {
-		return 0, errors.New("the check gets 20 seconds, and must end before the time for the page is over")
+		return errors.New("the check gets 20 seconds, and must end before the time for the page is over")
 	}
-	return c.Log.Verify(ctx, tenantID)
+	return c.Log.VerifyPart(ctx, tenantID, check)
 }
 
 func newPortal(t *testing.T) *portal {
@@ -616,6 +616,109 @@ func TestAuditRecordShowsAllFieldsAndTheChain(t *testing.T) {
 	}
 }
 
+// longTrail has a chain of many records, and a check of it comes far enough only after some parts.
+type longTrail struct {
+	failingTrail
+	all   int64
+	fails error
+	stops int     // this part of a request fails, as when somebody leaves
+	from  []int64 // where each part began
+}
+
+func (l *longTrail) VerifyPart(_ context.Context, _ string, c *audit.Check) error {
+	l.from = append(l.from, c.Records)
+	if l.fails != nil {
+		return l.fails
+	}
+	if len(l.from) == l.stops {
+		return context.Canceled
+	}
+	*c = audit.Check{Records: min(c.Records+100000, l.all)}
+	c.Left, c.Done = l.all-c.Records, c.Records == l.all
+	return nil
+}
+
+func TestTheCheckOfALongChainSaysHowFarItIs(t *testing.T) {
+	l := &longTrail{all: 250000}
+	st := newMem()
+	u, _ := st.UpsertUser(context.Background(), store.Identity{IdP: "dev", Subject: "a"})
+	token, _, _ := st.CreateSession(context.Background(), u)
+	local, _ := url.Parse("http://localhost:8080")
+	srv, err := New(config.Config{Stage: config.StageLocal, PublicURL: local, DevSignIn: true}, st, l, slog.New(slog.DiscardHandler), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if srv.chainPart < time.Second || srv.chainPart > 5*time.Second {
+		t.Errorf("a request goes on for %s: the page waits for it, and it ends after 20 seconds", srv.chainPart)
+	}
+	srv.chainPart = -1 // one part for each request
+	ask := func(want string, from ...int64) {
+		t.Helper()
+		req := httptest.NewRequest("GET", "/audit/7/chain", nil)
+		req.Header.Set("HX-Request", "true")
+		req.AddCookie(&http.Cookie{Name: "besfort_session", Value: token})
+		w := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(w, req)
+		text := strings.Join(strings.Fields(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(w.Body.String(), " ")), " ")
+		if !strings.Contains(text, want) || !slices.Equal(l.from, from) {
+			t.Errorf("%q, parts from %v; want %q from %v", text, l.from, want, from)
+		}
+		if goesOn := strings.Contains(w.Body.String(), `hx-get="/audit/7/chain"`); goesOn != strings.HasPrefix(want, "The check goes on") {
+			t.Errorf("the page asks again by itself: %v, after %q", goesOn, want)
+		} else if goesOn && (!strings.Contains(w.Body.String(), `hx-trigger="load delay:500ms, every 10s"`) || !strings.Contains(text, "Go on with the check")) {
+			t.Errorf("the page has to ask again also after an answer that failed, and to have a link without scripts: %s", w.Body)
+		}
+		l.from = nil
+	}
+	later := func(d time.Duration) { // the check was looked at that long ago
+		v, _ := srv.chains.Load(u.TenantID)
+		c := v.(*chainCheck)
+		c.result.Checked, c.began, c.last = c.result.Checked.Add(-d), c.began.Add(-d), c.last.Add(-d)
+	}
+	ask("The check goes on: 100,000 of 250,000 records", 0)
+	l.fails = io.ErrUnexpectedEOF
+	ask("could not be checked right now", 100000)
+	l.fails = nil
+	ask("The check goes on: 200,000 of 250,000 records", 100000)
+	ask("The 250,000 records of your organization fit together without a gap. Checked from", 200000)
+	ask("The 250,000 records") // the same result for a minute
+	l.all = 250010
+	later(chainAge)
+	ask("The 250,010 records of your organization fit together without a gap. Checked from", 250000) // only what came since
+	later(longChainAge)
+	ask("The check goes on: 100,000 of 250,010 records", 0) // from the start again
+	later(chainAge)
+	ask("The check goes on: 100,000 of 250,010 records", 0) // nobody looked for a while
+
+	l.fails = &audit.BrokenError{Seq: 100005, Reason: "its content was changed"}
+	ask("Something is wrong at record 100005", 100000)
+	l.fails = nil
+	later(chainAge)
+	ask("The check goes on: 100,000 of", 0)
+
+	ask("The check goes on: 200,000 of", 100000)
+	ask("The 250,010 records", 200000)
+	later(chainAge)
+	l.fails = &audit.BrokenError{Seq: 250011, Reason: "its content was changed"}
+	ask("Something is wrong at record 250011", 250010)
+	l.fails = nil
+	later(chainAge)
+	ask("The check goes on: 100,000 of", 0) // everything again, not only what came since
+
+	later(40 * time.Second)
+	l.fails = io.ErrUnexpectedEOF
+	ask("could not be checked right now", 100000)
+	l.fails = nil
+	later(40 * time.Second)
+	ask("The check goes on: 100,000 of", 0) // tries that failed don't keep the place young
+
+	srv, _ = New(config.Config{Stage: config.StageLocal, PublicURL: local, DevSignIn: true}, st, l, slog.New(slog.DiscardHandler), "test")
+	l.stops = 2
+	ask("could not be checked right now", 0, 100000)
+	l.stops = 0
+	ask("The 250,010 records of your organization fit together without a gap. Checked at", 0, 100000, 200000) // all in one request
+}
+
 // failingTrail stands for a database that is away, or for an audit trail that many people read.
 type failingTrail struct{ onlyChoices, onlyList, busy bool }
 
@@ -644,7 +747,7 @@ func (f failingTrail) Choices(context.Context, string) (audit.Choices, error) {
 func (failingTrail) Get(context.Context, string, int64) (audit.Record, error) {
 	return audit.Record{}, io.ErrUnexpectedEOF
 }
-func (f failingTrail) Verify(context.Context, string) (int64, error) { return 0, f.why() }
+func (f failingTrail) VerifyPart(context.Context, string, *audit.Check) error { return f.why() }
 func (failingTrail) AppendChange(context.Context, pgx.Tx, string, audit.Change) error {
 	return io.ErrUnexpectedEOF
 }

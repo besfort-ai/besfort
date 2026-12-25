@@ -65,6 +65,7 @@ type Server struct {
 	// of a whole chain may take. Both end before the server stops writing an answer, so a database
 	// that went silent still leads to a page that says so.
 	pageLimit, chainLimit time.Duration
+	chainPart             time.Duration // how long the check of a chain goes on before the page says how far it is
 }
 
 // New builds the server. providers are shown in the given order.
@@ -86,6 +87,7 @@ func New(cfg config.Config, st Store, trail AuditLog, log *slog.Logger, version 
 
 		pageLimit:  15 * time.Second,
 		chainLimit: 20 * time.Second,
+		chainPart:  2 * time.Second,
 	}
 	for _, p := range providers {
 		s.providers[p.ID()] = p

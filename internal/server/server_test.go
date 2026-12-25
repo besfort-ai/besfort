@@ -523,8 +523,8 @@ func (s silentDB) List(ctx context.Context, _ string, _ audit.Filter) ([]audit.R
 func (s silentDB) Get(ctx context.Context, _ string, _ int64) (audit.Record, error) {
 	return audit.Record{}, s.wait(ctx, "Get")
 }
-func (s silentDB) Verify(ctx context.Context, _ string) (int64, error) {
-	return 0, s.wait(ctx, "Verify")
+func (s silentDB) VerifyPart(ctx context.Context, _ string, _ *audit.Check) error {
+	return s.wait(ctx, "Verify")
 }
 
 func TestPagesDoNotWaitForeverForTheDatabase(t *testing.T) {

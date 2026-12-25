@@ -212,11 +212,24 @@ func (c AuditCall) inShort() string {
 // AuditChain is the result of checking an organization's records.
 type AuditChain struct {
 	Checked  time.Time
+	Began    time.Time // only for a check that took longer
 	Records  int64
+	Running  bool // it goes on, and Records of about Of are checked
+	Of       int64
+	URL      string // the page that goes on with it
 	Broken   bool
 	BrokenAt int64 // the first broken record; a forged one can have any number
 	Reason   string
 	Failed   bool // the check itself did not work
+}
+
+// thousands writes 1234567 as 1,234,567.
+func thousands(n int64) string {
+	s := strconv.FormatInt(n, 10)
+	for i := len(s) - 3; i > 0 && s[i-1] != '-'; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
 }
 
 func orDash(s string) string {
