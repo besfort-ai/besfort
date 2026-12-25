@@ -77,7 +77,7 @@ func UsersPage(p Page, u User, v Users) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, ". Admins connect the relay, pause AI access and decide who may use Besfort. Viewers read devices with their AI clients and see the audit trail.</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, ". Admins connect the relay, pause AI access and decide who may use Besfort. Viewers read devices with their AI clients and see the audit trail. <a href=\"https://github.com/besfort-ai/besfort/blob/main/docs/setup.md#who-may-do-what\" class=\"text-ink underline underline-offset-4\">Who may do what</a></p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
