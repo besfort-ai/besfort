@@ -26,7 +26,7 @@ type firstStep struct {
 
 // steps are the first steps in their order, the number of the first that is not done, and how many are done.
 // When the relay is away, nobody knows what it has, and that it is away matters more.
-func (v Start) steps() (steps []firstStep, next, done int) {
+func (v Start) steps(paused bool) (steps []firstStep, next, done int) {
 	if v.Relay != "" && !v.Connected {
 		return nil, 0, 0
 	}
@@ -34,12 +34,16 @@ func (v Start) steps() (steps []firstStep, next, done int) {
 	if v.Devices > 0 {
 		devices = "The relay knows " + plural(v.Devices, "device", "devices") + "."
 	}
+	ask := "Let Claude Code or another AI client in, and ask it about your devices."
+	if paused {
+		ask = "Let Claude Code or another AI client in. You can do that now, and it gets answers when an admin resumes AI access."
+	}
 	steps = []firstStep{
 		{Title: "Connect a relay", Do: "The relay is a small program on your own network. It lets an AI client, such as Claude Code, read your devices, and it cannot change them.", Button: "Connect a relay", URL: "/relay",
 			Is: "The relay " + v.Relay + " is connected.", Done: v.Relay != ""},
 		{Title: "Add a device", Do: "The relay has no device yet. Whoever runs the computer of the relay adds one there, for example your firewall.", Button: "See how to add one", URL: "/devices",
 			Is: devices, Done: v.Relay != "" && !v.NoDevices},
-		{Title: "Connect an AI client", Do: "Let Claude Code or another AI client in, and ask it about your devices.", Button: "Connect an AI client", URL: "/clients",
+		{Title: "Connect an AI client", Do: ask, Button: "Connect an AI client", URL: "/clients",
 			Is: "An AI client is connected.", Done: v.Client},
 	}
 	next = len(steps)
@@ -100,7 +104,7 @@ templ Home(p Page, u User, v Start) {
 					}
 				</p>
 				@pageLink("/clients", "Connect an AI client")
-			} else if steps, next, done := v.steps(); done < len(steps) {
+			} else if steps, next, done := v.steps(p.Pause != nil); done < len(steps) {
 				<div class="flex flex-wrap items-baseline justify-between gap-x-4">
 					<h2 class="font-display text-lg font-semibold">First steps</h2>
 					<p class="text-sm text-mute">{ strconv.Itoa(done) } of { strconv.Itoa(len(steps)) } done</p>

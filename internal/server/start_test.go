@@ -136,7 +136,13 @@ func TestTheStartPageSaysWhatNeedsALook(t *testing.T) {
 	viewer("without an AI client", bob, connects, "resumes AI access")
 	p.past(t, p.alice, `INSERT INTO ai_pauses (tenant_id, user_name) VALUES ('`+p.alice.TenantID+`', 'alice')`)
 	viewer("without an AI client while AI access is paused", bob, "it gets answers when an admin resumes AI access.", waits)
+	if page := page(p.alice); !strings.Contains(page, "it gets answers when an admin resumes AI access.") || strings.Contains(page, "ask it about your devices") {
+		t.Errorf("the first steps while AI access is paused: %s", page)
+	}
 	p.past(t, p.alice, `DELETE FROM ai_pauses`)
+	if page := page(p.alice); !strings.Contains(page, "ask it about your devices") || strings.Contains(page, "resumes AI access") {
+		t.Errorf("the first steps: %s", page)
+	}
 	first("without an AI client", p.alice, "2 of 3 done", "Connect an AI client|/clients", "The relay office is connected.", "The relay knows 2 devices.")
 	client(p.alice, "6f1c2a53-3c1e-4c53-9f5e-0d8a1f0b7a21", "laptop", "20 days", "now() - interval '13 days'")
 	client(bob, "6f1c2a53-3c1e-4c53-9f5e-0d8a1f0b7a22", "new one", "13 days", "NULL")
