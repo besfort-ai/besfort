@@ -63,9 +63,9 @@ func TestNameADevice(t *testing.T) {
 	}
 	shows(bob, "fw11")
 	const page = "/devices/device?name=fw1"
-	save := func(u store.User, part bool, device, name, note string) (status int, to, body string) {
+	send := func(u store.User, part bool, form url.Values) (status int, to, body string) {
 		t.Helper()
-		r, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, p.url+"/devices/device/name", strings.NewReader(url.Values{"device": {device}, "name": {name}, "note": {note}}.Encode()))
+		r, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, p.url+"/devices/device/name", strings.NewReader(form.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		r.Header.Set("Sec-Fetch-Site", "same-origin")
 		if part {
@@ -80,6 +80,14 @@ func TestNameADevice(t *testing.T) {
 		defer res.Body.Close()
 		b, _ := io.ReadAll(res.Body)
 		return res.StatusCode, res.Header.Get("HX-Redirect") + res.Header.Get("Location"), string(b)
+	}
+	save := func(u store.User, part bool, device, name, note string) (status int, to, body string) {
+		t.Helper()
+		return send(u, part, url.Values{"device": {device}, "name": {name}, "note": {note}})
+	}
+	remove := func(u store.User, device string) (status int, to, body string) { // the button beside a name without a device
+		t.Helper()
+		return send(u, false, url.Values{"device": {device}, "gone": {"yes"}})
 	}
 	if _, body := p.get(t, &bob, page); strings.Contains(body, "name-device") {
 		t.Error("a viewer gets the form")
@@ -133,10 +141,16 @@ func TestNameADevice(t *testing.T) {
 	if _, body := p.get(t, &p.alice, "/devices"); strings.Contains(body, gone) {
 		t.Error("the device is there, and its name stands under those without one")
 	}
+	if status, _, body := remove(p.alice, "fw1"); status != http.StatusBadRequest || !strings.Contains(body, "the relay has this device again") {
+		t.Errorf("the device came back while the page was open: %d %s", status, body)
+	}
+	if _, body := p.get(t, &p.alice, page); !strings.Contains(body, name) || !strings.Contains(body, note) {
+		t.Errorf("it lost its name: %s", body)
+	}
 	without.Store(true)
 	stop()
 	shows(p.alice, "has no connection")
-	if status, _, body := save(p.alice, false, "fw1", "", ""); status != http.StatusBadRequest || !strings.Contains(body, "not connected") {
+	if status, _, body := remove(p.alice, "fw1"); status != http.StatusBadRequest || !strings.Contains(body, "not connected") {
 		t.Errorf("nobody knows whether it is gone: %d %s", status, body)
 	}
 	go func() { _ = relay.Connect(t.Context()) }()
@@ -148,13 +162,19 @@ func TestNameADevice(t *testing.T) {
 	if body = shows(bob, gone); strings.Contains(body, "Remove name") || !strings.Contains(body, "An admin can remove them") {
 		t.Errorf("a viewer gets the button: %s", body)
 	}
-	if status, _, _ := save(bob, false, "fw1", "", ""); status != http.StatusForbidden {
+	if status, _, _ := remove(bob, "fw1"); status != http.StatusForbidden {
 		t.Errorf("a viewer removes it: %d", status)
 	}
 	if status, _, body := save(p.alice, false, "fw1", "", "a new note"); status != http.StatusBadRequest || !strings.Contains(body, "no longer has this device") {
 		t.Errorf("a new note for a device that is gone: %d %s", status, body)
 	}
-	if status, to, _ := save(p.alice, false, "fw1", "", ""); status != http.StatusSeeOther || to != "/devices" {
+	if status, _, body := save(p.alice, false, "fw1", "", ""); status != http.StatusBadRequest || !strings.Contains(body, "no longer has this device") {
+		t.Errorf("the form of its own page, sent when it is gone: %d %s", status, body)
+	}
+	if !strings.Contains(section, `<input type="hidden" name="gone" value="yes">`) {
+		t.Errorf("the button doesn't say that the device is gone: %s", section)
+	}
+	if status, to, _ := remove(p.alice, "fw1"); status != http.StatusSeeOther || to != "/devices" {
 		t.Errorf("removed: %d %q", status, to)
 	}
 	if _, body := p.get(t, &p.alice, "/devices"); strings.Contains(body, gone) {

@@ -64,12 +64,12 @@ whom or what, and for a role, limits, devices or the name of a device those befo
 only says that there is one. An organization can have 1,000 such names. With more, those that were not changed for the
 longest time and whose device is gone make room, without a record.
 For a finding the record holds what it is about, such as the numbers of rules, and the reason. Words after "password" or
-"token" are taken out of both, because they could be one. Of devices it says how many there are, which were added and removed, and then the list, if there is room. A
-record holds 300 characters for this. Of names that don't fit, it says how many more there are. Connecting an AI
-client has no record, so the first choice of devices isn't there either. A new connection of the same person and AI
-client starts with the limits that were saved last. When only these change and not those of the connection itself, the
-record says "when it is connected again". When somebody [makes an admin on the server](setup.md#no-admin-left),
-"Command on the server" stands there in place of a person.
+"token" are taken out of both, because they could be one. Of devices it says how many there are, which were added and
+removed, and then the list, if there is room. A record holds 300 characters for this. Of names that don't fit, it says
+how many more there are. Connecting an AI client has no record, so the first choice of devices isn't there either. A new
+connection of the same person and AI client starts with the limits that were saved last. When only these change and not
+those of the connection itself, the record says "when it is connected again". When somebody
+[makes an admin on the server](setup.md#no-admin-left), "Command on the server" stands there in place of a person.
 
 The record and the change are saved together. If the record cannot be written, the change does
 not happen.
