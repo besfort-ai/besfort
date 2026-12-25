@@ -126,7 +126,20 @@ func TestReviewDevice(t *testing.T) {
 		t.Errorf("record %+v", rec)
 	}
 
-	says(`{"policies_reviewed":1,"counts":{"low":1},"total":1,"notes":["n"],"findings":[{"severity":"low","title":"t"}]}`)
+	// The relay can say other things beside an answer, and in any order. Only what it took out counts as that.
+	const one = `{"policies_reviewed":1,"counts":{"low":1},"total":1,"notes":["n"],"findings":[{"severity":"low","title":"t"}]}`
+	for _, c := range []struct {
+		want   string
+		beside []string
+	}{{"", []string{`{"hidden_notice":"about names"}`}}, {"", []string{`no JSON`}}, {"", []string{`{"removed_total":0}`}}, {"", []string{`{"removed_total":-2}`}},
+		{"took out 1 text ", []string{`{"removed_total":1}`, `{"hidden_notice":"about names"}`}}, {"took out 2 texts ", []string{`{"hidden_notice":"about names"}`, `{"removed_total":2}`}}} {
+		says(append([]string{one}, c.beside...)...)
+		if page := shows("device=fw1", 200, "Read this first", c.want); strings.Contains(page, "took out") != (c.want != "") {
+			t.Errorf("beside the answer %q: %s", c.beside, page)
+		}
+	}
+
+	says(one)
 	if page := shows("device=fw1&type=Active+Directory", 200, `name="type" value="FortiGate"`); strings.Contains(page, ">Check ") {
 		t.Errorf("a finding without a number: %s", page)
 	}

@@ -181,12 +181,12 @@ func readReview(res link.Result) views.Review {
 	slices.SortStableFunc(findings, func(x, y views.Finding) int { return cmp.Compare(x.Rank(), y.Rank()) })
 	v := views.Review{Hostname: cmp.Or(a.Hostname, a.Domain), Firmware: cmp.Or(a.Firmware, a.Release), Parts: parts, Counts: a.Counts, Findings: findings,
 		Notes: a.Notes, NotChecked: a.NotChecked, Total: *a.Total, From: a.Offset}
-	if len(res.Texts) > 1 {
+	for _, text := range res.Texts[1:] { // the relay can say more than one thing beside an answer
 		var n struct {
 			Removed int `json:"removed_total"`
 		}
-		_ = json.Unmarshal([]byte(res.Texts[1]), &n)
-		v.Removed = max(n.Removed, 1)
+		_ = json.Unmarshal([]byte(text), &n)
+		v.Removed = max(v.Removed, n.Removed)
 	}
 	return v
 }
