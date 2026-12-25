@@ -165,7 +165,7 @@ func (s *Server) routes() *http.ServeMux {
 	if s.ai != nil {
 		mux.HandleFunc("POST /relay/pause", limited(s.pageLimit, s.pauseAI))
 		mux.HandleFunc("POST /relay/resume", limited(s.pageLimit, s.resumeAI))
-		mux.HandleFunc("POST /devices/review", s.reviewDevice)
+		mux.HandleFunc("POST "+reviewPath, s.reviewDevice)
 		if s.findings != nil {
 			mux.HandleFunc("GET /devices/findings", limited(s.pageLimit, s.findingsPage))
 			mux.HandleFunc("POST "+acceptPath, limited(s.pageLimit, s.findingAccept))

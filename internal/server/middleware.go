@@ -69,6 +69,9 @@ func (s *Server) smallForms(next http.Handler) http.Handler {
 			if r.URL.Path == oauth.AuthorizePath || r.URL.Path == acceptPath || strings.HasPrefix(r.URL.Path, clientsPath+"/") && strings.HasSuffix(r.URL.Path, "/devices") {
 				most = maxDeviceForm
 			}
+			if r.URL.Path == reviewPath {
+				most = maxReviewForm
+			}
 			r.Body = http.MaxBytesReader(w, r.Body, most)
 		}
 		next.ServeHTTP(w, r)

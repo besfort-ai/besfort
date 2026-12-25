@@ -22,6 +22,8 @@ import (
 // reviewTool has the tool that reviews a type of device.
 var reviewTool = map[string]string{"FortiGate": "review_firewall", "OPNsense": "review_firewall", "Switch": "review_switch", "Active Directory": "review_directory"}
 
+const reviewPath = "/devices/review"
+
 // reviewTime is a bit more than the longest time a call may take.
 const reviewTime = 90 * time.Second
 
@@ -34,7 +36,10 @@ func (s *Server) reviewDevice(w http.ResponseWriter, r *http.Request) {
 	if u == nil {
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
+	if err := r.ParseForm(); err != nil { // smallForms says how large it can be
+		s.problemWay(w, r, http.StatusBadRequest, "Nothing was reviewed", "The form is too large or broke off. Start the review on the page \"Devices\".", views.Way{URL: "/devices", Text: "See the devices"})
+		return
+	}
 	name, kind := r.PostFormValue("device"), r.PostFormValue("type")
 	from, _ := strconv.Atoi(r.PostFormValue("from"))
 	from = min(max(from, 0), 1_000_000)
@@ -63,6 +68,8 @@ func (s *Server) reviewDevice(w http.ResponseWriter, r *http.Request) {
 	}, tool, args, s.findings != nil)
 	v := readReview(res)
 	v.Device, v.Type, v.At = name, kind, time.Now().UTC()
+	v.Seen, v.TooLong = seen(v)
+	compare(&v, r.PostFormValue("seen"))
 	ctx, cancel = context.WithTimeout(r.Context(), s.pageLimit)
 	defer cancel()
 	r = r.WithContext(ctx)

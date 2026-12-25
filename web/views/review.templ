@@ -27,6 +27,53 @@ type Review struct {
 	NotChecked         []Gap          // checks that could not be done, or not completely
 	Removed            int            // texts that the relay took out
 	Total, From        int
+
+	Seen     string      // what the next review is compared with, empty when it can't be
+	TooLong  bool        // it can't be, because the texts are too long
+	Compared *Comparison // with the review before, nil without one
+}
+
+// Comparison says what changed since the review before.
+type Comparison struct {
+	At                     time.Time // UTC, of the review before
+	Before                 int       // findings in it
+	AllBefore, AllNow      bool      // whether the pages have all findings of their review. Otherwise nobody knows what is new or gone
+	New, MaybeNew, Changed int       // findings on this page
+	Gone                   []PastFinding
+	Unsure                 []PastFinding // not there, but nobody can tell whether they are gone
+}
+
+// PastFinding is a finding of the review before.
+type PastFinding struct {
+	Check, Severity, Object, Title string
+	Why                            string // nobody can tell whether it is gone
+}
+
+func (f PastFinding) details() string { return "Check " + f.Check + ", " + f.Severity }
+
+func (c Comparison) summary() string {
+	same := fmt.Sprintf("%d of the others are different from before.", c.Changed)
+	if c.Changed == 1 {
+		same = "1 of the others is different from before."
+	} else if c.Changed == 0 {
+		same = ""
+	}
+	maybe := ""
+	if c.MaybeNew > 0 {
+		maybe = fmt.Sprintf("%d may be new.", c.MaybeNew)
+	}
+	first := fmt.Sprintf("%d new, %d gone.", c.New, len(c.Gone))
+	switch {
+	case !c.AllNow && !c.AllBefore:
+		first = fmt.Sprintf("Both reviews have more than %d findings, and a page shows no more. So it can't say what is new and what is gone.", FindingsOnPage)
+	case !c.AllNow:
+		first = fmt.Sprintf("%d new on this page. There are more findings than it shows, so it can't say what is gone.", c.New)
+	case !c.AllBefore:
+		first = fmt.Sprintf("%d gone of the first %d. The review before had %d findings, and its page did not show them all. So this one can't say what is new.", len(c.Gone), FindingsOnPage, c.Before)
+	case c.New == 0 && c.MaybeNew == 0 && c.Changed == 0 && len(c.Gone) == 0 && len(c.Unsure) == 0:
+		return "The same findings."
+	}
+	return strings.Join(strings.Fields(strings.Join([]string{first, maybe, same}, " ")), " ")
 }
 
 // Part is something that a review looked at, such as 12 policies.
@@ -81,11 +128,17 @@ type Finding struct {
 	Why            string `json:"-"`  // it matters
 	Severity       string `json:"severity"`
 	Title          string `json:"title"`
+	Object         string `json:"object"` // what it is about, in words
 	Detail         string `json:"detail"`
 	Recommendation string `json:"recommendation"`
 	// Objects is what the finding is about, each with a fingerprint of what the check looked at. Without it the
 	// finding cannot be accepted.
 	Objects Objects `json:"objects"`
+
+	// Compared with the review before.
+	New                   bool   `json:"-"` // it was not there
+	MaybeNew              string `json:"-"` // why nobody can tell whether it was there
+	WasSeverity, WasTitle string `json:"-"` // when they were others
 
 	Accepted *Accepted   `json:"-"` // it holds for this finding
 	Before   *Accepted   `json:"-"` // it did, but no longer
@@ -221,7 +274,7 @@ templ ReviewPage(p Page, u User, v Review) {
 			<section class="mt-6 rounded-2xl border border-red bg-white p-6">
 				<h2 class="font-display text-lg font-semibold">There is no result</h2>
 				<p class="mt-2 text-sm break-words">{ v.Problem }</p>
-				@reviewButton("", v.Device, v.Type, v.From, "Try again")
+				@reviewButtonWith("", v.Device, v.Type, v.From, "Try again", v.Seen)
 			</section>
 		} else {
 			<p class="mt-2 max-w-2xl text-sm break-words text-mute">
@@ -249,6 +302,9 @@ templ ReviewPage(p Page, u User, v Review) {
 					</ul>
 				}
 			</section>
+			if v.Compared != nil {
+				@comparison(*v.Compared)
+			}
 			if title, why := v.nothing(); why != "" && v.Total == 0 {
 				@noFindings(title, why+", so this says nothing about the security of the device. "+v.nothingStep())
 			} else if v.Total == 0 {
@@ -272,6 +328,7 @@ templ ReviewPage(p Page, u User, v Review) {
 											<hr class="my-4 border-line"/>
 										}
 										<h4 class="font-medium break-words">{ f.Title }</h4>
+										@changed(f)
 										<p class="mt-1 text-sm break-words text-mute">{ f.Detail }</p>
 										if len(kind) == 1 {
 											@explanation(f, 1)
@@ -305,6 +362,7 @@ templ ReviewPage(p Page, u User, v Review) {
 							for _, f := range done {
 								<li class="p-5 text-sm">
 									<h4 class="font-medium break-words">{ f.Title }</h4>
+									@changed(f)
 									<p class="mt-1 break-words text-mute">{ f.Detail }</p>
 									<p class="mt-2 break-words"><strong class="font-semibold">Reason:</strong> { f.Accepted.Reason }</p>
 									<p class="mt-1 break-words text-mute">
@@ -325,10 +383,61 @@ templ ReviewPage(p Page, u User, v Review) {
 					@reviewButton("", v.Device, v.Type, v.next(), v.nextLabel())
 				}
 				if v.From == 0 {
-					@reviewButton("", v.Device, v.Type, 0, "Review again")
+					@reviewButtonWith("", v.Device, v.Type, 0, "Review again", v.Seen)
 				}
 			</div>
+			if v.Seen != "" {
+				<p class="mt-2 max-w-2xl text-sm text-mute">"Review again" also says what is new and what is gone, compared with this page. Leave the page open until then: Besfort does not store it.</p>
+			} else if v.TooLong {
+				<p class="mt-2 max-w-2xl text-sm text-mute">The next review can't say what is new and what is gone, because the texts of this one are too long.</p>
+			}
 		}
+	}
+}
+
+templ comparison(c Comparison) {
+	<section aria-labelledby="compared" class="mt-6 rounded-2xl border border-line bg-white p-6 text-sm">
+		<h2 id="compared" class="font-display text-lg font-semibold">Since the review before</h2>
+		<p class="mt-2">Compared with the one of <time { inWords.attrs(c.At)... }>{ inWords.of(c.At) }</time>. { c.summary() }</p>
+		if len(c.Gone) > 0 {
+			<h3 class="mt-4 font-medium">Gone</h3>
+			@pastFindings(c.Gone)
+		}
+		if len(c.Unsure) > 0 {
+			<h3 class="mt-4 font-medium">Not known</h3>
+			<p class="mt-1 text-mute">These are not there any more, but nobody can tell whether they are gone.</p>
+			@pastFindings(c.Unsure)
+		}
+	</section>
+}
+
+templ pastFindings(list []PastFinding) {
+	<ul class="mt-2 list-disc space-y-2 pl-5">
+		for _, f := range list {
+			<li class="break-words">
+				{ f.Title }
+				<span class="block text-mute">{ f.details() }</span>
+				if f.Why != "" {
+					<span class="block text-mute">{ f.Why }</span>
+				}
+			</li>
+		}
+	</ul>
+}
+
+// changed says at a finding what is different from the review before.
+templ changed(f Finding) {
+	if f.New {
+		<p class="mt-1"><span class="rounded-full bg-lime px-2.5 py-0.5 text-xs font-semibold text-ink">New</span></p>
+	}
+	if f.MaybeNew != "" {
+		<p class="mt-1 text-sm"><strong class="font-semibold">May be new:</strong> { f.MaybeNew }</p>
+	}
+	if f.WasTitle != "" {
+		<p class="mt-1 text-sm break-words"><strong class="font-semibold">Before:</strong> { f.WasTitle }</p>
+	}
+	if f.WasSeverity != "" {
+		<p class="mt-1 text-sm"><strong class="font-semibold">Severity before:</strong> { f.WasSeverity }</p>
 	}
 }
 
@@ -360,11 +469,19 @@ templ noFindings(title, text string) {
 // reviewButton starts a review. It can take a minute, so the button says that it runs. One in a list of
 // devices has an id, and says for which device it is to people who only hear the page.
 templ reviewButton(id, device, kind string, from int, label string) {
+	@reviewButtonWith(id, device, kind, from, label, "")
+}
+
+// reviewButtonWith takes along what the review is compared with.
+templ reviewButtonWith(id, device, kind string, from int, label, seen string) {
 	<form method="post" action="/devices/review" class="mt-4" data-busy="Reviewing, up to a minute">
 		<input type="hidden" name="device" value={ device }/>
 		<input type="hidden" name="type" value={ kind }/>
 		if from > 0 {
 			<input type="hidden" name="from" value={ strconv.Itoa(from) }/>
+		}
+		if seen != "" {
+			<input type="hidden" name="seen" value={ seen }/>
 		}
 		<button type="submit"
 			if id != "" {
