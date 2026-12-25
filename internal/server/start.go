@@ -53,14 +53,12 @@ func (s *Server) looks(w http.ResponseWriter, r *http.Request, u *store.User, v 
 				silent = append(silent, d.Name)
 			}
 		}
-		v.Devices = len(list)
+		v.Devices, v.NoDevices = len(list), len(list) == 0 && !told.IsZero()
 		switch {
 		case len(silent) == 1:
 			v.Looks = append(v.Looks, views.Look{Text: "The relay can't read the device " + silent[0] + ".", Step: "See why", URL: "/devices"})
 		case len(silent) > 1:
 			v.Looks = append(v.Looks, views.Look{Text: fmt.Sprintf("The relay can't read %d of its %d devices.", len(silent), len(list)), Step: "See which ones", URL: "/devices"})
-		case len(list) == 0 && !told.IsZero():
-			v.Looks = append(v.Looks, views.Look{Text: "The relay has no devices yet.", Step: "See how to add one", URL: "/devices"})
 		}
 	}
 

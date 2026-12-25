@@ -16,6 +16,24 @@ import (
 	"github.com/besfort-ai/besfort/internal/store"
 )
 
+// firstSteps reads the first steps of a page: how many are done, the next one with its link, and what is there.
+func firstSteps(page string) (done, next string, is []string) {
+	if m := regexp.MustCompile(`>(\d of \d done)<`).FindStringSubmatch(page); m != nil {
+		done = m[1]
+	}
+	for _, m := range regexp.MustCompile(`(?s)<li class="flex items-start gap-3 py-4">(.*?)</li>`).FindAllStringSubmatch(page, -1) {
+		title := strings.TrimSpace(regexp.MustCompile(`<h3[^>]*>([^<]*)`).FindStringSubmatch(m[1])[1])
+		if strings.Contains(m[1], "(done)") {
+			is = append(is, regexp.MustCompile(`<p[^>]*>([^<]*)</p>`).FindStringSubmatch(m[1])[1])
+		} else if link := regexp.MustCompile(`<a href="(/[^"]*)"`).FindStringSubmatch(m[1]); link != nil {
+			next += title + "|" + link[1]
+		} else if strings.Contains(m[1], "Only an admin can connect a relay.") {
+			next += title + "|Only an admin can connect a relay."
+		}
+	}
+	return done, next, is
+}
+
 func TestTheStartPageSaysWhatNeedsALook(t *testing.T) {
 	const well, look = "All is well.", ">Have a look<"
 	p := newPortal(t)
@@ -82,9 +100,19 @@ func TestTheStartPageSaysWhatNeedsALook(t *testing.T) {
 		return link.Device{Name: name, Type: "FortiGate", Reachable: reads, Since: time.Now()}
 	}
 
-	if page := page(p.alice); strings.Contains(page, well) || strings.Contains(page, look) {
-		t.Errorf("without a relay: %s", page)
+	first := func(when string, u store.User, done, next string, is ...string) {
+		t.Helper()
+		page := page(u)
+		gotDone, gotNext, gotIs := firstSteps(page)
+		if gotDone != done || gotNext != next || !slices.Equal(gotIs, is) || strings.Contains(page, well) || strings.Contains(page, look) {
+			t.Errorf("%s, %s sees %q, next %q, done %q\n%s", when, u.Role, gotDone, gotNext, gotIs, page)
+		}
 	}
+	first("without a relay", p.alice, "0 of 3 done", "Connect a relay|/relay")
+	first("without a relay", bob, "0 of 3 done", "Connect a relay|Only an admin can connect a relay.")
+	client(p.alice, "6f1c2a53-3c1e-4c53-9f5e-0d8a1f0b7a25", "too early", "1 day", "NULL")
+	first("with an AI client before the relay", p.alice, "1 of 3 done", "Connect a relay|/relay", "An AI client is connected.")
+	p.past(t, p.alice, `DELETE FROM ai_connections WHERE name = 'too early'`)
 	// Refused calls and unused clients count also for somebody who has no relay now.
 	client(p.carol, "6f1c2a53-3c1e-4c53-9f5e-0d8a1f0b7a24", "old one", "20 days", "NULL")
 	for range manyRefused + 1 {
@@ -95,9 +123,7 @@ func TestTheStartPageSaysWhatNeedsALook(t *testing.T) {
 	has("without a relay", p.carol, "Nobody has used the AI client old one for 14 days.|/clients|Keep or remove it", refused)
 	p.past(t, p.carol, `DELETE FROM ai_connections; UPDATE audit_records SET time = time - interval '1 day'`)
 	stop := relay(p.alice, device("fw1", true), device("fw2", true))
-	if page := page(p.alice); strings.Contains(page, well) || strings.Contains(page, look) {
-		t.Errorf("without an AI client: %s", page)
-	}
+	first("without an AI client", p.alice, "2 of 3 done", "Connect an AI client|/clients", "The relay office is connected.", "The relay knows 2 devices.")
 	client(p.alice, "6f1c2a53-3c1e-4c53-9f5e-0d8a1f0b7a21", "laptop", "20 days", "now() - interval '13 days'")
 	client(bob, "6f1c2a53-3c1e-4c53-9f5e-0d8a1f0b7a22", "new one", "13 days", "NULL")
 	has("with a relay and clients", p.alice)
@@ -159,7 +185,6 @@ func TestTheStartPageSaysWhatNeedsALook(t *testing.T) {
 		devices []link.Device
 		want    string
 	}{
-		{nil, "The relay has no devices yet.|/devices|See how to add one"},
 		{[]link.Device{device("fw <b>1", false), device("fw2", true)}, "The relay can&#39;t read the device fw &lt;b&gt;1.|/devices|See why"},
 		{[]link.Device{device("fw1", false), device("fw2", false), device("fw3", true)}, "The relay can&#39;t read 2 of its 3 devices.|/devices|See which ones"},
 	} {
@@ -167,9 +192,48 @@ func TestTheStartPageSaysWhatNeedsALook(t *testing.T) {
 		has("with devices", p.carol, c.want)
 		end()
 	}
+	// A relay without a device is a first step again, and nothing to look at.
+	end := relay(p.carol)
+	if done, next, _ := firstSteps(page(p.carol)); done != "2 of 3 done" || next != "Add a device|/devices" {
+		t.Errorf("without a device: %s, %s", done, next)
+	}
+	p.past(t, p.carol, `UPDATE users SET role = 'viewer' WHERE id = '`+p.carol.ID+`'`)
+	if page := page(p.carol); !strings.Contains(page, "You are Viewer") || strings.Contains(page, "Only an admin can") {
+		t.Errorf("a viewer without a device: %s", page)
+	} else if done, next, _ := firstSteps(page); done != "2 of 3 done" || next != "Add a device|/devices" {
+		t.Errorf("a viewer without a device: %s, %s", done, next)
+	}
+	p.past(t, p.carol, `UPDATE users SET role = 'admin' WHERE id = '`+p.carol.ID+`'`)
+	end()
+	// An old relay does not tell its devices.
+	id, key, err := link.Enroll(t.Context(), p.url, link.Network{}, p.code(t, p.carol), "old")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go func() {
+		_ = (&link.Relay{Server: p.url, ID: id, Key: key, Version: "v0.1.0", Tools: []link.Tool{{Name: "list", Access: link.ReadOnly}},
+			Run: func(context.Context, link.Call) link.Result { return link.Result{} }}).Connect(ctx)
+	}()
+	for end := time.Now().Add(10 * time.Second); hub.Open(p.carol.TenantID) == nil; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the old relay did not connect")
+		}
+	}
+	if page := page(p.carol); strings.Contains(page, "First steps") || !strings.Contains(page, "Ask about your devices") {
+		t.Errorf("with an old relay: %s", page)
+	}
+	// Without an AI client the list is there, and does not say what nobody knows.
+	p.past(t, p.carol, `DELETE FROM ai_connections`)
+	first("with a relay that has not told its devices", p.carol, "2 of 3 done", "Connect an AI client|/clients", "The relay old is connected.", "The relay has not said yet which devices it has.")
 	has("another organization", p.alice)
 
 	stop()
+	p.past(t, p.alice, `DELETE FROM ai_connections`)
+	if page := page(p.alice); strings.Contains(page, "First steps") || !strings.Contains(page, "The relay office is not connected") {
+		t.Errorf("while the relay is away, without an AI client: %s", page)
+	}
 	p.past(t, p.alice, `UPDATE relays SET last_seen_at = '2026-12-03 04:05Z'`)
 	if page := page(p.alice); !strings.Contains(page, "It was last seen on") || !strings.Contains(page, "3 December 2026 at 04:05") || strings.Contains(page, well) || strings.Contains(page, "devices.</p>") {
 		t.Errorf("while the relay is away: %s", page)
