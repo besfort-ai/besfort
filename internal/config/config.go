@@ -82,6 +82,9 @@ type Config struct {
 	// Proxies are the web servers in front of this one that may say who a visitor is.
 	Proxies Proxies
 
+	// OnlyInside says that the internet can't reach this server. The pages then say which AI clients can't either.
+	OnlyInside bool
+
 	// InactiveMenu are greyed-out entries of the menu that lead nowhere. Never on prod: there
 	// the setting is not read, and InactiveMenuIgnored says that it was there.
 	InactiveMenu        []MenuEntry
@@ -118,6 +121,7 @@ func parse(get func(string) string) (Config, error) {
 		AzureClientID:      get("AZURE_CLIENT_ID"),
 		EntraClientID:      get("BESFORT_ENTRA_CLIENT_ID"),
 		DevSignIn:          get("BESFORT_DEV_SIGNIN") == "1",
+		OnlyInside:         get("BESFORT_ONLY_INSIDE") == "yes",
 
 		EntraClientSecret: get("BESFORT_ENTRA_CLIENT_SECRET"),
 		AllowedTenantIDs:  list(get("BESFORT_ALLOWED_TENANT_IDS")),

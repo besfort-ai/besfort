@@ -1,0 +1,11 @@
+# Besfort that only your own network can reach. The steps are in docs/own-network.md. ./setup.sh turns it on in .env.
+services:
+  web:
+    user: ${BESFORT_WEB_USER:?run ./setup.sh first} # the account that set Besfort up, so nobody else has to read the key
+    environment:
+      BESFORT_CERTIFICATE: ${BESFORT_CERTIFICATE:?run ./setup.sh first} # with another certificate, the web server starts again
+    volumes: !override ["./Caddyfile.inside:/etc/caddy/Caddyfile:ro", "./certificate:/certificate:ro"]
+    tmpfs: !override ["/config:mode=1777", "/data:mode=1777"]
+  app:
+    environment:
+      BESFORT_ONLY_INSIDE: "yes" # the page for AI clients then says which ones can't get here

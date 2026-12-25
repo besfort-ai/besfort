@@ -14,6 +14,7 @@ type Page struct {
 	Inactive []MenuEntry // greyed-out entries below the menu
 
 	Undone bool // the last button did nothing, because the person was signed out
+	Inside bool // the internet can't reach this server
 
 	Pause *Pause // nil while AI clients may work
 }

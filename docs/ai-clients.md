@@ -46,7 +46,8 @@ The terminal then says `Authenticated with "besfort"`.
 ### Claude on the web, desktop and phone
 
 Claude connects from the computers of Anthropic and not from yours. So your server has to be reachable from the
-internet, also when you use the program on your desktop, and on port 443, as in our guide.
+internet, also when you use the program on your desktop, and on port 443, as in our guide. A server
+[only in your own network](own-network.md) can't be reached from there.
 
 **On your own, with Pro, Max or Ultra:**
 

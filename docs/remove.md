@@ -106,6 +106,8 @@ Docker itself stays. If you installed it only for Besfort, Docker says how to re
 - The DNS record of the address
 - Ports 80 and 443 in your firewall, and its exception for the address, if it opens encrypted connections
 - Behind your own web server: the part for Besfort there, its certificate, and what renews that
+- On a server for only your own network: each computer still trusts its authority.
+  [Take that away](own-network.md#take-the-trust-away-again) too
 - What you set for [a proxy](setup-other.md#out-only-through-a-proxy), if no other program on this server needs it: in
   `~/.profile`, in Docker's settings and in the proxy itself
 - Copies of `.env` and of backups in other places, for example in your password manager or on a backup server

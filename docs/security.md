@@ -27,7 +27,8 @@ that runs as you could read them, also an assistant that may run commands.
 
 If that happens, run `besfort disconnect` on the relay's computer, as root or Administrator if it runs as a
 service. Within seconds the server reaches nothing in your network any more. Take Besfort out of the AI clients
-too, and make a new client secret in Microsoft Entra. The relay's own audit file, in your network, shows which calls came.
+too. Make a new client secret in Microsoft Entra, and delete the old one there. The relay's own audit file, in your network,
+shows which calls came.
 
 ## What protects the server
 

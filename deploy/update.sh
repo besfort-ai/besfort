@@ -18,7 +18,7 @@ knows() { [ -n "$1" ] && [ "$1" -le "$(last_change "$2")" ] 2>/dev/null; }
 # What this server itself answers, so without looking at the certificate and without a proxy. Behind another
 # web server, that one may listen elsewhere, so this asks Besfort's own.
 ready() {
-  local own=(--resolve "$address:443:127.0.0.1" "https://$address/readyz")
+  local own=(--connect-to "$address:443:127.0.0.1:443" "https://$address/readyz")
   [ -z "$port" ] || own=(-H "X-Real-IP: 127.0.0.1" "http://127.0.0.1:$port/readyz")
   [ "$(curl -sk --noproxy '*' --max-time 5 "${own[@]}" 2>/dev/null)" = ready ]
 }
@@ -200,7 +200,7 @@ back() {
   local is file go="git checkout ${1:0:12}" readable=
   is=$(database)
   # Docker reads these as another account, and Git gives them the rights that this account likes.
-  for file in Caddyfile Caddyfile.behind database.sh; do
+  for file in Caddyfile Caddyfile.behind Caddyfile.inside database.sh; do
     ! git cat-file -e "$1:./$file" 2>/dev/null || readable+=" $file"
   done
   go+="${readable:+ && chmod a+r$readable}"

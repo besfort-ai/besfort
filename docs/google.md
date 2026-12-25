@@ -56,6 +56,7 @@ In the [Google Cloud console](https://console.cloud.google.com/), under Google A
 2. Audience: "External", and set the publishing status to **In production**.
 3. Clients > Create client, type "Web application". Authorized redirect URI:
    `https://<your address>/auth/callback/google`. Copy the client ID and the client secret.
+   Google takes no IP address here, and no name with an ending that only your own network knows.
 4. Branding > **Verify Branding**. When Google is done, publish the branding there. The Verification
    Center shows the status and what is still missing.
 5. Settings > Advanced Settings: turn on **Authentication strength claims**.

@@ -31,6 +31,11 @@ echo "Besfort at https://$address"
 # With another web server in front, the certificate is that one's business.
 behind=no
 [[ $(setting COMPOSE_FILE) != *compose.behind.yaml* ]] || behind=yes
+# Only the own network reaches it, with a certificate from the folder "certificate", perhaps from an own authority.
+inside=no
+[[ $(setting COMPOSE_FILE) != *compose.inside.yaml* ]] || inside=yes
+trust=()
+[ $inside = no ] || [ ! -r certificate/authority.pem ] || trust=(--cacert certificate/authority.pem)
 
 # What runs can be older than the files in this folder, when an update stopped before its end.
 files=$(git rev-parse HEAD 2>/dev/null)
@@ -81,9 +86,11 @@ elif [ $up = yes ]; then
   good "All three parts are running: the app, the database and the web server."
 fi
 
-says=$(curl -sS --max-time 10 "https://$address/readyz" 2>&1 | head -n 1)
+says=$(curl -sS --max-time 10 "${trust[@]}" "https://$address/readyz" 2>&1 | head -n 1)
 if [ "$says" = ready ]; then
   good "The address answers, and the app reaches its database."
+elif [ $inside = yes ]; then
+  wrong "The address does not answer as it should: $(head -c 200 <<<"${says:-no answer}")"
 else
   says=${says:-no answer}
   wrong "From this server, the address does not answer as it should: ${says:0:200}. Try it from another computer too, because some networks only let it be reached from outside."
@@ -98,12 +105,26 @@ if [ -z "$ends" ] || ! ends=$(date -d "$ends" +%s 2>/dev/null); then
   fi
 else
   left=$((ends - $(date +%s)))
+  ours=no # the certificate can also be one of the company, and the older ones still be there
+  for file in certificate/later/*.pem; do
+    if cmp -s "$file" certificate/server.pem; then ours=yes; fi
+  done
   days=$((left / 86400))
   # Caddy renews it when a third of its life is left, 30 days with Let's Encrypt.
   if [ $behind = yes ] && [ $days -lt 14 ]; then
     wrong "The certificate ends on $(date -d "@$ends" +%F). Your own web server has it: renew it there."
   elif [ $behind = yes ]; then
     good "The certificate is good for $days more days. Your own web server has to renew it."
+  elif [ $inside = yes ] && [ ! -r certificate/server.pem ]; then
+    wrong "The folder \"certificate\" can't be read. Run this as \"$owner\"."
+  elif [ $inside = yes ] && [ $ours = yes ] && [ $days -lt 100 ]; then # the next one has begun long ago
+    wrong "The certificate ends in $days days. \"./setup.sh && docker compose up -d\" takes the next one, or says what to do after the last."
+  elif [ $inside = yes ] && [ $ours = yes ]; then
+    good "The certificate is good for $days more days. An update takes the next one in time, and \"./setup.sh && docker compose up -d\" does it too."
+  elif [ $inside = yes ] && [ $days -lt 30 ]; then
+    wrong "The certificate ends on $(date -d "@$ends" +%F). Put a new one into the folder \"certificate\", then \"./setup.sh && docker compose up -d\"."
+  elif [ $inside = yes ]; then
+    good "The certificate is good for $days more days. After that you need a new one."
   elif [ $left -le 0 ]; then
     wrong "The certificate ended on $(date -d "@$ends" +%F). \"docker compose logs web\" says why there is no new one."
   elif [ $days -lt 14 ]; then

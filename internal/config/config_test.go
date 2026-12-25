@@ -166,6 +166,16 @@ func TestParse(t *testing.T) {
 		}
 	})
 
+	t.Run("only inside", func(t *testing.T) {
+		m := base()
+		open, err := parse(env(m))
+		m["BESFORT_ONLY_INSIDE"] = "yes"
+		closed, err2 := parse(env(m))
+		if err != nil || err2 != nil || open.OnlyInside || !closed.OnlyInside {
+			t.Fatalf("%v and %v: %v %v", open.OnlyInside, closed.OnlyInside, err, err2)
+		}
+	})
+
 	t.Run("connections to the database", func(t *testing.T) {
 		m := base()
 		c, err := parse(env(m))
