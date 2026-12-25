@@ -17,12 +17,12 @@ type question struct {
 	tools []string
 }
 
-// kind is what a relay can read: devices of a type or, without one, something that it offers a tool for.
+// kind is a type of device that a relay can read.
 type kind struct {
-	device, tool string
-	title        string
-	some         string // stands for a device whose name is no plain name
-	questions    []question
+	device    string
+	title     string
+	some      string // stands for a device whose name is no plain name
+	questions []question
 }
 
 var kinds = []kind{
@@ -40,9 +40,12 @@ var kinds = []kind{
 		{"Which VLANs does {} have, and which ports carry them?", []string{"list_vlans"}},
 		{"How much power over Ethernet does {} give, and how much is left?", []string{"list_power_ports"}},
 	}},
-	{tool: "get_directory_domain", title: "Active Directory", questions: []question{
-		{"How long must a password be in our domain, and when does an account get locked?", []string{"get_directory_domain"}},
-		{"Are the password rules of our domain still up to date? What would you change?", []string{"get_directory_domain"}},
+	{device: "Active Directory", title: "Active Directory", some: "of our company", questions: []question{
+		{"Review the domain {}. What should we clean up first, and why?", []string{"review_directory"}},
+		{"Who has the rights of an administrator in the domain {}, and through which groups?", []string{"list_privileged_accounts"}},
+		{"Which accounts in the domain {} have not been used for 90 days?", []string{"list_directory_users"}},
+		{"Which computers in the domain {} run a Windows without free updates?", []string{"list_directory_computers"}},
+		{"How long must a password be in the domain {}, and when does an account get locked?", []string{"get_directory_domain"}},
 	}},
 }
 
@@ -83,7 +86,7 @@ func whatToAsk(devices []link.Device, tools []link.Tool) (v views.Ask) {
 	for _, k := range kinds {
 		list := byType[k.device]
 		delete(byType, k.device)
-		if k.device != "" && len(list) == 0 || k.device == "" && !offered[k.tool] {
+		if len(list) == 0 {
 			continue
 		}
 		about := askAbout(k.title, list)
@@ -113,7 +116,7 @@ func whatToAsk(devices []link.Device, tools []link.Tool) (v views.Ask) {
 }
 
 func askAbout(title string, list []link.Device) views.AskKind {
-	k := views.AskKind{Title: title, Silent: len(list) > 0}
+	k := views.AskKind{Title: title, Silent: true}
 	for _, d := range list {
 		k.Devices = append(k.Devices, d.Name)
 		if d.Reachable {

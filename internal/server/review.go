@@ -19,7 +19,7 @@ import (
 )
 
 // reviewTool has the tool that reviews a type of device.
-var reviewTool = map[string]string{"FortiGate": "review_firewall"}
+var reviewTool = map[string]string{"FortiGate": "review_firewall", "Active Directory": "review_directory"}
 
 // reviewTime is a bit more than the longest time a call may take.
 const reviewTime = 90 * time.Second
@@ -34,19 +34,19 @@ func (s *Server) reviewDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
-	name := r.PostFormValue("device")
+	name, kind := r.PostFormValue("device"), r.PostFormValue("type")
 	from, _ := strconv.Atoi(r.PostFormValue("from"))
 	from = min(max(from, 0), 1_000_000)
 	list, _, connected := s.relays.Devices(u.TenantID)
 	i := slices.IndexFunc(list, func(d link.Device) bool { return d.Name == name })
-	tool := reviewTool["FortiGate"]
-	switch {
-	case connected && i >= 0:
-		tool = reviewTool[list[i].Type]
-	case connected || name == "":
-		tool = ""
+	if connected { // without a relay only the page knows, and the kind only chooses one of these tools
+		kind = ""
+		if i >= 0 {
+			kind = list[i].Type
+		}
 	}
-	if tool == "" {
+	tool := reviewTool[kind]
+	if tool == "" || name == "" {
 		s.problem(w, r, http.StatusNotFound, "Nothing to review", "The relay does not know this device, or cannot review it. Look at the page \"Devices\" again.")
 		return
 	}
@@ -61,7 +61,7 @@ func (s *Server) reviewDevice(w http.ResponseWriter, r *http.Request) {
 		return now != nil, err
 	}, tool, args)
 	v := readReview(res)
-	v.Device, v.At = name, time.Now().UTC()
+	v.Device, v.Type, v.At = name, kind, time.Now().UTC()
 	ctx, cancel = context.WithTimeout(r.Context(), s.pageLimit)
 	defer cancel()
 	r = r.WithContext(ctx)
