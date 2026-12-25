@@ -379,6 +379,24 @@ change the database, and an older one then does not start: `docker compose up` e
 opens, and `docker compose logs migrate` says why. **Never start a version from before 24 December 2026 with
 a newer database.** It does not notice, and it can let people in again who were removed.
 
+### What the numbers mean
+
+Besfort has no version numbers yet: `./update.sh` shows the title of each change that you don't have. From the first
+number on, this holds:
+
+A version looks like `v0.3.0`: big, middle and small number. We follow [semantic versioning](https://semver.org).
+
+| What goes up | What it means for you |
+|---|---|
+| small number, `v0.3.0` to `v0.3.1` | Only repairs. Update, there is nothing else to do. |
+| middle number, `v0.3.1` to `v0.4.0` | Something new. Before `v1.0.0` it can also need a step from you. |
+| big number, from `v1.0.0` on | The update needs a step from you. From then on, only the big number means that. |
+
+The notes of every release begin with **What you have to do**. It says "Nothing, just update", or names each step.
+
+A step is needed, for example, when a setting, a command or a tool gets another name or goes away, when the key on a
+device needs another right, or when an older system or device version no longer works.
+
 ## Back up
 
 ```sh
