@@ -18,6 +18,9 @@ the file comes from. Then, as root, in the folder of the download:
 | Fedora, Red Hat | `dnf install ./FILE.rpm` |
 | openSUSE | `zypper install --allow-unsigned-rpm ./FILE.rpm` |
 
+**Is there an AI client on this computer** that must not get the key? Then don't install it out of your downloads, but from
+[a copy that only root can change](linux-ai-client.md#the-program). That also goes for each update and for the way back.
+
 Now go on with the [start guide](start.md#3-create-a-key-on-the-fortigate), or
 [connect the relay to a server](connect.md). Two things are different with a package:
 
@@ -55,7 +58,8 @@ Read the text of the release, download and check the new file, and install it wi
 runs starts again with the new version. One that is off stays off.
 
 To let the new version look at your config first, before it takes over, unpack the `.tar.gz` of the same release and do the
-first part of [step 2 of the update guide](update.md#2-linux-as-a-service).
+first part of [step 2 of the update guide](update.md#2-linux-as-a-service). With an AI client on this computer,
+[step 1 there](update.md#1-get-the-new-version) says where to unpack it.
 
 To go back, install the older file: `apt install --allow-downgrades ./FILE.deb`, `dnf downgrade ./FILE.rpm`, or
 `zypper install --oldpackage --allow-unsigned-rpm ./FILE.rpm`. Stop the relay before that, and move the audit file, because

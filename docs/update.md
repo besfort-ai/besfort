@@ -21,6 +21,11 @@ into `/usr/local/bin`. Your terminal would then show the new version, but the se
 3. Unpack it, but don't copy the program over the old one yet. In the commands below, `FOLDER` is the name of the file
    without `.tar.gz` or `.zip`.
 
+**Does an AI client run on the same Linux computer, and must not get the key?** Then copy, check and unpack the file where the client
+can't change it, [as on its page](linux-ai-client.md#the-program), up to the line with `tar`. Do that as yourself, with `sudo` as it
+stands there, not in a shell of root. In place of `FOLDER`, write `/usr/local/lib/besfort-new` on this page, also when you
+[go back](#5-go-back). Remove that folder when you are done here.
+
 ## 2. Linux, as a service
 
 Do this as root, in the folder where you unpacked. Put the new version beside the old one, and let it look at your config
@@ -122,7 +127,8 @@ The [extension for Claude Desktop](claude-desktop-extension.md) is one file. Ins
 
 **No `besfort-old` there any more?** Get it first, and don't stop the relay before you have it. Download the version you
 had from the [list of releases](https://github.com/besfort-ai/relay/releases), check the file as in the
-[start guide](start.md#1-download), and unpack it. `FOLDER` is the name of the file without `.tar.gz` or `.zip`:
+[start guide](start.md#1-download), and unpack it. `FOLDER` is the name of the file without `.tar.gz` or `.zip`. Must an AI client on this
+Linux computer not get the key? Then do it [as in step 1](#1-get-the-new-version), with the copy that only root can change:
 
 | System | Command |
 |---|---|

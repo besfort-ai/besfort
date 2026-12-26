@@ -4,7 +4,8 @@ An AI client that runs commands on your computer, such as Claude Code, runs them
 here the relay runs as somebody else: systemd starts it under the user `besfort` and gives the key only to it. The client
 reaches it through a socket and can only ask questions.
 
-You need systemd 251 or newer, `sudo`, and a key from [step 3 of the start page](start.md#3-create-a-key-on-the-fortigate).
+You need systemd 251 or newer, `sudo`, the file from [step 1 of the start page](start.md#1-download), and a key from
+[step 3 there](start.md#3-create-a-key-on-the-fortigate).
 There is a page [for the Mac](mac-ai-client.md) too, but nothing like it for Windows. [What is true there](start.md#7-ask-your-assistant)
 
 This page shows a FortiGate with the key `fortigate-fw1`.
@@ -43,6 +44,37 @@ line with `audit_file` goes above `"active_directory"`. Write `ad-office` wherev
 this page protects nothing. That is so when `sudo` asks for no password, and also when you are in the group `docker`, `lxd`
 or `incus-admin`: whoever may start containers can read every file. `id` shows your groups. Change that first, or run the relay
 [on another computer](connect.md).
+
+**Quit the AI client before you begin,** use a terminal of its own for these steps, and close it afterwards. `sudo` doesn't ask
+again for some minutes, and a command of the client must not be able to use that.
+
+## The program
+
+Do this also when the program is in `/usr/local/bin` already, because you did [step 2 of the start page](start.md#2-unpack) as
+yourself. The relay runs with the key, so its program must not come straight out of your downloads: a command of the client could
+have put another one there after you checked the file. So copy the file to where only root can change it, and check it there. `FILE`
+is its whole name. `cat` reads it as you and not as root, so a link in your downloads can't lead to a file that you may not read:
+
+```sh
+sudo mkdir /usr/local/lib/besfort-new
+cat ~/Downloads/FILE | sudo tee /usr/local/lib/besfort-new/FILE > /dev/null
+sudo sha256sum /usr/local/lib/besfort-new/FILE
+```
+
+Does the first line say that the folder exists? Then remove it with `sudo rm -r /usr/local/lib/besfort-new`, and begin again.
+
+Open the page of [the release](https://github.com/besfort-ai/relay/releases/latest) in your browser. Under "Assets", `sha256:` and a
+checksum stand beside each file. **Is yours not the same? Then stop,** and remove the folder with the same line. Go on only when
+the two are the same:
+
+```sh
+sudo tar -xzf /usr/local/lib/besfort-new/FILE -C /usr/local/lib/besfort-new --strip-components 1
+sudo install -m 755 -o root -g root /usr/local/lib/besfort-new/besfort /usr/local/bin/besfort
+sudo rm -r /usr/local/lib/besfort-new
+```
+
+Is `FILE` a [package](linux-packages.md)? Then install that copy in place of the first two of these lines, for example with
+`sudo apt install /usr/local/lib/besfort-new/FILE`. Do all of this for each new version, too.
 
 ## 1. The config and the key
 
@@ -218,7 +250,8 @@ Delete the API admin on the FortiGate too.
 
 On Ubuntu 26.04 with systemd 259 and a simulated FortiGate: the steps with an unpacked program, also with another name for
 the user, and the removal. The same with the lines for an OPNsense, for a switch and for a domain, all simulated, with a small
-client written for it in place of Claude Code, and with the two service files from `curl`.
+client written for it in place of Claude Code, and with the two service files from `curl`. The lines of "The program" ran by
+themselves, in a folder for the test.
 While a relay ran, a program of the same person could open neither its memory and variables nor the config, the stored key
 and the record. A second person got no answer. That was with builds from December 2026. Not tried: the
 lines for a package, `sudo -k`, a `ca_file`, Claude Code itself on that computer, a restart of the computer, and other systems.
