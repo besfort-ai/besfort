@@ -28,16 +28,20 @@ templ DevicePage(p Page, u User, v DeviceDetails) {
 			if v.Known {
 				@deviceState(v.Device)
 				<dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-					@fact("Kind", v.Type)
+					@fact("Kind", kindOf(v.Type).long)
 					if v.Address != "" {
 						@fact("Address", v.Address)
 					}
-					@fact(v.versionParts())
+					if !v.withoutVersion() {
+						@fact(v.versionParts())
+					}
 					@fact("Relay", v.Relay)
 				</dl>
 				@deviceNotes(v.Device)
 				if v.Review {
 					@reviewButton("", v.Name, v.Type, 0, v.reviewLabel())
+				} else if v.noReview() {
+					<p class="mt-4 max-w-2xl text-sm text-mute">Besfort has no review for this kind of device. Ask your AI client about it instead.</p>
 				}
 				<p class="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
 					<a href="/questions" class="underline underline-offset-4">What can I ask?</a>

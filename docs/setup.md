@@ -611,13 +611,16 @@ part, its log is gone.
 
 ### What the page "Devices" shows
 
-The page "Devices" shows what the relay says about its devices, about once a minute: name, type,
+The page "Devices" shows what the relay says about its devices, about once a minute: name, kind,
 address, software version, since when each one answers or not, and why the relay can't read it. It
 also says when a software version is not a tested one. When the relay starts again, these times start
 again too. Besfort does not store the list and never gets the credentials or settings of a device.
 
-With more than 10 devices, the page has a search by name, note, type, address or version. The devices that
-the relay can't read come first, and the others are grouped by type.
+Not every kind has a review in Besfort. A Veeam backup server and a UniFi console have none, and the page says so in place of
+the button. For a Veeam backup server, the page has a software version only when the relay says one.
+
+With more than 10 devices, the page has a search by name, note, kind, address or version. The devices that
+the relay can't read come first, and the others are grouped by kind.
 
 The name of a device leads to its own page. There you also see which AI clients may read it, and the
 newest calls about it. An admin sees the AI clients of everybody, and others only their own.

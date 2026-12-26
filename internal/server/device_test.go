@@ -79,12 +79,15 @@ func TestDevicePage(t *testing.T) {
 		{Name: "quiet", Type: "FortiGate", Since: since},
 		{Name: "core", Type: "Switch", Reachable: true, Since: since}, // the relay has no tool for it
 		{Name: "corp", Type: "Active Directory", Reachable: true, Since: since},
+		{Name: "wifi", Type: "UniFi", Reachable: true, Since: since},
+		{Name: "wifi-off", Type: "UniFi", Since: since},
+		{Name: "backup", Type: "Veeam", Reachable: true, Since: since},
 	}
 	stop := relay(p.alice, func(context.Context) []link.Device { return devices })
 	until(bob, "/devices", shown)
 	shows("the list leads to it", bob, "/devices", `href="/devices/device?name=Site+1%2F%3Cb%3Efw%3C%2Fb%3E%26x"`, `href="/devices/device?name=silent"`)
 
-	page := shows("a device that answers", bob, path, shown, ">Can be read<", "FortiGate", "10.0.0.1", "Software version", "v8.0.1", "office", "3 December 2026 at 04:05",
+	page := shows("a device that answers", bob, path, shown, ">Can be read<", ">FortiGate firewall<", "10.0.0.1", "Software version", "v8.0.1", "office", "3 December 2026 at 04:05",
 		"Good to know:</strong> it is &lt;i&gt;new", "Review this firewall", `<a href="/questions" class="underline underline-offset-4">What can I ask?</a>`,
 		`href="/devices/findings?device=Site+1%2F%3Cb%3Efw%3C%2Fb%3E%26x"`, "None of yours", "Nobody asked for this device")
 	if strings.Contains(page, "hides it") || strings.Contains(page, "<b>fw") || strings.Contains(page, "Why it can't be read") || strings.Contains(page, "All calls about") {
@@ -98,6 +101,22 @@ func TestDevicePage(t *testing.T) {
 	page = shows("one without a review", bob, "/devices/device?name=core", ">Can be read<", "What can I ask?</a>")
 	if strings.Contains(page, "Review this") || strings.Contains(page, "Accepted findings") {
 		t.Errorf("a device without a review: %s", page)
+	}
+	// Where the button would be, the page says that there is no review for a kind.
+	const none = "Besfort has no review for this kind of device. Ask your AI client about it instead."
+	if strings.Contains(page, none) {
+		t.Errorf("Besfort can review a switch, only this relay can't: %s", page)
+	}
+	page = shows("a UniFi console", bob, "/devices/device?name=wifi", none, ">UniFi console (WiFi and network)<", "Software version", "not known")
+	if strings.Contains(page, "Review this") {
+		t.Errorf("a UniFi console: %s", page)
+	}
+	if page = shows("a UniFi console that doesn't answer", bob, "/devices/device?name=wifi-off", ">Can't be read<"); strings.Contains(page, none) {
+		t.Errorf("asking an AI client about a device that doesn't answer: %s", page)
+	}
+	// No relay says the version of a Veeam so far, so "not known" would look like a fault.
+	if page = shows("a backup server", bob, "/devices/device?name=backup", none, ">Veeam backup server<", ">Relay<"); strings.Contains(page, "Software version") || strings.Contains(page, "not known") {
+		t.Errorf("a backup server: %s", page)
 	}
 
 	if page = shows("a name that the audit trail hides", bob, "/devices/device?name="+likeAKey, "so the audit trail hides it", "If somebody asked for it"); strings.Contains(page, "Nobody asked") {

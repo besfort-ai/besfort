@@ -67,10 +67,11 @@ type Device struct {
 }
 
 func (d Device) what() string {
+	what := kindOf(d.Type).one
 	if d.Address == "" {
-		return d.Type
+		return what
 	}
-	return d.Type + " at " + d.Address
+	return what + " at " + d.Address
 }
 
 // calledSo says what people call a device, below its name on the relay.
@@ -211,15 +212,19 @@ templ deviceList(v Devices) {
 								}
 								@calledSo(d.Called, d.About)
 								<p class="mt-1 text-sm break-words text-mute">{ d.what() }</p>
-								<p class="mt-1 text-sm break-words text-mute">
-									{ d.versionText() }
-								</p>
+								if !d.withoutVersion() {
+									<p class="mt-1 text-sm break-words text-mute">
+										{ d.versionText() }
+									</p>
+								}
 								@deviceNotes(d)
 							</div>
 							<div class="md:text-right">
 								@deviceState(d)
 								if d.Review {
 									@reviewButton("review-"+strconv.Itoa(d.Number), d.Name, d.Type, 0, d.reviewLabel())
+								} else if d.noReview() {
+									<p class="mt-1 text-sm text-mute">No review for this kind</p>
 								}
 							</div>
 						</li>

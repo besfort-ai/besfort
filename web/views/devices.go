@@ -20,7 +20,7 @@ func (v *Devices) Show(all []Device, search string) {
 		v.Found, v.Groups = v.Total, []DeviceGroup{{List: all}}
 		return
 	}
-	kinds := map[string][]Device{}
+	kinds := map[string][]Device{} // by the title of their group
 	var silent []Device
 	for _, d := range all {
 		if !d.has(strings.ToLower(v.Search)) {
@@ -28,7 +28,8 @@ func (v *Devices) Show(all []Device, search string) {
 		}
 		v.Found++
 		if d.Reachable {
-			kinds[d.Type] = append(kinds[d.Type], d)
+			title := DevicesOfKind(d.Type)
+			kinds[title] = append(kinds[title], d)
 		} else {
 			silent = append(silent, d)
 		}
@@ -61,30 +62,10 @@ func (d Device) versionText() string {
 	return what + " " + version
 }
 
-// reviewLabel is on the button that reviews a device.
-func (d Device) reviewLabel() string {
-	switch d.Type {
-	case "Active Directory":
-		return "Review this domain"
-	case "Switch":
-		return "Review this switch"
-	}
-	return "Review this firewall"
-}
-
-// kindWords are how people call a kind of device, in the words that the pages use too.
-var kindWords = map[string][]string{
-	"FortiGate":        {"fortigate firewalls", "firewalls"},
-	"OPNsense":         {"opnsense firewalls", "firewalls"},
-	"Switch":           {"network switches", "switches"},
-	"Active Directory": {"active directory domains", "domains"},
-	"Veeam":            {"veeam backup servers", "backup servers"},
-}
-
 // has says whether a device fits text, which is in small letters. A word for its kind counts from its beginning only, or
 // "main" would find every domain.
 func (d Device) has(text string) bool {
-	return slices.ContainsFunc(kindWords[d.Type], func(w string) bool { return strings.HasPrefix(w, text) }) || slices.ContainsFunc([]string{d.Name, d.Called, d.About, d.Type, d.Address, d.Version}, func(s string) bool { return strings.Contains(strings.ToLower(s), text) })
+	return slices.ContainsFunc(kindOf(d.Type).words, func(w string) bool { return strings.HasPrefix(w, text) }) || slices.ContainsFunc([]string{d.Name, d.Called, d.About, d.Type, d.Address, d.Version}, func(s string) bool { return strings.Contains(strings.ToLower(s), text) })
 }
 
 func (v Devices) summary() string {
