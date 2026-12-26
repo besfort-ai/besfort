@@ -8,9 +8,9 @@ import (
 	"github.com/besfort-ai/relay/pkg/secret/secrettest"
 )
 
-func TestSecretsAreTakenOut(t *testing.T) {
-	const s = "canary99Xyz"
-	for _, text := range []string{
+// withSecrets are texts that hold s where it must not stay.
+func withSecrets(s string) []string {
+	return []string{
 		"password=" + s, "Password: " + s, `"api_key": "` + s + `"`, `{"secret":"a\"` + s + `"}`, "pwd='a " + s + "'",
 		"DB_PASS=" + s, "user_pass: " + s, "adminPass=" + s, "user admin pass " + s, "API.KEY=" + s, "Passwörter: " + s, "mot de passe " + s, "curl -u admin:" + s + " https://fw1", "admin:" + s + "@tcp(db)/x", "api key " + s, "set key " + s, "glpat-" + s + s,
 		"--password " + s, "tool --token " + s + " -v", "password " + s, "the password is " + s, "password=a b " + s, "-pass " + s,
@@ -19,7 +19,12 @@ func TestSecretsAreTakenOut(t *testing.T) {
 		"postgres://app:" + s + "@db/x", "ENC " + s + "AAAA==", "ghp_" + s + s, "eyJhbGciOiJIUzI1NiJ9." + s + "." + s,
 		"https://fw/api?access_token=" + s + "&vdom=root", "FortiToken code " + s, "https://<admin>:" + s + "@fw1/", "redis://:12345/" + s + "@cache:6379", "api keyValue: " + s,
 		"AKIAIOSFODNN7EXAMPLE_" + s, "password-change: " + s, "x ENC " + s, "Bearer canary22pw",
-	} {
+	}
+}
+
+func TestSecretsAreTakenOut(t *testing.T) {
+	const s = "canary99Xyz"
+	for _, text := range withSecrets(s) {
 		if got := hideSecrets(text); strings.Contains(got, "canary") || !strings.Contains(got, removed) {
 			t.Errorf("%q became %q", text, got)
 		}
@@ -81,6 +86,50 @@ func TestSecretsOfTheRelay(t *testing.T) {
 	for _, text := range secrettest.Forms {
 		if got := hideSecrets(text); got == text {
 			t.Errorf("%q stayed", text)
+		}
+	}
+}
+
+// A character that nobody sees doesn't hide a secret, wherever it stands.
+func TestSecretsBetweenUnseenCharacters(t *testing.T) {
+	const s = "canary99Xyz"
+	for _, unseen := range []string{"\u200b", "\u00ad", "\u202e", "\ufe0f", "\u3164", "\x00", "\U000e0041"} {
+		for _, text := range withSecrets(s) {
+			letters := []rune(text)
+			for at := range len(letters) + 1 {
+				text := string(letters[:at]) + unseen + string(letters[at:])
+				if got := hideSecrets(text); strings.Contains(visible(got), "canary") || !strings.Contains(got, removed) {
+					t.Errorf("%q became %q", text, got)
+				}
+			}
+		}
+		for _, in := range []string{`{"pass` + unseen + `word":"canary"}`, `{"name":"pass` + unseen + `word","va` + unseen + `lue":"canary"}`, `["--pass` + unseen + `word","canary"]`, `{"a":["pass` + unseen + `word=canary"]}`} {
+			in = strings.ReplaceAll(in, "\x00", `\u0000`)
+			if got := string(cleanArgs(json.RawMessage(in))); strings.Contains(got, "canary") || !strings.Contains(got, removed) {
+				t.Errorf("%q became %q", in, got)
+			}
+		}
+	}
+	for _, space := range []string{"\u00a0", "\u3000", "\u2009", "\u2800"} {
+		for _, text := range withSecrets(s) {
+			text = strings.ReplaceAll(text, " ", space)
+			if got := hideSecrets(text); strings.Contains(got, "canary") || !strings.Contains(got, removed) {
+				t.Errorf("%q became %q", text, got)
+			}
+		}
+	}
+	// The character ends a name here: "pin", and with it left out the text says "ping". So only one way of reading finds it.
+	for in, want := range map[string]string{
+		"admin pin\u200bg canary":                   "admin pin\u200b" + removed,
+		"admin pin\u200bg canary, pass\u200bword=x": removed,
+	} {
+		if got := hideSecrets(in); got != want {
+			t.Errorf("%q became %q, want %q", in, got, want)
+		}
+	}
+	for _, text := range []string{"👩\u200d💻 laptop", "fw\u200b1", "Zoë\u00a0B.", "\u200fשלום", "a\r\nb", "❤\ufe0f"} {
+		if got := hideSecrets(text); got != text {
+			t.Errorf("%q became %q", text, got)
 		}
 	}
 }
