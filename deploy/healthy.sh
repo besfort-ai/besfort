@@ -47,13 +47,14 @@ fits=$files
 [ -z "$files" ] || [ $ready_made = no ] || fits=$(image_version <compose.image.yaml)
 fits=${fits:-$files}
 runs=$(within 20 docker compose exec -T app /besfort-server version </dev/null 2>/dev/null)
-# Both ways ask GitHub and write nothing down here.
-if [ $ready_made = yes ]; then
-  origin=$(git remote get-url origin 2>/dev/null | sed -nE 's#^.*github\.com[:/]([^/]+/[^/]+)$#\1#p')
-  newest=$(curl -sf --max-time 10 "https://raw.githubusercontent.com/${origin%.git}/main/deploy/compose.image.yaml" 2>/dev/null | image_version)
-else
-  newest=$(within 20 git ls-remote origin refs/heads/main 2>/dev/null </dev/null | cut -f1)
-fi
+# This asks GitHub for the releases, and writes nothing down here. A line has a commit and the number of its release.
+answered=yes
+releases=$(within 20 git ls-remote --tags origin 'v*' 2>/dev/null </dev/null) || answered=no
+# A tag with a text of its own has two lines, and the second one, with ^{}, names the commit.
+releases=$(sed -nE 's#^([0-9a-f]+)[[:space:]]+refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)(\^\{\})?$#\1 \2 \3#p' <<<"$releases" | sort -k2,2V -k3,3)
+newest=$(tail -n 1 <<<"$releases" | cut -d ' ' -f 1) number=$(tail -n 1 <<<"$releases" | cut -d ' ' -f 2)
+name=$(sed -n "s/^${files:-none} \\(v[^ ]*\\).*/\\1/p" <<<"$releases" | tail -n 1)
+name=${name:-$runs}
 if [ -z "$files" ]; then
   why="Was it made with \"git clone\"?"
   [ "$owner" = "$(id -un)" ] || why="Run this as \"$owner\", the account that the folder belongs to."
@@ -67,12 +68,18 @@ elif [ "${fits#"$runs"}" = "$fits" ]; then
 elif from=$(head -n 1 "$(git rev-parse --git-path besfort-update 2>/dev/null)" 2>/dev/null) && [ "$from" != "$files" ]; then
   # When the version from before runs again, somebody went back on purpose.
   wrong "Version $runs runs, but the last update did not come to its end. ./update.sh goes on with it."
-elif [ -z "$newest" ]; then
+elif [ $answered = no ]; then
   wrong "Version $runs runs. GitHub did not say whether there is a newer one."
-elif [ "$newest" = "$fits" ]; then
-  good "Version $runs runs. It is the newest."
+elif [ -z "$newest" ]; then
+  good "Version $runs runs. There is no release yet where this folder comes from."
+elif [ "$newest" = "$files" ]; then
+  good "Version $name runs. It is the newest."
+elif git merge-base --is-ancestor "$newest" "$files" 2>/dev/null; then
+  good "Version $name runs. It is a little newer than the newest release, $number."
+elif [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" = true ]; then
+  good "Version $name runs. This folder does not have the whole history of Besfort, so nobody can say whether $number is newer. \"git fetch --unshallow\" gets it."
 else
-  good "Version $runs runs. There is a newer one: ./update.sh shows what is new."
+  good "Version $name runs. There is a newer one, $number: ./update.sh shows what is new."
 fi
 
 up=yes

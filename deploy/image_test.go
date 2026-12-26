@@ -35,16 +35,16 @@ func TestUpdateWithAReadyMadeImage(t *testing.T) {
 	loads := map[string]string{"docker": `[ "$*" != "compose up -d --build" ] || { sed -n 's/^# version: \(.\{12\}\).*/\1/p' compose.image.yaml > "$RUNNING"; ls ../migrations | tr -dc '0-9\n' | sort -n | tail -n 1 > "$RUNNING.db"; exit; }`,
 		"df": `printf 'x\nx 1 1 2097152 1%% /\n'; exit`} // 2 GB are enough
 
-	c.release(t, "Show the devices faster", "a", "1")
-	if ok, out, asked := c.update(t, "yes\n", loads); !ok || !strings.Contains(out, newestAlready+", "+c.first[:12]) || slices.ContainsFunc(asked, changing.MatchString) {
+	c.commit(t, "Show the devices faster", "a", "1")
+	if ok, out, asked := c.update(t, "yes\n", loads); !ok || !strings.Contains(out, newestAlready+", "+c.name(t, before)) || slices.ContainsFunc(asked, changing.MatchString) {
 		t.Fatalf("a newer version without an image: %v %s", ok, out)
 	}
-	second := c.release(t, "Keep more records", "migrations/2.sql", "two")
+	second := c.commit(t, "Keep more records", "migrations/2.sql", "two")
 	newest := c.release(t, "Name the second image", file, names(t, second))
-	c.release(t, "Not in an image yet", "b", "1")
+	c.commit(t, "Not in an image yet", "b", "1")
 
 	ok, out, _ := c.update(t, "no\n", loads)
-	for _, want := range []string{"version from before is " + c.first[:12], "newest is " + second[:12], "  - Show the devices faster\n", "It changes the database.", "Nothing that runs was changed."} {
+	for _, want := range []string{"version from before is " + c.name(t, before), "newest is " + c.name(t, newest), "  - Show the devices faster\n", "It changes the database.", "Nothing that runs was changed."} {
 		if ok || !strings.Contains(out, want) {
 			t.Errorf("it does not say %q: %s", want, out)
 		}
@@ -58,17 +58,16 @@ func TestUpdateWithAReadyMadeImage(t *testing.T) {
 	}
 	c.write(t, "deploy/.env", env)
 	ok, out, _ = c.update(t, "yes\n", loads)
-	if !ok || c.git(t, c.dir, "rev-parse", "HEAD") != newest || !strings.Contains(out, "Loading the new version.") || !strings.Contains(out, "The update to "+second[:12]+" is done.") || !strings.Contains(out, goBack(before, c.backups(t)[0])) {
+	if !ok || c.git(t, c.dir, "rev-parse", "HEAD") != newest || !strings.Contains(out, "Loading the new version.") || !strings.Contains(out, "The update to "+c.name(t, newest)+" is done.") || !strings.Contains(out, c.goBack(t, before, c.backups(t)[0])) {
 		t.Fatalf("the update: %v %s", ok, out)
 	}
-	if ok, out, _ := c.update(t, "yes\n", loads); !ok || !strings.Contains(out, newestAlready+", "+second[:12]) {
+	if ok, out, _ := c.update(t, "yes\n", loads); !ok || !strings.Contains(out, newestAlready+", "+c.name(t, newest)) {
 		t.Errorf("a second time: %v %s", ok, out)
 	}
 
 	// Somebody wants to build it on the server again.
 	c.write(t, "deploy/.env", strings.Replace(env, imageFile, "compose.yaml", 1))
-	last := c.git(t, c.dir, "rev-parse", "origin/main")
-	if ok, out, _ := c.update(t, "yes\n", nil); !ok || !strings.Contains(out, "from before is "+second[:12]) || !strings.Contains(out, "The update to "+last[:12]+" is done.") {
+	if ok, out, _ := c.update(t, "yes\n", nil); !ok || !strings.Contains(out, "from before is "+second[:12]) || !strings.Contains(out, "The update to "+c.name(t, newest)+" is done.") {
 		t.Errorf("back to an own build: %v %s", ok, out)
 	}
 }
@@ -87,25 +86,26 @@ func TestWhatIsNewInAReadyMadeImage(t *testing.T) {
 		"the name before, after git pull": {true, "ghcr.io/besfort-ai/besfort@sha256:1"},
 	} {
 		c := newCopy(t)
-		c.release(t, "Name the first image", file, names(t, c.first))
+		first := c.release(t, "Name the first image", file, names(t, c.first))
 		c.git(t, c.dir, "pull", "-q")
 		c.write(t, "deploy/.env", "BESFORT_ADDRESS='besfort.example.com'\nCOMPOSE_FILE='"+imageFile+"'\n")
 		c.write(t, "../running.image", is.image)
-		second := c.release(t, "In the second image", "a", "1")
-		c.release(t, "Merged after it was built", "b", "1")
-		c.release(t, "Name the second image", file, names(t, second))
-		c.release(t, "Only on main", "c", "1")
+		second := c.commit(t, "In the second image", "a", "1")
+		c.commit(t, "Merged after it was built", "b", "1")
+		newest := c.name(t, c.release(t, "Name the second image", file, names(t, second)))
+		c.commit(t, "Only on main", "c", "1")
 		if is.pull {
 			c.git(t, c.dir, "pull", "-q")
+			newest = second[:12] // the real setup.sh first puts the files back to the release
 		}
 		for range 2 { // the second try goes on with the first, and knows that the version from before was an image
 			ok, out, _ := c.update(t, "yes\n", map[string]string{"docker": `[ "$*" != "compose up -d --build" ] || exit 1`})
-			if ok || !strings.Contains(out, "from before is "+c.first[:12]) || !strings.Contains(out, "What is new (2):") || strings.Contains(out, "sed -i") {
+			if ok || !strings.Contains(out, "from before is "+c.name(t, first)) || !strings.Contains(out, "What is new (2):") || strings.Contains(out, "sed -i") {
 				t.Errorf("%s, stopped: %v %s", name, ok, out)
 			}
 		}
 		_, out, _ := c.update(t, "no\n", nil)
-		if !strings.Contains(out, "from before is "+c.first[:12]) || !strings.Contains(out, "newest is "+second[:12]) || !strings.Contains(out, "What is new (2):") || !strings.Contains(out, "  - In the second image\n") {
+		if !strings.Contains(out, "from before is "+c.name(t, first)) || !strings.Contains(out, " is "+newest) && !strings.Contains(out, " are "+newest) || !strings.Contains(out, "What is new (2):") || !strings.Contains(out, "  - In the second image\n") {
 			t.Errorf("%s: %s", name, out)
 		}
 		for _, not := range []string{"Merged after it was built", "Only on main"} {
@@ -113,6 +113,38 @@ func TestWhatIsNewInAReadyMadeImage(t *testing.T) {
 				t.Errorf("%s: the image does not have %q: %s", name, not, out)
 			}
 		}
+	}
+}
+
+// After "git pull", the files are newer than the release, but the image that runs is still the one of the release.
+func TestTheImageOfTheReleaseWithNewerFiles(t *testing.T) {
+	const file = "deploy/compose.image.yaml"
+	c := newCopy(t)
+	c.release(t, "Name the image", file, names(t, c.first))
+	c.commit(t, "Only on main", "c", "1")
+	c.git(t, c.dir, "pull", "-q")
+	c.write(t, "deploy/.env", "BESFORT_ADDRESS='besfort.example.com'\nCOMPOSE_FILE='"+imageFile+"'\n")
+	c.write(t, "../running.image", anImage)
+	if ok, out, asked := c.update(t, "yes\n", nil); !ok || !strings.Contains(out, "You have the newest version, v0.8.0.") || slices.ContainsFunc(asked, changing.MatchString) {
+		t.Errorf("%v %s", ok, out)
+	}
+}
+
+// With an image, the command names the files that belong to it, and not the older commit that it was built from.
+func TestUpdateNeverLeadsBackToAnOlderImage(t *testing.T) {
+	const file = "deploy/compose.image.yaml"
+	c := newCopy(t)
+	release := c.release(t, "Name the first image", file, names(t, c.first))
+	built := c.commit(t, "Another table", "migrations/2.sql", "two")
+	named := c.commit(t, "Name the second image", file, names(t, built))
+	c.git(t, c.dir, "pull", "-q")
+	c.git(t, c.dir, "reset", "-q", "--hard", release)
+	c.write(t, "deploy/.env", "BESFORT_ADDRESS='besfort.example.com'\nCOMPOSE_FILE='"+imageFile+"'\n")
+	c.write(t, "../running", built[:12])
+	c.write(t, "../running.db", "2")
+	c.write(t, "../running.image", anImage)
+	if ok, out, asked := c.update(t, "yes\n", nil); ok || !strings.Contains(out, `"git merge --ff-only `+named[:12]+`" brings`) || slices.ContainsFunc(asked, changing.MatchString) {
+		t.Errorf("%v %s", ok, out)
 	}
 }
 
@@ -140,7 +172,7 @@ func TestAnOwnBuildOfTheVersionInTheImage(t *testing.T) {
 func TestTheFirstReadyMadeImageAfterAnOwnBuild(t *testing.T) {
 	c := newCopy(t)
 	c.release(t, "Name an image", "deploy/compose.image.yaml", names(t, c.first))
-	own := c.release(t, "Correct a word", "docs/a.md", "1")
+	own := c.commit(t, "Correct a word", "docs/a.md", "1")
 	c.git(t, c.dir, "pull", "-q")
 	c.write(t, "../running", own[:12])
 	c.write(t, "deploy/.env", "BESFORT_ADDRESS='besfort.example.com'\nCOMPOSE_FILE='"+imageFile+"'\n")
@@ -482,28 +514,23 @@ func TestNamingAnImage(t *testing.T) {
 	}
 }
 
-// With a ready-made image, the files name the version that has to run, and the file on GitHub the newest one.
+// With a ready-made image, the files name the version that has to run, and the release is the commit that names it.
 func TestHealthyWithAReadyMadeImage(t *testing.T) {
 	runs, next := "abc1234def56"+strings.Repeat("0", 28), strings.Repeat("b2", 20)
+	files := strings.Repeat("1", 40)
 	for name, c := range map[string]struct {
-		here, there, origin, df, want, not string
-		fine                               bool
+		here, tags, df, want, not string
+		fine                      bool
 	}{
-		"the newest":             {here: runs, there: runs, want: "Version abc1234def56 runs. It is the newest.", fine: true},
-		"cloned with a key":      {here: runs, there: runs, origin: "git@github.com:besfort-ai/besfort.git", want: "It is the newest.", fine: true},
-		"without .git":           {here: runs, there: runs, origin: "https://github.com/besfort-ai/besfort", want: "It is the newest.", fine: true},
-		"a newer image":          {here: runs, there: next, want: "There is a newer one: ./update.sh", fine: true},
-		"an update that stopped": {here: next, there: next, want: "the files in this folder are b2b2b2b2b2b2. An update probably stopped"},
+		"the newest":             {here: runs, tags: files + " refs/tags/v0.2.0", want: "Version v0.2.0 runs. It is the newest.", fine: true},
+		"a newer image":          {here: runs, tags: files + " refs/tags/v0.2.0\n" + next + " refs/tags/v0.10.0", want: "Version v0.2.0 runs. There is a newer one, v0.10.0: ./update.sh", fine: true},
+		"an update that stopped": {here: next, tags: files + " refs/tags/v0.2.0", want: "the files in this folder are b2b2b2b2b2b2. An update probably stopped"},
 		"no answer from GitHub":  {here: runs, want: "GitHub did not say"},
-		"2 GB are enough":        {here: runs, there: runs, df: "2097152", want: "  ok       2 GB of disk space", fine: true},
-		"less than 1 GB":         {here: runs, there: runs, df: "1000000", want: "Only 0 GB of disk space are free", not: "builder prune"},
+		"2 GB are enough":        {here: runs, tags: files + " refs/tags/v0.2.0", df: "2097152", want: "  ok       2 GB of disk space", fine: true},
+		"less than 1 GB":         {here: runs, tags: files + " refs/tags/v0.2.0", df: "1000000", want: "Only 0 GB of disk space are free", not: "builder prune"},
 	} {
-		if c.origin == "" {
-			c.origin = "https://github.com/besfort-ai/besfort.git"
-		}
 		more := map[string]string{
-			"git":  `case "$1" in rev-parse) echo 1111111111111111111111111111111111111111; exit;; remote) echo ` + c.origin + `; exit;; esac; exit 128`,
-			"curl": `case "$*" in *" https://raw.githubusercontent.com/besfort-ai/besfort/main/deploy/compose.image.yaml") [ -n "` + c.there + `" ] || exit 22; echo "# version: ` + c.there + `"; exit;; esac`,
+			"git": `case "$1" in rev-parse) echo ` + files + `; exit;; ls-remote) [ -n "` + c.tags + `" ] || exit 128; printf '` + c.tags + `\n'; exit;; esac; exit 128`,
 		}
 		if c.df != "" {
 			more["df"] = `printf 'x\nx 1 1 ` + c.df + ` 1%% /\n'; exit`
@@ -562,11 +589,11 @@ func TestTheWayBackToAnOwnBuild(t *testing.T) {
 				}
 			}
 			ok, out, _ := c.update(t, "yes\n", loads)
-			want := `To go back: "sed -i 's/:compose.image.yaml//' .env && git checkout ` + own[:12]
-			if !ok || !strings.Contains(out, want) || !strings.Contains(out, "from before is "+own[:12]) {
+			want := c.back(t, own) + `: "sed -i 's/:compose.image.yaml//' .env && git checkout ` + own[:12]
+			if !ok || !strings.Contains(out, want) || !strings.Contains(out, "from before is "+c.name(t, own)) {
 				t.Fatalf("%s, %s: %v %s", name, what, ok, out)
 			}
-			_, line, _ := strings.Cut(out, "To go back: \"")
+			_, line, _ := strings.Cut(out, c.back(t, own)+": \"")
 			line, _, _ = strings.Cut(line, "\". The database fits")
 			cmd := exec.CommandContext(t.Context(), "sh", "-c", line)
 			cmd.Dir, cmd.Env = filepath.Join(c.dir, "deploy"), append(os.Environ(), "PATH="+filepath.Join(c.dir, "../bin")+":"+os.Getenv("PATH"), "ASKED=/dev/null", "RUNNING="+filepath.Join(c.dir, "../running"))
@@ -601,9 +628,9 @@ func TestUpdateToAnImageAfterAPullByHand(t *testing.T) {
 	c.git(t, t.TempDir(), "clone", "-q", folder, c.github)
 	c.git(t, folder, "remote", "add", "origin", c.github)
 	c.release(t, "Name the first image", "deploy/compose.image.yaml", names(t, first))
-	second := c.release(t, "Show the devices faster", "a", "1")
+	second := c.commit(t, "Show the devices faster", "a", "1")
 	named := c.release(t, "Name the second image", "deploy/compose.image.yaml", names(t, second))
-	c.release(t, "Not in any image", "migrations/2.sql", "two")
+	c.commit(t, "Not in any image", "migrations/2.sql", "two")
 	c.git(t, folder, "fetch", "-q", "origin", "main")
 	c.git(t, folder, "reset", "-q", "--keep", "origin/main")
 

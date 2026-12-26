@@ -384,7 +384,7 @@ Besfort can.
 
 ## Update
 
-The foot of each page says which version runs here, and leads to the newest one. Besfort never looks for a newer
+The foot of the pages in the menu says which version runs here, and leads to the newest one. Besfort never looks for a newer
 version by itself.
 
 In the folder `besfort/deploy`:
@@ -393,10 +393,15 @@ In the folder `besfort/deploy`:
 ./update.sh
 ```
 
-It shows which version you have and what is new, and asks once. After your "yes" it makes
+It goes to the newest release, shows which version you have and what is new, and asks once. After your "yes" it makes
 [a backup](#back-up), builds the new version, starts it and [checks the server](#is-all-well).
 Before that it changes nothing that runs. It also checks the settings first, like `./setup.sh`. If something
 is in the way, it stops and says what to do. At the end it says how to go back, so keep that line.
+
+**Is your server newer than the newest release?** That happens after `git pull`, because changes come to GitHub before
+they are in a release. Then `./update.sh` leaves it as it is and says so. The next release brings it back on the line.
+When the files in the folder are older than the version that runs, and that one has changed the database, it stops and
+says so, because an older version can't work with a newer database.
 
 **"It is not ready yet":** the new version runs, but it does not answer. `./healthy.sh` says why. Correct that and run
 `./update.sh` again.

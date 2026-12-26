@@ -31,7 +31,7 @@ func healthy(t *testing.T, more map[string]string, change func(s *server)) (ok b
 			*"pg_restore -l") cat >/dev/null; echo ";"; echo "; Archive created at $(LC_ALL=C date -u -d "${MADE:-1 hour ago}" '+%F %T UTC')";; *pg_restore*) cat >/dev/null;; *" df "*) ` + df + `;; esac`,
 		"curl":    `case "$*" in */readyz*) echo ready;; *"-D - "*) case "$*" in *--suppress-connect-headers*) ;; *) printf 'HTTP/1.1 200 Connection established\r\nDate: Fri, 01 Jan 2021 00:00:00 GMT\r\n\r\n';; esac; printf 'HTTP/2 200\r\n%s: %s\r\n%s\r\n\r\n' "${DATE:-date}" "$(LC_ALL=C date -u -d "${CLOCK:-now}" '+%a, %d %b %Y %T GMT')" "$AGE";; esac`,
 		"openssl": `case "$1" in x509) echo "notAfter=$(LC_ALL=C date -u -d '+60 days +12 hours' '+%b %e %T %Y GMT')";; esac`,
-		"git":     `case "$1" in ls-remote) printf 'abc1234def567890\trefs/heads/main\n';; rev-parse) echo abc1234def567890;; esac`,
+		"git":     `case "$1" in ls-remote) printf 'aaa111\trefs/tags/v0.2.0\nabc1234def567890\trefs/tags/v0.2.0^{}\nccc333\trefs/tags/v0.1.0\n';; rev-parse) echo abc1234def567890;; merge-base) exit 1;; esac`,
 		"df":      df,
 		"timeout": `[ "$1 $2" = "-k 5" ] || exit 1; shift 3; LIMIT=yes exec "$@"`,
 	} {
@@ -84,10 +84,10 @@ func onlyLooks(t *testing.T, line string) {
 			t.Errorf("it runs docker %s", args)
 		}
 	case "git":
-		if args == "rev-parse HEAD" || args == "rev-parse --git-path besfort-update" || args == "remote get-url origin" {
-			return // reads one small file, or none
+		if args == "rev-parse HEAD" || args == "rev-parse --git-path besfort-update" || args == "rev-parse --is-shallow-repository" || strings.HasPrefix(args, "merge-base --is-ancestor ") {
+			return // reads only what is here
 		}
-		if args != "ls-remote origin refs/heads/main" {
+		if args != "ls-remote --tags origin v*" {
 			t.Errorf("it runs git %s", args)
 		}
 	case "curl":
@@ -125,7 +125,7 @@ func TestHealthyWhenAllIsWell(t *testing.T) {
 		t.Fatal(out)
 	}
 	for _, want := range []string{
-		"Version abc1234def56 runs. It is the newest.", "All three parts are running", "The address answers", "good for 60 more days",
+		"Version v0.2.0 runs. It is the newest.", "All three parts are running", "The address answers", "good for 60 more days",
 		"40 GB of disk space are free in this folder", "40 GB of disk space are free for the database", "The database has 12 MB", "besfort-2027-01-15-1830.dump, was made in the last 24 hours and can be read",
 		"The relay is connected", "The sign-in service of Microsoft answers", "The clock of this server is right", "All is well.",
 	} {
@@ -142,6 +142,10 @@ func TestHealthySaysWhatIsWrong(t *testing.T) {
 	docker := func(part, does string) map[string]string {
 		return map[string]string{"docker": `case "$*" in ` + part + `) ` + does + `; exit;; esac`}
 	}
+	tags := func(list ...string) string {
+		return `[ "$1" != ls-remote ] || { echo "` + strings.ReplaceAll(strings.Join(list, "\n"), " ", " refs/tags/") + `"; exit; }
+`
+	}
 	made := func(ago string) map[string]string { return map[string]string{"docker": `MADE="` + ago + `"`} }
 	ends := func(in string) map[string]string {
 		return map[string]string{"openssl": `[ "$1" != x509 ] || { echo "notAfter=$(LC_ALL=C date -u -d '` + in + `' '+%b %e %T %Y GMT')"; exit; }`}
@@ -152,7 +156,11 @@ func TestHealthySaysWhatIsWrong(t *testing.T) {
 		want   string
 		fine   bool // it says so, but nothing is wrong
 	}{
-		"a newer version":       {more: map[string]string{"git": `[ "$1" != ls-remote ] || { echo "def5678 refs/heads/main"; exit; }`}, want: "There is a newer one", fine: true},
+		"a newer version":       {more: map[string]string{"git": tags("abc1234def567890 v0.9.0", "def5678 v0.10.0", "eee v0.11.0-rc1", "fff vnext")}, want: "Version v0.9.0 runs. There is a newer one, v0.10.0: ./update.sh shows", fine: true},
+		"older than a release":  {more: map[string]string{"git": tags("def5678 v0.1.0")}, want: "Version abc1234def56 runs. There is a newer one, v0.1.0: ./update.sh shows", fine: true},
+		"after a release":       {more: map[string]string{"git": tags("def5678 v0.1.0") + `[ "$1 $3 $4" != "merge-base def5678 abc1234def567890" ] || exit 0`}, want: "Version abc1234def56 runs. It is a little newer than the newest release, v0.1.0.", fine: true},
+		"a part of the history": {more: map[string]string{"git": `[ "$2" != --is-shallow-repository ] || { echo true; exit; }; ` + tags("def5678 v0.1.0")}, want: `nobody can say whether v0.1.0 is newer. "git fetch --unshallow" gets it.`, fine: true},
+		"no release":            {more: map[string]string{"git": tags()}, want: "There is no release yet where this folder comes from.", fine: true},
 		"no answer from GitHub": {more: map[string]string{"git": `[ "$1" != ls-remote ] || exit 128`}, want: "GitHub did not say"},
 		"the app is down":       {more: map[string]string{"docker": `case "$*" in *"ps -a"*" app") echo "exited "; exit;; esac`}, want: `"app" is exited. "docker compose logs --tail 50 app roles migrate"`},
 		"no database":           {more: map[string]string{"docker": `case "$*" in *"ps -a"*" db") exit;; *exec*) exit 1;; esac`}, want: `"db" is not there`},
@@ -187,7 +195,7 @@ func TestHealthySaysWhatIsWrong(t *testing.T) {
 		"no way to Microsoft":                      {more: map[string]string{"curl": `case "$*" in *microsoftonline*) exit 28;; esac`}, want: "Microsoft does not answer from this server"},
 		"an older app runs":                        {more: docker(`*" version"`, "echo 0123456789ab"), want: "Version 0123456789ab runs, but the files in this folder are abc1234def56"},
 		"an update that stopped":                   {more: map[string]string{"git": `case "$*" in *besfort-update) echo besfort-update; exit;; esac`}, change: func(s *server) { s.write(t, "besfort-update", "") }, want: "the last update did not come to its end"},
-		"back on purpose after a stop":             {more: map[string]string{"git": `case "$*" in *besfort-update) echo besfort-update; exit;; ls-remote*) echo "def5678 refs/heads/main"; exit;; esac`}, change: func(s *server) { s.write(t, "besfort-update", "abc1234def567890\ndef5678\n\n") }, want: "There is a newer one", fine: true},
+		"back on purpose after a stop":             {more: map[string]string{"git": `case "$*" in *besfort-update) echo besfort-update; exit;; ls-remote*) echo "def5678 refs/tags/v0.3.0"; exit;; esac`}, change: func(s *server) { s.write(t, "besfort-update", "abc1234def567890\ndef5678\n\n") }, want: "There is a newer one", fine: true},
 		"an app without a version":                 {more: docker(`*" version"`, "echo dev"), want: "The app does not know its version"},
 		"an app that does not answer":              {more: docker(`*"server version"`, "exit 1"), want: "The app does not say which version it is"},
 		"a folder of another account":              {more: map[string]string{"git": "exit 128"}, want: "Git can't read which version is in this folder"},
