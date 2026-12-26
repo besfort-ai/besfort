@@ -108,6 +108,7 @@ func (c *Client) review(ctx context.Context) (*Report, error) {
 		return nil, err
 	}
 	r.ports(ports)
+	r.slow(ports)
 	if c.readable {
 		r.found(checkReadable, checkReadable.Severity, "access of the relay", "The relay reads this switch over SNMPv2c", "The community and all answers go over the network readable.").
 			About("access of the relay", "SNMPv2c")
@@ -135,14 +136,20 @@ func (c *Client) review(ctx context.Context) (*Report, error) {
 	return r, nil
 }
 
+// namesOf counts how many ports have a name in an answer.
+func namesOf(all []*Interface) map[string]int {
+	named := map[string]int{}
+	for _, f := range all {
+		named[checks.ObjectName(checks.Name(f.Name))]++
+	}
+	return named
+}
+
 // ports looks at the errors and the duplex of each port.
 func (r *Report) ports(all []*Interface) {
 	var noCounters, noDuplex, noState []string
 	var noShare []counted
-	named := map[string]int{} // how many ports have this name in an answer
-	for _, f := range all {
-		named[checks.ObjectName(checks.Name(f.Name))]++
-	}
+	named := namesOf(all)
 	// Somebody accepts a finding of a port by its name. The numbers in it change all the time, so only a higher severity
 	// opens it again, or a step to a much larger share of errors. way keeps the two directions apart: with one name for
 	// both, a server would keep only the last one that somebody accepted.
@@ -164,7 +171,7 @@ func (r *Report) ports(all []*Interface) {
 		if up {
 			r.PortsUp++
 		}
-		if !slices.Contains(states[1:], f.State) || f.State == "unknown" {
+		if !saysState(f) {
 			noState = append(noState, name)
 			r.PortsUnsaid++
 			up = true // it can be, so nothing that is missing may stay without a word
@@ -226,6 +233,7 @@ func (r *Report) ports(all []*Interface) {
 		const none = "The switch lists no Ethernet port."
 		r.gap(checkErrors, none)
 		r.gap(checkHalf, none)
+		r.gap(checkSlow, none)
 	}
 	if len(noCounters) > 0 {
 		r.gap(checkErrors, "For these ports the switch does not give every counter that this needs, which are the errors, the 64-bit counters of packets and the packets thrown away on arrival: "+names(noCounters)+".")
@@ -239,6 +247,11 @@ func (r *Report) ports(all []*Interface) {
 	if len(noState) > 0 {
 		r.Notes = append(r.Notes, "The switch does not say whether these ports are up: "+names(noState)+". They were looked at like ports that are up.")
 	}
+}
+
+// saysState reports whether the switch says if the port is up or not.
+func saysState(f *Interface) bool {
+	return slices.Contains(states[1:], f.State) && f.State != "unknown"
 }
 
 // down notes the ports that went down in the last days and still are.

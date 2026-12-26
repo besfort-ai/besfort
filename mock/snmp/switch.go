@@ -61,6 +61,16 @@ func Switch() Values {
 		if p.oper == 1 {
 			set("1.3.6.1.2.1.10.7.2.1.19", "int", 3)
 		}
+		if p.index != 125 { // the port for a fiber has no second end to talk to about its speed
+			heard := "0000"
+			if p.oper == 1 {
+				heard = "6c01"
+			}
+			// 10, 100 and 1000 Mbit/s over copper: the port looks for the best one, can do them, offers them, and hears them.
+			for column, value := range map[int]Row{1: {Type: "int", Value: 1}, 9: {Type: "hex", Value: "6c01"}, 10: {Type: "hex", Value: "6c01"}, 11: {Type: "hex", Value: heard}} {
+				v.Set(fmt.Sprintf("1.3.6.1.2.1.26.5.1.1.%d.%d.1", column, p.index), value.Type.(string), value.Value)
+			}
+		}
 		v.Set(fmt.Sprintf("1.3.6.1.2.1.17.1.4.1.2.%d", p.bridge), "int", p.index)
 		v.Set(fmt.Sprintf("1.3.6.1.2.1.17.7.1.4.5.1.1.%d", p.bridge), "gauge", p.vlan)
 	}

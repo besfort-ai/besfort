@@ -54,7 +54,7 @@ that sends the traffic into a VPN. In all other cases, the result is `not known`
 | `list_neighbors` | LLDP-MIB | Which switches, access points and phones are connected? |
 | `list_mac_addresses` | Q-BRIDGE-MIB, BRIDGE-MIB | Which devices are behind this port? |
 | `find_device_port` | the same, LLDP-MIB, IEEE8023-LAG-MIB | Where is this device plugged in? Asks all switches at once |
-| `review_switch` | IF-MIB, EtherLike-MIB, Q-BRIDGE-MIB, BRIDGE-MIB, LLDP-MIB | What should worry me? Three [checks](checks.md): broken packets, half duplex, and the relay's own access. Also names ports that went down lately, and ports with many devices |
+| `review_switch` | IF-MIB, EtherLike-MIB, Q-BRIDGE-MIB, BRIDGE-MIB, LLDP-MIB, MAU-MIB | What should worry me? [Checks](checks.md) for broken packets, half duplex, ports slower than both ends can (**not in v0.4.0**), and the relay's own access. Also names ports that went down lately, and ports with many devices |
 | `list_power_ports` | POWER-ETHERNET-MIB | Which ports give power over Ethernet? |
 
 `not_offered` names what the switch gave no data for. It is not 0 and not empty: the switch doesn't

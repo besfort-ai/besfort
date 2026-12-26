@@ -102,6 +102,7 @@ back
 backed
 backup
 backups
+bad
 be
 because
 before
@@ -130,6 +131,7 @@ but
 by
 bytes
 ca_file
+cable
 call
 called
 calls
@@ -412,6 +414,7 @@ hexadecimal
 hidden_notice
 hide_users_and_public_addresses
 hides
+higher
 hint
 hit
 hold
@@ -502,6 +505,7 @@ level
 levels
 like
 limit
+limited
 limits
 line
 lines
@@ -631,6 +635,7 @@ of
 off
 offer
 offered
+offers
 office
 offset
 often

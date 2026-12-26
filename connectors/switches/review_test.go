@@ -133,7 +133,7 @@ func TestReview(t *testing.T) {
 			}
 			v.Set(inErrors+"101", "counter", 90000)
 			v.Set(duplex+"101", "int", 2)
-		}, nil, nil, "SW-001: The switch lists no Ethernet port. SW-002: The switch lists no Ethernet port."},
+		}, nil, nil, "SW-001: The switch lists no Ethernet port. SW-002: The switch lists no Ethernet port. SW-005: The switch lists no Ethernet port."},
 		"an old number for Ethernet": {func(v mock.Values) {
 			v.Set(kind+"101", "int", 117)
 			v.Set(kind+"102", "int", 62)
@@ -148,7 +148,7 @@ func TestReview(t *testing.T) {
 			v.Set(names+"126", "text", "old")
 			v.Set(operState+"126", "int", 1)
 		}, []string{"SW-002 medium port 1/1/1", "SW-002 medium port 1/1/2", "SW-002 medium port 1/1/3", "SW-002 medium port 1/1/4", "SW-002 medium port 1/1/25"}, nil,
-			"SW-001: For these ports the switch does not give every counter that this needs, which are the errors, the 64-bit counters of packets and the packets thrown away on arrival: old. SW-002: The switch does not say whether these ports run with half or full duplex: old."},
+			"SW-001: For these ports the switch does not give every counter that this needs, which are the errors, the 64-bit counters of packets and the packets thrown away on arrival: old. SW-002: The switch does not say whether these ports run with half or full duplex: old. SW-005: The switch does not say how fast these ports run: 1/1/3, 1/1/4, old."},
 		"down for longer":      {func(v mock.Values) { v.Set(uptime+"0", "ticks", 100*(113_600+7*24*3600+1)) }, nil, nil, ""},
 		"down since the start": {func(v mock.Values) { v.Set(lastChange+"103", "ticks", 59_000) }, nil, nil, ""},
 		"switched on or off lately": {func(v mock.Values) {
@@ -323,7 +323,7 @@ func TestReviewOfALargeSwitch(t *testing.T) {
 		v.Set("1.3.6.1.2.1.31.1.1.1.1."+at, "text", "2/1/"+fmt.Sprint(i+1))
 	}
 	r, _ := review(t, ask(t, v.Handler())("review_switch", `{}`))
-	if len(r.NotChecked) != 2 || !strings.HasSuffix(r.NotChecked[0].Reason, " 2/1/19, 2/1/20 and 20 more.") {
+	if len(r.NotChecked) != 3 || !strings.HasSuffix(r.NotChecked[0].Reason, " 2/1/19, 2/1/20 and 20 more.") {
 		t.Errorf("%+v", r.NotChecked)
 	}
 	// Of a long list, the ports with the highest numbers are named.
@@ -339,7 +339,7 @@ func TestReviewOfALargeSwitch(t *testing.T) {
 	}
 	r, _ = review(t, ask(t, v.Handler())("review_switch", `{}`))
 	const most = "These ports have many errors, and the relay can't say what share of all packets this is: 2/1/30 (5000000 in, 103 out), 2/1/2 (101 in, 103 out), 2/1/4 ("
-	if len(r.NotChecked) != 3 || !strings.HasPrefix(r.NotChecked[1].Reason, most) || !strings.HasSuffix(r.NotChecked[1].Reason, " 2/1/9 (101 in, 102 out) and 10 more.") {
+	if len(r.NotChecked) != 4 || !strings.HasPrefix(r.NotChecked[1].Reason, most) || !strings.HasSuffix(r.NotChecked[1].Reason, " 2/1/9 (101 in, 102 out) and 10 more.") {
 		t.Errorf("%+v", r.NotChecked)
 	}
 	if !slices.ContainsFunc(r.Notes, func(n string) bool { return strings.Contains(n, " neighbor there: 1/1/3 (14), 1/1/1 (12). ") }) {

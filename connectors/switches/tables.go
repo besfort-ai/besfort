@@ -49,6 +49,12 @@ var (
 	ifAlias       = oid("1.3.6.1.2.1.31.1.1.1.18")
 	duplexStatus  = oid("1.3.6.1.2.1.10.7.2.1.19") // EtherLike-MIB, RFC 3635
 
+	// MAU-MIB, RFC 4836; only for the review
+	mauAuto     = oid("1.3.6.1.2.1.26.5.1.1.1")
+	mauCan      = oid("1.3.6.1.2.1.26.5.1.1.9")
+	mauOffers   = oid("1.3.6.1.2.1.26.5.1.1.10")
+	mauReceived = oid("1.3.6.1.2.1.26.5.1.1.11")
+
 	// BRIDGE-MIB, RFC 4188
 	bridgePortInterface = oid("1.3.6.1.2.1.17.1.4.1.2")
 	bridgeAgingTime     = oid("1.3.6.1.2.1.17.4.2.0")
@@ -233,6 +239,7 @@ type Interface struct {
 	unnamed bool       // the switch has no name for it, only the number, which can be another one after a restart
 	changed *uint64    // the time of the last change of the state, on the clock of the switch
 	in, out [3]*uint64 // whole packets to one, to a group and to all; only for the review
+	ends    *ends      // what both ends of the cable can do; only for the review
 }
 
 // interfaceFields are the fields that a switch may not offer, in the order of the answer.
@@ -361,8 +368,8 @@ func (c *Client) Interfaces(ctx context.Context, port string, offset, limit int)
 	return p, nil
 }
 
-// interfaces reads all of them without their VLANs. withPackets also counts what went through.
-func (r *reading) interfaces(withPackets bool) ([]*Interface, error) {
+// interfaces reads all of them without their VLANs. forReview also counts what went through, and reads what both ends can do.
+func (r *reading) interfaces(forReview bool) ([]*Interface, error) {
 	all, err := r.names()
 	if err != nil {
 		return nil, err
@@ -398,7 +405,8 @@ func (r *reading) interfaces(withPackets bool) ([]*Interface, error) {
 	add(ifOutErrors, func(f *Interface, n uint64) { f.OutErrors = &n })
 	add(ifInDiscards, func(f *Interface, n uint64) { f.InDiscards = &n })
 	add(ifOutDiscards, func(f *Interface, n uint64) { f.OutDiscards = &n })
-	if withPackets {
+	if forReview {
+		columns = append(columns, endsOf(byIndex)...)
 		for _, p := range packetCounters {
 			add(p.oid, func(f *Interface, n uint64) { *p.to(f) = &n })
 		}

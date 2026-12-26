@@ -31,11 +31,18 @@ var (
 		Example: "The entry of the switch in the config of the relay has `\"auth\": \"sha1\"`.",
 		Repair:  "The [switch guide](switch-setup.md#a-switch-that-has-only-sha-1) shows the entry in the config.",
 		Leave:   "When the switch has nothing better. It is still much safer than SNMPv2c, which protects nothing."}
+	checkSlow = &checks.Check{ID: "SW-005", Title: "A port runs slower than both ends can", Severity: checks.Low,
+		Reason:  "The two ends find the best speed that both can do. When they end up with less, it is often a cable with a broken or a missing pair of wires: 100 Mbit/s needs two pairs, 1000 needs all four. The connection works, only slowly, so nobody looks.",
+		Fix:     "Unplug the cable, plug it in again and look at the speed. If it stays, change the cable, then try another port of the switch. Look also whether somebody limited the speed at one of the ends.",
+		Example: "A PC and port 1/1/12 can both do 1000 Mbit/s and run with 100. One wire in the plug was loose.",
+		Repair:  "At the cable, the socket in the wall and the two ports.",
+		Leave:   "When somebody limited the speed on purpose, or the cable in the wall has only two pairs and 100 Mbit/s is enough there."}
 )
 
 // Checks are all checks of the switch review.
-var Checks = checks.System{Name: "Network switch", Checks: []*checks.Check{checkErrors, checkHalf, checkReadable, checkOldSignIn}, NotLookedAt: []string{
+var Checks = checks.System{Name: "Network switch", Checks: []*checks.Check{checkErrors, checkHalf, checkReadable, checkOldSignIn, checkSlow}, NotLookedAt: []string{
 	"Ports with fewer than 100 broken packets, or fewer than 1 in 1,000.",
+	"Whether a port could be faster when somebody set its speed, when the other end doesn't say what it can do, or when the switch doesn't tell it. The report names only ports of the last kind that run with less than 1000 Mbit/s, and ports whose speed the switch doesn't tell. When it tells nothing at all about the ends of its cables, one note says so.",
 	"Counters that are missing on a port that is down. The report names only those of the other ports.",
 	"Whether a counter still grows. The review reads each one once.",
 	"The settings of the switch: users, passwords, communities, time server, and what is protected against loops or strange devices. The standard tables don't have them.",
