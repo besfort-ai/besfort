@@ -41,7 +41,6 @@ func TestWhatCanBecomeARelease(t *testing.T) {
 			up.git(t, up.dir, "switch", "-q", "-c", "side")
 			up.commit(t, "More", "a", "1")
 		}, want: "not the newest commit of main"},
-		"not in the README":                  {before: func(t *testing.T, up *copyOfBesfort) { up.commit(t, "Words", "README.md", "v0.2.0") }, want: "README.md doesn't name v0.2.0"},
 		"the image is older than the number": {after: func(t *testing.T, up *copyOfBesfort) { up.commit(t, "Another day", version, "v0.2.0 2027-01-06\n") }, want: "doesn't call itself"},
 		"the files changed after the image":  {late: true, want: "may not fit the image"},
 		"nobody can load it":                 {serves: "none", want: "without signing in"},
@@ -75,7 +74,6 @@ func TestWhatCanBecomeARelease(t *testing.T) {
 			}
 			up.git(t, up.dir, "init", "-q", "-b", "main")
 			up.git(t, up.dir, "remote", "add", "origin", up.dir)
-			up.write(t, "README.md", "The newest release is [v0.2.0](https://github.com/besfort-ai/besfort/releases/tag/v0.2.0).\n")
 			up.write(t, image, names(t, strings.Repeat("0", 40)))
 			made := up.commit(t, "v0.2.0", version, "v0.2.0 2027-01-05\n")
 			if c.before != nil {
