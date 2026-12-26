@@ -75,6 +75,8 @@ docker compose up --build
 
 Open http://localhost:8080 and choose "Dev sign-in". This is for your own computer only.
 
+**No device at hand?** [Try it without a device](docs/try.md) has every step with a simulated firewall, up to the first review.
+
 Ready for your team? [Set it up on a server](docs/setup.md).
 
 ## Build
