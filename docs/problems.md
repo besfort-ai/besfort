@@ -19,9 +19,11 @@ only prepare the database. With the backup every night, `backup` is up too.
 | The browser finds no such address | The DNS record is missing or new | Run `./setup.sh`. It compares the record with this server |
 | The browser waits, then gives up | The server is off, or something in front of it blocks ports 80 and 443 | If you can't sign in to the server either, start it at your provider. Otherwise open both ports in the firewall of your provider and on the server |
 | A warning about the certificate, or an error about a secure connection | There is no certificate yet | Look for `could not get certificate` in `docker compose logs web`. The reason stands behind it |
+| `502` right after a start or an update | The web server is there before the app, which waits for the database first | Wait a minute and open the page again. After that, the next line helps |
 | `502`, or an empty page | The app is not running. [Behind your own web server](setup.md#behind-your-own-web-server), the page can also say that `X-Real-IP` is missing | Look at `docker compose ps -a` and at the log of `app`, `roles` and `migrate` |
 | Not available right now, on every page, and `database not reachable` at `/readyz` | The database stopped while the app ran | `docker compose logs db` says why, for example [a full disk](#the-disk-is-full). Then `docker compose restart db` |
 | Besfort is starting, for more than a minute, and `starting` at `/readyz` | The app cannot reach the database, or the sign-in service of Microsoft or Google | `docker compose logs app` has a line `not ready yet` with the reason |
+| Besfort is away for some seconds, and that comes back | The memory can be full | [Look whether it was](#the-memory-is-full) |
 
 Is Besfort [behind your own web server](setup.md#behind-your-own-web-server)? Then that one has the certificate,
 so look there. Caddy and Traefik write into their log why they can't get one. With nginx, look at the program that renews
@@ -190,8 +192,35 @@ docker compose restart db
 docker compose up -d
 ```
 
-An update and a restore build the app again and need about 3 GB of free space for it, or 1 GB [without building](setup-other.md#load-besfort-instead-of-building-it). Old backups in `besfort/deploy` need space too. Move them to another computer.
-Never delete the volume `besfort-server_database`: it holds everything.
+An update and a restore build the app again and need about 3 GB of free space for it, or 1 GB
+[without building](setup-other.md#load-besfort-instead-of-building-it). Old backups in `besfort/deploy` need space too.
+Move them to another computer. Never delete the volume `besfort-server_database`: it holds everything.
+
+## The memory is full
+
+Then Linux ends a program, and Docker starts that part again by itself. Besfort is away for some seconds, or a build
+stops with `signal: killed`. This shows what was ended since the server started:
+
+```sh
+sudo dmesg -T | grep -i "out of memory"
+```
+
+Nothing? Then it was most likely something else. The name in brackets at `Killed process` says which program it was:
+
+- **`Memory cgroup out of memory`, and the name is `besfort-server`:** the app reached its own limit of 1 GB. It
+  [normally needs far less](setup-other.md#how-much-a-small-server-carries), so please
+  [open an issue](https://github.com/besfort-ai/besfort/issues).
+- **Only `Out of memory`:** the whole server had too little. `free -h` shows how much there is. The guide asks
+  for 2 GB, and other programs on this server need their own. If it happened during a build, let the server
+  [load the app instead](setup-other.md#load-besfort-instead-of-building-it).
+
+This shows for each part whether it was ended for that, and how often Docker started it again:
+
+```sh
+docker inspect -f '{{.Name}} OOMKilled={{.State.OOMKilled}} restarts={{.RestartCount}}' $(docker compose ps -aq)
+```
+
+`OOMKilled=true` stays only while the part is off. As soon as it runs again, it says `false`, so trust the first command.
 
 ## After an update
 
@@ -200,8 +229,17 @@ Never delete the volume `besfort-server_database`: it holds everything.
 | `./update.sh` stops | It says why. Correct that and run it again: it goes on from there. If the new version did not start, it also says how to go back, and `./healthy.sh` says what runs now |
 | `docker compose up` ends with an error about `BESFORT_DB_APP_PASSWORD` | Run `./setup.sh`. It adds what the new version needs. Then start again |
 | `a newer version of Besfort has already changed this database` in the log of `migrate` | You started an older version. Go back to the newer one, or [restore the backup](setup.md#restore) from before the update |
-| `git pull` ends with "Please move or remove them before you merge" or "Please commit your changes or stash them before you merge", after an update that ran out of space | [Make space](#the-disk-is-full). Git lists the files that are in the way: if one of them is your own, or you changed it, keep a copy first. Then run `git fetch && git reset --hard origin/main`, which writes over them, and go on with `./setup.sh` as in the [guide](setup.md#update). `.env` and your backups stay |
+| `git pull` ends with "Please move or remove them before you merge" or "Please commit your changes or stash them before you merge", after an update that ran out of space | [Make space](#the-disk-is-full), then do the steps below |
 | An AI client finds no tools for a moment | The relay is on its way to the new version. Reconnect Besfort in the AI client after a minute |
+
+**When `git pull` stops at files that are in the way,** Git lists them. If one of them is your own, or you changed it, keep
+a copy first. Then this writes over them. `.env` and your backups stay:
+
+```sh
+git fetch && git reset --hard origin/main
+```
+
+Go on with `./setup.sh` as in the [guide](setup.md#update).
 
 ## Nothing of this fits
 
