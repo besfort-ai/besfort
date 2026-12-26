@@ -4,12 +4,14 @@ import (
 	"context"
 	"crypto/md5"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,9 +22,24 @@ import (
 	"github.com/besfort-ai/besfort/internal/store"
 )
 
+// withoutList reads the accepted findings, but not the list of a device while off is set.
+type withoutList struct {
+	Findings
+	off atomic.Bool
+}
+
+func (w *withoutList) List(ctx context.Context, tenantID, device string) ([]findings.Listed, error) {
+	if w.off.Load() {
+		return nil, errors.New("away")
+	}
+	return w.Findings.List(ctx, tenantID, device)
+}
+
 func TestAcceptAFinding(t *testing.T) {
 	p := newPortal(t)
 	p.startRelays(t)
+	stored := &withoutList{Findings: p.srv.findings}
+	p.srv.WithFindings(stored)
 	bob := p.viewer(t)
 	id, key, err := link.Enroll(t.Context(), p.url, link.Network{}, p.code(t, p.alice), "office")
 	if err != nil {
@@ -191,6 +208,12 @@ func TestAcceptAFinding(t *testing.T) {
 			t.Errorf("a shared rule: %s\n\n%s", open, done)
 		}
 	}
+	// When only a part of them can be read, none is shown as accepted, as the note says.
+	stored.off.Store(true)
+	if open, done = review(bob, rule(1, "x"), rule(2, "y"), old); done != "" || !strings.Contains(open, "Rule 1 lets") || !strings.Contains(open, "So all of them are shown as open") {
+		t.Errorf("with a part of the accepted findings: %s\n\n%s", open, done)
+	}
+	stored.off.Store(false)
 	p.past(t, p.alice, `UPDATE accepted_findings SET until = (now() AT TIME ZONE 'UTC')::date - 1`)
 	if open, done = review(bob, rule(1, "x"), rule(2, "y"), old); done != "" || !strings.Contains(open, "that day has passed") {
 		t.Errorf("after the last day: %s %s", open, done)
