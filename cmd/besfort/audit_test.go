@@ -190,7 +190,7 @@ func TestStopWhileTheRecordIsRead(t *testing.T) {
 		run  func(context.Context) error
 		want error
 	}{
-		"mcp":    {func(ctx context.Context) error { return serveMCP(ctx, cfg, quiet) }, nil},
+		"mcp":    {func(ctx context.Context) error { return serveMCP(ctx, cfg, "", quiet) }, nil},
 		"run":    {func(ctx context.Context) error { return keepConnected(ctx, s.cfg, io.Discard) }, nil},
 		"review": {func(ctx context.Context) error { return cmdReview(ctx, s.cfg, nil, io.Discard, io.Discard) }, errStopped},
 	} {

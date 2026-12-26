@@ -6,7 +6,7 @@ reaches it through a socket and can only ask questions.
 
 You need systemd 251 or newer, `sudo`, the file from [step 1 of the start page](start.md#1-download), and a key from
 [step 3 there](start.md#3-create-a-key-on-the-fortigate).
-There is a page [for the Mac](mac-ai-client.md) too, but nothing like it for Windows. [What is true there](start.md#7-ask-your-assistant)
+There are pages [for the Mac](mac-ai-client.md) and [for Windows](windows-ai-client.md) too.
 
 This page shows a FortiGate with the key `fortigate-fw1`.
 

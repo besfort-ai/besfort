@@ -108,7 +108,7 @@ claude mcp add --scope user besfort -- /usr/local/bin/besfort mcp
 
 `claude mcp list` should say "Connected". `--scope user` makes the relay known in all your folders, not only in this one.
 
-**On a Mac,** [a relay with a user of its own](mac-ai-client.md) keeps the key away from the client.
+**On a Mac,** [a relay with a user of its own](mac-ai-client.md) keeps the key away from the client. [So it does on Windows](windows-ai-client.md).
 
 **On Linux, use [a relay with a user of its own](linux-ai-client.md) instead.** With the command above, the relay only starts
 when the token is in `FGT_KEY` and you start `claude` in the terminal where you entered it. Claude Code and every command it

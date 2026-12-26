@@ -439,38 +439,49 @@ func smallServer(t *testing.T) (address string, answers answersOf) {
 // asSomebodyElse makes a new normal user of this computer and runs f as that person.
 func asSomebodyElse(t *testing.T, f func()) {
 	t.Helper()
+	asPerson(t, newPerson(t, otherPerson), f)
+}
+
+// newPerson makes a normal user of this computer, for as long as the test runs, and signs in as that one.
+func newPerson(t *testing.T, name string) windows.Token {
+	t.Helper()
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
 		t.Fatal(err)
 	}
 	password := "aA1!" + hex.EncodeToString(b)[:10] // net asks a question above 14 signs
-	if out, err := exec.CommandContext(t.Context(), "net", "user", otherPerson, password, "/add").CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(t.Context(), "net", "user", name, password, "/add").CombinedOutput(); err != nil {
 		t.Fatalf("a new user: %v\n%s", err, bytes.ReplaceAll(out, []byte(password), []byte("...")))
 	}
-	defer func() {
-		if out, err := exec.Command("net", "user", otherPerson, "/delete").CombinedOutput(); err != nil {
+	t.Cleanup(func() {
+		if out, err := exec.Command("net", "user", name, "/delete").CombinedOutput(); err != nil {
 			t.Errorf("the user stays: %v\n%s", err, out)
 		}
-	}()
+	})
 
 	var words [3]*uint16
-	for i, s := range []string{otherPerson, ".", password} {
+	for i, s := range []string{name, ".", password} {
 		var err error
 		if words[i], err = windows.UTF16PtrFromString(s); err != nil {
 			t.Fatal(err)
 		}
 	}
 	const network, standard = 3, 0 // the kind of sign-in that every user may do
-	system := windows.NewLazySystemDLL("advapi32.dll")
 	var person windows.Token
-	if ok, _, err := system.NewProc("LogonUserW").Call(uintptr(unsafe.Pointer(words[0])), uintptr(unsafe.Pointer(words[1])), uintptr(unsafe.Pointer(words[2])),
+	if ok, _, err := windows.NewLazySystemDLL("advapi32.dll").NewProc("LogonUserW").Call(uintptr(unsafe.Pointer(words[0])), uintptr(unsafe.Pointer(words[1])), uintptr(unsafe.Pointer(words[2])),
 		network, standard, uintptr(unsafe.Pointer(&person))); ok == 0 {
 		t.Fatalf("sign in as the new user: %v", err)
 	}
-	defer person.Close()
+	t.Cleanup(func() { _ = person.Close() })
+	return person
+}
+
+// asPerson runs f on this thread with the rights of person.
+func asPerson(t *testing.T, person windows.Token, f func()) {
+	t.Helper()
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	if ok, _, err := system.NewProc("ImpersonateLoggedOnUser").Call(uintptr(person)); ok == 0 {
+	if ok, _, err := windows.NewLazySystemDLL("advapi32.dll").NewProc("ImpersonateLoggedOnUser").Call(uintptr(person)); ok == 0 {
 		t.Fatal(err)
 	}
 	defer func() {

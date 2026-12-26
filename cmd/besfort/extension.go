@@ -43,9 +43,9 @@ func cmdExtension(ctx context.Context, cfgPath string, stderr io.Writer) error {
 	logger := slog.New(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	conn, err := extensionConnector(device, key)
 	if err != nil {
-		return serveMCP(ctx, cfg, logger, &unfinished{device: device, missing: err})
+		return serveMCP(ctx, cfg, "", logger, &unfinished{device: device, missing: err})
 	}
-	return serveMCP(ctx, cfg, logger, conn)
+	return serveMCP(ctx, cfg, "", logger, conn)
 }
 
 // fromExtension takes the settings out of the environment, so that no other program gets the key.

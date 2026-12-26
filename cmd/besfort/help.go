@@ -73,13 +73,16 @@ is another one.
 Example:
   besfort compare monday.conf friday.conf
 `,
-	"mcp": `besfort mcp [--socket PATH]
+	"mcp": `besfort mcp [--socket PATH] or besfort mcp [--listen PATH] [--log]
 
 The connection for an AI client on this computer. You don't start it yourself: you write it into the settings
 of the AI client, which then starts it. In a terminal it only waits for a client.
 
-  --socket PATH  on Linux and macOS: hand everything to a relay that runs under a user of its own, through this socket.
+  --socket PATH  hand everything to a relay that runs under a user of its own, through this socket.
                  So the AI client can't read the keys, and this command needs neither config nor key
+  --listen PATH  the other side of it, for Windows: run all the time, and answer up to eight AI clients that come through
+                 this socket. Whoever can open its folder can ask there, so the folder must be closed for others
+  --log          with --listen: write the messages to mcp.log next to the default config
 
 Examples, for Claude Code on macOS, and on Linux with the relay as a service:
   claude mcp add --scope user besfort -- /usr/local/bin/besfort mcp

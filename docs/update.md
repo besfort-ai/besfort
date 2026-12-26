@@ -104,7 +104,9 @@ time from just now.
 Does a line end with an error? Then another program may still use one of the files, such as an AI client that
 runs since the last update, or a virus scanner. Close the client or wait a moment, and run all of these lines again. That
 does no harm: what is done already stays as it is, and its line only says that there is no `besfort-new.exe` any more.
-An AI client that uses the relay on this computer gets the new version when you start the client again.
+An AI client that uses the relay on this computer gets the new version when you start the client again. Does it ask
+[through the socket](windows-ai-client.md)? Then run the line that begins with `Stop-ScheduledTask` for
+`"Besfort relay for AI clients"` too, before the line with `for`, and at the end the one with `Start-ScheduledTask`.
 
 ## 4. Without a server
 
@@ -117,7 +119,8 @@ Your AI client starts the relay itself. So close the client, copy the new progra
 | Windows, as Administrator | `Copy-Item "C:\Program Files\Besfort\besfort.exe" "C:\Program Files\Besfort\besfort-old.exe"` |
 
 **On a Mac, with the relay under [a user of its own](mac-ai-client.md#update)?** Then the program is in `/Library/Besfort`, and that page
-has the update and the way back. The commands here would change another program.
+has the update and the way back. The commands here would change another program. For Windows with
+[a relay for AI clients](windows-ai-client.md#update) that runs all the time, take that page too.
 
 A relay on macOS that is connected to a server works the same way: end `besfort run`, swap, and start it again.
 
@@ -176,7 +179,9 @@ systemctl start besfort
 After some seconds, `besfort status` says `Connected since` again.
 
 On Windows, in PowerShell as Administrator. `besfort check` says where the audit file is. If yours has another place, change
-the line for it first:
+the line for it first. Does an AI client on this computer ask [through the socket](windows-ai-client.md)? Then run the line with
+`Stop-ScheduledTask` for `"Besfort relay for AI clients"` too, before the one with `for`, and at the end the one with
+`Start-ScheduledTask`. Otherwise that relay goes on with the newer version and the old file.
 
 ```powershell
 cd "C:\Program Files\Besfort"

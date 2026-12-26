@@ -351,6 +351,23 @@ func readState(cfg *config.Config, c connection) (s state, err error) {
 // Windows nobody else can change. Tests replace it.
 var logPath = func() string { return filepath.Join(filepath.Dir(config.DefaultPath()), "relay.log") }
 
+// withLog hands do a log file for its messages. Why it ended stands there too.
+func withLog(path string, stderr io.Writer, do func(messages io.Writer) error) error {
+	f, err := openLog(path)
+	if err != nil {
+		return fmt.Errorf("the relay's log: %w", err)
+	}
+	defer f.Close()
+	messages := newPlainWriter(f)
+	log.SetOutput(quietLog{messages})
+	defer log.SetOutput(quietLog{stderr})
+	err = do(messages)
+	if err != nil {
+		slog.New(slog.NewJSONHandler(messages, nil)).Error("the relay ended", "error", err.Error())
+	}
+	return err
+}
+
 // maxLog is the size at which the next start begins a new log file.
 const maxLog = 10 << 20
 
@@ -368,19 +385,7 @@ func cmdRun(ctx context.Context, cfgPath string, args []string, stderr io.Writer
 	if !*toFile {
 		return keepConnected(ctx, cfgPath, stderr)
 	}
-	f, err := openLog(logPath())
-	if err != nil {
-		return fmt.Errorf("the relay's log: %w", err)
-	}
-	defer f.Close()
-	messages := newPlainWriter(f)
-	log.SetOutput(quietLog{messages})
-	defer log.SetOutput(quietLog{stderr})
-	err = keepConnected(ctx, cfgPath, messages)
-	if err != nil {
-		slog.New(slog.NewJSONHandler(messages, nil)).Error("the relay ended", "error", err.Error())
-	}
-	return err
+	return withLog(logPath(), stderr, func(messages io.Writer) error { return keepConnected(ctx, cfgPath, messages) })
 }
 
 // openLog opens the log file. A long one is kept once, under another name. When that isn't possible,

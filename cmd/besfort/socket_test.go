@@ -251,7 +251,7 @@ func TestMacServiceIsClosed(t *testing.T) {
 
 // The messages name what is there on this system, with the names that its files and its guide have.
 func TestWhereToLook(t *testing.T) {
-	for system, files := range map[string][]string{"linux": {"../../docs/linux-ai-client.md"}, "darwin": {"../../docs/mac-ai-client.md", "../../service/ai.besfort.mcp.plist"}} {
+	for system, files := range map[string][]string{"linux": {"../../docs/linux-ai-client.md"}, "windows": {"../../docs/windows-ai-client.md"}, "darwin": {"../../docs/mac-ai-client.md", "../../service/ai.besfort.mcp.plist"}} {
 		var all string
 		for _, name := range files {
 			b, err := os.ReadFile(name)

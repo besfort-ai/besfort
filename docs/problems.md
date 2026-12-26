@@ -94,7 +94,8 @@ Each client starts a relay of its own, and some start one for every window. They
 - **A wrong key:** each relay tries it. A FortiGate blocks the computer after a few of these, and a domain can lock
   the account. So quit the clients first, then correct the key and run `besfort check`.
 
-This is also true on Linux when the relays run [under a user of their own](linux-ai-client.md).
+This is also true on Linux when the relays run [under a user of their own](linux-ai-client.md). On Windows,
+[one relay](windows-ai-client.md) answers all clients there, so only that one has to start again.
 
 ## The answers look odd
 

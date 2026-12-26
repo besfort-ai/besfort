@@ -17,28 +17,50 @@ import (
 	"time"
 )
 
-// wsaRefused is what Windows says for "connection refused". syscall.ECONNREFUSED is another number there.
-const wsaRefused = syscall.Errno(10061)
+// Windows has numbers of its own for a socket: "connection refused", and "the rights don't allow it". The ones that Go
+// knows by name are others there.
+const (
+	wsaRefused = syscall.Errno(10061)
+	wsaClosed  = syscall.Errno(10013)
+)
 
 var errUsage = errors.New("wrong arguments")
 
-// mcpArgs reads what stands behind mcp. Without --socket the path is empty.
-func mcpArgs(args []string, stderr io.Writer) (socket string, err error) {
+// mcpWay is how the relay talks to AI clients. Without a path it is one client, over this program's input and output.
+type mcpWay struct {
+	socket string // hand everything to the relay that listens there
+	listen string // be the relay that listens there
+	log    bool   // that one writes its messages into a file
+}
+
+// mcpArgs reads what stands behind mcp.
+func mcpArgs(args []string, stderr io.Writer) (way mcpWay, err error) {
 	flags := flag.NewFlagSet("mcp", flag.ContinueOnError)
 	flags.SetOutput(io.Discard) // one message for every mistake
-	flags.StringVar(&socket, "socket", "", "")
-	if err := flags.Parse(args); err != nil || flags.NArg() > 0 || len(args) > 0 && socket == "" {
-		fmt.Fprintln(stderr, "error: besfort mcp takes nothing but --socket PATH behind it, so nothing was done. --config belongs before the command: besfort --config FILE mcp")
-		return "", errUsage
+	flags.StringVar(&way.socket, "socket", "", "")
+	flags.StringVar(&way.listen, "listen", "", "")
+	flags.BoolVar(&way.log, "log", false, "")
+	if err := flags.Parse(args); err != nil || flags.NArg() > 0 || len(args) > 0 && (way.socket == "") == (way.listen == "") || way.log && way.listen == "" {
+		fmt.Fprintln(stderr, "error: besfort mcp takes nothing but --socket PATH, or --listen PATH with or without --log, behind it, so nothing was done. --config belongs before the command: besfort --config FILE mcp")
+		return mcpWay{}, errUsage
 	}
-	return socket, nil
+	return way, nil
+}
+
+// nobodyListens says whether the socket is there, but no relay behind it.
+func nobodyListens(err error) bool {
+	return errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, wsaRefused)
 }
 
 // lookAt says where a person finds out why no answer comes: whether the relay is on, who may ask it, and why it stopped.
 type lookAt struct{ on, who, why string }
 
 func whereToLook(system string) lookAt {
-	if system == "darwin" {
+	switch system {
+	case "windows":
+		return lookAt{"Does it run? Get-ScheduledTask \"Besfort relay for AI clients\"", "The rights of the folder of this socket say who may",
+			`Why: C:\ProgramData\Besfort\relay\mcp.log`}
+	case "darwin":
 		return lookAt{"Is its socket on? sudo launchctl print system/ai.besfort.mcp", "SockPathOwner in /Library/LaunchDaemons/ai.besfort.mcp.plist says who may",
 			"Why: sudo tail -n 5 /Library/Besfort/record/relay.log"}
 	}
@@ -52,10 +74,10 @@ func cmdSocket(ctx context.Context, path string, stdin io.Reader, stdout io.Writ
 	look := whereToLook(runtime.GOOS)
 	c, err := (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, "unix", path)
 	switch {
-	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ECONNREFUSED), errors.Is(err, wsaRefused),
+	case errors.Is(err, fs.ErrNotExist), nobodyListens(err),
 		errors.Is(err, syscall.ENOTSOCK): // macOS says the last one for a file that is no socket
 		return fmt.Errorf("no relay listens at %s. %s", path, look.on)
-	case errors.Is(err, fs.ErrPermission):
+	case errors.Is(err, fs.ErrPermission), errors.Is(err, wsaClosed):
 		return fmt.Errorf("this user may not ask the relay at %s. %s", path, look.who)
 	case err != nil:
 		return err

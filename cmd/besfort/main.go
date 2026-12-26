@@ -160,13 +160,16 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "compare":
 		err = cmdCompare(ctx, rest[1:], stdout, stderr)
 	case "mcp":
-		var socket string
-		if socket, err = mcpArgs(rest[1:], stderr); errors.Is(err, errUsage) {
+		way, wrong := mcpArgs(rest[1:], stderr)
+		switch {
+		case wrong != nil:
 			return 2
-		} else if socket != "" {
-			err = cmdSocket(ctx, socket, stdin, messages)
-		} else {
-			err = cmdMCP(ctx, *cfgPath, stderr)
+		case way.socket != "":
+			err = cmdSocket(ctx, way.socket, stdin, messages)
+		case way.log:
+			err = withLog(filepath.Join(filepath.Dir(logPath()), "mcp.log"), stderr, func(w io.Writer) error { return cmdMCP(ctx, *cfgPath, way.listen, w) })
+		default:
+			err = cmdMCP(ctx, *cfgPath, way.listen, stderr)
 		}
 	case "extension":
 		err = cmdExtension(ctx, *cfgPath, stderr)
@@ -1225,7 +1228,7 @@ func failReview(log *audit.Log, ev audit.Event, start time.Time, err error) erro
 	return errors.New(msg)
 }
 
-func cmdMCP(ctx context.Context, cfgPath string, stderr io.Writer) error {
+func cmdMCP(ctx context.Context, cfgPath, listen string, stderr io.Writer) error {
 	logger := slog.New(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	cfg, conn, err := loadDevices(ctx, cfgPath)
 	if err != nil {
@@ -1234,10 +1237,10 @@ func cmdMCP(ctx context.Context, cfgPath string, stderr io.Writer) error {
 	if err := conn.serve(cfg, logger); err != nil {
 		return err
 	}
-	return serveMCP(ctx, cfg, logger, conn.all()...)
+	return serveMCP(ctx, cfg, listen, logger, conn.all()...)
 }
 
-func serveMCP(ctx context.Context, cfg *config.Config, logger *slog.Logger, connectors ...sdk.Connector) error {
+func serveMCP(ctx context.Context, cfg *config.Config, listen string, logger *slog.Logger, connectors ...sdk.Connector) error {
 	log, err := audit.OpenContext(ctx, cfg.AuditFile)
 	if errors.Is(err, context.Canceled) {
 		return nil // stopped while it read a long file
@@ -1257,6 +1260,10 @@ func serveMCP(ctx context.Context, cfg *config.Config, logger *slog.Logger, conn
 		return err
 	}
 	defer tools.Flush() // before the audit log is closed
+	if listen != "" {
+		logger.Info("besfort serving MCP on a socket", "version", version, "devices", cfg.Devices(), "audit_file", cfg.AuditFile)
+		return serveSocket(ctx, listen, tools, logger)
+	}
 	logger.Info("besfort serving MCP on stdio", "version", version, "devices", cfg.Devices(), "audit_file", cfg.AuditFile)
 	err = tools.Server().Run(ctx, &mcp.StdioTransport{})
 	if errors.Is(err, context.Canceled) || errors.Is(err, io.EOF) {

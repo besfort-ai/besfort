@@ -270,6 +270,9 @@ Remove the relay on the server too, and delete the account or key that you made 
 
 ## 5. Remove it from Windows
 
+Does an AI client on this computer ask the relay [through a socket](windows-ai-client.md)? Then do [Remove it](windows-ai-client.md#remove-it) on that page first,
+up to the folder of the socket. Otherwise that relay goes on, and its files can't be deleted.
+
 Do this in PowerShell opened with "Run as administrator". First stop the relay for good:
 
 ```powershell
