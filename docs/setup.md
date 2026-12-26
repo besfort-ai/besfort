@@ -154,8 +154,10 @@ terminal there: as root on Linux, as Administrator on Windows, as yourself on ma
   account for the relay, and store it: the steps for a
   [FortiGate](https://github.com/besfort-ai/relay/blob/main/docs/fortigate-setup.md), an
   [OPNsense](https://github.com/besfort-ai/relay/blob/main/docs/opnsense-setup.md), a
-  [switch](https://github.com/besfort-ai/relay/blob/main/docs/switch-setup.md) or a
-  [domain](https://github.com/besfort-ai/relay/blob/main/docs/active-directory-setup.md).
+  [switch](https://github.com/besfort-ai/relay/blob/main/docs/switch-setup.md), a
+  [domain](https://github.com/besfort-ai/relay/blob/main/docs/active-directory-setup.md) or a
+  [Veeam backup server](https://github.com/besfort-ai/relay/blob/main/docs/veeam-setup.md). The last one needs a relay that is
+  newer than v0.3.1, and was tested with a simulated server only.
 - **Connect it:** in Besfort, open the page "Relay" and click "Connect a relay". You get one line with a code. Run that line
   where the relay is. The code works once and for 10 minutes.
 - **Let it start by itself:**
