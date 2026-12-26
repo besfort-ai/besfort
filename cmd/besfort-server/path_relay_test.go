@@ -187,7 +187,7 @@ func ask(t *testing.T, client *mcp.ClientSession, tool string) (answer string, f
 	if err != nil {
 		t.Fatal(err)
 	}
-	return res.Content[0].(*mcp.TextContent).Text, res.IsError
+	return res.Content[len(res.Content)-1].(*mcp.TextContent).Text, res.IsError // first it says which device that was
 }
 
 // A question of an AI client reaches the firewall through the server and the relay, and the right
