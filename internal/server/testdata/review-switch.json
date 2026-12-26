@@ -21,7 +21,7 @@
    "title": "Broken packets arrived on port 1/1/1",
    "detail": "Of the packets that arrived on this port, 1.0 percent were broken: 6100 of 606100. The switch counts since it started or somebody reset the counter.",
    "objects": {
-    "port 1/1/1, in": "dc93d405938689e9003966be454a30d1"
+    "port 1/1/1 (in)": "dc93d405938689e9003966be454a30d1"
    }
   },
   {
@@ -31,7 +31,7 @@
    "title": "Port 1/1/1 could not send all packets",
    "detail": "Of the packets that were to leave this port, 6.0 percent could not be sent because of errors: 90000 of 1500000. The switch counts since it started or somebody reset the counter.",
    "objects": {
-    "port 1/1/1, out": "e4fbd8907b0e65c892d226626acb4bcc"
+    "port 1/1/1 (out)": "e4fbd8907b0e65c892d226626acb4bcc"
    }
   },
   {

@@ -66,14 +66,14 @@ func TestAcceptAFindingOfEachKind(t *testing.T) {
 			t.Fatal(page)
 		}
 	}
-	const button, without = "Accept this finding", "This one can't be accepted"
+	const button, without = "Accept this finding", "This one can't be accepted. The relay did not say what it is about, so Besfort would not notice a later change."
+	const maybe = "Findings of this check were accepted before. Besfort can't tell whether this is one of them."
 	form := regexp.MustCompile(`(?s)<form[^>]*action="` + acceptPath + `".*?</form>`)
 	field := regexp.MustCompile(`<input type="hidden" name="([a-z]+)" value="([^"]*)"`)
 	same := func(s string) string { return s }
 	// An older relay sends the same findings, and not what they are about.
-	older := func(s string) string {
-		return regexp.MustCompile(`(?s),\s*"objects": \{.*?\}`).ReplaceAllString(s, "")
-	}
+	objects := regexp.MustCompile(`(?s),\s*"objects": \{.*?\}`)
+	older := func(s string) string { return objects.ReplaceAllString(s, "") }
 	for _, k := range kinds {
 		t.Run(k.kind, func(t *testing.T) {
 			// open is the part with the open findings, done the part with the accepted ones.
@@ -95,7 +95,10 @@ func TestAcceptAFindingOfEachKind(t *testing.T) {
 				t.Errorf("the page of the device has no way to the accepted findings: %s", page)
 			}
 			var report struct {
-				Findings []struct{ ID, Title string }
+				Findings []struct {
+					ID, Title string
+					Objects   map[string]string
+				}
 			}
 			if err := json.Unmarshal([]byte(answers[k.device]), &report); err != nil {
 				t.Fatal(err)
@@ -108,6 +111,9 @@ func TestAcceptAFindingOfEachKind(t *testing.T) {
 				t.Errorf("a viewer gets the form: %s", open)
 			}
 			open, _ := review(true, same)
+			if strings.Contains(open, maybe) {
+				t.Errorf("nobody accepted anything yet: %s", open)
+			}
 			forms := form.FindAllString(open, -1)
 			if len(forms) != k.can || strings.Count(open, button) != k.can {
 				t.Fatalf("%d forms, not %d: %s", len(forms), k.can, open)
@@ -133,8 +139,27 @@ func TestAcceptAFindingOfEachKind(t *testing.T) {
 
 			// It holds for this finding only, also when another one is about the same port.
 			open, done := review(true, same)
-			if strings.Count(open, button) != k.can-1 || strings.Contains(open, title) || !strings.Contains(done, title) || !strings.Contains(done, "Known and fine") {
+			if strings.Count(open, button) != k.can-1 || strings.Contains(open, title) || !strings.Contains(done, title) || !strings.Contains(done, "Known and fine") || strings.Contains(open+done, maybe) {
 				t.Errorf("open: %s\n\naccepted: %s", open, done)
+			}
+			// The relay no longer says what this one is about, but it does for others.
+			silent := func(s string) string {
+				at := objects.FindStringIndex(s)
+				return s[:at[0]] + s[at[1]:]
+			}
+			unclear := 0 // of this check only
+			for i, f := range report.Findings {
+				if f.ID == report.Findings[0].ID && (i == 0 || len(f.Objects) == 0) {
+					unclear++
+				}
+			}
+			for _, admin := range []bool{true, false} {
+				open, done = review(admin, silent)
+				_, found, _ := strings.Cut(open, title)
+				found, _, _ = strings.Cut(found, "<h4")
+				if done != "" || !strings.Contains(found, maybe) || strings.Contains(found, without) != admin || strings.Count(open, maybe) != unclear {
+					t.Errorf("admin %v, without what it is about: %s", admin, open)
+				}
 			}
 			if _, page := p.get(t, &bob, "/devices/findings?device="+k.device); !strings.Contains(page, ">"+report.Findings[0].ID+": ") || !strings.Contains(page, "Review this device") {
 				t.Errorf("the list: %s", page)
@@ -144,6 +169,12 @@ func TestAcceptAFindingOfEachKind(t *testing.T) {
 			if done != "" || strings.Count(open, button) != k.can || !strings.Contains(open, "something has changed since") {
 				t.Errorf("after a change: %s\n\n%s", open, done)
 			}
+			// The last day is over.
+			p.past(t, p.alice, `UPDATE accepted_findings SET until = (now() AT TIME ZONE 'UTC')::date - 1`)
+			if open, _ = review(true, silent); strings.Contains(open, maybe) || !strings.Contains(open, title) {
+				t.Errorf("after the last day: %s", open)
+			}
+			p.past(t, p.alice, `UPDATE accepted_findings SET until = NULL`)
 			// An older relay again: the page says why nothing is shown as accepted.
 			if open, done = review(false, older); done != "" || !strings.Contains(open, "did not say what each finding is about") {
 				t.Errorf("an older relay, after something was accepted: %s", open)
