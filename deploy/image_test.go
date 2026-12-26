@@ -81,10 +81,10 @@ func TestWhatIsNewInAReadyMadeImage(t *testing.T) {
 		pull  bool
 		image string
 	}{
-		"as it is":                          {false, anImage},
-		"after git pull":                    {true, anImage},
-		"the name of today":                 {false, "ghcr.io/besfort-ai/besfort-server@sha256:1"},
-		"the name of today, after git pull": {true, "ghcr.io/besfort-ai/besfort-server@sha256:1"},
+		"as it is":                        {false, anImage},
+		"after git pull":                  {true, anImage},
+		"the name before":                 {false, "ghcr.io/besfort-ai/besfort@sha256:1"},
+		"the name before, after git pull": {true, "ghcr.io/besfort-ai/besfort@sha256:1"},
 	} {
 		c := newCopy(t)
 		c.release(t, "Name the first image", file, names(t, c.first))
@@ -150,7 +150,7 @@ func TestTheFirstReadyMadeImageAfterAnOwnBuild(t *testing.T) {
 	}
 }
 
-const anImage = "ghcr.io/besfort-ai/besfort@sha256:1"
+const anImage = "ghcr.io/besfort-ai/besfort-server@sha256:1"
 
 // loadsImage starts the image of a version.
 func loadsImage(version string) map[string]string {
@@ -416,7 +416,7 @@ func TestNamingAnImage(t *testing.T) {
 	bin, says := t.TempDir(), made[:12] // what the image answers
 	run := func(args ...string) (bool, string) {
 		(&server{dir: bin}).write(t, "docker", `#!/bin/sh
-[ "$*" = "run --rm ghcr.io/besfort-ai/besfort@`+print+` version" ] && echo `+says)
+[ "$*" = "run --rm ghcr.io/besfort-ai/besfort-server@`+print+` version" ] && echo `+says)
 		cmd := exec.CommandContext(t.Context(), "bash", append([]string{filepath.Join(up.dir, "scripts/image.sh")}, args...)...)
 		cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"))
 		b, err := cmd.CombinedOutput()
@@ -447,7 +447,7 @@ func TestNamingAnImage(t *testing.T) {
 		t.Fatal(out)
 	}
 	b, _ := os.ReadFile(filepath.Join(up.dir, "deploy/compose.image.yaml"))
-	if s := string(b); !strings.Contains(s, "\n# version: "+made+"\n") || !strings.Contains(s, "image: ghcr.io/besfort-ai/besfort@"+print+"\n") {
+	if s := string(b); !strings.Contains(s, "\n# version: "+made+"\n") || !strings.Contains(s, "image: ghcr.io/besfort-ai/besfort-server@"+print+"\n") {
 		t.Error(s)
 	}
 	up.release(t, "Name it", "b", "1")

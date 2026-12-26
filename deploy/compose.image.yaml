@@ -3,9 +3,9 @@
 # COMPOSE_FILE=compose.yaml:compose.image.yaml
 #
 # Docker takes only the image with exactly this fingerprint. scripts/image.sh writes the next two values together.
-# version: 7831a9f53275798f98ebb6368d4985bece065539
+# version: 8f6d84fe3912f1954832c1205248bde2950c0256
 services:
   app: &ready
     build: !reset null
-    image: ghcr.io/besfort-ai/besfort@sha256:2c696bae6c9a61a274c7016ceb3aa0f521cb924375b5abc3b55b59c75a0d3e7f
+    image: ghcr.io/besfort-ai/besfort-server@sha256:16e0201d2986facc7d3b7dbde47cbab1dd11e41a3021cf670501a22ae8f6c094
   migrate: *ready
