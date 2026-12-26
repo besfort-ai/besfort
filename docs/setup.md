@@ -276,6 +276,7 @@ let in only some of them. [Sign in with Google](google.md#who-gets-in) has the d
 |---|---|---|
 | Read devices with an AI client | yes | yes |
 | Review a firewall | yes | yes |
+| Ask [which rule decides](#which-rule-decides) | yes | yes |
 | [Accept a finding](#accept-a-finding) of a review, take it back | yes | no |
 | [Give a device a name people know](#a-name-people-know) | yes | no |
 | See the devices and the audit trail | yes | yes |
@@ -289,6 +290,23 @@ again until an admin lets them. The last admin cannot be removed or made a viewe
 
 **When somebody leaves,** block them in Microsoft and remove them on the page "Users" too. Blocking them in Microsoft
 alone doesn't stop the AI clients that they connected, for up to 30 days.
+
+### Which rule decides?
+
+Can this computer reach that server, and which rule says so? The page of a FortiGate answers it without an AI client. Click
+"Which rule decides?" there, and write the two IP addresses, the port, and TCP or UDP. This needs relay v0.4.0 or newer. With an
+older one, the page has no such form.
+
+You get the rule that decides and what it does. The page also shows the rules above it that can fit too, and the ones that nearly
+fit, with what is missing. For an address on the internet, name the interface that leads there, because the relay doesn't
+read the routes.
+
+- **It reads the rules, not the traffic.** A route or a security profile can still stop what a rule allows.
+- **"Not known" is neither a yes nor a no.** The page says why, for example because a rule above is only for some users, or
+  because the address belongs to a port forward.
+- Ping is not in it, only TCP and UDP.
+
+Besfort doesn't store the answer. The [audit trail](audit.md#what-a-record-holds) keeps what you asked.
 
 ### What changed since the review before
 

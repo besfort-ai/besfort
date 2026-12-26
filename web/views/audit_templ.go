@@ -43,7 +43,7 @@ func Audit(p Page, u User, v AuditList) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<h1 class=\"font-display text-3xl font-semibold\">Audit trail</h1><p class=\"mt-2 max-w-2xl text-sm text-mute\">The calls of AI clients, the reviews and most changes by people in the last 7 days. Many refused calls in one minute share a record. <span data-zone>Times are in UTC.</span> <a href=\"https://github.com/besfort-ai/besfort/blob/main/docs/audit.md\" class=\"text-ink underline underline-offset-4\">What has a record</a></p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<h1 class=\"font-display text-3xl font-semibold\">Audit trail</h1><p class=\"mt-2 max-w-2xl text-sm text-mute\">The calls of AI clients, the reviews, the questions about rules and most changes by people in the last 7 days. Many refused calls in one minute share a record. <span data-zone>Times are in UTC.</span> <a href=\"https://github.com/besfort-ai/besfort/blob/main/docs/audit.md\" class=\"text-ink underline underline-offset-4\">What has a record</a></p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -90,7 +90,7 @@ func Audit(p Page, u User, v AuditList) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, " reads a device with an <a href=\"/clients\" class=\"text-ink underline underline-offset-4\">AI client</a> through Besfort, or reviews one on the page <a href=\"/devices\" class=\"text-ink underline underline-offset-4\">Devices</a>. So does a change, for example when somebody removes an AI client or pauses all AI access.</p></section>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, " reads a device with an <a href=\"/clients\" class=\"text-ink underline underline-offset-4\">AI client</a> through Besfort, or reviews one or asks which rule decides on the page <a href=\"/devices\" class=\"text-ink underline underline-offset-4\">Devices</a>. So does a change, for example when somebody removes an AI client or pauses all AI access.</p></section>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
