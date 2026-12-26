@@ -47,7 +47,7 @@ func TestEveryReasonHasANextStep(t *testing.T) {
 			}
 		}
 		for _, d := range f.Decls {
-			if fn, ok := d.(*ast.FuncDecl); ok && !map[string]bool{"run": true, "enter": true, "notPaused": true, "writeNumber": true}[fn.Name.Name] {
+			if fn, ok := d.(*ast.FuncDecl); ok && !map[string]bool{"run": true, "access": true, "mayAsk": true, "tryEnter": true, "notPaused": true, "writeNumber": true}[fn.Name.Name] {
 				continue
 			}
 			ast.Inspect(d, func(n ast.Node) bool {

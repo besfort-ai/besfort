@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -617,14 +618,29 @@ func TestLimitsOfAPerson(t *testing.T) {
 			t.Fatal("a slow call does not start")
 		}
 	}
-	if text, failed, err := call(t.Context(), ann, "echo", nil); err != nil || !failed || !strings.Contains(text, "at most 8 at the same time for each person. Try again when one of them is done") {
-		t.Errorf("no limit for calls at the same time: %q %v", text, err)
-	}
+	asked := time.Now()
+	next := make(chan error, 1)
+	go func() {
+		text, failed, err := call(t.Context(), ann, "echo", nil)
+		if failed {
+			err = fmt.Errorf("%q %w", text, cmp.Or(err, errors.New("refused")))
+		}
+		next <- err
+	}()
+	s.waits(t, "ann", 1)
 	if text, failed, err := call(t.Context(), bob, "echo", nil); failed || err != nil {
 		t.Errorf("one person's calls stop another's: %q %v", text, err)
 	}
+	select {
+	case err := <-next:
+		t.Errorf("no limit for calls at the same time: %v", err)
+	default:
+	}
 	stop() // the AI client gives up, so the relay stops too
 	wg.Wait()
+	if err := <-next; err != nil || time.Since(asked) > patience {
+		t.Errorf("a call that waited for its turn, after %s: %v", time.Since(asked), err)
+	}
 	for range CallsAtOnce {
 		select {
 		case err := <-s.stopped:
@@ -852,7 +868,8 @@ func TestTheNamedWaitIsEnough(t *testing.T) {
 					if client == night {
 						access = low
 					}
-					return g.enter(Caller{TenantID: "t", PersonID: "ann", ConnectionID: client}, access, most)
+					leave, _, err := g.enter(t.Context(), Caller{TenantID: "t", PersonID: "ann", ConnectionID: client}, access, most)
+					return leave, err
 				}
 				var running []func()
 				for _, s := range x.steps {
@@ -888,6 +905,200 @@ func TestTheNamedWaitIsEnough(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// waits returns when so many calls of a person wait for their turn.
+func (s *site) waits(t *testing.T, person string, want int) {
+	t.Helper()
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		s.gate.mu.Lock()
+		n := s.gate.use(s.acme + person).waiting
+		s.gate.mu.Unlock()
+		if n == want {
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatalf("%d calls wait, want %d", n, want)
+		}
+	}
+}
+
+func TestACallWaitsForItsTurn(t *testing.T) {
+	type result struct {
+		after  time.Duration
+		waited bool
+		err    error
+	}
+	low := Access{AtOnce: 2}
+	for name, x := range map[string]struct {
+		access  Access
+		run, in int             // calls that run, and calls that come then
+		done    []time.Duration // when one of those that run is over
+		cancel  time.Duration   // when all that come are given up, or 0
+		want    map[string]int
+	}{
+		"all get a turn":         {Access{}, 8, 3, []time.Duration{1, 2, 4}, 0, map[string]int{"in after 1s": 1, "in after 2s": 1, "in after 4s": 1}},
+		"one of three":           {Access{}, 8, 3, []time.Duration{3}, 0, map[string]int{"in after 3s": 1, "refused after 10s": 2}},
+		"more than may wait":     {Access{}, 8, 20, nil, 0, map[string]int{"refused after 0s": 4, "refused after 10s": 16}},
+		"the limit of an admin":  {low, 2, 2, []time.Duration{5}, 0, map[string]int{"in after 5s": 1, "refused after 10s": 1}},
+		"nobody waits for these": {Access{}, 8, 2, []time.Duration{5}, 4, map[string]int{"refused after 4s": 2}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				g := &Gateway{uses: map[string]*use{}}
+				ann := Caller{TenantID: "t", PersonID: "ann", ConnectionID: "laptop"}
+				var running []func()
+				for range x.run {
+					leave, waited, err := g.enter(t.Context(), ann, x.access, 60)
+					if err != nil || waited {
+						t.Fatal(waited, err)
+					}
+					running = append(running, leave)
+				}
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				start, results := time.Now(), make(chan result, x.in)
+				for range x.in {
+					go func() {
+						_, waited, err := g.enter(ctx, ann, x.access, 60)
+						results <- result{time.Since(start), waited, err}
+					}()
+				}
+				for i, at := range x.done {
+					time.AfterFunc(at*time.Second, running[i])
+				}
+				if x.cancel > 0 {
+					time.AfterFunc(x.cancel*time.Second, cancel)
+				}
+				got := map[string]int{}
+				for range x.in {
+					r := <-results
+					what := "in"
+					if r.err != nil {
+						if what = "refused"; !strings.HasSuffix(r.err.Error(), " at the same time"+map[bool]string{true: " for each person"}[x.access.AtOnce == 0]+". Try again when one of them is done") {
+							t.Error(r.err)
+						}
+					}
+					if r.waited != (r.after > 0) {
+						t.Errorf("after %s it says waited: %v", r.after, r.waited)
+					}
+					got[fmt.Sprintf("%s after %s", what, r.after)]++
+				}
+				if !maps.Equal(got, x.want) {
+					t.Errorf("got %v, want %v", got, x.want)
+				}
+				synctest.Wait()
+				if u := g.uses["tann"]; u.waiting != 0 || len(u.calls) != x.run+got["in after 1s"]+got["in after 2s"]+got["in after 3s"]+got["in after 4s"]+got["in after 5s"] {
+					t.Errorf("%d still wait, %d calls are counted", u.waiting, len(u.calls))
+				}
+			})
+		})
+	}
+}
+
+// What an admin changes while a call waits holds for this call, too.
+func TestAChangeWhileACallWaits(t *testing.T) {
+	for name, x := range map[string]struct {
+		change  func(s *site)
+		want    string
+		outcome string
+	}{
+		"other devices":  {func(s *site) { s.mu.Lock(); s.only["ann"] = []string{"core"}; s.mu.Unlock() }, "may not read a device with this name", audit.Failed},
+		"access removed": {func(s *site) { s.gate.StopConnection(s.acme, "connection-of-ann") }, "the access of this AI client has ended", audit.Canceled},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSite(t)
+			s.relay(t, s.acme)
+			phone, ann := s.client(t, "acme/ann/phone"), s.client(t, "acme/ann")
+			ctx, stop := context.WithCancel(t.Context())
+			defer stop()
+			for range CallsAtOnce {
+				go func() { _, _, _ = call(ctx, phone, "slow", nil) }()
+			}
+			for range CallsAtOnce {
+				<-s.started
+			}
+			text := make(chan string, 1)
+			go func() {
+				got, _, err := call(t.Context(), ann, "echo", map[string]string{"device": "fw1"})
+				text <- fmt.Sprint(got, err)
+			}()
+			s.waits(t, "ann", 1)
+			x.change(s)
+			stop()
+			if got := <-text; !strings.Contains(got, x.want) {
+				t.Errorf("got %q, want %q", got, x.want)
+			}
+			r, _, err := s.trail.List(t.Context(), s.acme, audit.Filter{Tool: "echo"})
+			if err != nil || len(r) != 1 || r[0].Decision != audit.Denied || r[0].Outcome != x.outcome || !strings.Contains(r[0].Reason, x.want) {
+				t.Errorf("records: %+v %v", r, err)
+			}
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if len(s.got) != CallsAtOnce {
+				t.Errorf("the relay got %d calls, want only the %d slow ones", len(s.got), CallsAtOnce)
+			}
+		})
+	}
+}
+
+// A call that names no device is not refused then. It goes to the relay, with the devices of now.
+func TestTheRelayGetsTheDevicesOfAfterTheWait(t *testing.T) {
+	s := newSite(t)
+	s.relay(t, s.acme)
+	phone, ann := s.client(t, "acme/ann/phone"), s.client(t, "acme/ann")
+	s.only["ann"] = []string{"fw1"}
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	for range CallsAtOnce {
+		go func() { _, _, _ = call(ctx, phone, "slow", nil) }()
+	}
+	for range CallsAtOnce {
+		<-s.started
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, failed, err := call(t.Context(), ann, "echo", nil)
+		if err == nil && failed {
+			err = errors.New("it was refused")
+		}
+		done <- err
+	}()
+	s.waits(t, "ann", 1)
+	s.mu.Lock()
+	s.only["ann"] = []string{"core"}
+	s.mu.Unlock()
+	stop()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if last := s.got[len(s.got)-1]; len(s.got) != CallsAtOnce+1 || !slices.Equal(last, []string{"core"}) {
+		t.Errorf("%d calls, and the last one may read %q", len(s.got), last)
+	}
+}
+
+// The wait is a part of the time that a call may take.
+func TestTheWaitCountsIntoTheTimeOfACall(t *testing.T) {
+	s := newSite(t)
+	s.gate.limit = 4 * time.Second
+	s.relay(t, s.acme)
+	phone, ann := s.client(t, "acme/ann/phone"), s.client(t, "acme/ann")
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	for range CallsAtOnce {
+		go func() { _, _, _ = call(ctx, phone, "slow", nil) }()
+	}
+	for range CallsAtOnce {
+		<-s.started
+	}
+	time.AfterFunc(3*time.Second, stop)
+	start := time.Now()
+	text, failed, err := call(t.Context(), ann, "slow", nil)
+	if took := time.Since(start); err != nil || !failed || !strings.Contains(text, "took longer than 4 seconds") || took > 6*time.Second { // 7 without the wait in it
+		t.Errorf("it ended after %s with %q, %v", took, text, err)
 	}
 }
 
