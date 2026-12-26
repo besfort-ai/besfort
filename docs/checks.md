@@ -156,7 +156,7 @@ No finding about these does not mean that they are fine.
 - Severity: medium, high when the rule is for the side of the internet
 - Example: A rule on `GUESTS` with the action Pass, protocol any, source any and destination any. An alias that holds every address counts like any.
 - Why it matters: Every computer behind the interface can reach every other network and the internet on every port, an infected one too.
-- What to do: Limit it to the sources, destinations and ports that are really needed.
+- What to do: Limit each such rule to the sources, destinations and ports that are really needed.
 - Where: Firewall > Rules, edit the rule: Source, Destination, Protocol and Destination port. Switch on Log for some days first and look at Firewall > Log Files > Live View, so that you know what uses it.
 - Fine to leave: For a network of your own in a small office, when rules above it block the way to the other networks. Never on the side of the internet.
 - [Documentation of the maker](https://docs.opnsense.org/manual/firewall.html)
@@ -176,7 +176,7 @@ No finding about these does not mean that they are fine.
 - Severity: low
 - Example: A rule on `WAN` lets everybody reach the web server on port 443, and Log is off.
 - Why it matters: After an incident nobody can see who came in, and when.
-- What to do: Switch on Log for this rule.
+- What to do: Switch on Log for each such rule.
 - Where: Firewall > Rules, edit the rule: Log. The entries stand in Firewall > Log Files.
 - Fine to leave: When the server behind it writes its own log of who came in, or when there are so many connections that the log gets too large.
 - [Documentation of the maker](https://docs.opnsense.org/manual/firewall.html)
@@ -186,7 +186,7 @@ No finding about these does not mean that they are fine.
 - Severity: medium, high when the other rule does the opposite
 - Example: A rule lets the network 10.0.10.0/24 go everywhere. Below it, another one blocks the printer 10.0.10.40 in the same network. The printer still goes everywhere.
 - Why it matters: The rule never applies. Whoever reads or changes it thinks it does something, and it does nothing.
-- What to do: Move it above the other rule, narrow the other one, or delete it.
+- What to do: Move the hidden rule above the other one, narrow the other one, or delete the hidden one.
 - Where: Firewall > Rules: select the rule that should come first, and use the arrow at the other one. Before you move a rule, look at what it will allow or block from then on.
 - Fine to leave: It does no harm as long as both do the same. But whoever deletes the other rule later switches this one on without knowing.
 - [Documentation of the maker](https://docs.opnsense.org/manual/firewall.html)
@@ -196,7 +196,7 @@ No finding about these does not mean that they are fine.
 - Severity: low
 - Example: A rule for a test last year, switched off and forgotten.
 - Why it matters: Old rules make the list harder to read, and one click switches them on again.
-- What to do: Delete it when nobody needs it any more. Before that, write down what it was for.
+- What to do: Delete each rule that nobody needs any more. Before that, write down what it was for.
 - Where: Firewall > Rules: the box in front of the rule, or the bin behind it.
 - Fine to leave: For a rule that is needed now and then, such as one for the remote support of a maker. Say so in its description.
 - [Documentation of the maker](https://docs.opnsense.org/manual/firewall.html)
@@ -206,7 +206,7 @@ No finding about these does not mean that they are fine.
 - Severity: low
 - Example: The interface for guests was removed, and its rules are still there.
 - Why it matters: OPNsense leaves the rule out. If it was to block something, that is no longer blocked.
-- What to do: Give it the right interface, or delete it.
+- What to do: Give each such rule the right interface, or delete it.
 - Where: Firewall > Rules, edit the rule: Interface.
 - Fine to leave: While you change the interfaces and the rule gets its new one soon.
 - [Documentation of the maker](https://docs.opnsense.org/manual/firewall.html)
@@ -339,7 +339,7 @@ Ideas for these checks come from [Maester](https://github.com/maester365/maester
 - Severity: low, medium for an administrator
 - Example: Pat Example left in spring. The account is still enabled, and its last sign-in is from March.
 - Why it matters: Often the person has left. Nobody notices when somebody else uses the account.
-- What to do: Ask whether it is still needed. If not, disable it, and delete it some weeks later.
+- What to do: Ask for each account whether somebody still needs it. If not, disable it, and delete it some weeks later.
 - Where: Active Directory Users and Computers: right-click the account, Disable Account.
 - Fine to leave: For somebody who is away for long, or for an account kept for emergencies that is locked away. Disable the first one until the person is back.
 - [Documentation of the maker](https://learn.microsoft.com/en-us/defender-for-identity/security-posture-assessments/accounts)
@@ -349,7 +349,7 @@ Ideas for these checks come from [Maester](https://github.com/maester365/maester
 - Severity: low, medium for an administrator
 - Example: An account made in January for a trainee who never came. It is enabled, and nobody has ever signed in with it.
 - Why it matters: It often still has its first password, which more than one person knows.
-- What to do: Ask who it was made for. Disable it if nobody needs it, or give it a new password.
+- What to do: Ask who each account was made for. Disable it if nobody needs it, or give it a new password.
 - Where: Active Directory Users and Computers: right-click the account, Disable Account or Reset Password.
 - Fine to leave: For an account kept for emergencies, when its password is locked away and somebody checks it once a year. And for one that only stands for a service, such as a storage account of Azure: nobody ever signs in with it, and it is in use.
 - [Documentation of the maker](https://learn.microsoft.com/en-us/defender-for-identity/security-posture-assessments/accounts)
@@ -359,7 +359,7 @@ Ideas for these checks come from [Maester](https://github.com/maester365/maester
 - Severity: medium, high for an administrator
 - Example: The description of `scanner` says `Password: Example-2019`.
 - Why it matters: Every account of the domain can read descriptions. The relay looks for words such as "password" and for texts that look like one, so it can be wrong.
-- What to do: Look at the description in Active Directory Users and Computers. If it is a password, change the password first, then delete the text.
+- What to do: Look at each description in Active Directory Users and Computers. If one is a password, change the password first, then delete the text.
 - Where: Active Directory Users and Computers, the account's Properties, General tab, Description. Reset Password is in the menu of the right mouse button.
 - Fine to leave: When you have looked and the text is no password.
 - [Documentation of the maker](https://learn.microsoft.com/en-us/defender-for-identity/security-posture-assessments/accounts)
@@ -379,7 +379,7 @@ Ideas for these checks come from [Maester](https://github.com/maester365/maester
 - Severity: low
 - Example: A former colleague's account is disabled, and still a member of Domain Admins.
 - Why it matters: Whoever enables it again, by mistake or on purpose, gets an administrator at once.
-- What to do: Take it out of the group.
+- What to do: Take each disabled account out of the group.
 - Where: Active Directory Users and Computers, the account's Properties, Member Of tab: select the group, Remove.
 - Fine to leave: For the built-in Administrator, when you disabled it on purpose: it can't leave the group Administrators.
 - [Documentation of the maker](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/plan/security-best-practices/implementing-least-privilege-administrative-models)
@@ -389,7 +389,7 @@ Ideas for these checks come from [Maester](https://github.com/maester365/maester
 - Severity: medium
 - Example: The password of `admin-pat` is 700 days old, and the account is in Domain Admins.
 - Why it matters: The longer it stays the same, the more places and people may know it: old scripts, notes, former colleagues.
-- What to do: Change it, and look for scripts and services that still use the old one.
+- What to do: Change each such password, and look for scripts and services that still use an old one.
 - Where: Active Directory Users and Computers: right-click the account, Reset Password.
 - Fine to leave: For an account kept for emergencies, with a long random password that is locked away and was not used since.
 - [Documentation of the maker](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/plan/security-best-practices/implementing-least-privilege-administrative-models)
@@ -399,7 +399,7 @@ Ideas for these checks come from [Maester](https://github.com/maester365/maester
 - Severity: high
 - Example: The account that a SQL Server runs with has a service name and is in Domain Admins.
 - Why it matters: Every account of the domain can ask for data that is encrypted with the password of an account with a service name (SPN), and then guess the password without being seen or locked out. Here that would make somebody an administrator.
-- What to do: Run the service with an account of its own that has no admin rights, best a group managed service account, and remove the service name from this one.
+- What to do: Run the service with an account of its own that has no admin rights, best a group managed service account, and remove the service name from the administrator.
 - Where: `setspn -L OLD` lists the service names. Give the service the new account. Then take the name from the old one with `setspn -D SPN OLD`, and at once give it to the new one with `setspn -S SPN NEW`. In between, Kerberos sign-ins to the service can fail.
 - Fine to leave: Never.
 - [Documentation of the maker](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/group-managed-service-accounts/group-managed-service-accounts/group-managed-service-accounts-overview)
@@ -419,7 +419,7 @@ Ideas for these checks come from [Maester](https://github.com/maester365/maester
 - Severity: medium, high for a server that already gets none
 - Example: A file server that runs Windows Server 2012 R2, or one with a version whose free updates end within half a year.
 - Why it matters: New security holes in it stay open, and they are public. Microsoft sells updates for some versions for a while longer; the directory does not say who bought them.
-- What to do: Install a newer Windows, for Windows 11 its next version, or replace the computer. If it has to stay, keep it away from the rest of the network.
+- What to do: Install a newer Windows, for Windows 11 its next version, or replace the computer. If an old one has to stay, keep it away from the rest of the network.
 - Where: On the computer itself. Settings > System > About shows its version.
 - Fine to leave: When you buy Microsoft's longer updates for it, or when it can't be replaced, such as the computer of a machine, and it reaches nothing but that machine.
 - [Documentation of the maker](https://learn.microsoft.com/en-us/lifecycle/products/)
@@ -429,7 +429,7 @@ Ideas for these checks come from [Maester](https://github.com/maester365/maester
 - Severity: low
 - Example: The account of a notebook that was last on the network in May.
 - Why it matters: It is probably gone, but its account still works. If it comes back, it misses months of updates.
-- What to do: Ask who has it. If nobody knows, disable the account, and delete it some weeks later. Before that, save its BitLocker recovery keys if the directory holds them, because they are deleted with it.
+- What to do: Ask who has each computer. If nobody knows, disable its account, and delete it some weeks later. Before that, save its BitLocker recovery keys if the directory holds them, because they are deleted with it.
 - Where: Active Directory Users and Computers: right-click the computer, Disable Account.
 - Fine to leave: For a computer that is used only now and then, such as one for training. Start it once a month, so that it gets its updates. And for an account that is no single computer, when you know what it is for. The review leaves out the names of clusters, storage accounts of Azure, AZUREADSSOACC and AzureADKerberos for the sign-in with Microsoft Entra ID, and accounts with a service name that never signed in, such as the one that several Exchange servers share.
 - [Documentation of the maker](https://learn.microsoft.com/en-us/defender-for-identity/security-posture-assessments/accounts)
@@ -489,7 +489,7 @@ Ideas for these checks come from [Maester](https://github.com/maester365/maester
 - Severity: high
 - Example: Authenticated Users is in the group Administrators, because a program did not work without it.
 - Why it matters: Windows has built-in identities that stand for many people at once, such as Everyone or Authenticated Users. In an admin group, one of them makes everybody with any account an administrator. The same is true for Domain Users, because every new user is in it. Domain Computers is no better: every user may add computers to a new domain. Domain Guests holds the Guest account, which has no password at first.
-- What to do: Take it out of the admin group, and give the few people who need these rights accounts of their own for it.
+- What to do: Take each such identity or group out of the admin group, and give the few people who need these rights accounts of their own for it.
 - Where: Active Directory Users and Computers, the group's Properties, Members tab: select the identity or the group, Remove.
 - Fine to leave: Never.
 - [Documentation of the maker](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/plan/security-best-practices/implementing-least-privilege-administrative-models)

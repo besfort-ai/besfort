@@ -53,19 +53,19 @@ var (
 		Leave:   "Never. What still needs DES should be replaced."}
 	checkInactive = &checks.Check{ID: "AD-006", Title: "An account was not used for 90 days", Severity: checks.Low, Unless: "medium for an administrator", Docs: docsAccounts,
 		Reason:  "Often the person has left. Nobody notices when somebody else uses the account.",
-		Fix:     "Ask whether it is still needed. If not, disable it, and delete it some weeks later.",
+		Fix:     "Ask for each account whether somebody still needs it. If not, disable it, and delete it some weeks later.",
 		Example: "Pat Example left in spring. The account is still enabled, and its last sign-in is from March.",
 		Repair:  "Active Directory Users and Computers: right-click the account, Disable Account.",
 		Leave:   "For somebody who is away for long, or for an account kept for emergencies that is locked away. Disable the first one until the person is back."}
 	checkNeverUsed = &checks.Check{ID: "AD-007", Title: "An account is older than 30 days and was never used", Severity: checks.Low, Unless: "medium for an administrator", Docs: docsAccounts,
 		Reason:  "It often still has its first password, which more than one person knows.",
-		Fix:     "Ask who it was made for. Disable it if nobody needs it, or give it a new password.",
+		Fix:     "Ask who each account was made for. Disable it if nobody needs it, or give it a new password.",
 		Example: "An account made in January for a trainee who never came. It is enabled, and nobody has ever signed in with it.",
 		Repair:  "Active Directory Users and Computers: right-click the account, Disable Account or Reset Password.",
 		Leave:   "For an account kept for emergencies, when its password is locked away and somebody checks it once a year. And for one that only stands for a service, such as a storage account of Azure: nobody ever signs in with it, and it is in use."}
 	checkDescription = &checks.Check{ID: "AD-008", Title: "A description may hold a password", Severity: checks.Medium, Unless: "high for an administrator", Docs: docsAccounts,
 		Reason:  "Every account of the domain can read descriptions. The relay looks for words such as \"password\" and for texts that look like one, so it can be wrong.",
-		Fix:     "Look at the description in Active Directory Users and Computers. If it is a password, change the password first, then delete the text.",
+		Fix:     "Look at each description in Active Directory Users and Computers. If one is a password, change the password first, then delete the text.",
 		Example: "The description of `scanner` says `Password: Example-2019`.",
 		Repair:  "Active Directory Users and Computers, the account's Properties, General tab, Description. Reset Password is in the menu of the right mouse button.",
 		Leave:   "When you have looked and the text is no password."}
@@ -77,19 +77,19 @@ var (
 		Leave:   "In a large organization with many administrators, when each of them has an account of its own for this and uses another one for daily work."}
 	checkDisabledAdmin = &checks.Check{ID: "AD-010", Title: "A disabled account is still in an admin group", Severity: checks.Low, Docs: docsLeast,
 		Reason:  "Whoever enables it again, by mistake or on purpose, gets an administrator at once.",
-		Fix:     "Take it out of the group.",
+		Fix:     "Take each disabled account out of the group.",
 		Example: "A former colleague's account is disabled, and still a member of Domain Admins.",
 		Repair:  "Active Directory Users and Computers, the account's Properties, Member Of tab: select the group, Remove.",
 		Leave:   "For the built-in Administrator, when you disabled it on purpose: it can't leave the group Administrators."}
 	checkOldAdmin = &checks.Check{ID: "AD-011", Title: "An administrator's password is older than a year", Severity: checks.Medium, Docs: docsLeast,
 		Reason:  "The longer it stays the same, the more places and people may know it: old scripts, notes, former colleagues.",
-		Fix:     "Change it, and look for scripts and services that still use the old one.",
+		Fix:     "Change each such password, and look for scripts and services that still use an old one.",
 		Example: "The password of `admin-pat` is 700 days old, and the account is in Domain Admins.",
 		Repair:  "Active Directory Users and Computers: right-click the account, Reset Password.",
 		Leave:   "For an account kept for emergencies, with a long random password that is locked away and was not used since."}
 	checkAdminService = &checks.Check{ID: "AD-012", Title: "An administrator has a service name", Severity: checks.High, Docs: docsManaged,
 		Reason:  "Every account of the domain can ask for data that is encrypted with the password of an account with a service name (SPN), and then guess the password without being seen or locked out. Here that would make somebody an administrator.",
-		Fix:     "Run the service with an account of its own that has no admin rights, best a group managed service account, and remove the service name from this one.",
+		Fix:     "Run the service with an account of its own that has no admin rights, best a group managed service account, and remove the service name from the administrator.",
 		Example: "The account that a SQL Server runs with has a service name and is in Domain Admins.",
 		Repair:  "`setspn -L OLD` lists the service names. Give the service the new account. Then take the name from the old one with `setspn -D SPN OLD`, and at once give it to the new one with `setspn -S SPN NEW`. In between, Kerberos sign-ins to the service can fail.",
 		Leave:   "Never."}
@@ -101,13 +101,13 @@ var (
 		Leave:   "Never for long. But don't change it twice in a hurry: that breaks all sign-ins until people and services sign in again."}
 	checkOldWindows = &checks.Check{ID: "AD-014", Title: "A computer runs a Windows without free updates, or soon without", Severity: checks.Medium, Unless: "high for a server that already gets none", Docs: docsSupport,
 		Reason:  "New security holes in it stay open, and they are public. Microsoft sells updates for some versions for a while longer; the directory does not say who bought them.",
-		Fix:     "Install a newer Windows, for Windows 11 its next version, or replace the computer. If it has to stay, keep it away from the rest of the network.",
+		Fix:     "Install a newer Windows, for Windows 11 its next version, or replace the computer. If an old one has to stay, keep it away from the rest of the network.",
 		Example: "A file server that runs Windows Server 2012 R2, or one with a version whose free updates end within half a year.",
 		Repair:  "On the computer itself. Settings > System > About shows its version.",
 		Leave:   "When you buy Microsoft's longer updates for it, or when it can't be replaced, such as the computer of a machine, and it reaches nothing but that machine."}
 	checkOldComputer = &checks.Check{ID: "AD-015", Title: "A computer was not used for 90 days", Severity: checks.Low, Docs: docsAccounts,
 		Reason:  "It is probably gone, but its account still works. If it comes back, it misses months of updates.",
-		Fix:     "Ask who has it. If nobody knows, disable the account, and delete it some weeks later. Before that, save its BitLocker recovery keys if the directory holds them, because they are deleted with it.",
+		Fix:     "Ask who has each computer. If nobody knows, disable its account, and delete it some weeks later. Before that, save its BitLocker recovery keys if the directory holds them, because they are deleted with it.",
 		Example: "The account of a notebook that was last on the network in May.",
 		Repair:  "Active Directory Users and Computers: right-click the computer, Disable Account.",
 		Leave:   "For a computer that is used only now and then, such as one for training. Start it once a month, so that it gets its updates. And for an account that is no single computer, when you know what it is for. The review leaves out the names of clusters, storage accounts of Azure, AZUREADSSOACC and AzureADKerberos for the sign-in with Microsoft Entra ID, and accounts with a service name that never signed in, such as the one that several Exchange servers share."}
@@ -143,7 +143,7 @@ var (
 		Leave:   "When all these groups are meant to have the same members and the same rights. One group would do then."}
 	checkEverybody = &checks.Check{ID: "AD-021", Title: "Everybody is in an admin group", Severity: checks.High, Docs: docsLeast,
 		Reason:  "Windows has built-in identities that stand for many people at once, such as Everyone or Authenticated Users. In an admin group, one of them makes everybody with any account an administrator. The same is true for Domain Users, because every new user is in it. Domain Computers is no better: every user may add computers to a new domain. Domain Guests holds the Guest account, which has no password at first.",
-		Fix:     "Take it out of the admin group, and give the few people who need these rights accounts of their own for it.",
+		Fix:     "Take each such identity or group out of the admin group, and give the few people who need these rights accounts of their own for it.",
 		Example: "Authenticated Users is in the group Administrators, because a program did not work without it.",
 		Repair:  "Active Directory Users and Computers, the group's Properties, Members tab: select the identity or the group, Remove.",
 		Leave:   "Never."}
