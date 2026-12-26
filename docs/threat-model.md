@@ -2,7 +2,7 @@
 
 This page is about the relay as it is in the repository today.
 
-**Not in v0.4.0:** which rule of an OPNsense decides, where one of its aliases is used, and SHA-1 for the sign-in to a switch.
+**Not in v0.4.0:** the hardware address of one computer from a FortiGate, which rule of an OPNsense decides, where one of its aliases is used, and SHA-1 for the sign-in to a switch.
 
 <!-- Is something here newer than the newest release? It belongs into the list above, in the order of the alphabet. Nothing newer? Take the list out. -->
 

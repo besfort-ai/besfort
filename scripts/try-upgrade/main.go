@@ -338,6 +338,8 @@ func (l *lab) ask(program string) (*asked, error) {
 				if device == "edge" {
 					args["name"] = "Web_servers"
 				}
+			case "find_hardware_address":
+				args["ip_address"] = "192.168.10.47"
 			case "find_deciding_rule":
 				args["source_ip"], args["destination_ip"], args["port"] = "192.168.10.41", "172.16.10.20", 443
 				if device == "edge" { // it has other networks

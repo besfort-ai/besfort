@@ -120,6 +120,8 @@ func TestVersionNoteStandsOnTop(t *testing.T) {
 		switch tool.Name { // these can't be asked without
 		case "find_object_uses":
 			args["name"] = "all"
+		case "find_hardware_address":
+			args["ip_address"] = "192.168.10.47"
 		case "find_deciding_rule":
 			args = map[string]any{"source_ip": "10.0.10.5", "destination_ip": "10.0.20.5", "port": 443, "from_interface": "port1", "to_interface": "port2"}
 		}
@@ -139,7 +141,7 @@ func TestListAndCall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tools.Tools) != 12 {
+	if len(tools.Tools) != 13 {
 		t.Errorf("got %d tools", len(tools.Tools))
 	}
 	for _, tool := range tools.Tools {

@@ -294,6 +294,17 @@ func (c *Connector) Tools() []*sdk.Tool {
 				}
 				return notedPage(d, all, a.Offset, a.Limit)
 			}),
+		sdk.MustTool("find_hardware_address", "Find a hardware address",
+			forFortiGates+"Which hardware address (MAC address) belongs to this IP address or this computer? Use it for questions such as where a computer is plugged in: find_device_port, if there is such a tool, finds the switch port for a hardware address. It is for one computer, and there is no list of all. "+
+				"The FortiGate has names only of computers that get their IP address from it, and it takes only a whole name. When it doesn't find one, try it with the domain or without it, or look for the IP address, for example with list_address_objects and search, and ask with that. "+
+				"answer is \"found\", \"several\" or \"not found\". Not found does not mean that the computer is not there: say that its hardware address is not known, so its switch port is not known either. Then name no port as a possible place, also not from ports that went down. With several, name them all. Pass on what address_note says, and what stands in not_read. "+readNotes,
+			sdk.Read, func(ctx context.Context, a HardwareArgs) (any, error) {
+				d, err := c.ask(ctx, a.Device)
+				if err != nil {
+					return nil, err
+				}
+				return d.HardwareAddress(ctx, a)
+			}),
 		sdk.MustTool("review_firewall", "Review a firewall",
 			forFortiGates+"Runs the read-only firewall review: rules that allow everything, services open to the internet, admin access on WAN interfaces, policies without logging or inspection, unused and shadowed policies. Returns findings sorted by severity, in pages: total, counts and counts_by_rule are about all findings, also those on other pages, and more says whether another page follows. When there are many, ask for one check at a time with check: total, findings, checks and not_checked are only about that one then, and the counts still about all. checks says for each id once why it matters and how to fix it. not_checked names the checks that could not be done, or not completely, and why: tell the user, because no finding there does not mean that all is fine. When a finding is about several policies, its field policies has the numbers of all of them. Explain the findings to the user and suggest fixes, but do not claim anything was changed. A server that is open to everybody on a usual port, such as HTTPS, is at most a low finding: name it when somebody asks what is open. If version_note is there, say it first.",
 			sdk.Read, func(ctx context.Context, a ReviewArgs) (any, error) {

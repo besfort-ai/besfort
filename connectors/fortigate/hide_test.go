@@ -117,9 +117,9 @@ func TestNobodyLeavesTheRelay(t *testing.T) {
 	for hide := range found {
 		tools, all := peopledTools(t, hide)
 		for _, tool := range all {
-			for _, args := range []string{`{}`, `{"source_ip":"10.20.1.1","destination_ip":"192.168.10.50"}`, `{"name":"all"}`, aim} {
+			for _, args := range []string{`{}`, `{"source_ip":"10.20.1.1","destination_ip":"192.168.10.50"}`, `{"name":"all"}`, `{"ip_address":"192.168.10.47"}`, aim} {
 				res := tools.RunLink(t.Context(), link.Call{Tool: tool.Name, Args: json.RawMessage(args)})
-				if res.Failed && args == `{}` && tool.Name != "find_object_uses" && tool.Name != "find_deciding_rule" { // these need more
+				if res.Failed && args == `{}` && !slices.Contains([]string{"find_object_uses", "find_deciding_rule", "find_hardware_address"}, tool.Name) { // these need more
 					t.Errorf("%s: %v", tool.Name, res.Texts)
 				}
 				if res.Failed && args == aim && tool.Name == "find_deciding_rule" {
@@ -143,7 +143,87 @@ func TestNobodyLeavesTheRelay(t *testing.T) {
 		}
 	}
 	// Without the setting, nearly every tool names somebody. So the check above can find them.
-	if names := slices.Sorted(maps.Keys(found[false])); len(names) < 9 || !found[false]["find_object_uses"] {
+	if names := slices.Sorted(maps.Keys(found[false])); len(names) < 9 || !found[false]["find_object_uses"] || !found[false]["find_hardware_address"] {
 		t.Errorf("only these name anybody: %v", names)
+	}
+}
+
+// Somebody asks for a computer by the name that an answer showed, and by one from before a restart.
+func TestHardwareAddressOfAHiddenName(t *testing.T) {
+	tools, _ := peopledTools(t, true)
+	ask := func(field, value string) (a fortigate.HardwareAnswer) {
+		args, err := json.Marshal(map[string]string{field: value})
+		if err != nil {
+			t.Fatal(err)
+		}
+		res := tools.RunLink(t.Context(), link.Call{Tool: "find_hardware_address", Args: args})
+		if res.Failed || json.Unmarshal([]byte(res.Texts[0]), &a) != nil {
+			t.Fatalf("%s: %v", value, res.Texts)
+		}
+		return a
+	}
+	first := ask("ip_address", "192.168.10.47")
+	if len(first.Found) != 1 || !strings.Contains(first.Found[0].Name, "public-") {
+		t.Fatalf("no hidden name: %+v", first)
+	}
+	if again := ask("computer_name", first.Found[0].Name); again.Answer != "found" || again.Found[0].MAC != first.Found[0].MAC || again.Found[0].Name != first.Found[0].Name {
+		t.Errorf("by its shown name: %+v", again)
+	}
+	// Only the whole name counts, so nobody can ask for a hidden one piece by piece.
+	for _, part := range []string{"PC-BOOKS-07", "PC-BOOKS-07_198", "PC-BOOKS-07_198.51", strings.SplitN(first.Found[0].Name, ".", 2)[0] + "x"} {
+		if a := ask("computer_name", part); a.Answer != "not found" {
+			t.Errorf("by a part, %s: %+v", part, a)
+		}
+	}
+	if old := ask("computer_name", "PC-public-zzz-1"); old.Answer != "not found" || !strings.Contains(old.Note, "didn't give since it started") {
+		t.Errorf("a text from before a restart: %+v", old)
+	}
+	if none := ask("computer_name", "PC-99"); strings.Contains(none.Note, "didn't give") {
+		t.Errorf("an ordinary name: %+v", none)
+	}
+}
+
+// A question can have the text that stands for an address. When two names look the same in the answers, nobody guesses.
+func TestHardwareAddressByWhatAnAnswerShows(t *testing.T) {
+	m, ts, pin := newLab(t)
+	cl, err := fortigate.NewClient(fortigate.DeviceConfig{Name: "lab", URL: ts.URL, Token: token, PinSHA256: pin, Hide: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := fortigate.New(cl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tools, err := mcpserver.NewTools(mcpserver.Options{Audit: &keepsLines{}, CallsPerMinute: 600}, conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease := func(ip, mac, name string) map[string]any {
+		return map[string]any{"ip": ip, "mac": mac, "hostname": name, "expire_time": 4102444800}
+	}
+	if err := m.SetResults(fortigate.PathDHCP, []map[string]any{lease("198.51.100.7", "02:00:5e:00:10:01", "one"), lease("192.168.10.2", "02:00:5e:00:10:02", "a-198.51.100.9"), lease("192.168.10.3", "02:00:5e:00:10:03", "a-198-51-100-9")}); err != nil {
+		t.Fatal(err)
+	}
+	ask := func(args map[string]string) link.Result {
+		b, err := json.Marshal(args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tools.RunLink(t.Context(), link.Call{Tool: "find_hardware_address", Args: b})
+	}
+	var a fortigate.HardwareAnswer
+	for _, args := range []map[string]string{{"computer_name": "one"}, {"ip_address": ""}} {
+		if args["computer_name"] == "" {
+			args["ip_address"] = a.Found[0].IP // what the first answer showed
+		}
+		if res := ask(args); res.Failed || json.Unmarshal([]byte(res.Texts[0]), &a) != nil || a.Answer != "found" || a.Found[0].MAC != "02:00:5e:00:10:01" || !strings.HasPrefix(a.Found[0].IP, "public-") {
+			t.Fatalf("%v: %v", args, res.Texts)
+		}
+	}
+	if res := ask(map[string]string{"ip_address": "192.168.10.2"}); res.Failed || json.Unmarshal([]byte(res.Texts[0]), &a) != nil {
+		t.Fatal(res.Texts)
+	}
+	if res := ask(map[string]string{"computer_name": a.Found[0].Name}); !res.Failed || !strings.Contains(res.Texts[0], "several names on this device look the same") {
+		t.Errorf("%s: %v", a.Found[0].Name, res.Texts)
 	}
 }

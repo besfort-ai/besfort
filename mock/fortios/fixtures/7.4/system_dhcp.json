@@ -1,0 +1,4 @@
+[
+  {"ip": "192.168.10.47", "reserved": false, "mac": "02:00:5e:00:10:47", "vci": "MSFT 5.0", "hostname": "PC-BOOKS-07", "expire_time": 4102444800, "status": "leased", "interface": "port2", "type": "ipv4"},
+  {"ip": "192.168.10.61", "reserved": false, "mac": "02:00:5e:00:10:61", "vci": "MSFT 5.0", "hostname": "LAPTOP-SALES-03", "expire_time": 4102444800, "status": "leased", "interface": "port2", "type": "ipv4"}
+]

@@ -51,6 +51,8 @@ var fixtureFiles = map[string]string{
 	"/api/v2/cmdb/firewall/vipgrp6":          "firewall_vipgrp6.json",
 	"/api/v2/cmdb/firewall/ippool6":          "firewall_ippool6.json",
 	"/api/v2/monitor/vpn/ipsec":              "vpn_ipsec.json",
+	"/api/v2/monitor/network/arp":            "network_arp.json",
+	"/api/v2/monitor/system/dhcp":            "system_dhcp.json",
 }
 
 // PathPolicyHits is generated, not read from a fixture, so "last used" stays relative to now.

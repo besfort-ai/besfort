@@ -71,7 +71,7 @@ request after the other:
 
 | Device | Requests for one question |
 |---|---|
-| FortiGate | Status, rules, hits of the rules, VPN: 1 each. Addresses, services: 2 each. Interfaces: 3. Address translation: 6. Which rule decides, where an object is used, and the whole review: 11 each |
+| FortiGate | Status, rules, hits of the rules, VPN: 1 each. Addresses, services: 2 each. A hardware address (**not in v0.4.0**): 2. Interfaces: 3. Address translation: 6. Which rule decides, where an object is used, and the whole review: 11 each |
 | OPNsense | Status, rules, interfaces, addresses, port forwards: 2 each. VPN: 4. Which rule decides (**not in v0.4.0**): 5, and 2 more when a rule has a gateway |
 | Veeam | Status: 1. Jobs, runs: 2 each, and 1 more for about every further 200 jobs or runs. Machines with their newest copy: 2, 1 more for about every further 200 machines, and 1 for each machine in the answer, which are 50 or up to 200. Storage: 1, and 1 more for about every further 200 places. Which computers have no backup: 1, and 1 more for about every further 200 machines. For all of them 1 more to sign in, at first and then every 14 minutes |
 | UniFi console | Status, devices, networks: 3 each. Clients, WiFi: 4 each. That is for one site. Each further one adds 1, and 2 for clients and WiFi. A list with more than 200 entries takes 1 more for about every further 200 |

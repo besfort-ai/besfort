@@ -19,6 +19,8 @@
 /api/v2/cmdb/system/settings
 /api/v2/cmdb/system/zone
 /api/v2/monitor/firewall/policy
+/api/v2/monitor/network/arp
+/api/v2/monitor/system/dhcp
 /api/v2/monitor/system/status
 /api/v2/monitor/vpn/ipsec
 a
@@ -78,6 +80,7 @@ area
 aren
 argument
 arguments
+arp
 as
 as_sent
 aside
@@ -138,6 +141,7 @@ canceled
 cannot
 canonical
 capital
+card
 carry
 case
 certain
@@ -191,6 +195,7 @@ comparison
 complete
 completely
 computer
+computer_name
 computers
 config
 configured
@@ -251,12 +256,14 @@ destinations
 details
 device
 devices
+dhcp
 did
 didn
 differ
 different
 digit
 digits
+directly
 directory
 disabled
 disconnect
@@ -384,6 +391,7 @@ good
 got
 group
 groups
+guess
 guests
 guide
 had
@@ -391,6 +399,7 @@ hand
 hands
 happened
 happens
+hardware
 has
 hash
 have
@@ -402,6 +411,7 @@ hexadecimal
 hidden_notice
 hide_users_and_public_addresses
 hides
+hint
 hit
 hold
 holds
@@ -436,6 +446,9 @@ into
 investigated
 invisible
 ip
+ip_address
+ip_also_at_another_address
+ip_now_at_another_address
 ips
 ipsec
 is
@@ -472,6 +485,9 @@ last_sign_in
 later
 ldap
 leads
+lease
+lease_is_over
+leases
 least
 leave
 leaves
@@ -498,6 +514,7 @@ list_interfaces
 list_nat_rules
 list_neighbors
 list_service_objects
+listed
 listens
 lists
 little
@@ -561,6 +578,7 @@ model
 models
 moment
 more
+more_found
 most
 mostly
 mount
@@ -636,10 +654,10 @@ or
 order
 ordinary
 other
+other_ip_addresses
 other_kind
 other_results
 others
-otherwise
 out
 output
 outside
@@ -662,6 +680,7 @@ percent
 perhaps
 permission
 person
+pick
 piece
 pinned
 place
@@ -758,6 +777,7 @@ roles
 room
 root
 route
+router
 routes
 rows
 rule
@@ -950,6 +970,7 @@ unused
 up
 update
 updates
+uplink
 upper
 uptime_seconds
 url
@@ -967,6 +988,7 @@ values
 variable
 variables
 vdom
+vdoms
 veeam
 verify
 version

@@ -35,6 +35,6 @@ func TestConnector(t *testing.T) {
 		Query:     []string{"vdom"},
 		// TestTooMany and TestIncompleteAnswer look at the counting. All addresses are read in the same way.
 		NoReason: []string{"/api/v2/cmdb/firewall/address6", "/api/v2/cmdb/firewall/addrgrp6"},
-		Args:     map[string][]string{"list_firewall_rules": {`{}`, `{"rule_id":7}`, `{"from_interface":"port2","to_interface":"port1","source_ip":"192.168.10.41","destination_ip":"192.0.2.10","search":"web"}`, `{"destination_ip":"2001:db8::1"}`}, "find_deciding_rule": {`{"source_ip":"192.168.10.41","destination_ip":"192.0.2.10","port":443,"from_interface":"port2","to_interface":"port1"}`}, "find_object_uses": {`{"name":"all"}`}, "list_address_objects": {`{}`, `{"search":"192.168.10.41"}`}},
+		Args:     map[string][]string{"list_firewall_rules": {`{}`, `{"rule_id":7}`, `{"from_interface":"port2","to_interface":"port1","source_ip":"192.168.10.41","destination_ip":"192.0.2.10","search":"web"}`, `{"destination_ip":"2001:db8::1"}`}, "find_deciding_rule": {`{"source_ip":"192.168.10.41","destination_ip":"192.0.2.10","port":443,"from_interface":"port2","to_interface":"port1"}`}, "find_object_uses": {`{"name":"all"}`}, "find_hardware_address": {`{"ip_address":"192.168.10.47"}`, `{"computer_name":"pc-books-07"}`}, "list_address_objects": {`{}`, `{"search":"192.168.10.41"}`}},
 	})
 }

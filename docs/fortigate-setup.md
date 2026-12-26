@@ -285,6 +285,7 @@ you and which public addresses are yours, set this for the FortiGate in the conf
 - every name that somebody gave to an object, a rule, an interface, a tunnel or the FortiGate itself. A rule
   "Allow Anna" keeps its name
 - names of computers and domains, such as `mail.example.com`
+- the hardware address of a computer, when somebody asks for this one computer (not in v0.4.0)
 - the name that you give the FortiGate in the config. The AI needs it for its questions, so the relay doesn't
   start when a public address is in it
 - an address in a way that the table below doesn't name, for example only a part of it (`198.51.100.*`), backwards as
