@@ -154,8 +154,9 @@ computer asks the devices again. On Linux, [systemd starts the check](https://gi
 because only it can read the keys. For a FortiGate, most reasons are the token, its trusted hosts or the profile of the API admin:
 see [Set up your FortiGate](https://github.com/besfort-ai/relay/blob/main/docs/fortigate-setup.md). For the others, the guide
 that you set them up with explains the messages, too: [OPNsense](https://github.com/besfort-ai/relay/blob/main/docs/opnsense-setup.md),
-[a switch](https://github.com/besfort-ai/relay/blob/main/docs/switch-setup.md) and
-[Active Directory](https://github.com/besfort-ai/relay/blob/main/docs/active-directory-setup.md).
+[a switch](https://github.com/besfort-ai/relay/blob/main/docs/switch-setup.md),
+[Active Directory](https://github.com/besfort-ai/relay/blob/main/docs/active-directory-setup.md) and
+[Veeam](https://github.com/besfort-ai/relay/blob/main/docs/veeam-setup.md).
 
 ## The clock is wrong
 

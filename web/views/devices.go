@@ -78,6 +78,7 @@ var kindWords = map[string][]string{
 	"OPNsense":         {"opnsense firewalls", "firewalls"},
 	"Switch":           {"network switches", "switches"},
 	"Active Directory": {"active directory domains", "domains"},
+	"Veeam":            {"veeam backup servers", "backup servers"},
 }
 
 // has says whether a device fits text, which is in small letters. A word for its kind counts from its beginning only, or

@@ -57,6 +57,12 @@ var kinds = []kind{
 		{"Which computers in the domain {} run a Windows without free updates?", []string{"list_directory_computers"}},
 		{"How long must a password be in the domain {}, and when does an account get locked?", []string{"get_directory_domain"}},
 	}},
+	{device: "Veeam", title: "Veeam backup servers", some: "our backup server", questions: []question{
+		{"Did last night's backups on {} run, and what went wrong?", []string{"list_backup_jobs", "list_backup_runs"}},
+		{"Which machines on {} have no good copy from the last 2 days?", []string{"list_backed_up_machines"}},
+		{"Which computers of our domain have no backup on {}?", []string{"find_machines_without_backup", "list_directory_computers"}},
+		{"How full is the backup storage of {}?", []string{"list_backup_storage"}},
+	}},
 }
 
 // plainName is a name as people give it in the settings of a relay. Nothing else gets into a question,
