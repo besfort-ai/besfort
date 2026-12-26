@@ -192,8 +192,8 @@ func TestHealthAndHeaders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.StatusCode != 200 || !strings.HasPrefix(body(t, r), "ok test") {
-		t.Fatal("healthz")
+	if got := body(t, r); r.StatusCode != 200 || got != "ok\n" {
+		t.Fatalf("healthz = %d %q, and everybody can read it", r.StatusCode, got)
 	}
 	csp := r.Header.Get("Content-Security-Policy")
 	for _, want := range []string{"default-src 'none'", "script-src 'self'", "frame-ancestors 'none'"} {

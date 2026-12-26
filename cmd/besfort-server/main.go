@@ -7,7 +7,8 @@
 //	                         check the records of AI calls and name the first broken one
 //	besfort-server make-admin <email address or ID>
 //	                         make somebody an admin who signed in before, when no admin is left
-//	besfort-server version   print the version
+//	besfort-server version   print the commit that this program was built from
+//	besfort-server release   print its release, or between which ones it was built
 package main
 
 import (
@@ -25,6 +26,7 @@ import (
 
 	"github.com/besfort-ai/besfort/internal/config"
 	"github.com/besfort-ai/besfort/internal/db"
+	"github.com/besfort-ai/besfort/internal/release"
 )
 
 // version is set at build time with -ldflags "-X main.version=<commit>".
@@ -63,8 +65,10 @@ func main() {
 		}
 	case "version":
 		fmt.Println(buildVersion())
+	case "release":
+		fmt.Println(release.Line())
 	default:
-		err = fmt.Errorf("unknown command %q (serve, migrate, audit verify, make-admin, version)", cmd)
+		err = fmt.Errorf("unknown command %q (serve, migrate, audit verify, make-admin, version, release)", cmd)
 	}
 	if err != nil {
 		log.Error("stopped", "err", err)

@@ -108,7 +108,7 @@ func fetch(t *testing.T, c *http.Client, method, u string) (int, string) {
 // wantClosed checks that the app is alive and that nothing but its health works.
 func wantClosed(t *testing.T, base string) {
 	t.Helper()
-	if code, body := fetch(t, noRedirect, "GET", base+"/healthz"); code != 200 || body != "ok "+buildVersion()+"\n" {
+	if code, body := fetch(t, noRedirect, "GET", base+"/healthz"); code != 200 || body != "ok\n" {
 		t.Fatalf("healthz = %d %q", code, body)
 	}
 	for _, req := range []string{
@@ -213,7 +213,7 @@ func TestOpensAfterMigrationsAndDiscovery(t *testing.T) {
 	wantClosed(t, base)
 	microsoftUp.Store(true)
 	waitReady(t, base, 5*time.Second)
-	if code, body := fetch(t, noRedirect, "GET", base+"/healthz"); code != 200 || body != "ok "+buildVersion()+"\n" {
+	if code, body := fetch(t, noRedirect, "GET", base+"/healthz"); code != 200 || body != "ok\n" {
 		t.Errorf("healthz = %d %q", code, body)
 	}
 	if code, _ := fetch(t, noRedirect, "GET", base+"/static/app.css"); code != 200 {

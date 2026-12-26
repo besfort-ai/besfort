@@ -1,6 +1,10 @@
 package views
 
-import "time"
+import (
+	"time"
+
+	"github.com/besfort-ai/besfort/internal/release"
+)
 
 // Page is what every page needs from the server.
 type Page struct {
@@ -17,6 +21,8 @@ type Page struct {
 	Inside bool // the internet can't reach this server
 
 	Pause *Pause // nil while AI clients may work
+
+	Version release.Version // of this server, for people who are signed in
 }
 
 // Pause says that all AI access is paused.
@@ -148,6 +154,20 @@ templ layout(p Page, user *User) {
 				}
 				{ children... }
 			</main>
+			if user != nil {
+				<footer class="mx-auto max-w-6xl px-6 pb-8 text-xs text-mute">
+					<p>
+						Besfort
+						if p.Version.URL != "" {
+							<a href={ p.Version.URL } class="underline hover:text-ink">{ p.Version.Text }</a>
+						} else {
+							{ p.Version.Text }
+						}
+						<span aria-hidden="true">·</span>
+						<a href={ release.Newest } class="underline hover:text-ink">See the newest version</a>
+					</p>
+				</footer>
+			}
 		</body>
 	</html>
 }
