@@ -37,7 +37,8 @@ type Client struct {
 		Open(context.Context) (*snmp.Session, error)
 	}
 	limit    time.Duration // for one question
-	unusable error         // why nothing can be asked
+	wait     func(context.Context, time.Duration) error
+	unusable error // why nothing can be asked
 }
 
 // NewClient checks the config. It does not contact the switch.
@@ -52,7 +53,7 @@ func NewClient(cfg DeviceConfig) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("switch %s: %w", cfg.Name, err)
 	}
-	return &Client{name: cfg.Name, address: cfg.SNMP.Address, readable: cfg.SNMP.Community != "", oldSignIn: cfg.SNMP.Community == "" && cfg.SNMP.Auth == "sha1", limit: readTime, snmp: c}, nil
+	return &Client{name: cfg.Name, address: cfg.SNMP.Address, readable: cfg.SNMP.Community != "", oldSignIn: cfg.SNMP.Community == "" && cfg.SNMP.Auth == "sha1", limit: readTime, wait: pause, snmp: c}, nil
 }
 
 // Name is the switch's name in the relay.

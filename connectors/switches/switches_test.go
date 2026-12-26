@@ -38,8 +38,11 @@ func connect(name, address, password string, timeout time.Duration) (sdk.Connect
 	if err != nil {
 		return nil, err
 	}
+	c.SetWait(noWait)
 	return switches.New(c)
 }
+
+func noWait(ctx context.Context, _ time.Duration) error { return ctx.Err() }
 
 func TestConnector(t *testing.T) {
 	connectortest.Run(t, connectortest.Harness{

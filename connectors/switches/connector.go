@@ -178,6 +178,7 @@ func (c *Connector) Tools() []*sdk.Tool {
 				}
 				return d.NoLinks(ctx, a.Offset, a.Limit)
 			}),
+		c.badPortsTool(),
 		sdk.MustTool("list_vlans", "List VLANs",
 			"Works for network switches. VLANs with their names and the ports that carry them, tagged and untagged. When there is ports in place of the two, the switch doesn't say which ones are tagged. A note at a VLAN says the same for this one. "+notes,
 			sdk.Read, func(ctx context.Context, a pageArgs) (any, error) {

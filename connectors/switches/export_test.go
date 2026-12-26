@@ -13,6 +13,9 @@ import (
 // SetLimit is for a test that can't wait for the real limit.
 func (c *Client) SetLimit(d time.Duration) { c.limit = d }
 
+// SetWait takes the place of the time between two looks at the counters.
+func (c *Client) SetWait(wait func(context.Context, time.Duration) error) { c.wait = wait }
+
 // Crashing is a switch whose reading crashes. It does so with panic and not with a nil pointer: on some computers, Windows
 // ends the whole program for that on a new goroutine, see the test of internal/crash.
 func Crashing(name string) *Client { return &Client{name: name, limit: time.Minute, snmp: crashing{}} }

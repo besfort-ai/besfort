@@ -844,6 +844,7 @@ single
 site
 sites
 slash
+slowly
 small
 smaller
 snapshot

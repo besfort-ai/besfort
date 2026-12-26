@@ -49,6 +49,7 @@ that sends the traffic into a VPN. In all other cases, the result is `not known`
 | `get_device_status` | SNMPv2-MIB, ENTITY-MIB | Name, uptime, and model, software and serial number of each unit |
 | `list_interfaces` | IF-MIB, EtherLike-MIB, Q-BRIDGE-MIB | Which ports are down, and for how long? Speed, traffic, errors, VLANs |
 | `list_ports_without_link` | IF-MIB, Q-BRIDGE-MIB | Which ports can be free? The ones without a link, the least used first. **Not in v0.4.0** |
+| `list_ports_with_errors` | IF-MIB, EtherLike-MIB | Which ports lose or damage packets, and does it go on now? Looks at the counters twice. **Not in v0.4.0** |
 | `list_vlans` | Q-BRIDGE-MIB | Which ports are in which VLAN, tagged or not? |
 | `list_neighbors` | LLDP-MIB | Which switches, access points and phones are connected? |
 | `list_mac_addresses` | Q-BRIDGE-MIB, BRIDGE-MIB | Which devices are behind this port? |
@@ -64,6 +65,20 @@ have it, or the relay's user may not read it. **Tested with simulated switches a
 switch look the same as an empty socket. So look at the socket, or ask, before you use it for something else. What helps: `had_traffic` is false when
 nothing went through since the counters began, which is when the switch started or somebody reset them. And `no_link_for_seconds` says for how long at
 least there has been no link.
+
+**`list_ports_with_errors` looks twice,** 10 seconds apart, or 5 to 60 if you ask for it. A switch counts since it started or since somebody
+reset the counters, so a high number alone can be months old. What goes on now comes first.
+
+- **Errors** are broken packets. Often it is a bad cable or plug, or two ends that don't agree on speed and duplex. **Discards** are whole
+  packets that the switch threw away, for example because the port was too full. Some of them can be normal.
+- `errors_go_on` is `yes` when new ones came between the two looks, and `no new ones` when there was traffic in the same direction and none
+  came. Without traffic it is `not known`, because a broken cable is quiet then, too. `discards_go_on` says the same for discards.
+- An error that comes once a minute can be missed in 10 seconds. Ask again with more seconds, best while somebody uses the port.
+- `ports_without_any` counts the ports without a single error or discard. When the switch doesn't give all four numbers for a port in
+  both looks, it counts in `ports_not_known`, unless one of the others is above 0. So does a port that is only in the second look.
+- When a number is missing in one of the looks, nobody can say whether it grew: `errors_go_on` or `discards_go_on` is `not known` then,
+  unless the other direction has new ones. A port that is only here for its discards may have no `errors_go_on`. That doesn't mean that
+  it has no errors: a number that is missing in the answer is not 0.
 
 **`find_device_port` leaves a port out only when the port leads to another switch of the relay.** Both
 switches have to say over LLDP that they are connected to each other there. The other one has to have seen the

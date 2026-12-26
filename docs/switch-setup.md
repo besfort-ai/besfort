@@ -251,7 +251,8 @@ Connect your AI client as in the [guide for Claude Desktop](claude-desktop.md). 
 
 - "Which ports of sw1 are down, and since when?"
 - "Review sw1. What should I look at first?"
-- "Which ports of sw1 have errors?"
+- "Which ports of sw1 have errors, and does it go on now?" The relay looks twice for this, 10 seconds apart. Not in v0.4.0, which
+  shows only the numbers since the start of the switch.
 - "Which ports of sw1 can be free?" Look at the socket before you use one: a computer that is off looks the same. Not in v0.4.0.
 - "What is connected to sw1, and on which port?"
 - "Where is the device with the hardware address 00:1b:21:aa:bb:cc plugged in?" This asks all switches at once.
