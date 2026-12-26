@@ -4,7 +4,7 @@
 # --check says whether the image that is named there fits its files, and that nobody changed its fingerprint. It doesn't load it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-file=deploy/compose.image.yaml
+file=deploy/compose.image.yaml image=ghcr.io/besfort-ai/besfort-server
 fail() { echo "$1" >&2; exit 1; }
 # A server takes the files of this commit together with that image. So what works with the image has to be the same.
 fits() {
@@ -30,7 +30,7 @@ fi
 fits "$1" HEAD
 # Servers compare only the version, so a second image of the same one would not reach them.
 [ -z "$(git log --format=%H -G"^# version: $1" -- $file)" ] || fail "An image of ${1:0:12} was named before. Build one from a newer commit."
-says=$(docker run --rm "ghcr.io/besfort-ai/besfort@$2" version) || fail "The image with this fingerprint does not start. The line above says why."
+says=$(docker run --rm "$image@$2" version) || fail "The image with this fingerprint does not start. The line above says why."
 [ "$says" = "${1:0:12}" ] || fail "The image with this fingerprint says that its version is \"$says\", not ${1:0:12}."
-sed -i -E "s/^# version: .*/# version: $1/; s/@sha256:[0-9a-f]+/@$2/" "$file"
+sed -i -E "s/^# version: .*/# version: $1/; s|image: ghcr\.io/.*|image: $image@$2|" "$file"
 echo "Wrote $file. Commit it alone."
