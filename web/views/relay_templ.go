@@ -519,7 +519,7 @@ func relayState(v RelayStatus) templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "</time>. It connects again by itself when it runs and reaches Besfort. If it does not, <a id=\"to-help\" href=\"https://github.com/besfort-ai/besfort/blob/main/docs/problems.md#the-relay-does-not-connect\" class=\"text-ink underline underline-offset-4\">the guide helps</a>.")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 48, "</time>. It connects again by itself when it runs and reaches Besfort. If it does not, or if the address of Besfort changed, <a id=\"to-help\" href=\"https://github.com/besfort-ai/besfort/blob/main/docs/problems.md#the-relay-does-not-connect\" class=\"text-ink underline underline-offset-4\">the guide helps</a>.")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}

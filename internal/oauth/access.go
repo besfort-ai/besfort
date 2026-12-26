@@ -286,10 +286,10 @@ func (s *Server) Protect(next http.Handler) http.Handler {
 		switch {
 		case errors.Is(err, ErrNoAccess):
 			w.Header().Set("WWW-Authenticate", challenge+`, error="invalid_token"`)
-			http.Error(w, "This access has ended. Sign in again.", http.StatusUnauthorized)
+			http.Error(w, "This access has ended. Sign in again. If that does not work, open Besfort in the browser: the page \"AI clients\" shows the right address.", http.StatusUnauthorized)
 		case err != nil:
 			s.log.ErrorContext(r.Context(), "access token check failed", "err", err)
-			http.Error(w, "Besfort cannot check your access at the moment. Try again in a minute.", http.StatusServiceUnavailable)
+			http.Error(w, "Besfort cannot check your access at the moment. Try again in a minute. If it stays like this, tell whoever runs this server.", http.StatusServiceUnavailable)
 		default:
 			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), connectionKey{}, c)))
 		}

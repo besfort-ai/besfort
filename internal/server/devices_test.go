@@ -116,6 +116,17 @@ func TestDevicesPage(t *testing.T) {
 	if page := shows("/relay", "See its devices"); strings.Contains(page, "It can&#39;t read") {
 		t.Errorf("the page about the relay with a device that answers: %s", page)
 	}
+	stop()
+	// An open page loses the sentence about a wrong clock when the time has come, although the relay says nothing new.
+	const clock = "This time has not come yet, so a clock is wrong."
+	soon := time.Now().Add(5*time.Minute + 3*time.Second)
+	list.Store(&[]link.Device{{Name: "fw", Type: "FortiGate", Reachable: true, Since: soon}})
+	stop = connect()
+	open := again.FindString(shows("/devices", clock, "sets it, and then starts the relay again."))
+	time.Sleep(time.Until(soon.Add(-5*time.Minute + 100*time.Millisecond)))
+	if status, part := p.get(t, &bob, open, "HX-Request"); status != http.StatusOK || strings.Contains(part, clock) {
+		t.Errorf("the time has come, and the open page gets %d %s", status, part)
+	}
 	if err := hub.Disconnect(t.Context(), p.alice); err != nil {
 		t.Fatal(err)
 	}

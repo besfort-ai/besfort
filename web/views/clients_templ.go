@@ -147,7 +147,7 @@ func Clients(p Page, u User, address string, all bool, most MostCalls, relay Rel
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<p class=\"mt-6 text-sm text-mute\">No AI client is connected.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<p class=\"mt-6 text-sm text-mute\">No AI client is connected. Was one here before? Its access ends after 30 days at most, when somebody removes it, and when the address of Besfort changes. Then connect it again.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

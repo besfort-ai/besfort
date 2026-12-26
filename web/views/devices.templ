@@ -62,6 +62,7 @@ type Device struct {
 	Note                         string // what to know about its version
 	Reachable                    bool
 	Since                        time.Time // UTC
+	Ahead                        bool      // Since has not come yet, so a clock is wrong
 	Review                       bool      // the relay can review it
 	TellAdmin                    bool      // for people who can't repair it
 }

@@ -78,7 +78,7 @@ templ Clients(p Page, u User, address string, all bool, most MostCalls, relay Re
 		</p>
 		if len(list) == 0 {
 			@connectClient(p, address, relay)
-			<p class="mt-6 text-sm text-mute">No AI client is connected.</p>
+			<p class="mt-6 text-sm text-mute">No AI client is connected. Was one here before? Its access ends after 30 days at most, when somebody removes it, and when the address of Besfort changes. Then connect it again.</p>
 		} else {
 			<ul aria-label="Connected AI clients" class="mt-6 space-y-4">
 				for _, c := range list {

@@ -76,6 +76,12 @@ func TestClosedGate(t *testing.T) {
 			t.Errorf("%s: CSP %q", req, h.Get("Content-Security-Policy"))
 		}
 	}
+	for _, path := range []string{"/mcp", "/oauth/token", "/oauth/revoke", "/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource/mcp"} {
+		if w := ask(g, "POST", path); w.Code != 503 || w.Header().Get("Retry-After") != "60" || w.Header().Get("Cache-Control") != "no-store" ||
+			w.Header().Get("Content-Type") != "text/plain; charset=utf-8" || !strings.HasPrefix(w.Body.String(), "Besfort is starting. Try again in a minute.") {
+			t.Errorf("%s: an AI client gets %d %v %q", path, w.Code, w.Header(), w.Body)
+		}
+	}
 	for _, bad := range []string{"<script", "<style", "style=", "<link", "<img"} {
 		if strings.Contains(startingPage, bad) {
 			t.Errorf("the starting page must not contain %q", bad)

@@ -111,6 +111,10 @@ If nobody is Admin any more, or if only guests use Besfort and it says "There is
 | the relay and the server do not speak the same version | Update the older one of the two |
 | this relay is not known to the server, or it was disconnected there | Somebody disconnected it on the page "Relay", or another relay took its place. If another one is in use, leave this one off. Otherwise run `besfort disconnect` and connect it with a new code |
 
+**The address of Besfort changed?** The relay is tied to the old one. So run `besfort disconnect` on its computer, click
+"Disconnect" on the page "Relay", and connect it with the line from that page. All accepted findings are open again then.
+Each AI client needs the new address too: people add Besfort there again, as the page "AI clients" shows.
+
 ## The relay connects again and again
 
 The page "Relay" says that the relay connected many times in the last 30 minutes. If nobody restarted it, it mostly runs
@@ -143,6 +147,10 @@ Is there only one? Then the connection between the relay and the server breaks a
 | No relay of this organization is connected | Without a relay there are no tools | See above, then reconnect Besfort in the AI client, in Claude Code with `/mcp` |
 | All AI access of this organization is paused | An admin paused it | An admin clicks "Resume" on any page. Then reconnect Besfort in the AI client |
 | The client says that it needs a sign-in | The connection has ended. It lasts [at most 30 days](ai-clients.md#how-long-it-lasts) | Sign in again, in Claude Code with `claude mcp login besfort` |
+| Nothing works since the address of Besfort changed | Each client is tied to the address that it was connected with | Add Besfort there again, with the address on the page "AI clients" |
+| this AI client may not read a device with this name | It was not chosen for this client, or the name is another one | Whoever connected the client opens the page "AI clients" and clicks "Choose devices" |
+| the call took longer than 60 seconds | The relay or the device is away, or the question was too large | Wait two minutes and look at the page "Devices". Is all well there? Then ask for less at once |
+| Besfort cannot check your access, or could not write this call into the audit trail | The database does not answer | See [above](#the-address-does-not-open) |
 | "This AI client can't connect", and that Besfort cannot read its description | The server cannot open the client's website | Allow the server outgoing HTTPS and try again. Only through a proxy? [Tell it to Besfort](setup-other.md#out-only-through-a-proxy) |
 | "This AI client can't connect", and that Besfort cannot use its description | This kind of client [cannot connect](ai-clients.md#for-the-person-who-runs-the-server), or its description has a mistake | Update the AI client, or use another one |
 | "This AI client can't connect", and that the client did not ask for this address | The client uses another address than the server knows | Add the address that stands on the page |
@@ -170,6 +178,9 @@ timedatectl
 
 If it is wrong, `sudo timedatectl set-ntp true` lets the server set it by itself. Was it days behind? Then the records
 from that time look older than they are, and Besfort can delete them early.
+
+**The page "Devices" shows a time that has not come yet?** Then mostly the clock of the computer with the relay is wrong.
+Compare that one the same way, set it, and start the relay again.
 
 Every hour, Besfort deletes records that are older than 7 days. A clock that runs days ahead makes every record look
 old, so Besfort first compares it with the time in an answer of Microsoft or Google. Is it off by more than 10

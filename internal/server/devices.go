@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/besfort-ai/relay/pkg/link"
 	"github.com/besfort-ai/relay/pkg/secret"
@@ -56,7 +57,7 @@ func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) viewDevice(tenantID string, d link.Device) views.Device {
-	return views.Device{Name: d.Name, Type: d.Type, Address: d.Address, Version: d.Version, Reachable: d.Reachable, Since: d.Since.UTC(), Problem: d.Problem, Note: d.Note,
+	return views.Device{Name: d.Name, Type: d.Type, Address: d.Address, Version: d.Version, Reachable: d.Reachable, Since: d.Since.UTC(), Ahead: d.Since.After(time.Now().Add(5 * time.Minute)), Problem: d.Problem, Note: d.Note,
 		Review: d.Reachable && s.canReview(tenantID, d.Type)}
 }
 
