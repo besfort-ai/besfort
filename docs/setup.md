@@ -235,6 +235,9 @@ open](problems.md#the-address-does-not-open) says what to do then.
 This address does not notice a relay that is away, an old backup or a client secret that ran out. For them, let
 `./healthy.sh` run once a day.
 
+Does somebody help you? `./support.sh` writes [a file for them](problems.md#nothing-of-this-fits), without names, addresses
+and secrets (not in v0.1.0).
+
 ## Who may sign in
 
 You don't invite anybody in Besfort. Whoever may sign in opens the address of your server and becomes a viewer. Only
