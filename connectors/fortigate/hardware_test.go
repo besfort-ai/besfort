@@ -5,6 +5,7 @@ package fortigate_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -62,6 +63,7 @@ func TestHardwareAddress(t *testing.T) {
 		"a name with signs nobody sees": {`{"computer_name":"PC-7"}`, nil, list{lease("192.0.2.47", pc, "\u200bPC\x00-7", later)}, "found: 192.0.2.47 " + pc + " PC-7 [DHCP lease]", nil, nil},
 		"a router, asked by name":       {`{"computer_name":"PC-7"}`, list{arp("192.0.2.47", pc), arp("192.0.2.48", pc)}, list{lease("192.0.2.47", pc, "PC-7", later)}, "found: 192.0.2.47 " + pc + " PC-7 [ARP table DHCP lease] +1", []string{"it is a router or a server"}, nil},
 		"an unclear lease":              {`{"ip_address":"192.0.2.47"}`, list{arp("192.0.2.47", pc)}, list{{"hostname": "PC-7"}}, "found: 192.0.2.47 " + pc + "  [ARP table]", []string{"can be incomplete"}, nil},
+		"there now, with an old lease":  {`{"ip_address":"192.0.2.47"}`, list{arp("192.0.2.47", pc)}, list{lease("192.0.2.47", pc, "PC-7", before)}, "found: 192.0.2.47 " + pc + " PC-7 [ARP table DHCP lease] over", []string{"lease_is_over: "}, nil},
 		"only an old lease":             {`{"ip_address":"192.0.2.47"}`, nil, list{lease("192.0.2.47", pc, "PC-7", before)}, "found: 192.0.2.47 " + pc + " PC-7 [DHCP lease] over", []string{"lease_is_over: "}, nil},
 		"nothing":                       {`{"ip_address":"192.0.2.47"}`, nil, nil, "not found:", nil, []string{"incomplete"}},
 	} {
@@ -157,7 +159,37 @@ func TestHardwareAddressOfMany(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err = toolByName(t, conn, "find_hardware_address").Call(t.Context(), json.RawMessage(`{"computer_name":"iphone"}`))
-	if a, ok := out.(*fortigate.HardwareAnswer); err != nil || !ok || a.Found[0].IP != "192.0.2.50" || a.Found[1].IP != "192.0.2.41" || a.Found[2].IP != "198.51.100.45" || a.Found[3].IP != "192.0.2.1" || !strings.Contains(a.Note, "how many more fit") {
+	if a, ok := out.(*fortigate.HardwareAnswer); err != nil || !ok || a.Found[0].IP != "192.0.2.50" || a.Found[1].IP != "198.51.100.45" || a.Found[2].IP != "192.0.2.41" || a.Found[3].IP != "192.0.2.1" || !strings.Contains(a.Note, "how many more fit") || !strings.Contains(a.Note, "come first") {
+		t.Errorf("%+v, %v", out, err)
+	}
+	// Eleven are there now, and the FortiGate lists two old leases of each before the new one. All eleven are in the answer.
+	leases = nil
+	var table []map[string]any
+	for i := range 11 {
+		mac := fmt.Sprintf("02:00:5e:00:10:%02x", i)
+		for old := range 2 {
+			leases = append(leases, map[string]any{"ip": fmt.Sprintf("198.51.100.%d", 2*i+old+1), "mac": mac, "hostname": "iPhone", "expire_time": 1})
+		}
+		leases = append(leases, map[string]any{"ip": fmt.Sprintf("192.0.2.%d", i+1), "mac": mac, "hostname": "iPhone", "expire_time": 4102444800})
+		table = append(table, map[string]any{"ip": fmt.Sprintf("192.0.2.%d", i+1), "mac": mac})
+	}
+	if err := errors.Join(m.SetResults(fortigate.PathDHCP, leases), m.SetResults(fortigate.PathARP, table)); err != nil {
+		t.Fatal(err)
+	}
+	out, err = toolByName(t, conn, "find_hardware_address").Call(t.Context(), json.RawMessage(`{"computer_name":"iphone"}`))
+	a, ok := out.(*fortigate.HardwareAnswer)
+	if err != nil || !ok || len(a.Found) != 20 || a.More != 13 {
+		t.Fatalf("%+v, %v", out, err)
+	}
+	for i, f := range a.Found[:11] {
+		if f.IP != fmt.Sprintf("192.0.2.%d", i+1) {
+			t.Errorf("number %d is %s", i+1, f.IP)
+		}
+	}
+	// Without the ARP table nobody knows who is there.
+	m.Hidden[fortigate.PathARP] = true
+	out, err = toolByName(t, conn, "find_hardware_address").Call(t.Context(), json.RawMessage(`{"computer_name":"iphone"}`))
+	if a, ok := out.(*fortigate.HardwareAnswer); err != nil || !ok || a.More == 0 || strings.Contains(a.Note, "come first") {
 		t.Errorf("%+v, %v", out, err)
 	}
 }

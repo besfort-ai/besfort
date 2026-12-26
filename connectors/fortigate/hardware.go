@@ -63,7 +63,8 @@ const (
 	routerNote    = "other_ip_addresses: the ARP table has this hardware address with so many other IP addresses. The computer can have a newer one or several. Or it is a router or a server with other computers behind it, and then its switch port is not the one of the computer."
 	replacedNote  = "ip_now_at_another_address: another computer uses the IP address of this lease now, or the computer has a new network card."
 	sharedNote    = "ip_also_at_another_address: a second computer uses the same IP address."
-	moreNote      = "more_found says how many more fit and are not listed. The ones that are there now come first."
+	moreNote      = "more_found says how many more fit and are not listed."
+	firstNote     = "The ones that are there now come first."
 	unclearNote   = "Some entries came without an IP address or without a hardware address, so the answer can be incomplete."
 	severalNote   = "There are several. Name them all, and do not pick one."
 	leaseOverNote = "lease_is_over: this lease says only who had the IP address until then."
@@ -255,18 +256,21 @@ func (c *Client) HardwareAddress(ctx context.Context, a HardwareArgs) (*Hardware
 		f.LeaseOver = f.LeaseEnds != nil && f.LeaseEnds.Before(c.now())
 		add(f.LeaseOver, leaseOverNote)
 	}
-	// Who is there now comes first, so a long list never leaves that one out.
+	// Whom the ARP table has comes first. Only when there are more of them than fit, one of them is left out.
 	rank := func(f Computer) int {
 		switch {
 		case slices.Contains(f.SeenIn, inARP):
 			return 0
-		case f.OtherIPs > 0 || !f.LeaseOver && !f.Replaced: // it is there with another address, or can be there
+		case f.OtherIPs > 0: // there with another address
 			return 1
+		case !f.LeaseOver && !f.Replaced:
+			return 2
 		}
-		return 2
+		return 3
 	}
 	slices.SortStableFunc(found, func(a, b Computer) int { return rank(a) - rank(b) })
 	add(len(found) > maxComputers, moreNote)
+	add(len(found) > maxComputers && tableErr == nil, firstNote)
 	switch {
 	case len(found) == 0:
 		notes = []string{notFoundNote}
