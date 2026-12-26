@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -371,5 +373,68 @@ func TestCompareShowsOnlyWhatFits(t *testing.T) {
 		if err != nil || strings.Contains(d.Markdown(), strings.Trim(value, `"`)) != shown {
 			t.Errorf("time zone %s: %v", value, err)
 		}
+	}
+}
+
+// Ordinary values are shown.
+func TestCompareShowsOrdinaryValues(t *testing.T) {
+	for part, lines := range map[string][]string{
+		"system interface":           {"type emac-vlan", "vlanid 4094", "mtu 9000", "role lan", "mode dhcp", "distance 5"},
+		"firewall address":           {"type dynamic", "sub-type ems-tag", "country \"CH\""},
+		"firewall address6":          {"type ipprefix"},
+		"firewall schedule onetime":  {"start 08:00 2026/01/31", "expiration-days 3"},
+		"firewall service custom":    {"tcp-portrange 8080-8090:1024-65535 443", "udp-portrange 53", "protocol-number 47", "icmptype 8"},
+		"firewall vip":               {"type server-load-balance", "extport 443", "mappedport 8443-8444", "protocol tcp"},
+		"router static":              {"distance 10", "priority 1", "blackhole enable"},
+		"vpn ipsec phase1-interface": {"ike-version 2", "peertype peergrp", "proposal aes256-sha256 aes128gcm-prfsha256", "dhgrp 14 21", "keylife 86400", "dpd on-idle"},
+		"vpn ipsec phase2-interface": {"src-addr-type name6", "proposal chacha20poly1305", "keylifeseconds 43200"},
+	} {
+		for _, line := range lines {
+			field, value, _ := strings.Cut(line, " ")
+			file := aFile("", "config "+part+"\n    edit \"x\"\n        set "+line+"\n    next\nend\n")
+			if part == "system interface" {
+				file = strings.Replace(aFile("", ""), "    edit \"lan\"", "    edit \"x\"\n        set "+line+"\n    next\n    edit \"lan\"", 1)
+			}
+			d, err := fortigate.Compare(strings.NewReader(aFile("", "")), strings.NewReader(file))
+			if err != nil {
+				t.Errorf("%s, %s: %v", part, line, err)
+				continue
+			}
+			got := d.Markdown()
+			for w := range strings.FieldsSeq(strings.ReplaceAll(value, `"`, "")) {
+				if !strings.Contains(got, "  - "+field+": ") || !strings.Contains(got, w) {
+					t.Errorf("%s, %s isn't shown\n%s", part, line, got)
+				}
+			}
+		}
+	}
+}
+
+// The limit counts while a line is read. One of 30 MB would otherwise take 1 GB.
+func TestCompareStopsInALongLine(t *testing.T) {
+	file := aFile("", "config user local\nset a"+strings.Repeat(" 1", 14_000_000)+"\nend\n")
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	_, err := fortigate.Compare(strings.NewReader(file), strings.NewReader(file))
+	runtime.ReadMemStats(&after)
+	if used := (after.TotalAlloc - before.TotalAlloc) >> 20; err == nil || !strings.Contains(err.Error(), "more than 2000000 words") || used > 500 {
+		t.Errorf("%v, %d MB", err, used)
+	}
+}
+
+// A large firewall is compared in a moment, also when the order of all rules is another one.
+func TestCompareManyRules(t *testing.T) {
+	var forth, back []string
+	for i := range 5_000 {
+		r := aRule(i+1, fmt.Sprintf("rule %d", i+1), "")
+		forth, back = append(forth, r), append(back, r)
+	}
+	slices.Reverse(back)
+	got, err := compared(t, aFile(strings.Join(forth, ""), ""), aFile(strings.Join(back, ""), ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(got, ":** moved, now"); n != 4_999 {
+		t.Errorf("%d rules moved, and 4999 have to", n)
 	}
 }
