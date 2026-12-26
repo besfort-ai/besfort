@@ -17,7 +17,7 @@ func block(t *testing.T, heading string) string {
 		t.Fatal(err)
 	}
 	_, below, _ := strings.Cut(string(guide), "\n## "+heading+"\n")
-	_, below, _ = strings.Cut(below, "```sh\n")
+	_, below, _ = strings.Cut(below, "\n```sh\n") // one that is indented belongs to a step for a person
 	commands, _, found := strings.Cut(below, "```")
 	if !found {
 		t.Fatalf("no commands below %q", heading)

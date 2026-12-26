@@ -47,9 +47,9 @@ commits of its own. Each time it says what to do.
 **Not possible with [your own PostgreSQL](#your-own-postgresql).** There `setup.sh` can't see whether the image fits your
 database. Your server builds the app as before.
 
-**To [restore](setup.md#restore) a backup on a new server,** set that server up without `--ready-made`. The backup can be
-from a newer version than the image, and then the app from the image does not start. Change to the image afterwards, with
-the line above.
+**To [restore](setup.md#restore) a backup on a new server,** set that server up without `--ready-made`, and first delete
+`:compose.image.yaml` in the line `COMPOSE_FILE` of the `.env` that you bring along. The backup can be from a newer version
+than the image, and then the app from the image does not start. Change to the image afterwards, with the line above.
 
 **To build it yourself again,** delete `:compose.image.yaml` in the line `COMPOSE_FILE` in `.env`, and run `./update.sh`.
 
