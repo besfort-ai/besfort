@@ -101,10 +101,26 @@ image_fits_database() {
   return 1
 }
 
+# A fresh "git clone" has the newest commit, and a server belongs on a release. So before anything is set up, the files here
+# go back to the newest one. A folder that somebody changed or chose a version for stays, and so does one whose server has
+# a database, because that can be too new for the release.
+to_newest_release() {
+  local release none=0
+  [ ! -e .env ] && [ "$(git symbolic-ref -q --short HEAD)" = main ] && [ -z "$(git status --short --untracked-files=no)" ] || return 1
+  release=$(git tag --merged origin/main --sort=-version:refname | grep -xE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n 1) || return 1
+  [ "$(git rev-parse "$release^{commit}")" != "$(git rev-parse HEAD)" ] && git merge-base --is-ancestor "$release" HEAD &&
+    git merge-base --is-ancestor HEAD origin/main || return 1
+  no_database || none=$?
+  [ $none -ne 1 ] || return 1 # without an answer from Docker it goes on: mostly nothing is here yet, and an older app does not start with a newer database
+  git reset -q --keep "$release" || return 1
+  echo "This folder is on $release now, the newest release that it knows. ./update.sh gets newer ones."
+}
+
 # With a ready-made image, the files here have to be of the time of that image. When they are newer, they go back to it,
 # but only when that costs nothing: no own commits, and no database that a newer version has changed.
 uses_image=no our_files="COMPOSE_FILE='compose\.yaml(:compose\.(behind|inside|image)\.yaml)?'"
 if [ -f .env ] && grep -q '^COMPOSE_FILE=.*compose\.image\.yaml' .env; then uses_image=yes; fi
+if to_newest_release 2>/dev/null; then exec ./setup.sh "${options[@]}"; fi
 if [ "$ready_made" = yes ] || [ $uses_image = yes ]; then
   build_here="run ./setup.sh without --ready-made"
   [ $uses_image = no ] || build_here="take \":compose.image.yaml\" out of COMPOSE_FILE in $PWD/.env"

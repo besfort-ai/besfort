@@ -226,6 +226,64 @@ func imageFolder(t *testing.T, change ...string) (s *server, named string) {
 	return s, named
 }
 
+// Whoever clones Besfort gets the newest commit. The first ./setup.sh puts the folder on the newest release, once.
+func TestSetupPutsAFreshCloneOnTheNewestRelease(t *testing.T) {
+	const moved = "This folder is on v0.10.0 now, the newest release that it knows. ./update.sh gets newer ones."
+	volumes := func(name string) string { return `case "$*" in "volume ls -q") echo ` + name + `;; esac` }
+	for name, x := range map[string]struct {
+		change func(s *server, git func(args ...string) string)
+		docker string
+		args   []string
+		stays  bool
+	}{
+		"a fresh clone":           {},
+		"with a ready-made image": {args: []string{"--ready-made"}, docker: `case "$*" in "compose config"*) echo db;; esac`},
+		"Docker does not answer":  {docker: `case "$1" in volume) exit 1;; esac`},
+		"another database":        {docker: volumes("other")},
+		"Besfort was here before": {docker: volumes("besfort-server_database"), stays: true},
+		"settings are there": {change: func(s *server, _ func(...string) string) {
+			s.write(t, ".env", "BESFORT_ADDRESS='besfort.example.com'\n")
+		}, stays: true},
+		"somebody changed a file":      {change: func(s *server, _ func(...string) string) { s.write(t, "Caddyfile", "mine") }, stays: true},
+		"a commit of its own":          {change: func(_ *server, git func(...string) string) { git("commit", "-q", "--allow-empty", "-m", "mine") }, stays: true},
+		"a version that somebody took": {change: func(_ *server, git func(...string) string) { git("checkout", "-q", "--detach") }, stays: true},
+		"no release":                   {change: func(_ *server, git func(...string) string) { git("tag", "-d", "v0.9.0", "v0.10.0") }, stays: true},
+		"a release that is not on main": {change: func(_ *server, git func(...string) string) {
+			git("tag", "-d", "v0.9.0", "v0.10.0")
+			git("tag", "v0.10.0", git("commit-tree", "-m", "not on main", "HEAD^{tree}"))
+		}, stays: true},
+	} {
+		s, named := imageFolder(t, "deploy/setup.sh") // the newer setup.sh says "changed later" at its end
+		git := func(args ...string) string { return (&copyOfBesfort{server: s}).git(t, s.dir, args...) }
+		git("tag", "v0.9.0", named+"~1")
+		git("tag", "v0.10.0", named)
+		git("tag", "v0.11.0-rc1")
+		s.docker = x.docker
+		if x.change != nil {
+			x.change(s, git)
+		}
+		before := git("rev-parse", "HEAD")
+		_, out := s.setup(t, good, append(x.args, "--address-is-right")...)
+		is := git("rev-parse", "HEAD")
+		if x.stays && (is != before || strings.Contains(out, "newest release")) {
+			t.Errorf("%s: it should stay: %s", name, out)
+		}
+		if !x.stays && (is != named || strings.Count(out, moved) != 1 || strings.Contains(out, "changed later") || git("symbolic-ref", "--short", "HEAD") != "main") {
+			t.Errorf("%s: it should go to the release: %s", name, out)
+		}
+		if x.stays {
+			continue
+		}
+		if !strings.Contains(s.env(t), "BESFORT_ADDRESS='besfort.example.com'") {
+			t.Errorf("%s: the answers are not there: %s", name, out)
+		}
+		git("reset", "-q", "--hard", before) // somebody goes to a newer commit later, and that is their choice
+		if _, out := s.setup(t, ""); git("rev-parse", "HEAD") != before && len(x.args) == 0 || strings.Contains(out, moved) {
+			t.Errorf("%s, a second time: %s", name, out)
+		}
+	}
+}
+
 func TestSetupTakesAReadyMadeImage(t *testing.T) {
 	const line = "COMPOSE_FILE='" + imageFile + "'\n"
 	head := func(s *server) string {

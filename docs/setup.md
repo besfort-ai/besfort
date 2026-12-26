@@ -93,8 +93,9 @@ cd besfort/deploy
 ./setup.sh
 ```
 
-It asks who can reach the server, for its name, and for the three things from step 1: the two IDs and the value of the secret. Then it
-asks whether it should make a backup every night. Say yes, unless you save this server in another way.
+First it puts the folder on the newest release and says which one that is. Then it asks who can reach the server, for its
+name, and for the three things from step 1: the two IDs and the value of the secret. At last it asks whether it should
+make a backup every night. Say yes, unless you save this server in another way.
 [Every night](#every-night) says what you get. At the end it checks the server.
 
 You should see `Everything is ready`. Otherwise it says what is wrong. Correct that and run it again. When all
@@ -524,7 +525,8 @@ that are there stay.
 3. On the new server, get everything from "What you need" and clone Besfort as in step 2. Put your copy of `.env`,
    the backup and its checksum into the folder `besfort/deploy`, for a server in your own network also the folder
    `certificate`, and run `./setup.sh`. It keeps the settings in `.env`,
-   and may ask you once more to compare the address.
+   and may ask you once more to compare the address. This server gets the newest commit of Besfort, which can be a little
+   newer than the newest release. The next release brings it back on the line.
 4. **Don't start Besfort yet**, although `setup.sh` says so: the block below starts it. Until then the database is
    empty. The relay would give up there and can stay off, and the first person who signs in would become Admin.
 
