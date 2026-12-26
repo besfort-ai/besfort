@@ -27,6 +27,7 @@ func block(t *testing.T, heading string) string {
 
 // The commands of the guide for a restore delete the database. They must find a damaged backup before that.
 func TestRestoreChecksTheBackupFirst(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		damage  func(s *server, backup string)
 		cannot  string // the command of Docker that fails
@@ -95,6 +96,7 @@ func TestRestoreChecksTheBackupFirst(t *testing.T) {
 
 // The commands of the guide for a backup call it ready, and write its checksum, only when it can be read.
 func TestABackupThatCannotBeReadIsNotReady(t *testing.T) {
+	t.Parallel()
 	for _, cannot := range []string{"pg_dump", "pg_restore"} {
 		s := newServer(t)
 		s.write(t, "bin/docker", "#!/bin/sh\ncase \"$*\" in *"+cannot+"*) exit 1;; *pg_dump*) printf 'the backup';; esac")

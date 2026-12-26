@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -26,7 +27,7 @@ const (
 )
 
 // server is a folder with setup.sh and stand-ins for the commands that look at the computer.
-type server struct{ dir, dns, hosts, addresses, ports, docker string }
+type server struct{ dir, dns, hosts, addresses, ports, docker, more string }
 
 func newServer(t *testing.T) *server {
 	t.Helper()
@@ -54,7 +55,12 @@ func (s *server) write(t *testing.T, name, text string) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(text), 0o700); err != nil {
+	// Some of these are programs. A test beside this one that starts something just now would take the open file along, and
+	// then nobody could run it: "text file busy".
+	syscall.ForkLock.RLock()
+	err := os.WriteFile(path, []byte(text), 0o700)
+	syscall.ForkLock.RUnlock()
+	if err != nil {
 		t.Fatal(err)
 	}
 }
@@ -68,6 +74,9 @@ func (s *server) setup(t *testing.T, answers string, args ...string) (ok bool, o
 	cmd := exec.CommandContext(t.Context(), "bash", append([]string{"setup.sh"}, args...)...)
 	cmd.Dir, cmd.Stdin = s.dir, strings.NewReader(answers)
 	cmd.Env = append(os.Environ(), "PATH="+filepath.Join(s.dir, "bin")+":"+os.Getenv("PATH"))
+	if s.more != "" {
+		cmd.Env = append(cmd.Env, s.more)
+	}
 	b, err := cmd.CombinedOutput()
 	if strings.Contains(string(b), secret) {
 		t.Errorf("the client secret is on the screen: %s", b)
@@ -100,6 +109,7 @@ func answers(address, tenant, client, secret string) string {
 var good = answers("besfort.example.com", tenant, client, secret)
 
 func TestSetupWritesTheSettingsOnce(t *testing.T) {
+	t.Parallel()
 	s := newServer(t)
 	if ok, out := s.setup(t, good); !ok || !strings.Contains(out, "Everything is ready") || !strings.Contains(out, "the claims amr and acct") {
 		t.Fatal(out)
@@ -139,6 +149,7 @@ func TestSetupWritesTheSettingsOnce(t *testing.T) {
 }
 
 func TestSetupSaysWhatIsWrong(t *testing.T) {
+	t.Parallel()
 	const wrote = true
 	for name, c := range map[string]struct {
 		answers string
@@ -167,6 +178,7 @@ func TestSetupSaysWhatIsWrong(t *testing.T) {
 		"a second record":     {good, func(s *server) { s.dns += "\n203.0.113.9 STREAM" }, "points to 203.0.113.9, and this server has 203.0.113.7", wrote},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			s := newServer(t)
 			if c.server != nil {
 				c.server(s)
@@ -181,6 +193,7 @@ func TestSetupSaysWhatIsWrong(t *testing.T) {
 		})
 	}
 	t.Run("a password is gone", func(t *testing.T) {
+		t.Parallel()
 		s := newServer(t)
 		s.setup(t, good)
 		s.write(t, ".env", regexp.MustCompile(`(?m)^BESFORT_DB_PASSWORD=.*\n`).ReplaceAllString(s.env(t), ""))
@@ -189,6 +202,7 @@ func TestSetupSaysWhatIsWrong(t *testing.T) {
 		}
 	})
 	t.Run("from a version with one role", func(t *testing.T) {
+		t.Parallel()
 		s := newServer(t)
 		s.setup(t, good)
 		old := strings.TrimSpace(regexp.MustCompile(`(?m)^BESFORT_DB_APP_PASSWORD=.*\n`).ReplaceAllString(s.env(t), ""))
@@ -205,6 +219,7 @@ func TestSetupSaysWhatIsWrong(t *testing.T) {
 		}
 	})
 	t.Run("behind NAT", func(t *testing.T) {
+		t.Parallel()
 		s := newServer(t)
 		s.addresses = "2: eth0 inet 10.0.0.4/24 scope global eth0"
 		id := func(says string) { // what the script reads from /etc/machine-id
@@ -273,6 +288,7 @@ func TestSetupSaysWhatIsWrong(t *testing.T) {
 		}
 	})
 	t.Run("Besfort already runs", func(t *testing.T) {
+		t.Parallel()
 		s := newServer(t)
 		s.ports, s.docker = "443", `[ "$2" != ps ] || echo 1234`
 		if ok, out := s.setup(t, good); !ok {
@@ -284,6 +300,7 @@ func TestSetupSaysWhatIsWrong(t *testing.T) {
 // Both roles must be normal ones: an administrator skips the rules that keep
 // organizations apart.
 func TestBesfortIsNoAdministrator(t *testing.T) {
+	t.Parallel()
 	s := newServer(t)
 	s.write(t, "bin/psql", "#!/bin/sh\ncat")
 	cmd := exec.CommandContext(t.Context(), "sh", "database.sh")
@@ -346,6 +363,7 @@ func TestTheWebServerLogsNoCodes(t *testing.T) {
 
 // With a web server that has the ports already, setup.sh turns on the second file for Compose.
 func TestSetupBehindAnotherWebServer(t *testing.T) {
+	t.Parallel()
 	const line = "COMPOSE_FILE='compose.yaml:compose.behind.yaml'\n"
 	s := newServer(t)
 	s.ports = "443"
@@ -459,6 +477,7 @@ func TestSetupBehindAnotherWebServer(t *testing.T) {
 // Docker stops at a COMPOSE_FILE without a value, so setup.sh takes it out. With another one beside it, only the person
 // knows which files are right.
 func TestSetupWithAnEmptyComposeFile(t *testing.T) {
+	t.Parallel()
 	s := newServer(t)
 	s.setup(t, good)
 	before := s.env(t)
@@ -569,6 +588,7 @@ func TestBehindAnotherWebServerTheVisitorIsKnown(t *testing.T) {
 
 // Compose itself says what it would start.
 func TestOnlyTheWebServerCanBeReached(t *testing.T) {
+	t.Parallel()
 	if exec.CommandContext(t.Context(), "docker", "compose", "version").Run() != nil {
 		t.Skip("needs Docker Compose")
 	}

@@ -24,6 +24,7 @@ func names(t *testing.T, version string) string {
 
 // An update with ready-made images goes from one that is named on GitHub to the next one, and to nothing between.
 func TestUpdateWithAReadyMadeImage(t *testing.T) {
+	t.Parallel()
 	c := newCopy(t)
 	const file = "deploy/compose.image.yaml"
 	before := c.release(t, "Name the first image", file, names(t, c.first))
@@ -75,6 +76,7 @@ func TestUpdateWithAReadyMadeImage(t *testing.T) {
 // What is new goes up to the version of the image. Other commits can stand between that version and the one that names
 // the image, and after "git pull" there are commits that no image has.
 func TestWhatIsNewInAReadyMadeImage(t *testing.T) {
+	t.Parallel()
 	const file = "deploy/compose.image.yaml"
 	for name, is := range map[string]struct {
 		pull  bool
@@ -118,6 +120,7 @@ func TestWhatIsNewInAReadyMadeImage(t *testing.T) {
 
 // After "git pull", the files are newer than the release, but the image that runs is still the one of the release.
 func TestTheImageOfTheReleaseWithNewerFiles(t *testing.T) {
+	t.Parallel()
 	const file = "deploy/compose.image.yaml"
 	c := newCopy(t)
 	c.release(t, "Name the image", file, names(t, c.first))
@@ -132,6 +135,7 @@ func TestTheImageOfTheReleaseWithNewerFiles(t *testing.T) {
 
 // With an image, the command names the files that belong to it, and not the older commit that it was built from.
 func TestUpdateNeverLeadsBackToAnOlderImage(t *testing.T) {
+	t.Parallel()
 	const file = "deploy/compose.image.yaml"
 	c := newCopy(t)
 	release := c.release(t, "Name the first image", file, names(t, c.first))
@@ -150,6 +154,7 @@ func TestUpdateNeverLeadsBackToAnOlderImage(t *testing.T) {
 
 // The version was built here before it had an image. Now it runs, but the files here still name the image before.
 func TestAnOwnBuildOfTheVersionInTheImage(t *testing.T) {
+	t.Parallel()
 	const file = "deploy/compose.image.yaml"
 	c := newCopy(t)
 	c.release(t, "Name the first image", file, names(t, c.first))
@@ -170,6 +175,7 @@ func TestAnOwnBuildOfTheVersionInTheImage(t *testing.T) {
 
 // Whoever changes over to the ready-made image may have files that are newer than it, but fit.
 func TestTheFirstReadyMadeImageAfterAnOwnBuild(t *testing.T) {
+	t.Parallel()
 	c := newCopy(t)
 	c.release(t, "Name an image", "deploy/compose.image.yaml", names(t, c.first))
 	own := c.commit(t, "Correct a word", "docs/a.md", "1")
@@ -228,6 +234,7 @@ func imageFolder(t *testing.T, change ...string) (s *server, named string) {
 
 // Whoever clones Besfort gets the newest commit. The first ./setup.sh puts the folder on the newest release, once.
 func TestSetupPutsAFreshCloneOnTheNewestRelease(t *testing.T) {
+	t.Parallel()
 	const moved = "This folder is on v0.10.0 now, the newest release that it knows. ./update.sh gets newer ones."
 	volumes := func(name string) string { return `case "$*" in "volume ls -q") echo ` + name + `;; esac` }
 	for name, x := range map[string]struct {
@@ -285,6 +292,7 @@ func TestSetupPutsAFreshCloneOnTheNewestRelease(t *testing.T) {
 }
 
 func TestSetupTakesAReadyMadeImage(t *testing.T) {
+	t.Parallel()
 	const line = "COMPOSE_FILE='" + imageFile + "'\n"
 	head := func(s *server) string {
 		return (&copyOfBesfort{server: s}).git(t, s.dir, "rev-parse", "HEAD")
@@ -365,10 +373,7 @@ func TestSetupTakesAReadyMadeImage(t *testing.T) {
 			s, _ := imageFolder(t, "migrations/2.sql")
 			s.write(t, ".env", settings+c.file)
 			s.docker = `case "$*" in ` + parts + `"volume ls -q") echo other;; *goose_db_version*) ` + answer + `;; esac`
-			if c.env != "" {
-				name, value, _ := strings.Cut(c.env, "=")
-				t.Setenv(name, value)
-			}
+			s.more = c.env
 			if c.override != "" {
 				s.write(t, c.override, "")
 			}
@@ -379,9 +384,6 @@ func TestSetupTakesAReadyMadeImage(t *testing.T) {
 			at := head(s)
 			if ok, out := s.setup(t, "", options...); ok || !strings.Contains(out, want) || head(s) != at || s.env(t) != settings+c.file {
 				t.Errorf("%s, %s: %v %s", what, answer, ok, out)
-			}
-			if c.env != "" {
-				os.Unsetenv(strings.Split(c.env, "=")[0])
 			}
 		}
 	}
@@ -493,6 +495,7 @@ func TestSetupTakesAReadyMadeImage(t *testing.T) {
 
 // Only files that did not change since the image was built may name it.
 func TestNamingAnImage(t *testing.T) {
+	t.Parallel()
 	script, err := os.ReadFile("../scripts/image.sh")
 	if err != nil {
 		t.Skip("only on Linux and macOS")
@@ -574,6 +577,7 @@ func TestNamingAnImage(t *testing.T) {
 
 // With a ready-made image, the files name the version that has to run, and the release is the commit that names it.
 func TestHealthyWithAReadyMadeImage(t *testing.T) {
+	t.Parallel()
 	runs, next := "abc1234def56"+strings.Repeat("0", 28), strings.Repeat("b2", 20)
 	files := strings.Repeat("1", 40)
 	for name, c := range map[string]struct {
@@ -606,6 +610,7 @@ func TestHealthyWithAReadyMadeImage(t *testing.T) {
 
 // While the image waited for its name, the database changed. Then the two don't fit, also when both came at once.
 func TestAnImageThatIsNamedTooLate(t *testing.T) {
+	t.Parallel()
 	script, err := os.ReadFile("../scripts/image.sh")
 	if err != nil {
 		t.Skip("only on Linux and macOS")
@@ -624,6 +629,7 @@ func TestAnImageThatIsNamedTooLate(t *testing.T) {
 
 // The version from before was built on the server, so the way back must not end with the image.
 func TestTheWayBackToAnOwnBuild(t *testing.T) {
+	t.Parallel()
 	const file = "deploy/compose.image.yaml"
 	for name, again := range map[string]bool{"the first try": false, "the second try": true} {
 		for _, what := range []string{"a commit before all images", "the commit that names an image", "the version that an image was made from"} {
@@ -668,6 +674,7 @@ func TestTheWayBackToAnOwnBuild(t *testing.T) {
 // Somebody ran "git pull", so the files here are newer than the newest image. The real setup.sh puts them back first,
 // and the update speaks only of what the image has.
 func TestUpdateToAnImageAfterAPullByHand(t *testing.T) {
+	t.Parallel()
 	s, _ := imageFolder(t)
 	if ok, out := s.setup(t, good, "--ready-made"); !ok {
 		t.Fatal(out)

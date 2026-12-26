@@ -13,6 +13,7 @@ import (
 
 // A commit becomes a release only with its number in every place, and with an image that anybody can load.
 func TestWhatCanBecomeARelease(t *testing.T) {
+	t.Parallel()
 	const (
 		version = "internal/release/VERSION"
 		image   = "deploy/compose.image.yaml"
@@ -113,6 +114,7 @@ esac`)
 
 // After a release, the next commit says so. Otherwise everything built from main would call itself like the release.
 func TestTheNumberAfterARelease(t *testing.T) {
+	t.Parallel()
 	script, err := os.ReadFile("../scripts/release.sh")
 	if err != nil {
 		t.Skip("only on Linux and macOS")

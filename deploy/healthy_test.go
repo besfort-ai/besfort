@@ -120,6 +120,7 @@ func refused(t *testing.T, code int) string {
 }
 
 func TestHealthyWhenAllIsWell(t *testing.T) {
+	t.Parallel()
 	ok, out := healthy(t, nil, nil)
 	if !ok || strings.Contains(out, "look at") {
 		t.Fatal(out)
@@ -136,6 +137,7 @@ func TestHealthyWhenAllIsWell(t *testing.T) {
 }
 
 func TestHealthySaysWhatIsWrong(t *testing.T) {
+	t.Parallel()
 	env := func(text string) func(*server) {
 		return func(s *server) { s.write(t, ".env", "BESFORT_ADDRESS='besfort.example.com'\n"+text) }
 	}
@@ -254,6 +256,7 @@ func TestHealthySaysWhatIsWrong(t *testing.T) {
 		"no Docker":    {more: map[string]string{"docker": "exit 1"}, want: "Docker does not answer"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			ok, out := healthy(t, c.more, c.change)
 			if ok != c.fine || !strings.Contains(out, c.want) || c.fine != strings.Contains(out, "All is well.") {
 				t.Errorf("ended well: %v\n%s", ok, out)
@@ -264,6 +267,7 @@ func TestHealthySaysWhatIsWrong(t *testing.T) {
 
 // It asks for connections only a running relay keeps: one that was seen in the last 90 seconds.
 func TestHealthyAsksForRunningRelays(t *testing.T) {
+	t.Parallel()
 	script, err := os.ReadFile("healthy.sh")
 	if err != nil || !strings.Contains(string(script), "connection IS NOT NULL AND last_seen_at > now() - interval '90 seconds'") {
 		t.Error("a relay counts as connected without having been seen", err)
@@ -272,6 +276,7 @@ func TestHealthyAsksForRunningRelays(t *testing.T) {
 
 // What this account can't read is not called broken.
 func TestHealthySaysWhatItCannotRead(t *testing.T) {
+	t.Parallel()
 	if os.Getuid() == 0 {
 		t.Skip("root reads everything")
 	}
@@ -287,6 +292,7 @@ func TestHealthySaysWhatItCannotRead(t *testing.T) {
 
 // The build of the image has no Git, so a script reads the version from Git's files.
 func TestVersion(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	version := func() string {
 		out, err := exec.CommandContext(t.Context(), "sh", "../scripts/version.sh", dir).Output()
