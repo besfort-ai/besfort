@@ -31,7 +31,8 @@ What to do: Put these services behind the VPN, or restrict the source to known a
 ```
 
 That's one of 14 findings on the simulated firewall in this repo. There are
-[12 checks for firewalls](docs/checks.md), and an assistant can run the same review and explain it.
+[12 checks for a FortiGate](docs/checks.md), and others for an OPNsense, a switch and an Active Directory.
+An assistant can run the same review and explain it.
 
 ## It doesn't trust your devices either
 
@@ -108,7 +109,7 @@ Should your colleagues ask too, but without a key to your devices on every compu
 
 | Device | What it reads | Tested |
 |---|---|---|
-| FortiGate firewall | rules and their use, addresses, services, interfaces, VPN tunnels, status, and the review | made for FortiOS 7.4, [tested on 7.4.14](docs/real-device-tests.md), other versions are untested |
+| FortiGate firewall | rules and their use, which rule decides about a connection, addresses, services, interfaces, VPN tunnels, status, and the review | made for FortiOS 7.4, [tested on 7.4.14](docs/real-device-tests.md), other versions are untested |
 | Network switch of any brand, over SNMP | ports, VLANs, neighbors, hardware addresses, power over Ethernet, and the review | [a virtual MikroTik, all else simulated](docs/switch-setup.md) |
 | Active Directory | accounts, groups, admins and computers, and the review | [one domain on Windows Server 2025](docs/active-directory-setup.md) |
 | OPNsense firewall, from version 26.7 on | rules, port forwards (from 26.7.4 on), aliases, interfaces, gateways and VPNs, and the review | [26.7.11 in a virtual machine](docs/opnsense-setup.md) |
