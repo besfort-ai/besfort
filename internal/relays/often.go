@@ -1,6 +1,7 @@
 package relays
 
 import (
+	"maps"
 	"slices"
 	"time"
 )
@@ -24,6 +25,9 @@ type arrivals struct {
 
 // arrived writes down that a relay connected, and says whether that begins to be often. The caller holds mu.
 func (h *Hub) arrived(tenantID, relay string, now time.Time) (begins bool) {
+	maps.DeleteFunc(h.came, func(_ string, a *arrivals) bool { // those that count no more
+		return !slices.ContainsFunc(a.at, func(t time.Time) bool { return now.Sub(t) <= oftenIn })
+	})
 	a := h.came[tenantID]
 	if a == nil || a.relay != relay { // a new relay in the place of another one starts from the beginning
 		a = &arrivals{relay: relay}

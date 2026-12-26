@@ -88,3 +88,19 @@ func TestOftenBeginsOnce(t *testing.T) {
 		}
 	}
 }
+
+// An organization whose relay is long gone takes no room, also when the page looked at it since.
+func TestArrivalsThatCountNoMore(t *testing.T) {
+	h := &Hub{came: map[string]*arrivals{}}
+	now := time.Now()
+	for _, gone := range []string{"a", "b", "c"} {
+		h.arrived(gone, "one", now)
+	}
+	if n := h.came["b"].lately(now.Add(2 * oftenIn)); n != 0 {
+		t.Errorf("still often: %d", n)
+	}
+	h.arrived("c", "one", now.Add(oftenIn))
+	if h.arrived("acme", "one", now.Add(oftenIn+time.Second)) || len(h.came) != 2 || h.came["acme"] == nil || h.came["c"] == nil {
+		t.Errorf("kept: %v", h.came)
+	}
+}

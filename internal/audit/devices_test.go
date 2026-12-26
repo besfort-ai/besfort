@@ -71,3 +71,11 @@ func TestWordsForAChangeOfDevices(t *testing.T) {
 		}
 	}
 }
+
+func TestALongTextIsCut(t *testing.T) {
+	for n, want := range map[int]int{maxText: maxText, maxText + 1: maxText, 5 * maxText: maxText} {
+		if got := clean(strings.Repeat("ü", n)); len([]rune(got)) != want || strings.HasSuffix(got, "…") != (n > maxText) {
+			t.Errorf("%d characters became %d: %q", n, len([]rune(got)), got)
+		}
+	}
+}

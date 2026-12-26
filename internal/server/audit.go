@@ -296,14 +296,30 @@ type chainCheck struct {
 	check       audit.Check
 	began, last time.Time // when it began, and when it last went on
 	long        bool      // it took more than one request
+	asked       time.Time // when somebody last looked
+}
+
+// forgetChains drops the checks that nobody asked for in a long time. The next one begins at the first record anyway.
+func (s *Server) forgetChains() {
+	s.chains.Range(func(tenantID, v any) bool {
+		if c := v.(*chainCheck); c.mu.TryLock() { // otherwise it goes on right now
+			if time.Since(c.asked) > longChainAge {
+				s.chains.CompareAndDelete(tenantID, v)
+			}
+			c.mu.Unlock()
+		}
+		return true
+	})
 }
 
 // checkChain goes on with the check for s.chainPart, and says how far it is.
 func (s *Server) checkChain(ctx context.Context, tenantID string) (views.AuditChain, error) {
-	v, _ := s.chains.LoadOrStore(tenantID, &chainCheck{})
+	s.forgetChains()
+	v, _ := s.chains.LoadOrStore(tenantID, &chainCheck{asked: time.Now()})
 	c := v.(*chainCheck)
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.asked = time.Now()
 	if time.Since(c.result.Checked) < chainAge {
 		return c.result, nil
 	}
