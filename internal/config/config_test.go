@@ -186,6 +186,16 @@ func TestParse(t *testing.T) {
 		}
 	})
 
+	t.Run("version for everybody", func(t *testing.T) {
+		m := base()
+		quiet, err := parse(env(m))
+		m["BESFORT_SHOW_VERSION"] = "yes"
+		shown, err2 := parse(env(m))
+		if err != nil || err2 != nil || quiet.ShowVersion || !shown.ShowVersion {
+			t.Fatalf("%v and %v: %v %v", quiet.ShowVersion, shown.ShowVersion, err, err2)
+		}
+	})
+
 	t.Run("connections to the database", func(t *testing.T) {
 		m := base()
 		c, err := parse(env(m))

@@ -36,7 +36,7 @@ func ask(h http.Handler, method, path string) *httptest.ResponseRecorder {
 
 func TestClosedGate(t *testing.T) {
 	g := newTestGate(t)
-	if w := ask(g, "GET", "/healthz"); w.Code != 200 || w.Body.String() != "ok abcdef123456\n" {
+	if w := ask(g, "GET", "/healthz"); w.Code != 200 || w.Body.String() != "ok\n" {
 		t.Errorf("healthz = %d %q", w.Code, w.Body)
 	}
 	// Everybody can ask this. The headers are those of every page, and a new one has to be looked at first.

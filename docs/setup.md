@@ -384,6 +384,9 @@ Besfort can.
 
 ## Update
 
+The foot of each page says which version runs here, and leads to the newest one. Besfort never looks for a newer
+version by itself.
+
 In the folder `besfort/deploy`:
 
 ```sh

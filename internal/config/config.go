@@ -85,6 +85,8 @@ type Config struct {
 
 	// OnlyInside says that the internet can't reach this server. The pages then say which AI clients can't either.
 	OnlyInside bool
+	// ShowVersion adds the version to /healthz, which everybody can read.
+	ShowVersion bool
 
 	// CertificateFrom is the web server in front, like web:443, that says when its certificate ends. Empty without one.
 	CertificateFrom string
@@ -126,6 +128,7 @@ func parse(get func(string) string) (Config, error) {
 		EntraClientID:      get("BESFORT_ENTRA_CLIENT_ID"),
 		DevSignIn:          get("BESFORT_DEV_SIGNIN") == "1",
 		OnlyInside:         get("BESFORT_ONLY_INSIDE") == "yes",
+		ShowVersion:        get("BESFORT_SHOW_VERSION") == "yes",
 		CertificateFrom:    strings.TrimSpace(get("BESFORT_CERTIFICATE_FROM")),
 
 		EntraClientSecret: get("BESFORT_ENTRA_CLIENT_SECRET"),

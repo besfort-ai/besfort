@@ -20,6 +20,7 @@ import (
 	"github.com/besfort-ai/besfort/internal/config"
 	"github.com/besfort-ai/besfort/internal/extra"
 	"github.com/besfort-ai/besfort/internal/oauth"
+	"github.com/besfort-ai/besfort/internal/release"
 	"github.com/besfort-ai/besfort/internal/store"
 	"github.com/besfort-ai/besfort/web"
 	"github.com/besfort-ai/besfort/web/views"
@@ -58,6 +59,7 @@ type Server struct {
 	assets      views.Assets
 	static      http.Handler
 	version     string
+	release     release.Version
 	oauth       *oauth.Server // nil when AI clients can't connect
 	extra       []extra.Part  // see WithExtra
 	extraDB     Tenants
@@ -75,6 +77,10 @@ func New(cfg config.Config, st Store, trail AuditLog, log *slog.Logger, version 
 	if err != nil {
 		return nil, err
 	}
+	is, err := release.Of(version)
+	if err != nil {
+		return nil, err
+	}
 	s := &Server{
 		cfg:       cfg,
 		store:     st,
@@ -85,6 +91,7 @@ func New(cfg config.Config, st Store, trail AuditLog, log *slog.Logger, version 
 		crowd:     newCrowd(),
 		static:    http.StripPrefix("/static/", http.FileServerFS(sub)),
 		version:   version,
+		release:   is,
 
 		pageLimit:  15 * time.Second,
 		chainLimit: 20 * time.Second,
@@ -189,7 +196,7 @@ func (s *Server) routes() *http.ServeMux {
 }
 
 func (s *Server) page(title string) views.Page {
-	p := views.Page{Title: title, Stage: s.cfg.Stage, Assets: s.assets, Inside: s.cfg.OnlyInside}
+	p := views.Page{Title: title, Stage: s.cfg.Stage, Assets: s.assets, Inside: s.cfg.OnlyInside, Version: s.release}
 	for _, e := range s.cfg.InactiveMenu {
 		p.Inactive = append(p.Inactive, views.MenuEntry(e))
 	}
@@ -229,7 +236,11 @@ func back(r *http.Request) views.Way { return views.Way{URL: pageOf(r), Text: "G
 
 func (s *Server) healthz(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	_, _ = w.Write([]byte("ok " + s.version + "\n"))
+	says := "ok\n"
+	if s.cfg.ShowVersion {
+		says = "ok " + s.version + "\n"
+	}
+	_, _ = w.Write([]byte(says))
 }
 
 // readyz also checks the database, so it can say 503 while healthz says ok.
