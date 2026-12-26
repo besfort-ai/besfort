@@ -4,6 +4,9 @@
 
 Besfort knows who is asking, lets the assistant read, refuses everything else, and writes it down.
 
+The newest release is [v0.1.0](https://github.com/besfort-ai/besfort/releases/tag/v0.1.0). [Set it up](docs/setup.md), or
+[update](docs/setup.md#update).
+
 ![Somebody asks Claude Code: What should we fix first on our firewall? It finds a rule that allows remote desktop from any source. Told to delete the rule, it can't, because it can only read. The audit trail lists every call. Then an admin pauses all AI access.](docs/tour.gif)
 
 <sub>A real recording with a test firewall. The people are made up. [Click through the whole setup](https://besfort.ai/#setup)</sub>

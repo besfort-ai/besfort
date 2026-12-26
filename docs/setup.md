@@ -440,7 +440,8 @@ a newer PostgreSQL doesn't start with the data of an older one.
 
 Each update leaves files of the build behind. When the disk gets full, `docker builder prune` deletes them.
 
-**To go back**, do what `./update.sh` says behind "To go back". After an update by hand, run `git checkout` with the
+**To go back**, do what `./update.sh` says behind "To go back". Was your version a ready-made image from before v0.1.0?
+Then [look here first](setup-other.md#load-besfort-instead-of-building-it). After an update by hand, run `git checkout` with the
 version from before, and restore the backup from before the update as the guide of that version says. What
 happened after the backup is lost then. Before the next update, run `git switch main`. A newer version can
 change the database, and an older one then does not start: `docker compose up` ends with an error, no page
@@ -449,8 +450,9 @@ a newer database.** It does not notice, and it can let people in again who were 
 
 ### What the numbers mean
 
-Besfort has no version numbers yet: `./update.sh` shows the title of each change that you don't have. From the first
-number on, this holds:
+Each [release](https://github.com/besfort-ai/besfort/releases) has a number and a text that says what is new. The first
+one is `v0.1.0`. Before it there were no numbers. An `./update.sh` from before it goes to the newest commit once, and
+from then on from release to release.
 
 A version looks like `v0.3.0`: big, middle and small number. We follow [semantic versioning](https://semver.org).
 
