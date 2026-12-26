@@ -473,7 +473,7 @@ func clean(s string) string {
 	s = strings.ReplaceAll(strings.ToValidUTF8(s, "\uFFFD"), "\x00", "\uFFFD")
 	s = strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(s)
 	if r := []rune(s); len(r) > maxText {
-		s = string(r[:maxText]) + "…"
+		s = string(r[:maxText-1]) + "…"
 	}
 	return s
 }

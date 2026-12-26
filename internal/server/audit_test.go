@@ -600,6 +600,25 @@ func TestAuditRecordShowsAllFieldsAndTheChain(t *testing.T) {
 	if _, part := p.get(t, &p.carol, "/audit/1/chain", "HX-Request"); !strings.Contains(part, "Something is wrong at record 1:") || !strings.Contains(part, "its content was changed") || strings.Contains(part, "found no change") {
 		t.Errorf("broken chain: %s", part)
 	}
+	// A check that nobody asked for in a long time takes no room, but one that goes on right now stays.
+	busy := &chainCheck{}
+	busy.mu.Lock()
+	p.srv.chains.Store("busy", busy)
+	last.(*chainCheck).asked = time.Now().Add(-longChainAge)
+	p.get(t, &p.carol, "/audit/1/chain", "HX-Request")
+	for id, want := range map[string]bool{p.alice.TenantID: false, p.carol.TenantID: true, "busy": true} {
+		if _, there := p.srv.chains.Load(id); there != want {
+			t.Errorf("the check of %q is kept: %v", id, there)
+		}
+	}
+	busy.mu.Unlock()
+	// Every look counts, not only the first one.
+	v, _ := p.srv.chains.Load(p.carol.TenantID)
+	v.(*chainCheck).asked = time.Now().Add(-longChainAge / 2)
+	p.get(t, &p.carol, "/audit/1/chain", "HX-Request")
+	if d := time.Since(v.(*chainCheck).asked); d > time.Minute {
+		t.Errorf("the last look was %v ago", d)
+	}
 	// A forged number does not hide the break.
 	for _, seq := range []int{0, -1} {
 		p.past(t, p.carol, fmt.Sprintf(`UPDATE audit_records SET seq = %d`, seq))
