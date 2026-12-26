@@ -36,7 +36,8 @@ func (g *Gateway) FromPage(ctx context.Context, by store.User, signedIn func(con
 		}}
 	ctx, end := g.start(ctx, who, "")
 	defer end()
-	return g.call(ctx, who, tool, args)
+	answer, _ := g.call(ctx, who, tool, args)
+	return answer
 }
 
 // Offers says whether the organization's relay is connected and has a tool.
