@@ -1,6 +1,7 @@
 package deploy
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -57,13 +58,30 @@ func newCopy(t *testing.T) *copyOfBesfort {
 	return c
 }
 
-// release puts a new version on GitHub.
-func (c *copyOfBesfort) release(t *testing.T, title, file, text string) string {
+// commit puts a change on GitHub that is in no release yet.
+func (c *copyOfBesfort) commit(t *testing.T, title, file, text string) string {
 	t.Helper()
 	(&server{dir: c.github}).write(t, file, text)
 	c.git(t, c.github, "add", ".")
 	c.git(t, c.github, "commit", "-q", "-m", title)
 	return c.git(t, c.github, "rev-parse", "HEAD")
+}
+
+// release puts a new version on GitHub, with the next number: v0.8.0, v0.9.0, v0.10.0.
+func (c *copyOfBesfort) release(t *testing.T, title, file, text string) string {
+	t.Helper()
+	made := c.commit(t, title, file, text)
+	c.git(t, c.github, "tag", fmt.Sprintf("v0.%d.0", 8+len(strings.Fields(c.git(t, c.github, "tag")))))
+	return made
+}
+
+// name is what a person reads for a commit: the number of the release, or the commit.
+func (c *copyOfBesfort) name(t *testing.T, commit string) string {
+	t.Helper()
+	if number := c.git(t, c.github, "tag", "--points-at", commit); number != "" {
+		return number
+	}
+	return commit[:12]
 }
 
 // update runs update.sh. more is what docker or curl does differently.
@@ -122,7 +140,7 @@ func TestUpdate(t *testing.T) {
 	if ok || !strings.Contains(out, "Nothing that runs was changed.") || slices.ContainsFunc(asked, changing.MatchString) || c.backups(t) != nil || c.git(t, c.dir, "rev-parse", "HEAD") != c.first {
 		t.Fatalf("after a no: %v %s %q", ok, out, asked)
 	}
-	for _, want := range []string{"version from before is " + c.first[:12], "newest is " + newest[:12], "What is new (2):\n  - Keep [8mmore records\n  - Show the devices faster\n", "It changes the database."} {
+	for _, want := range []string{"version from before is " + c.name(t, c.first), "newest is " + c.name(t, newest), "What is new (2):\n  - Keep [8mmore records\n  - Show the devices faster\n", "It changes the database."} {
 		if !strings.Contains(out, want) {
 			t.Errorf("it does not say %q: %s", want, out)
 		}
@@ -160,7 +178,7 @@ func TestUpdate(t *testing.T) {
 	if info, err := os.Stat(list[0]); err != nil || info.Mode().Perm() != 0o600 {
 		t.Errorf("others can read the backup: %v %v", info.Mode(), err)
 	}
-	if !strings.Contains(out, goBack(c.first, list[0])) || !strings.Contains(out, "The update to "+newest[:12]+" is done.") {
+	if !strings.Contains(out, c.goBack(t, c.first, list[0])) || !strings.Contains(out, "The update to "+c.name(t, newest)+" is done.") {
 		t.Errorf("it does not say how to go back: %s", out)
 	}
 	if strings.Contains(out, "too new") {
@@ -168,12 +186,165 @@ func TestUpdate(t *testing.T) {
 	}
 
 	ok, out, asked = c.update(t, "yes\n", nil)
-	if !ok || !strings.Contains(out, "You have the newest version, "+newest[:12]) || slices.ContainsFunc(asked, changing.MatchString) {
+	if !ok || !strings.Contains(out, "You have the newest version, "+c.name(t, newest)) || slices.ContainsFunc(asked, changing.MatchString) {
 		t.Errorf("a second time: %v %s", ok, out)
 	}
 	c.release(t, "Correct a word", "a", "2")
 	if _, out, _ = c.update(t, "no\n", nil); strings.Contains(out, "It changes the database") {
 		t.Errorf("a version that leaves the database alone: %s", out)
+	}
+}
+
+// An update goes from release to release. A server that is on a newer commit stays there, because its database can be too
+// new for the release.
+func TestUpdateGoesFromReleaseToRelease(t *testing.T) {
+	c := newCopy(t)
+	stays := func(when, want string) {
+		t.Helper()
+		before := c.git(t, c.dir, "rev-parse", "HEAD")
+		ok, out, asked := c.update(t, "yes\n", nil)
+		if !ok || !strings.Contains(out, want) || slices.ContainsFunc(asked, changing.MatchString) || c.git(t, c.dir, "rev-parse", "HEAD") != before {
+			t.Errorf("%s: %v %s", when, ok, out)
+		}
+	}
+	c.commit(t, "Only on main", "a", "1")
+	stays("no release", "You have version "+c.first[:12]+". There is no release yet where this folder comes from")
+
+	// None of these is a release: other names, a tag from here, and one that is not on main.
+	for _, name := range []string{"v1", "v1.0.0-rc1", "vnext", "1.0.0"} {
+		c.git(t, c.github, "tag", name)
+	}
+	c.git(t, c.dir, "fetch", "-q", "origin", "main")
+	c.git(t, c.dir, "tag", "v9.9.9", "origin/main")
+	c.git(t, c.github, "checkout", "-q", "-b", "another")
+	c.commit(t, "Not on main", "b", "1")
+	c.git(t, c.github, "tag", "v8.8.8")
+	c.git(t, c.github, "checkout", "-q", "main")
+	stays("no release on main", "There is no release yet")
+	c.git(t, c.github, "tag", "-d", "v1", "v1.0.0-rc1", "vnext", "1.0.0", "v8.8.8")
+
+	// A number is no text: v0.10.0 is newer than v0.9.0. A tag with a text of its own counts like one without.
+	c.release(t, "The first release", "a", "2")
+	c.release(t, "The second release", "a", "3")
+	third := c.commit(t, "The third release", "a", "4")
+	c.git(t, c.github, "tag", "-a", "-m", "with a text", "v0.10.0")
+	after := c.commit(t, "After the third release", "migrations/2.sql", "two")
+	c.git(t, c.dir, "config", "remote.origin.url", "https://github.com/example/besfort.git")
+	c.git(t, c.dir, "config", "url."+c.github+".insteadOf", "https://github.com/example/besfort.git")
+	ok, out, _ := c.update(t, "yes\n", nil)
+	if !ok || c.git(t, c.dir, "rev-parse", "HEAD") != third || !strings.Contains(out, "The newest is v0.10.0 from ") || !strings.Contains(out, "The update to v0.10.0 is done.") ||
+		!strings.Contains(out, "What is new (4):") || strings.Contains(out, "After the third") || !strings.Contains(out, "https://github.com/example/besfort/releases\n") {
+		t.Fatalf("to the newest release: %v %s", ok, out)
+	}
+	stays("on the newest release", "You have the newest version, v0.10.0.")
+
+	// Somebody ran "git pull". The first update brings what is here, and then nothing leads back to the release.
+	c.git(t, c.dir, "pull", "-q")
+	ok, out, _ = c.update(t, "yes\n", nil)
+	if !ok || !strings.Contains(out, "from before is v0.10.0 from ") || !strings.Contains(out, "The files here are "+after[:12]+" from ") || !strings.Contains(out, "The update to "+after[:12]+" is done.") ||
+		!strings.Contains(out, "To go back to v0.10.0: ") || strings.Contains(out, "github.com/example") {
+		t.Errorf("newer files than the release: %v %s", ok, out)
+	}
+	stays("newer than the release", "This server has "+after[:12]+", a version from after v0.10.0 and before the next release.")
+	next := c.release(t, "The next release", "a", "5") // the helper counts the tags, so this is v0.11.0
+	if ok, out, _ := c.update(t, "yes\n", nil); !ok || c.git(t, c.dir, "rev-parse", "HEAD") != next || !strings.Contains(out, "from before is "+after[:12]) || !strings.Contains(out, "The update to v0.11.0 is done.") {
+		t.Errorf("the next release: %v %s", ok, out)
+	}
+	c.git(t, c.github, "tag", "-d", "v0.11.0")
+	stays("a release that is gone", "a version from after v0.10.0")
+}
+
+// The files here can be older than the version that runs, after "git reset" for example. When that one has changed the
+// database, an update to the release would lead back, to a version that does not start with it.
+func TestUpdateNeverLeadsBackOverTheDatabase(t *testing.T) {
+	for name, older := range map[string]bool{"to the release": false, "to a version before it": true} {
+		t.Run(name, func(t *testing.T) {
+			c := newCopy(t)
+			release := c.release(t, "The first release", "a", "1")
+			after := c.commit(t, "Another table", "migrations/2.sql", "two")
+			c.git(t, c.dir, "pull", "-q")
+			if ok, out, _ := c.update(t, "yes\n", nil); !ok {
+				t.Fatal(out)
+			}
+			if older {
+				release = c.first
+			}
+			c.git(t, c.dir, "reset", "-q", "--hard", release)
+			back := `git merge --ff-only ` + after[:12]
+			ok, out, asked := c.update(t, "yes\n", nil)
+			if ok || !strings.Contains(out, "this would lead back") || !strings.Contains(out, `"`+back+`"`) || slices.ContainsFunc(asked, changing.MatchString) || c.git(t, c.dir, "rev-parse", "HEAD") != release {
+				t.Fatalf("%v %s", ok, out)
+			}
+			c.git(t, c.dir, strings.Fields(back)[1:]...)
+			if ok, out, _ := c.update(t, "yes\n", nil); !ok || !strings.Contains(out, "a version from after v0.8.0") {
+				t.Errorf("after the command: %v %s", ok, out)
+			}
+			// The next release is newer than both, so it goes on from there.
+			c.release(t, "The next release", "b", "1")
+			c.git(t, c.dir, "reset", "-q", "--hard", release)
+			if ok, out, _ := c.update(t, "yes\n", nil); !ok || !strings.Contains(out, "from before is "+after[:12]) || !strings.Contains(out, "The update to v0.9.0 is done.") {
+				t.Errorf("the next release: %v %s", ok, out)
+			}
+		})
+	}
+}
+
+// The same when the app is down, so that only the database can say it.
+func TestUpdateLooksAtTheDatabaseWhenTheAppIsDown(t *testing.T) {
+	c := newCopy(t)
+	release := c.release(t, "The first release", "a", "1")
+	newest := c.commit(t, "Another table", "migrations/2.sql", "two")
+	c.git(t, c.dir, "pull", "-q")
+	c.git(t, c.dir, "reset", "-q", "--hard", release)
+	c.write(t, "../running", "")
+	c.write(t, "../running.db", "2")
+	ok, out, asked := c.update(t, "yes\n", nil)
+	if ok || !strings.Contains(out, "The app does not run, and the database is newer than "+release[:12]) || !strings.Contains(out, `"git merge --ff-only origin/main"`) || slices.ContainsFunc(asked, changing.MatchString) || c.git(t, c.dir, "rev-parse", "HEAD") != release {
+		t.Fatalf("%v %s", ok, out)
+	}
+	c.git(t, c.dir, "merge", "-q", "--ff-only", "origin/main")
+	if ok, out, _ := c.update(t, "yes\n", nil); !ok || c.git(t, c.dir, "rev-parse", "HEAD") != newest || !strings.Contains(out, "The update to "+newest[:12]+" is done.") {
+		t.Errorf("after the command: %v %s", ok, out)
+	}
+}
+
+// A clone with only the newest commits can't say which releases are before it.
+func TestUpdateWithoutTheWholeHistory(t *testing.T) {
+	c := newCopy(t)
+	c.release(t, "The first release", "a", "1")
+	after := c.commit(t, "After it", "a", "2")
+	short := filepath.Join(t.TempDir(), "clone")
+	c.git(t, t.TempDir(), "clone", "-q", "--depth", "1", "file://"+c.github, short)
+	for _, name := range []string{"deploy/.env", ".git/info/exclude"} {
+		b, _ := os.ReadFile(filepath.Join(c.dir, name))
+		(&server{dir: short}).write(t, name, string(b))
+	}
+	c.dir = short
+	c.write(t, "../running", after[:12])
+	c.write(t, "../running.db", "1")
+	if ok, out, asked := c.update(t, "yes\n", nil); ok || !strings.Contains(out, "git fetch --unshallow") || slices.ContainsFunc(asked, changing.MatchString) {
+		t.Errorf("%v %s", ok, out)
+	}
+	c.git(t, c.dir, "-c", "protocol.file.allow=always", "fetch", "-q", "--unshallow")
+	if ok, out, _ := c.update(t, "yes\n", nil); !ok || !strings.Contains(out, "a version from after v0.8.0") {
+		t.Errorf("with the whole history: %v %s", ok, out)
+	}
+}
+
+// An older update.sh went to the newest commit of main and stopped there. The one that is here now ends that update, and
+// doesn't lead back to the release.
+func TestUpdateGoesOnToWhatAnOlderScriptBegan(t *testing.T) {
+	c := newCopy(t)
+	c.release(t, "The release", "a", "1")
+	began := c.commit(t, "After the release", "b", "1")
+	c.git(t, c.dir, "pull", "-q")
+	c.write(t, ".git/besfort-update", c.first+"\n"+began+"\n\nno\n")
+	ok, out, _ := c.update(t, "yes\n", nil)
+	if !ok || !strings.Contains(out, "This one goes on with it") || !strings.Contains(out, "from before is "+c.first[:12]) || !strings.Contains(out, "The update to "+began[:12]+" is done.") || c.git(t, c.dir, "rev-parse", "HEAD") != began {
+		t.Errorf("%v %s", ok, out)
+	}
+	if ok, out, _ := c.update(t, "", nil); !ok || !strings.Contains(out, "before the next release") {
+		t.Errorf("after that: %v %s", ok, out)
 	}
 }
 
@@ -235,7 +406,7 @@ func TestUpdateStops(t *testing.T) {
 			if x.files == updated && !strings.Contains(out, "run ./update.sh again") {
 				t.Errorf("it does not say what to do: %s", out)
 			}
-			if (name == "it is not ready" || name == "it does not build") && !strings.Contains(out, goBackAlone(c.first)) {
+			if (name == "it is not ready" || name == "it does not build") && !strings.Contains(out, c.goBackAlone(t, c.first)) {
 				t.Errorf("it does not say how to go back: %s", out)
 			}
 		})
@@ -254,13 +425,23 @@ func TestUpdateWithoutGit(t *testing.T) {
 }
 
 // goBack is what the script says when the database was changed: only with the backup.
-func goBack(version, backup string) string {
-	return `To go back: "git checkout ` + version[:12] + ` && chmod a+r Caddyfile Caddyfile.behind Caddyfile.inside", then restore ` + filepath.Base(backup) + " as in the guide"
+func (c *copyOfBesfort) goBack(t *testing.T, version, backup string) string {
+	t.Helper()
+	return c.back(t, version) + `: "git checkout ` + version[:12] + ` && chmod a+r Caddyfile Caddyfile.behind Caddyfile.inside", then restore ` + filepath.Base(backup) + " as in the guide"
 }
 
 // goBackAlone is what it says when the database still fits the version from before.
-func goBackAlone(version string) string {
-	return `To go back: "git checkout ` + version[:12] + ` && chmod a+r Caddyfile Caddyfile.behind Caddyfile.inside && docker compose up -d --build && docker compose restart web"`
+func (c *copyOfBesfort) goBackAlone(t *testing.T, version string) string {
+	t.Helper()
+	return c.back(t, version) + `: "git checkout ` + version[:12] + ` && chmod a+r Caddyfile Caddyfile.behind Caddyfile.inside && docker compose up -d --build && docker compose restart web"`
+}
+
+func (c *copyOfBesfort) back(t *testing.T, version string) string {
+	t.Helper()
+	if name := c.name(t, version); name != version[:12] {
+		return "To go back to " + name
+	}
+	return "To go back"
 }
 
 const newestAlready = "You have the newest version"
@@ -271,12 +452,12 @@ func TestTheWayBackAfterAStop(t *testing.T) {
 	const changes = `case "$*" in "compose up"*) : > "$RUNNING"; echo 2 > "$RUNNING.db"; exit 1;; esac`
 	c := newCopy(t)
 	broken := c.release(t, "A version that never ran", "migrations/2.sql", "two")
-	if ok, out, _ := c.update(t, "yes\n", map[string]string{"docker": `case "$*" in "compose up"*) : > "$RUNNING"; exit 1;; esac`}); ok || !strings.Contains(out, goBackAlone(c.first)) || !strings.Contains(out, "run ./update.sh again") {
+	if ok, out, _ := c.update(t, "yes\n", map[string]string{"docker": `case "$*" in "compose up"*) : > "$RUNNING"; exit 1;; esac`}); ok || !strings.Contains(out, c.goBackAlone(t, c.first)) || !strings.Contains(out, "run ./update.sh again") {
 		t.Errorf("the database is as before: %v %s", ok, out)
 	}
 	ok, out, _ := c.update(t, "yes\n", map[string]string{"docker": changes})
 	second := "besfort-2027-01-15-183001.dump" // the database had not changed, so the newer backup fits
-	if ok || !strings.Contains(out, "did not come to its end") || !strings.Contains(out, goBack(c.first, second)) || len(c.backups(t)) != 4 {
+	if ok || !strings.Contains(out, "did not come to its end") || !strings.Contains(out, c.goBack(t, c.first, second)) || len(c.backups(t)) != 4 {
 		t.Fatalf("a second try: %v %s %v", ok, out, c.backups(t))
 	}
 	for _, name := range c.backups(t) { // the script gives no name twice in one second, this test would
@@ -286,7 +467,7 @@ func TestTheWayBackAfterAStop(t *testing.T) {
 	}
 	newest := c.release(t, "Repair it", "a", "1")
 	ok, out, _ = c.update(t, "yes\n", nil)
-	if !ok || !strings.Contains(out, "from before is "+c.first[:12]) || !strings.Contains(out, goBack(c.first, second)) || strings.Contains(out, "git checkout "+broken[:12]) || !strings.Contains(out, "update to "+newest[:12]+" is done") {
+	if !ok || !strings.Contains(out, "from before is "+c.name(t, c.first)) || !strings.Contains(out, c.goBack(t, c.first, second)) || strings.Contains(out, "git checkout "+broken[:12]) || !strings.Contains(out, "update to "+c.name(t, newest)+" is done") {
 		t.Errorf("after the repair: %v %s", ok, out)
 	}
 	if ok, out, _ := c.update(t, "", nil); !ok || !strings.Contains(out, newestAlready) {
@@ -302,7 +483,7 @@ func TestUpdateRestartsTheWebServerLater(t *testing.T) {
 		t.Fatalf("%v %s", ok, out)
 	}
 	ok, out, asked := c.update(t, "yes\n", nil)
-	if !ok || strings.Contains(out, newestAlready) || !slices.Contains(asked, "docker compose restart web") || !strings.Contains(out, goBackAlone(c.first)) {
+	if !ok || strings.Contains(out, newestAlready) || !slices.Contains(asked, "docker compose restart web") || !strings.Contains(out, c.goBackAlone(t, c.first)) {
 		t.Errorf("%v %s %q", ok, out, asked)
 	}
 	if ok, out, _ := c.update(t, "", nil); !ok || !strings.Contains(out, newestAlready) {
@@ -324,7 +505,7 @@ func TestUpdateForgetsAnOldStop(t *testing.T) {
 		t.Errorf("%v %s", ok, out)
 	}
 	c.release(t, "Correct another word", "b", "3")
-	if ok, out, _ := c.update(t, "yes\n", nil); !ok || !strings.Contains(out, goBackAlone(by)) {
+	if ok, out, _ := c.update(t, "yes\n", nil); !ok || !strings.Contains(out, c.goBackAlone(t, by)) {
 		t.Errorf("the next update: %v %s", ok, out)
 	}
 }
@@ -357,7 +538,7 @@ func TestUpdateGoesOnAfterAStop(t *testing.T) {
 	newest := c.release(t, "Show the devices faster", "b", "1")
 	c.git(t, c.dir, "pull", "-q")
 	ok, out, _ := c.update(t, "yes\n", nil)
-	if !ok || !strings.Contains(out, "from before is "+c.first[:12]) || !strings.Contains(out, "  - Show the devices faster") || !strings.Contains(out, "update to "+newest[:12]+" is done") || !strings.Contains(out, goBackAlone(c.first)) {
+	if !ok || !strings.Contains(out, "from before is "+c.name(t, c.first)) || !strings.Contains(out, "  - Show the devices faster") || !strings.Contains(out, "update to "+c.name(t, newest)+" is done") || !strings.Contains(out, c.goBackAlone(t, c.first)) {
 		t.Errorf("%v %s", ok, out)
 	}
 	// An app that doesn't know its version, from before it could say one.
@@ -384,7 +565,7 @@ func TestTheWayBackAfterTwoFailedUpdates(t *testing.T) {
 	broken := c.release(t, "A version that never works", "migrations/2.sql", "two")
 	ok, out, _ := c.update(t, "yes\n", sick(broken))
 	first := "besfort-2027-01-15-1830.dump"
-	if ok || !strings.Contains(out, "it is not ready yet") || !strings.Contains(out, goBack(c.first, first)) {
+	if ok || !strings.Contains(out, "it is not ready yet") || !strings.Contains(out, c.goBack(t, c.first, first)) {
 		t.Fatalf("the first one: %v %s", ok, out)
 	}
 	c.release(t, "A version with a file that is in the way", "b", "1")
@@ -401,7 +582,7 @@ func TestTheWayBackAfterTwoFailedUpdates(t *testing.T) {
 		}
 	}
 	ok, out, _ = c.update(t, "yes\n", sick(broken))
-	if !ok || !strings.Contains(out, "did not come to its end") || !strings.Contains(out, "from before is "+c.first[:12]) || !strings.Contains(out, goBack(c.first, first)) || strings.Contains(out, "git checkout "+broken[:12]) {
+	if !ok || !strings.Contains(out, "did not come to its end") || !strings.Contains(out, "from before is "+c.name(t, c.first)) || !strings.Contains(out, c.goBack(t, c.first, first)) || strings.Contains(out, "git checkout "+broken[:12]) {
 		t.Errorf("the third one: %v %s", ok, out)
 	}
 }
@@ -418,7 +599,7 @@ func TestAnUpdateThatWasOnlySlow(t *testing.T) {
 	}
 	c.release(t, "Keep even more", "migrations/3.sql", "three")
 	ok, out, _ := c.update(t, "yes\n", nil)
-	if !ok || strings.Contains(out, "did not come to its end") || !strings.Contains(out, "from before is "+slow[:12]) || !strings.Contains(out, goBack(slow, c.backups(t)[0])) {
+	if !ok || strings.Contains(out, "did not come to its end") || !strings.Contains(out, "from before is "+c.name(t, slow)) || !strings.Contains(out, c.goBack(t, slow, c.backups(t)[0])) {
 		t.Errorf("%v %s", ok, out)
 	}
 }
@@ -432,7 +613,7 @@ func TestUpdateAfterAFailedOneByHand(t *testing.T) {
 	for what, runs := range map[string]string{"the app is down": "", "it runs and does not work": broken[:12]} {
 		c.write(t, "../running", runs)
 		_, out, _ := c.update(t, "no\n", sick(broken))
-		if !strings.Contains(out, "only you know which one worked last. The files here are "+broken[:12]) || !strings.Contains(out, "What is new (1):\n  - Repair it\n") || strings.Contains(out, "from before is") {
+		if !strings.Contains(out, "only you know which one worked last. The files here are "+c.name(t, broken)) || !strings.Contains(out, "What is new (1):\n  - Repair it\n") || strings.Contains(out, "from before is") {
 			t.Errorf("%s: %s", what, out)
 		}
 	}
@@ -460,7 +641,7 @@ func TestUpdateAsksAgainAfterANewSetting(t *testing.T) {
 	c.release(t, "Show the devices faster", "b", "1")
 	c.git(t, c.dir, "pull", "-q")
 	ok, out, _ := c.update(t, "yes\n", map[string]string{"docker": later})
-	if !ok || !strings.Contains(out, "from before is "+c.first[:12]) || !strings.Contains(out, goBackAlone(c.first)) {
+	if !ok || !strings.Contains(out, "from before is "+c.name(t, c.first)) || !strings.Contains(out, c.goBackAlone(t, c.first)) {
 		t.Errorf("after a git pull: %v %s", ok, out)
 	}
 
@@ -476,7 +657,7 @@ func TestUpdateAsksAgainAfterANewSetting(t *testing.T) {
 	c.release(t, "Keep even more", "migrations/3.sql", "three")
 	c.git(t, c.dir, "pull", "-q")
 	ok, out, _ = c.update(t, "yes\n", map[string]string{"docker": later})
-	if !ok || strings.Contains(out, "did not come to its end") || !strings.Contains(out, "from before is "+slow[:12]) || !strings.Contains(out, goBack(slow, c.backups(t)[0])) {
+	if !ok || strings.Contains(out, "did not come to its end") || !strings.Contains(out, "from before is "+c.name(t, slow)) || !strings.Contains(out, c.goBack(t, slow, c.backups(t)[0])) {
 		t.Errorf("after a slow update: %v %s", ok, out)
 	}
 }
@@ -492,7 +673,7 @@ func TestTheOldVersionStillAnswersAfterAChange(t *testing.T) {
 	}
 	first, second := "besfort-2027-01-15-1830.dump", "besfort-2027-01-15-183001.dump"
 	ok, out, _ := c.update(t, "yes\n", nil)
-	if !ok || !strings.Contains(out, "from before is "+c.first[:12]) || !strings.Contains(out, goBack(c.first, first)) || !strings.Contains(out, "The backup from today, "+second+", has the database as it was just before this update.") {
+	if !ok || !strings.Contains(out, "from before is "+c.name(t, c.first)) || !strings.Contains(out, c.goBack(t, c.first, first)) || !strings.Contains(out, "The backup from today, "+second+", has the database as it was just before this update.") {
 		t.Errorf("%v %s", ok, out)
 	}
 }
@@ -501,7 +682,7 @@ func TestTheWayBackWithASilentDatabase(t *testing.T) {
 	const silent = `case "$*" in "compose up"*) : > "$RUNNING.silent"; exit 1;; *goose_db_version*) [ ! -e "$RUNNING.silent" ] || exit 1;; esac`
 	c := newCopy(t)
 	c.release(t, "Show the devices faster", "b", "1")
-	if ok, out, _ := c.update(t, "yes\n", map[string]string{"docker": silent}); ok || !strings.Contains(out, goBackAlone(c.first)) {
+	if ok, out, _ := c.update(t, "yes\n", map[string]string{"docker": silent}); ok || !strings.Contains(out, c.goBackAlone(t, c.first)) {
 		t.Errorf("the update does not change the database: %v %s", ok, out)
 	}
 	c = newCopy(t)
@@ -526,7 +707,7 @@ func TestASilentDatabaseThatHadMoreChanges(t *testing.T) {
 	c.release(t, "Take it back", "a", "1")
 	more := sick(broken)
 	more["docker"] = `case "$*" in "compose up"*) : > "$RUNNING.silent"; exit 1;; *goose_db_version*) [ ! -e "$RUNNING.silent" ] || exit 1;; esac`
-	if ok, out, _ := c.update(t, "yes\n", more); ok || !strings.Contains(out, goBack(c.first, "besfort-2027-01-15-1830.dump")) || strings.Contains(out, "nothing is lost") {
+	if ok, out, _ := c.update(t, "yes\n", more); ok || !strings.Contains(out, c.goBack(t, c.first, "besfort-2027-01-15-1830.dump")) || strings.Contains(out, "nothing is lost") {
 		t.Errorf("%v %s", ok, out)
 	}
 }
@@ -540,7 +721,7 @@ func TestUpdateCountsTheChangesOfTheDatabase(t *testing.T) {
 	c.write(t, "../running.db", "9")
 	c.release(t, "Eleven", "migrations/00011_eleven.sql", "11")
 	ok, out, _ := c.update(t, "yes\n", nil)
-	if !ok || !strings.Contains(out, goBack(nine, c.backups(t)[0])) {
+	if !ok || !strings.Contains(out, c.goBack(t, nine, c.backups(t)[0])) {
 		t.Errorf("%v %s", ok, out)
 	}
 	c.release(t, "Correct a word", "b", "1")

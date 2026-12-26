@@ -32,7 +32,7 @@ All other steps and commands stay the same. `./update.sh` loads the new version 
 
 - **It is exactly the right one.** `compose.image.yaml` holds the fingerprint of the image. Docker refuses any other
   one, also when somebody changes the image where it is stored.
-- **It can be a little older** than the newest source. An update goes to the newest version that has an image.
+- **It can be a little older** than the newest source. An update goes to the newest release, and each one names its image.
   `./healthy.sh` says when there is a newer one.
 - **We look every week** whether Go, the base image or a part of Besfort has a security fix. If one matters for Besfort,
   a new image follows within a week. Your server gets it with `./update.sh`, not by itself.
@@ -331,7 +331,7 @@ with a 32-bit system.
 
 ## All settings of the app
 
-`deploy/compose.yaml` sets these from your answers. Only `BESFORT_DB_CONNECTIONS` and the three of Google are for you
+`deploy/compose.yaml` sets these from your answers. Only `BESFORT_DB_CONNECTIONS`, `BESFORT_SHOW_VERSION` and the three of Google are for you
 to add to `.env`. The others you need only if you run the app in another way, for example without Docker, with your
 own PostgreSQL and a web server that ends HTTPS and passes on to port 8080. That web server has to let WebSockets
 through on `/relay/link`, or no relay can connect.

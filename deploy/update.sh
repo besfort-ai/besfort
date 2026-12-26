@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Updates Besfort on your own server. It says what is new and asks once. Then it makes a backup, builds or
+# Updates Besfort on your own server to the newest release. It says what is new and asks once. Then it makes a backup, builds or
 # loads the new version, starts it, and checks it. Before you say yes, it changes nothing that runs.
 set -uo pipefail
 
@@ -21,8 +21,13 @@ database() {
   within 20 docker compose exec -T db psql -U postgres -d besfort -Atc "SELECT max(version_id) FROM goose_db_version" </dev/null 2>/dev/null | grep -xE '[0-9]+'
 }
 last_change() { git ls-tree --full-tree --name-only "$1:migrations" | sed -n 's/^0*\([0-9][0-9]*\).*\.sql$/\1/p' | sort -n | tail -n 1; }
-# With a ready-made image, an update goes from one commit that names an image to the next one. The version that
-# runs is then an older commit, the one that the image was made from.
+# The releases are tags on GitHub. They are kept in a place of their own, so a tag that somebody made here never
+# counts, and neither does one that is not on the line of main.
+releases() { git for-each-ref --sort=-version:refname --format='%(refname:lstrip=2)' "$@" refs/besfort | grep -xE 'v[0-9]+\.[0-9]+\.[0-9]+'; }
+# The number of the release that the commit $1 is. Empty for every other one.
+number_of() { releases --points-at "$1" | head -n 1; }
+# With a ready-made image, a release is a commit that names the image. The version that runs is then an older
+# commit, the one that the image was made from.
 image=compose.image.yaml
 version_of() {
   local v=
@@ -39,11 +44,13 @@ files_of() {
   fi
   git rev-parse -q --verify "$1^{commit}" 2>/dev/null
 }
-# Sets which commit is here, and which one an update goes to.
+# Sets which commit is here, and which one an update goes to: the newest release, or what is already here when
+# that is newer or when there is no release. So these files never go back. Whether the version that runs is newer than
+# them is asked later.
 versions() {
-  old=$(git rev-parse HEAD) new=$(git rev-parse origin/main)
-  [ "$ready_made" = yes ] || return
-  new=$(git log -1 --format=%H origin/main -- $image)
+  old=$(git rev-parse HEAD) release=$(releases --merged origin/main | head -n 1)
+  new=$old
+  [ -z "$release" ] || git merge-base --is-ancestor "refs/besfort/$release" "$old" || new=$(git rev-parse "refs/besfort/$release^{commit}")
 }
 # Whether the database with the number $1 is still one that the version $2 knows.
 knows() { [ -n "$1" ] && [ "$1" -le "$(last_change "$2")" ] 2>/dev/null; }
@@ -100,7 +107,17 @@ is_newest() {
   [ ! -e "$note" ] && [ -n "$now" ] && [[ $(version_of "$new") == "$now"* ]] || return
   # It can have been built here. Then the files still name an older image, and that one must not start.
   [ "$ready_made" = no ] || [[ $(version_of "$old") == "$now"* ]] || return
-  echo "You have the newest version, $now."
+  if [ -n "$(number_of "$new")" ]; then
+    echo "You have the newest version, $(number_of "$new")."
+  elif [ -n "$release" ] && [[ $(version_of "$(git rev-parse "refs/besfort/$release^{commit}")") == "$now"* ]]; then
+    echo "You have the newest version, $release. The files in this folder are newer, and the next release will bring both together."
+  elif [ -n "$release" ]; then
+    echo "This server has $now, a version from after $release and before the next release. So there is nothing to do now, and the next release will update it."
+  elif [ -n "$(releases)" ] && [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" = true ]; then
+    stop "You have version $now. This folder does not have the whole history of Besfort, so nobody can say whether a release is newer. \"git fetch --unshallow\" gets it. Then run ./update.sh again."
+  else
+    echo "You have version $now. There is no release yet where this folder comes from, so there is nothing to update to."
+  fi
   exit 0
 }
 
@@ -129,10 +146,10 @@ main() {
   [ -z "$changed" ] || stop "Somebody changed files of Besfort here, and an update would stop at them:
 $changed
 \"git diff HEAD\" shows the changes. Keep a copy of what you need, take them back with \"git checkout HEAD -- <file>\" (a new one with \"git rm --cached <file>\"), and run ./update.sh again."
-  says=$(within 60 git fetch -q origin main </dev/null 2>&1) || stop "${says:-There was no answer for 60 seconds.}
+  says=$(within 60 git fetch -q --no-tags --prune origin main '+refs/tags/v*:refs/besfort/v*' </dev/null 2>&1) || stop "${says:-There was no answer for 60 seconds.}
 The new version could not be fetched from GitHub, so nothing was changed."
 
-  local old new now works address ready_made=no
+  local old new release now works address ready_made=no
   ! grep -q '^COMPOSE_FILE=.*compose\.image\.yaml' .env || ready_made=yes
   versions
   address=$(sed -n "s/^BESFORT_ADDRESS=[\"']\{0,1\}\([^\"' ]*\).*/\1/p" .env | tail -n 1)
@@ -154,8 +171,20 @@ Nothing was changed. The lines above are from ./setup.sh. When they are settled,
     look
     is_newest
   fi
-  [ -n "$(database)" ] ||
-    stop "The database did not answer, so there can be no backup, and nothing was changed. ./healthy.sh says more."
+  # What runs can be newer than the files here, for example after a "git reset". When it has changed the database, the
+  # older version would not start with that.
+  local goes_to
+  goes_to=$(version_of "$new")
+  if [ -n "$now" ] && git merge-base --is-ancestor "$goes_to" "$now" 2>/dev/null && ! git diff --quiet "$goes_to" "$now" -- ../migrations; then
+    stop "Version $now runs here. It is newer than ${goes_to:0:12} and has changed the database, so this would lead back. Nothing that runs was changed. \"git merge --ff-only $(git rev-parse --short=12 "$(files_of "$now")")\" brings the files of the version that runs."
+  fi
+  local is
+  is=$(database)
+  [ -n "$is" ] || stop "The database did not answer, so there can be no backup, and nothing was changed. ./healthy.sh says more."
+  # When the app does not run, only the database says that it belongs to a newer version.
+  if [ -z "$now" ] && ! knows "$is" "$goes_to" && knows "$is" "$(version_of origin/main)"; then
+    stop "The app does not run, and the database is newer than ${goes_to:0:12}, so that version would not start. Nothing that runs was changed. \"git merge --ff-only origin/main\" brings the newest files. Then run ./update.sh again."
+  fi
 
   # The version from before is the last one that worked. The note keeps it, also when it is not known.
   local from=$note_from from_image=$note_image
@@ -172,19 +201,26 @@ Nothing was changed. The lines above are from ./setup.sh. When they are settled,
     fi
   fi
   # What is new goes from version to version, not to the commit that names the image of one.
-  local since=${from:-$old} to n
+  local since=${from:-$old} to n number what="The files here are"
   [ "$from_image" != yes ] || since=$(version_of "$from")
-  to=$(version_of "$new")
+  to=$(version_of "$new") number=$(number_of "$new")
+  [ -z "$number" ] || what="The newest is"
+  what+=" ${number:-${to:0:12}} from $(git log -1 --format=%cs "$to")."
   if [ -n "$from" ]; then
-    echo "The version from before is ${since:0:12} from $(git log -1 --format=%cs "$since"). The newest is ${to:0:12} from $(git log -1 --format=%cs "$to")."
+    n=$(number_of "$from")
+    echo "The version from before is ${n:-${since:0:12}} from $(git log -1 --format=%cs "$since"). $what"
   else
-    echo "The app does not name a version that works, so only you know which one worked last. The files here are ${old:0:12} from $(git log -1 --format=%cs "$old"). The newest is ${to:0:12} from $(git log -1 --format=%cs "$to")."
+    n=$(number_of "$old")
+    echo "The app does not name a version that works, so only you know which one worked last. The files here are ${n:-${old:0:12}} from $(git log -1 --format=%cs "$old"). $what"
   fi
   n=$(git rev-list --count "$since..$to")
   if [ "$n" -gt 0 ]; then
     echo "What is new ($n):"
     git log --format='  - %s' -n 40 "$since..$to" | LC_ALL=C tr -d '\000-\010\013-\037\177'
     [ "$n" -le 40 ] || echo "  and $((n - 40)) more, see \"git log ${since:0:12}..${to:0:12}\""
+    local at
+    at=$(git config --get remote.origin.url | sed -nE 's#^(https://|git@|ssh://git@)github\.com[:/]([^/]+/[^/]+)$#\2#p')
+    [ -z "$number" ] || [ -z "$at" ] || echo "Is there something that you have to do for it? Each release says so first: https://github.com/${at%.git}/releases"
   fi
   if ! git diff --quiet "$since" "$to" -- ../migrations; then
     echo "It changes the database. So you can go back only together with the backup, and lose what happened after it."
@@ -205,7 +241,7 @@ Nothing was changed. The lines above are from ./setup.sh. When they are settled,
   esac
 
   # A backup fits the version from before only while the database is still as that version made it.
-  local is backup fits=$note_backup
+  local backup fits=$note_backup
   is=$(database)
   [ -n "$is" ] || stop "The database did not answer any more, so there is no backup, and nothing was changed. ./healthy.sh says more."
   make_backup
@@ -232,7 +268,7 @@ $(back "$from" "$fits" "$backup" "$is")"
   [ -n "$now" ] && [[ $(version_of "$new") == "$now"* ]] || stop "Besfort answers, but not with the new version. ./healthy.sh says more. $again"
   rm -f "$note"
   echo
-  echo "The update to $now is done."
+  echo "The update to ${number:-$now} is done."
   back "$from" "$fits" "$backup" "$is"
   echo
   ./healthy.sh || echo "The update itself worked. What stands behind \"look at\" needs you."
@@ -245,7 +281,9 @@ back() {
     echo "Only you know which version worked before, so only you know where to go back to. The backup from before this update is $3."
     return
   fi
-  local is file go="git checkout ${1:0:12}" readable=
+  local is file go="git checkout ${1:0:12}" readable='' number
+  number=$(number_of "$1")
+  number="To go back${number:+ to $number}"
   # When the version from before was built here, the image must not start in its place.
   [ "$ready_made" = no ] || [ "$from_image" = yes ] || go="sed -i 's/:compose.image.yaml//' .env && $go"
   is=$(database)
@@ -259,14 +297,14 @@ back() {
   # that is silent. Otherwise a silent one cannot have more than the newest version has.
   [ -n "$is" ] || knows "$4" "$1" || is=$4
   if knows "${is:-$(last_change HEAD)}" "$1"; then
-    echo "To go back: \"$go && $start\". The database fits both versions, so nothing is lost."
+    echo "$number: \"$go && $start\". The database fits both versions, so nothing is lost."
   elif [ -z "$is" ]; then
     echo "The database does not answer right now, so nobody can say whether it was changed. ./healthy.sh says more. When it answers, this shows its last change:"
     echo "  docker compose exec -T db psql -U postgres -d besfort -Atc \"SELECT max(version_id) FROM goose_db_version\""
     echo "Up to $(last_change "$1"), go back with: \"$go && $start\". Nothing is lost then."
     echo "Above that, \"$go\" and restore ${2:-a backup from before the change} as in the guide of that version, ../docs/setup.md, \"Restore\". What happened after that backup is lost then."
   elif [ -n "$2" ]; then
-    echo "To go back: \"$go\", then restore $2 as in the guide of that version, ../docs/setup.md, \"Restore\". What happened after that backup is lost then."
+    echo "$number: \"$go\", then restore $2 as in the guide of that version, ../docs/setup.md, \"Restore\". What happened after that backup is lost then."
     [ -e "$2" ] || echo "$2 is not in this folder any more, so you need your own copy of it."
     [ "$2" = "$3" ] || echo "The backup from today, $3, has the database as it was just before this update. It is too new for ${1:0:12}."
   else
