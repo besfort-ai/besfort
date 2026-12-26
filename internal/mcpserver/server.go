@@ -10,7 +10,6 @@ package mcpserver
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -161,7 +160,7 @@ func NewTools(opts Options, connectors ...sdk.Connector) (*Tools, error) {
 	if opts.CheckTime <= 0 {
 		opts.CheckTime = time.Minute
 	}
-	ts := &Tools{opts: opts, rooms: make(chan struct{}, maxRooms), standIns: guard.NewStandIns(strings.ToLower(rand.Text()[:3]))}
+	ts := &Tools{opts: opts, rooms: make(chan struct{}, maxRooms), standIns: guard.NewStandIns(guard.NewRun())}
 	count := 0
 	own, useful := []*sdk.Tool(nil), []sdk.Connector(nil)
 	for _, c := range connectors {

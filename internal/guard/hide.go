@@ -4,6 +4,7 @@
 package guard
 
 import (
+	"crypto/rand"
 	"net/netip"
 	"regexp"
 	"slices"
@@ -25,6 +26,12 @@ type StandIns struct {
 	given   map[string]bool      // all of them
 	address map[string]string    // the IP address behind each one that stands for one
 	form    *regexp.Regexp       // finds them in a text
+}
+
+// NewRun returns a short random text for NewStandIns. It has no j, k or p: with them it could be a word such as pin, key or
+// jwt, and then the relay would take the whole text around a stand-in for a secret.
+func NewRun() string {
+	return strings.ToLower(strings.NewReplacer("J", "", "K", "", "P", "").Replace(rand.Text())[:3])
 }
 
 // NewStandIns returns an empty list. run is a short random text.

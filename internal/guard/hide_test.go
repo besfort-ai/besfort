@@ -17,6 +17,30 @@ func newHide() *Hide {
 	return &Hide{StandIns: NewStandIns("abc"), Users: []string{"users"}, Comments: []string{"comment"}}
 }
 
+// No random text makes a stand-in that looks like a secret, whatever stands behind it.
+func TestStandInsAreNoSecret(t *testing.T) {
+	letters := map[rune]bool{}
+	for range 5000 {
+		for _, r := range NewRun() {
+			letters[r] = true
+		}
+	}
+	if len(letters) < 25 {
+		t.Fatalf("only %d letters and digits", len(letters))
+	}
+	for a := range letters {
+		for b := range letters {
+			for c := range letters {
+				run := string([]rune{a, b, c})
+				text := fmt.Sprintf("user-%[1]s-1=1, public-%[1]s-2:443, mail-%[1]s-3: 5", run)
+				if got, why := Text(t.Context(), text); got != text {
+					t.Errorf("%s: %s %s", run, got, why)
+				}
+			}
+		}
+	}
+}
+
 func TestHideInAText(t *testing.T) {
 	const stuck = "198.51.100.72001:db8::1f"
 	long := "a@b.fd00:2001:db8::00000:" + strings.Repeat("0:0:0:0:ffff:0:0:0:0:0:ffff:900:0:", 3)
