@@ -1,0 +1,4 @@
+# Files come with the same line ends on every system. Otherwise the server does not start on Windows.
+* text=auto eol=lf
+# A program makes this one, with the texts of the licenses as they are.
+THIRD_PARTY_NOTICES -text

@@ -2,6 +2,8 @@
 
 From an empty Linux server to the first answer about your devices. Steps 1 to 6 are all you need for that.
 
+Only want to look first? [Try it without a device](try.md), on your own computer and without Microsoft.
+
 Rather watch it first? [See the setup as a video](https://youtu.be/ROoVDUgt7Ck) (6 minutes). A few pages of the app have
 changed since it was recorded, so follow the steps here when you set it up.
 
