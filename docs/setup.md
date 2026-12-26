@@ -354,8 +354,8 @@ finding by its fingerprints, not by the names. The names stay until somebody tak
 also when the account is gone. The audit trail names what was accepted too, for 7 days, and so does every backup from that
 time.
 
-For a FortiGate, this works with a relay from v0.2.0 on. For an OPNsense, a switch and a domain, it needs a relay that is
-newer than v0.3.1. With an older one, the page has no "Accept this finding".
+For a FortiGate, this works with a relay from v0.2.0 on. For an OPNsense, a switch and a domain, it needs a relay
+from v0.4.0 on. With an older one, the page has no "Accept this finding".
 
 With a relay that can do it, a finding still has no button when the relay can't say what it is about. The page says so
 when another finding on it has a button. The reasons are:
