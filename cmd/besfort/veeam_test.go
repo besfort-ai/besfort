@@ -116,8 +116,8 @@ func TestVeeamOnly(t *testing.T) {
 	if got := list.Content[0].(*mcp.TextContent).Text; !strings.Contains(got, `"name":"backup","type":"Veeam"`) {
 		t.Errorf("the devices: %s", got)
 	}
-	if _, errOut, code := runCLI(t, "--config", cfg, "review"); code != 1 || !strings.Contains(errOut, "nothing to review") {
-		t.Errorf("review: %d %s", code, errOut)
+	if out, errOut, code := runCLI(t, "--config", cfg, "review"); code != 3 || !strings.Contains(out, "# Veeam review: backup") || !strings.Contains(out, "(VEE-007)") {
+		t.Errorf("review: %d %s %s", code, errOut, out)
 	}
 	record, err := os.ReadFile(filepath.Join(dir, "audit.jsonl"))
 	if err != nil || !strings.Contains(string(record), `"device":"backup"`) {
@@ -189,7 +189,7 @@ func TestVeeamWithoutItsSecret(t *testing.T) {
 	if out, _, code := runCLI(t, "--config", cfg, "check"); code != 1 || !strings.Contains(out, "lab: ok") || !strings.Contains(out, "backup: FAILED: credential in env: ") {
 		t.Errorf("check: %d %s", code, out)
 	}
-	if _, errOut, code := runCLI(t, "--config", cfg, "review", "--device", "backup"); code != 1 || !strings.Contains(errOut, "there is no review for the Veeam backup server backup; these can be reviewed: lab") {
+	if _, errOut, code := runCLI(t, "--config", cfg, "review", "--device", "backup"); code != 1 || !strings.Contains(errOut, "credential in env: there is no secret under this name") {
 		t.Errorf("review: %d %s", code, errOut)
 	}
 }

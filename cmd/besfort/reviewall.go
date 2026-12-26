@@ -74,7 +74,7 @@ func reviewAll(ctx context.Context, log *audit.Log, d devices, stdout io.Writer)
 	if failed == len(all) {
 		return fmt.Errorf("no device could be reviewed. The first one, %s: %w", shown(all[0].device), done[0].err)
 	}
-	if err := writeReport([]byte(pageOfAll(all, done, d.withoutReview())+writtenBy()), stdout); err != nil {
+	if err := writeReport([]byte(pageOfAll(all, done)+writtenBy()), stdout); err != nil {
 		return err
 	}
 	switch {
@@ -86,9 +86,8 @@ func reviewAll(ctx context.Context, log *audit.Log, d devices, stdout io.Writer)
 	return nil
 }
 
-// pageOfAll writes the report: the numbers of each device, the most serious findings, and then the report of each. Others
-// are the devices without a review.
-func pageOfAll(all []*review, done []allReviewed, others string) string {
+// pageOfAll writes the report: the numbers of each device, the most serious findings, and then the report of each.
+func pageOfAll(all []*review, done []allReviewed) string {
 	var failed []string
 	var table strings.Builder
 	high := make([][]string, len(all)) // for each device, one line for each serious finding
@@ -121,9 +120,6 @@ func pageOfAll(all []*review, done []allReviewed, others string) string {
 	b.WriteString("| Device | Kind | High | Medium | Low | Info | Not checked, or not completely |\n|---|---|---|---|---|---|---|\n" + table.String() + "\n")
 	if failed != nil {
 		b.WriteString("**These devices have no report:**\n\n" + strings.Join(failed, "") + "\n")
-	}
-	if others != "" {
-		fmt.Fprintf(&b, "There is no review for these: %s.\n\n", checks.InMarkdown(others))
 	}
 	if first, more := firstOnes(high, shownHigh); len(first) > 0 {
 		b.WriteString("## Look at these first\n\n" + strings.Join(first, ""))

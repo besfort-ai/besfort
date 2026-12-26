@@ -68,8 +68,8 @@ const (
 	noDevice   = "\nNo device is configured in this relay yet, so there are no tools. Tell the user to add a device to the relay's settings and to restart the relay."
 )
 
-// overviews are the tools that say what is wrong with a kind of device. No review looks at the backups or the VPN tunnels.
-var overviews = []string{"review_firewall", "review_directory", "review_switch", "review_wifi", "list_backup_runs", "list_backup_storage", "list_vpn_tunnels"}
+// overviews are the tools that say what is wrong with a kind of device. No review looks at the VPN tunnels.
+var overviews = []string{"review_firewall", "review_directory", "review_switch", "review_wifi", "review_backups", "list_backup_runs", "list_backup_storage", "list_vpn_tunnels"}
 
 // instructions is what an AI client gets to read first. It names only what is there.
 func (ts *Tools) instructions() string {

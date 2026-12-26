@@ -1150,19 +1150,19 @@ func (d devices) reviews() (all []*review) {
 			return r, len(r.NotChecked), nil
 		}, &unifi.Report{}})
 	}
+	for _, v := range d.veeam.Devices() {
+		all = append(all, &review{v.Name, "review_backups", "Veeam", func(ctx context.Context) (report, int, error) {
+			r, err := d.veeam.Review(ctx, v.Name)
+			if err != nil {
+				return nil, 0, err
+			}
+			return r, len(r.NotChecked), nil
+		}, &veeam.Report{}})
+	}
 	return all
 }
 
-var errNoReview = errors.New("the config has nothing to review: the review is for a FortiGate, an OPNsense, a switch, an Active Directory and a UniFi console")
-
-// withoutReview names the devices that have none.
-func (d devices) withoutReview() string {
-	var names []string
-	for _, v := range d.veeam.Devices() {
-		names = append(names, v.Name+" (Veeam)")
-	}
-	return strings.Join(names, ", ")
-}
+var errNoReview = errors.New("the config has nothing to review: the review is for a FortiGate, an OPNsense, a switch, an Active Directory, a UniFi console and a Veeam backup server")
 
 // markdown is the report for people.
 func (chosen *review) markdown(found []byte) (string, error) {
@@ -1188,9 +1188,6 @@ func (d devices) review(name string) (*review, error) {
 	}
 	if len(all) == 0 {
 		return nil, errNoReview
-	}
-	if slices.ContainsFunc(d.veeam.Devices(), func(v sdk.Device) bool { return v.Name == name }) {
-		return nil, fmt.Errorf("there is no review for the Veeam backup server %s; these can be reviewed: %s", name, strings.Join(names, ", "))
 	}
 	if name != "" {
 		return nil, fmt.Errorf("unknown device %q; these can be reviewed: %s", name, strings.Join(names, ", "))

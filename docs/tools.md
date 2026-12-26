@@ -303,12 +303,17 @@ was read yet.
 | `list_backed_up_machines` | `/api/v1/backupObjects`, and `/api/v1/restorePoints` once for each machine in the answer | How old is the newest copy of each machine, is it a good one, and which machine has none? |
 | `list_backup_storage` | `/api/v1/backupInfrastructure/repositories/states` | How full are the places for backups, which of them is offline, and which is part of a larger one? Not external repositories, and not those for backups of applications |
 | `find_machines_without_backup` | `/api/v1/backupObjects` | Which of these computers does Veeam have in no backup? For up to 100 names, for example those of `list_directory_computers` |
+| `review_backups` | the lists of jobs, storage, runs of the last 14 days, and machines with the newest copy of each | What should worry me? Seven [checks](checks.md#veeam): machines without a good copy, newest copies that are old or have a malware mark, backups that fail again and again, disabled jobs, and storage that is nearly full or offline. **Not in v0.4.0** |
 
 Before the lists of jobs, runs and machines, the relay reads the clock of the server from `/api/v1/serverTime`.
 
 **A good result doesn't prove that a restore works,** and a machine that nobody added to a job is in none of the lists. "No run
 found" doesn't mean that there is no backup. Space that Veeam doesn't name is "not known", which is neither full nor fine. What the relay can't read as a whole is an error and not a shorter list.
 [More about the answers](veeam-setup.md#what-the-answers-say)
+
+**`review_backups` asks for the newest copy of each machine, one after the other.** With many machines, the time for a call can be over
+before it has asked for all. Then the answer says for how many it had no time. `besfort review --device NAME` has more time.
+Veeam's list of runs doesn't name the job. So runs with the same name count together, and the notes say when some went well and others failed.
 
 ## UniFi
 

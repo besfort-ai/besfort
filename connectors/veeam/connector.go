@@ -197,5 +197,6 @@ func (c *Connector) Tools() []*sdk.Tool {
 				}
 				return cl.storage(ctx, a.Search, a.Offset, a.Limit)
 			}),
+		c.reviewTool(),
 	}
 }

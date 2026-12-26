@@ -614,3 +614,98 @@ No finding about these does not mean that they are fine.
 - Who may sign in to the console.
 - Which firmware is the newest one, and what it repairs. UniFi only says that there is one.
 - Since when a device is away.
+
+## Veeam
+
+Only tried with a simulated server so far.
+
+### VEE-001: A machine in a backup, but without a good copy
+
+**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
+
+- Severity: high
+- Example: The machine "archive" is in a backup, and Veeam has no copy of it.
+- Why it matters: When this machine breaks today, there is nothing to bring it back from.
+- What to do: Look at the last run of the job that has this machine, repair what it names, and run the job once by hand. Then look whether a copy is there.
+- Where: In the Veeam console, in the list of backups on disk, and in the history of the job.
+- Fine to leave: For a machine that somebody added today, until its job has run. Or for one that is gone for good: then take it out of the job.
+
+### VEE-002: The newest copy of a machine is not a good one
+
+**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
+
+- Severity: medium, high when Veeam marked it as infected or suspicious
+- Example: The newest copy of "printserver" has the mark "Suspicious".
+- Why it matters: Veeam says itself that something is wrong with this copy. Who needs it in an emergency learns that too late. A mark for malware can also mean that the machine itself is infected.
+- What to do: With a mark for malware, look at the machine first, and keep the older copies until you know more. Otherwise run the job again. Then try to restore something from the new copy.
+- Where: In the Veeam console. The properties of the backup list its copies.
+- Fine to leave: When somebody looked at the machine and the mark was a false alarm.
+
+### VEE-003: The newest good copy of a machine is old
+
+**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
+
+- Severity: medium, high when it is more than 31 days old
+- Example: The newest good copy of "ledger" is 12 days old. The check looks for more than 8 days, so a job that runs once a week is no finding.
+- Why it matters: Everything that changed on the machine since then would be lost.
+- What to do: Look whether the job of this machine still runs, whether it is disabled, and whether the machine is still in it.
+- Where: In the Veeam console, in the settings of the job, at its machines and its schedule.
+- Fine to leave: For a machine that is switched off or gone for good, when you keep its last copy on purpose, and for a job that runs once a month on purpose.
+
+### VEE-004: The backup of a machine fails again and again
+
+**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
+
+- Severity: medium
+- Example: The backup of "ledger" failed 3 times, first on 22 Dec and last on 24 Dec, and no other one ended well.
+- Why it matters: One failed night can happen. When it goes on, the newest copy gets older each day.
+- What to do: Read what the job says about it, and repair that. Often it is a password that changed, a full disk, or a machine that has another name now.
+- Where: In the Veeam console, in the history of the job. Your AI client can also ask for the runs, with their messages.
+- Fine to leave: For a machine that is switched off or gone for good. Better take it out of the job, so that a real failure stands out. An accepted finding opens again after a good run in between, but only for 14 days: then the relay doesn't see that run any more.
+
+### VEE-005: A job is disabled
+
+**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
+
+- Severity: low
+- Example: The job "Old intranet" has the status Disabled.
+- Why it matters: It doesn't run by itself. Often somebody disabled it for a day of work and forgot it, and nothing tells you later: a job that doesn't run doesn't fail.
+- What to do: Ask who disabled it and why. Enable it again, or delete it when nobody needs it.
+- Where: In the Veeam console, in the list of jobs.
+- Fine to leave: For a job that somebody only starts by hand.
+
+### VEE-006: Storage for backups is nearly full
+
+**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
+
+- Severity: medium, high when less than 3 percent are free
+- Example: Storage "Second building" has 5 percent of its space free. The check looks for less than 10 percent.
+- Why it matters: When the space runs out, no new copy can be saved, and the jobs fail.
+- What to do: Look what takes the space: old backups of machines that are gone, or more copies than you need. Otherwise add space, or let a job save somewhere else.
+- Where: In the Veeam console, in the list of repositories.
+- Fine to leave: When it has been like this for a long time and doesn't grow, or for a part of a larger place whose other parts have enough room. An accepted finding opens again when less than 1 percent is free.
+
+### VEE-007: Storage for backups is offline
+
+**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
+
+- Severity: high
+- Example: Veeam says that the storage "Old disk" isn't online.
+- Why it matters: Nothing can be saved there now, and nothing can be restored from there.
+- What to do: Look whether the computer or the disk behind it is on, and whether the Veeam server reaches it.
+- Where: At the computer or the disk itself. The Veeam console shows the state in the list of repositories.
+- Fine to leave: For a disk that you take out on purpose, so that nobody can delete its copies over the network.
+
+### What the Veeam review does not look at
+
+No finding about these does not mean that they are fine.
+
+- Whether a copy can be restored. Only a trial shows that.
+- Machines that nobody added to a job. Your AI client can ask for a list of names, such as those of your domain, whether they are in a backup.
+- Which job a run belongs to. Veeam's list of runs doesn't say it, so runs with the same name count together, also when two jobs or two machines have this name. When some go well and others fail on several days, the report says under not checked that it can't tell.
+- Whether a copy holds the whole machine, or only some disks or folders.
+- Whether there are copies in a second place, and whether one of them is out of reach for somebody who breaks in.
+- Whether the backups are encrypted, and where the password for them is.
+- Whether a part of a larger place is in maintenance or sealed.
+- Storage that Veeam has in other lists, such as external repositories, and tapes.
+- The version of Veeam, and who may sign in to it. Veeam tells both only to its administrators.

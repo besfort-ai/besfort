@@ -115,7 +115,7 @@ refused sign-in only once more, after 5 minutes. That is enough when you repaire
 
 Connect your AI client as in the [guide for AI clients](claude-desktop.md). If the relay is connected to a Besfort
 server, the client [connects to the server](https://github.com/besfort-ai/besfort/blob/main/docs/ai-clients.md) instead.
-Then ask: "Did last night's backups run, and what went wrong?" or "Which machine has no good copy from this week?" or "How full is the storage for our backups?" With a
+Then ask: "Review our backups. What should worry me?" (**not in v0.4.0**) or "Did last night's backups run, and what went wrong?" or "Which machine has no good copy from this week?" or "How full is the storage for our backups?" With a
 [domain](active-directory-setup.md) in the same relay, also: "Which servers of our domain have no backup in Veeam?"
 
 What the assistant reads goes to the company that runs its AI model, unless the model runs on your own computer.
@@ -174,7 +174,7 @@ What the assistant reads goes to the company that runs its AI model, unless the 
 - Whether a backup can be restored.
 - Whether everything is backed up. A machine that nobody added to a job is missing in all lists.
 - Whether a copy holds the whole machine. A job can save only some disks or folders, and the relay can't see that.
-- From when on storage is nearly full. That depends on how fast your backups grow.
+- When your storage will be full. That depends on how fast your backups grow. The review names what has less than 10 percent free.
 - Whether a larger place is in the list beside its parts. So don't add the places up.
 - What is on storage that Veeam has in other lists: external repositories in a cloud, and those for backups that an
   application makes by itself. The relay doesn't read these lists.
@@ -220,6 +220,7 @@ A new secret ends the old one at once, and there is no time in which both work. 
 - It doesn't sign out, because that would be another request that isn't GET. The token ends by itself.
 - Veeam tells its version only to its administrators, so the relay can't show it. What a server older than 13.2 answers,
   nobody has tried.
-- `besfort review` has no checks for Veeam.
+- The review (**not in v0.4.0**) asks for the newest copy of each machine, one after the other. `besfort review --device NAME` in a
+  terminal takes up to 30 minutes for that, a question of an AI client less. What it had no time for, it names.
 
 Veeam is a trademark of Veeam Software. This project is not affiliated with or endorsed by Veeam Software.

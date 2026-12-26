@@ -3,7 +3,7 @@
 What the relay reads, and on what it was really tried. "Simulated" means a program of ours that answers
 like the device. It can have the same mistake as the relay, so it proves less than a real device.
 
-**Not in v0.4.0:** the hardware address of one computer from a FortiGate, which rule of an OPNsense decides, where one of its aliases is used, the ports of a switch without a link, those with errors now, those slower than both ends can, a switch that has only SHA-1, and the review of a UniFi console.
+**Not in v0.4.0:** the hardware address of one computer from a FortiGate, which rule of an OPNsense decides, where one of its aliases is used, the ports of a switch without a link, those with errors now, those slower than both ends can, a switch that has only SHA-1, the review of a UniFi console, and the review of a Veeam backup server.
 
 <!-- Made from the code by: make docs -->
 
@@ -63,6 +63,7 @@ The names of the tools, with what they read, are on the page of [all tools](tool
 | List backed up machines | | | | | yes | |
 | Find machines without a backup | | | | | yes | |
 | List backup storage | | | | | yes | |
+| Review backups | | | | | yes | |
 | List network devices | | | | | | yes |
 | List connected clients | | | | | | yes |
 | List WiFi networks | | | | | | yes |

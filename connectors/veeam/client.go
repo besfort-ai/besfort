@@ -138,6 +138,7 @@ type Client struct {
 	http                   *http.Client
 	unusable               error // why nothing can be asked
 	now                    func() time.Time
+	reviewFor              time.Duration // how long a review asks for machines at most
 
 	turn chan struct{} // whoever holds it may use what follows
 	// token is only here in memory, never in a file, a log or an answer.
@@ -180,7 +181,7 @@ func NewClient(cfg DeviceConfig) (*Client, error) {
 	guard.Own(cfg.ID)
 	guard.Own(url.QueryEscape(cfg.Secret))
 	return &Client{
-		name: cfg.Name, host: host, id: cfg.ID, secret: cfg.Secret, hide: cfg.hide(), now: time.Now, turn: make(chan struct{}, 1),
+		name: cfg.Name, host: host, id: cfg.ID, secret: cfg.Secret, hide: cfg.hide(), now: time.Now, reviewFor: reviewTime, turn: make(chan struct{}, 1),
 		http: &http.Client{
 			Timeout: cfg.Timeout,
 			Transport: gate{host: host, next: &http.Transport{
