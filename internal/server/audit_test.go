@@ -407,7 +407,7 @@ func TestAuditPagesKeepTheFilter(t *testing.T) {
 func TestAuditShowsSevenDays(t *testing.T) {
 	p := newPortal(t)
 	for _, path := range []string{"/audit", "/audit?tool=x&day=2026-01-01"} {
-		if _, page := p.get(t, &p.alice, path); !strings.Contains(page, "Nothing yet") || !strings.Contains(page, "reads a device with an AI client") {
+		if _, page := p.get(t, &p.alice, path); !strings.Contains(page, "Nothing yet") || !strings.Contains(page, `reads a device with an <a href="/clients" `) || !strings.Contains(page, `on the page <a href="/devices" `) {
 			t.Errorf("%s: an empty list must say what has to happen", path)
 		}
 	}
@@ -587,10 +587,31 @@ func TestAuditRecordShowsAllFieldsAndTheChain(t *testing.T) {
 	if _, page := p.get(t, &p.alice, "/audit/2/chain"); !strings.Contains(page, "<html") || !strings.Contains(page, "The check found no change") || !strings.Contains(page, "id-ann") {
 		t.Error("without scripts the address of the check is a full page")
 	}
+	// A record that came after the check is checked before the page says so. The others don't cost another check.
+	r = p.add(t, p.alice, audit.Call{UserID: "u", Tool: "newer"})
+	if _, part := p.get(t, &p.alice, "/audit/3/chain", "HX-Request"); !strings.Contains(part, " 3 records") || !strings.Contains(part, "Checked at") {
+		t.Errorf("a record from before the check: %s", part)
+	}
+	for range 2 {
+		if _, part := p.get(t, &p.alice, fmt.Sprintf("/audit/%d/chain", r.Seq), "HX-Request"); !strings.Contains(part, " 4 records") || !strings.Contains(part, "Checked from") {
+			t.Errorf("a record from after the check: %s", part)
+		}
+	}
+	if n := p.trail.checks.Load(); n != 2 {
+		t.Errorf("%d checks, and only one record is new", n)
+	}
+	// What came since can be checked again and again, but a minute after the start everything is.
+	early, _ := p.srv.chains.Load(p.alice.TenantID)
+	early.(*chainCheck).began = time.Now().Add(-chainAge - time.Second)
+	r = p.add(t, p.alice, audit.Call{UserID: "u", Tool: "newest"})
+	if _, part := p.get(t, &p.alice, fmt.Sprintf("/audit/%d/chain", r.Seq), "HX-Request"); !strings.Contains(part, " 5 records") || !strings.Contains(part, "Checked at") {
+		t.Errorf("a record a minute after the start of the check: %s", part)
+	}
 	// A minute later it is checked again.
 	p.past(t, p.alice, `UPDATE audit_records SET tool = 'y' WHERE seq = 1`)
 	last, _ := p.srv.chains.Load(p.alice.TenantID)
-	last.(*chainCheck).result.Checked = time.Now().Add(-chainAge)
+	last.(*chainCheck).until = time.Now()
+	last.(*chainCheck).began = time.Now().Add(-chainAge)
 	if _, part := p.get(t, &p.alice, "/audit/2/chain", "HX-Request"); !strings.Contains(part, "Something is wrong at record 1:") {
 		t.Errorf("an old result is shown again: %s", part)
 	}
@@ -640,8 +661,16 @@ type longTrail struct {
 	failingTrail
 	all   int64
 	fails error
+	lost  bool    // a record can't be looked up
 	stops int     // this part of a request fails, as when somebody leaves
 	from  []int64 // where each part began
+}
+
+func (l *longTrail) Get(context.Context, string, int64) (audit.Record, error) {
+	if l.lost {
+		return audit.Record{}, io.ErrUnexpectedEOF
+	}
+	return audit.Record{}, nil
 }
 
 func (l *longTrail) VerifyPart(_ context.Context, _ string, c *audit.Check) error {
@@ -653,7 +682,7 @@ func (l *longTrail) VerifyPart(_ context.Context, _ string, c *audit.Check) erro
 		return context.Canceled
 	}
 	*c = audit.Check{Records: min(c.Records+100000, l.all)}
-	c.Left, c.Done = l.all-c.Records, c.Records == l.all
+	c.Left, c.Done, c.Last = l.all-c.Records, c.Records == l.all, c.Records
 	return nil
 }
 
@@ -671,9 +700,11 @@ func TestTheCheckOfALongChainSaysHowFarItIs(t *testing.T) {
 		t.Errorf("a request goes on for %s: the page waits for it, and it ends after 20 seconds", srv.chainPart)
 	}
 	srv.chainPart = -1 // one part for each request
+	seq := int64(7)    // the opened record
 	ask := func(want string, from ...int64) {
 		t.Helper()
-		req := httptest.NewRequest("GET", "/audit/7/chain", nil)
+		address := fmt.Sprintf("/audit/%d/chain", seq)
+		req := httptest.NewRequest("GET", address, nil)
 		req.Header.Set("HX-Request", "true")
 		req.AddCookie(&http.Cookie{Name: "besfort_session", Value: token})
 		w := httptest.NewRecorder()
@@ -682,7 +713,7 @@ func TestTheCheckOfALongChainSaysHowFarItIs(t *testing.T) {
 		if !strings.Contains(text, want) || !slices.Equal(l.from, from) {
 			t.Errorf("%q, parts from %v; want %q from %v", text, l.from, want, from)
 		}
-		if goesOn := strings.Contains(w.Body.String(), `hx-get="/audit/7/chain"`); goesOn != strings.HasPrefix(want, "The check goes on") {
+		if goesOn := strings.Contains(w.Body.String(), `hx-get="`+address+`"`); goesOn != strings.HasPrefix(want, "The check goes on") {
 			t.Errorf("the page asks again by itself: %v, after %q", goesOn, want)
 		} else if goesOn && (!strings.Contains(w.Body.String(), `hx-trigger="load delay:500ms, every 10s"`) || !strings.Contains(text, "Go on with the check")) {
 			t.Errorf("the page has to ask again also after an answer that failed, and to have a link without scripts: %s", w.Body)
@@ -692,7 +723,7 @@ func TestTheCheckOfALongChainSaysHowFarItIs(t *testing.T) {
 	later := func(d time.Duration) { // the check was looked at that long ago
 		v, _ := srv.chains.Load(u.TenantID)
 		c := v.(*chainCheck)
-		c.result.Checked, c.began, c.last = c.result.Checked.Add(-d), c.began.Add(-d), c.last.Add(-d)
+		c.result.Checked, c.until, c.began, c.last = c.result.Checked.Add(-d), c.until.Add(-d), c.began.Add(-d), c.last.Add(-d)
 	}
 	ask("The check goes on: 100,000 of 250,000 records", 0)
 	l.fails = io.ErrUnexpectedEOF
@@ -712,6 +743,10 @@ func TestTheCheckOfALongChainSaysHowFarItIs(t *testing.T) {
 	l.fails = &audit.BrokenError{Seq: 100005, Reason: "its content was changed"}
 	ask("Something is wrong at record 100005", 100000)
 	l.fails = nil
+	ask("Something is wrong at record 100005") // the same for a minute, or each look would begin at the first record again
+	seq = 250020
+	ask("Something is wrong at record 100005") // also for a record from after it
+	seq = 7
 	later(chainAge)
 	ask("The check goes on: 100,000 of", 0)
 
@@ -736,6 +771,61 @@ func TestTheCheckOfALongChainSaysHowFarItIs(t *testing.T) {
 	ask("could not be checked right now", 0, 100000)
 	l.stops = 0
 	ask("The 250,010 records of your organization fit together without a gap. Checked at", 0, 100000, 200000) // all in one request
+	srv.chainPart = -1
+
+	// More came, and what is new takes two requests. A record that is only part of the second one doesn't get the result from before.
+	l.all, seq = 350020, 350015
+	ask("The check goes on: 350,010 of 350,020 records", 250010)
+	later(50 * time.Second)
+	ask("The 350,020 records of your organization fit together without a gap. Checked from", 350010)
+	later(50 * time.Second)
+	ask("The 350,020 records") // a long check is shown for a minute after its end
+	l.all, seq = 450030, 450025
+	ask("The check goes on: 450,020 of 450,030 records", 350020)
+	seq = 450015
+	ask("The 450,030 records", 450020) // the check has seen it, the result from before has not
+
+	// Nobody can say whether there is such a record, so the page doesn't show the result from before it.
+	l.all, seq, l.lost = 450040, 450035, true
+	ask("could not be checked right now")
+	l.lost = false
+	ask("The 450,040 records", 450030)
+}
+
+// The first records are never shown as fine for longer than a minute, also when a new record makes the check go on.
+func TestWhatIsNewDoesNotMakeAnOldCheckYoung(t *testing.T) {
+	p := newPortal(t)
+	p.add(t, p.alice, audit.Call{UserID: "u", Tool: "x"})
+	see := func(seq int64, want string) {
+		t.Helper()
+		if _, part := p.get(t, &p.alice, fmt.Sprintf("/audit/%d/chain", seq), "HX-Request"); !strings.Contains(part, want) {
+			t.Errorf("record %d: %s, want %q", seq, part, want)
+		}
+	}
+	see(1, "The check found no change")
+	// A number that no record has starts no check while the last result is young.
+	n := p.trail.checks.Load()
+	for _, number := range []string{"9000000000000000000", "99999999999999999999999", "none"} {
+		p.get(t, &p.alice, "/audit/"+number+"/chain", "HX-Request")
+		if code, _ := p.get(t, &p.alice, "/audit/"+number+"/chain"); code != 404 {
+			t.Errorf("%s: %d", number, code)
+		}
+	}
+	if p.trail.checks.Load() != n {
+		t.Error("a made-up number started a check")
+	}
+	v, _ := p.srv.chains.Load(p.alice.TenantID)
+	c := v.(*chainCheck)
+	c.began, c.until = c.began.Add(-58*time.Second), c.until.Add(-58*time.Second)
+	began := c.began
+	p.past(t, p.alice, `UPDATE audit_records SET tool = 'y' WHERE seq = 1`)
+	r := p.add(t, p.alice, audit.Call{UserID: "u", Tool: "new"})
+	see(r.Seq, "Checked from")
+	if !c.result.Began.Equal(began) || !c.result.Checked.After(began.Add(50*time.Second)) {
+		t.Errorf("checked from %v to %v, and it began at %v", c.result.Began, c.result.Checked, began)
+	}
+	c.began, c.until = c.began.Add(-2*time.Second), c.until.Add(-2*time.Second)
+	see(1, "Something is wrong at record 1:")
 }
 
 // failingTrail stands for a database that is away, or for an audit trail that many people read.
@@ -957,7 +1047,7 @@ func TestARefusedCallLeadsToTheNextStep(t *testing.T) {
 		}
 	}
 	const failed = "the relay answered with an error, and whoever made the call got its text."
-	for device, want := range map[string]string{"fw": "the relay can read fw. Asking again may be enough.", "away": "the relay can't read away: &lt;b&gt;no&lt;/b&gt; answer", "old": "the relay can't read old.<", "gone": "", "": ""} {
+	for device, want := range map[string]string{"fw": "the relay can read fw. If it was away before, ask again.", "away": "the relay can't read away: &lt;b&gt;no&lt;/b&gt; answer", "old": "the relay can't read old.<", "gone": "", "": ""} {
 		rec := p.add(t, p.alice, audit.Call{UserID: p.alice.ID, Tool: "a", Device: device, Outcome: audit.Failed, Reason: failed})
 		_, page := p.get(t, &bob, fmt.Sprintf("/audit/%d", rec.Seq))
 		page = strings.ReplaceAll(page, "&#39;", "'")

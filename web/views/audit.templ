@@ -18,7 +18,7 @@ templ Audit(p Page, u User, v AuditList) {
 		if v.Empty {
 			<section class="mt-6 rounded-2xl border border-line bg-white p-6">
 				<h2 class="font-display text-lg font-semibold">Nothing yet</h2>
-				<p class="mt-2 max-w-2xl text-sm text-mute">A call shows up here as soon as someone in { u.TenantName } reads a device with an AI client through Besfort, or reviews one on the page "Devices". So does a change, for example when somebody removes an AI client or pauses all AI access.</p>
+				<p class="mt-2 max-w-2xl text-sm text-mute">A call shows up here as soon as someone in { u.TenantName } reads a device with an <a href="/clients" class="text-ink underline underline-offset-4">AI client</a> through Besfort, or reviews one on the page <a href="/devices" class="text-ink underline underline-offset-4">Devices</a>. So does a change, for example when somebody removes an AI client or pauses all AI access.</p>
 			</section>
 		} else {
 			// On a phone the records come first. A wide screen always shows the form, see input.css.

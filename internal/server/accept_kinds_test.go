@@ -161,7 +161,7 @@ func TestAcceptAFindingOfEachKind(t *testing.T) {
 					t.Errorf("admin %v, without what it is about: %s", admin, open)
 				}
 			}
-			if _, page := p.get(t, &bob, "/devices/findings?device="+k.device); !strings.Contains(page, ">"+report.Findings[0].ID+": ") || !strings.Contains(page, "Review this device") {
+			if _, page := p.get(t, &bob, "/devices/findings?device="+k.device); !strings.Contains(page, ">"+report.Findings[0].ID+": ") || !strings.Contains(page, map[string]string{"FortiGate": "Review this firewall", "OPNsense": "Review this firewall", "Switch": "Review this switch", "Active Directory": "Review this domain"}[k.kind]) {
 				t.Errorf("the list: %s", page)
 			}
 			// Something changed that the check looked at.

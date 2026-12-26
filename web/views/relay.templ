@@ -20,6 +20,7 @@ type RelayStatus struct {
 	LastSeen  time.Time // zero when it was never connected
 	Devices   int       // that it told Besfort about while it is connected
 	Silent    int       // those it can't read
+	NoDevices bool      // it is connected and says that it has none
 	Often     int       // how many times it connected in the last 30 minutes, 0 when that is not often or is over
 
 	Command   string    // with the code, only right after it was made
@@ -36,6 +37,8 @@ func (v RelayStatus) silent() string {
 	switch {
 	case v.Devices == 1:
 		return "It can't read its device."
+	case v.Silent == v.Devices:
+		return fmt.Sprintf("It can't read any of its %d devices.", v.Devices)
 	case v.Silent == 1:
 		return fmt.Sprintf("It can't read 1 of its %d devices.", v.Devices)
 	default:
@@ -47,7 +50,7 @@ templ Relay(p Page, u User, v RelayStatus) {
 	@layout(p, &u) {
 		<h1 class="font-display text-3xl font-semibold">Relay</h1>
 		<p class="mt-2 max-w-2xl text-sm text-mute">The relay is a small program on your own network. It reads your devices for the AI clients of { u.TenantName } and cannot change them. It connects to Besfort from the inside, so you don't open a port.</p>
-		if !v.Exists {
+		if !v.Exists && v.MayChange {
 			<p class="mt-3 max-w-2xl text-sm">Install the relay on your network and set up your devices first. The guide <a href="https://github.com/besfort-ai/besfort/blob/main/docs/setup.md#5-connect-a-relay" class="underline underline-offset-4">Connect a relay</a> has every step.</p>
 		}
 		@relayState(v)
@@ -66,7 +69,9 @@ templ Relay(p Page, u User, v RelayStatus) {
 		if v.Exists {
 			@pauseAll(p, u, v)
 		}
-		if !v.MayChange {
+		if !v.MayChange && !v.Exists {
+			<p class="mt-5 text-sm text-mute">Ask an admin of your organization to connect one.</p>
+		} else if !v.MayChange {
 			<p class="mt-5 text-sm text-mute">Only an admin can connect or disconnect the relay.</p>
 		} else if v.Exists {
 			<section class="mt-5 grid gap-6 rounded-2xl border border-line bg-white p-6 md:grid-cols-2">
@@ -95,7 +100,14 @@ templ pauseAll(p Page, u User, v RelayStatus) {
 	if v.MayPause && p.Pause == nil {
 		<section class="mt-5 rounded-2xl border border-line bg-white p-6">
 			<h2 class="font-display text-lg font-semibold">Pause all AI access</h2>
-			<p class="mt-2 max-w-2xl text-sm text-mute">Running calls stop at once, and no AI client of { u.TenantName } gets an answer until an admin resumes it. The relay stays connected, and nobody has to sign in again.</p>
+			<p class="mt-2 max-w-2xl text-sm text-mute">
+				Running calls stop at once, and no AI client of { u.TenantName } gets an answer until an admin resumes it.
+				if v.Connected {
+					The relay stays connected, and nobody has to sign in again.
+				} else {
+					Nobody has to sign in again after that.
+				}
+			</p>
 			@relayButton("/relay/pause", "Pause all AI access")
 		</section>
 	}
@@ -150,6 +162,8 @@ templ relayState(v RelayStatus) {
 			}
 			if v.Silent > 0 {
 				<p class="mt-2 text-sm"><span class="text-red">{ v.silent() }</span> <a id="to-devices" href="/devices" class="underline underline-offset-4">See the devices</a></p>
+			} else if v.NoDevices {
+				<p class="mt-2 text-sm">It has no device yet. Whoever runs the relay's computer adds one there. <a id="to-guide" href="https://github.com/besfort-ai/besfort/blob/main/docs/setup.md#5-connect-a-relay" class="underline underline-offset-4">The guide shows how</a></p>
 			} else if v.Devices > 0 {
 				<p class="mt-2 text-sm text-mute"><a id="to-devices" href="/devices" class="underline underline-offset-4">See its devices</a></p>
 			}

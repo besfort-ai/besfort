@@ -123,7 +123,7 @@ templ AcceptedFindings(p Page, u User, device, called, kind string, there, gone,
 			</ul>
 		}
 		if kind != "" {
-			@reviewButton("", device, kind, 0, "Review this device")
+			@reviewButton("", device, kind, 0, Device{Type: kind}.reviewLabel())
 		}
 	}
 }

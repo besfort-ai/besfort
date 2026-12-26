@@ -229,13 +229,13 @@ func TestAcceptAFinding(t *testing.T) {
 	p.past(t, p.alice, `ALTER TABLE away RENAME TO accepted_findings`)
 
 	_, page := p.get(t, &bob, "/devices/findings?device=fw")
-	if !strings.Contains(page, `name="type" value="FortiGate"`) || !strings.Contains(page, "Review this device") {
+	if !strings.Contains(page, `name="type" value="FortiGate"`) || !strings.Contains(page, "Review this firewall") {
 		t.Errorf("no way to a new review: %s", page)
 	}
 	if status, _ := p.get(t, &bob, "/devices/findings?device=%00"); status != http.StatusSeeOther {
 		t.Errorf("a zero character: %d", status)
 	}
-	if status, page := p.get(t, &bob, "/devices/findings?device=gone"); status != 200 || strings.Contains(page, "Review this device") {
+	if status, page := p.get(t, &bob, "/devices/findings?device=gone"); status != 200 || strings.Contains(page, "Review this") {
 		t.Errorf("a device that the relay doesn't have can be reviewed: %s", page)
 	}
 	if !strings.Contains(page, "any-any") || !strings.Contains(page, "rule 1") || !strings.Contains(page, "That day has passed") || strings.Contains(page, "Take back") {

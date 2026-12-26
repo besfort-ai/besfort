@@ -41,7 +41,7 @@ var nexts = []struct {
 	{regexp.MustCompile(`^the answer is larger than \d+ KB$`), Next{"Too large", "On the relay's computer, \"besfort review --device NAME\" shows all of it. NAME is the name of the device.", "", ""}},
 	{regexp.MustCompile(`^the call took longer than`), Next{"Took too long", "Ask for less at once, such as one device or one part of the rules. If short questions take this long too, look at the device.", "/devices", "See the devices"}},
 	{regexp.MustCompile(`^the answer is larger than`), Next{"Too large", "Ask for less at once, such as one device or one part of the rules.", "", ""}},
-	{regexp.MustCompile(`^the relay answered with an error`), Next{"Error from the relay", "Whoever asked has the reason in the answer. Often the device was away, or the key that the relay uses for the device has no right to read this.", "/devices", "See the devices"}},
+	{regexp.MustCompile(`^the relay answered with an error`), Next{"Error from the relay", "Whoever asked has the reason in the answer. Often the device was away, or the key that the relay uses for the device has no right to read this. Or the question named no device, or doesn't fit this kind of device. The relay also refuses calls when too many come at once.", "/devices", "See the devices"}},
 	// What pkg/link of the relay returns from a call.
 	{regexp.MustCompile(`^the relay has too many calls at the same time`), Next{"Relay is busy", "Ask again in a moment. The relay does only some calls at the same time, for everybody together.", "", ""}},
 	{regexp.MustCompile(`^the message is too large`), Next{"Too large", "The question or the answer was too large to send. Ask for less at once.", "", ""}},

@@ -14,7 +14,7 @@ func TestPagesOfAServerInTheOwnNetwork(t *testing.T) {
 		if err := UsersPage(p, User{}, Users{Address: "https://192.168.1.20"}).Render(t.Context(), &users); err != nil {
 			t.Fatal(err)
 		}
-		if err := Clients(p, User{}, "https://192.168.1.20/mcp", false, MostCalls{}, nil).Render(t.Context(), &clients); err != nil {
+		if err := Clients(p, User{}, "https://192.168.1.20/mcp", false, MostCalls{}, RelayNow{}, nil).Render(t.Context(), &clients); err != nil {
 			t.Fatal(err)
 		}
 		if err := Relay(p, User{}, RelayStatus{MayChange: true, Command: "besfort connect https://192.168.1.20 code", CodeUntil: time.Now()}).Render(t.Context(), &relay); err != nil {

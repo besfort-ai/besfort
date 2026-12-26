@@ -94,7 +94,7 @@ func TestDevicesPage(t *testing.T) {
 	}
 	stop()
 	devices(away)
-	for want, n := range map[string]int{"It can&#39;t read its device.": 1, "It can&#39;t read 2 of its 2 devices.": 2} {
+	for want, n := range map[string]int{"It can&#39;t read its device.": 1, "It can&#39;t read any of its 2 devices.": 2} {
 		silent := []link.Device{{Name: "fw-one", Type: "FortiGate", Since: since}, {Name: "fw-two", Type: "FortiGate", Since: since}}[:n]
 		list.Store(&silent)
 		stop = connect()

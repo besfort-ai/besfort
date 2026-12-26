@@ -90,7 +90,7 @@ func Audit(p Page, u User, v AuditList) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, " reads a device with an AI client through Besfort, or reviews one on the page \"Devices\". So does a change, for example when somebody removes an AI client or pauses all AI access.</p></section>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, " reads a device with an <a href=\"/clients\" class=\"text-ink underline underline-offset-4\">AI client</a> through Besfort, or reviews one on the page <a href=\"/devices\" class=\"text-ink underline underline-offset-4\">Devices</a>. So does a change, for example when somebody removes an AI client or pauses all AI access.</p></section>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

@@ -13,6 +13,7 @@ type Start struct {
 	LastSeen  time.Time // zero when the relay was never connected
 	Client    bool      // somebody connected an AI client: an admin sees everybody's, the others only their own
 	Devices   int
+	Silent    int  // of these, how many the relay can't read
 	NoDevices bool // the relay says that it has none. An old one says nothing
 	Looks     []Look
 }
@@ -145,10 +146,13 @@ templ Home(p Page, u User, v Start) {
 			} else if v.Connected {
 				<h2 class="font-display text-lg font-semibold">Ask about your devices</h2>
 				<p class="mt-2 mb-4 max-w-2xl text-sm break-words text-mute">
-					The relay { v.Relay } is connected.
-					if p.Pause == nil {
+					if v.Devices > 0 && v.Silent == v.Devices {
+						The relay { v.Relay } is connected, but it can't read your devices right now. So AI clients get no answers from them.
+					} else if p.Pause == nil {
+						The relay { v.Relay } is connected.
 						AI clients can read your devices through it, and they cannot change them.
 					} else {
+						The relay { v.Relay } is connected.
 						AI clients can read your devices through it again when an admin resumes AI access.
 					}
 				</p>

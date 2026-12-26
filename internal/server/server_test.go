@@ -520,7 +520,10 @@ func (s silentDB) TakeLoginState(ctx context.Context, state string) (store.Login
 func (s silentDB) List(ctx context.Context, _ string, _ audit.Filter) ([]audit.Record, bool, error) {
 	return nil, false, s.wait(ctx, "List")
 }
-func (s silentDB) Get(ctx context.Context, _ string, _ int64) (audit.Record, error) {
+func (s silentDB) Get(ctx context.Context, _ string, seq int64) (audit.Record, error) {
+	if seq == 2 { // so that the check of the chain is reached
+		return audit.Record{}, nil
+	}
 	return audit.Record{}, s.wait(ctx, "Get")
 }
 func (s silentDB) VerifyPart(ctx context.Context, _ string, _ *audit.Check) error {
@@ -547,7 +550,8 @@ func TestPagesDoNotWaitForeverForTheDatabase(t *testing.T) {
 	for _, c := range []struct{ method, path, state, asks, text string }{
 		{"GET", "/audit", "", "List", "The audit trail could not be read"},
 		{"GET", "/audit/1", "", "Get", "The audit trail could not be read"},
-		{"GET", "/audit/1/chain", "", "Verify", "The audit trail could not be read"},
+		{"GET", "/audit/1/chain", "", "Get", "The audit trail could not be read"},
+		{"GET", "/audit/2/chain", "", "Verify", "could not be checked right now"},
 		{"POST", "/signin/dev", "", "SaveLoginState", "Sign-in is not available right now"},
 		{"GET", callback("silent"), "silent", "TakeLoginState", "Sign-in is not available right now"},
 		{"GET", callback(state), state, "UpsertUser", "Sign-in is not available right now"},
@@ -562,7 +566,11 @@ func TestPagesDoNotWaitForeverForTheDatabase(t *testing.T) {
 		start := time.Now()
 		srv.Handler().ServeHTTP(w, req)
 		page := w.Body.String()
-		if took := time.Since(start); w.Code != http.StatusServiceUnavailable || !db.asked[c.asks] || took > 2*time.Second ||
+		code := http.StatusServiceUnavailable
+		if c.asks == "Verify" {
+			code = http.StatusOK // the record is there, only the check of the chain is not
+		}
+		if took := time.Since(start); w.Code != code || !db.asked[c.asks] || took > 2*time.Second ||
 			!strings.Contains(page, c.text) || !strings.Contains(page, "</html>") {
 			t.Errorf("%s %s = %d after %s (%s asked: %v): %s", c.method, c.path, w.Code, took, c.asks, db.asked[c.asks], page)
 		}

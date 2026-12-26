@@ -5,14 +5,15 @@ import "net/url"
 // DeviceDetails is what the page about one device shows.
 type DeviceDetails struct {
 	Device
-	Relay   string       // its name, empty when none was added
-	Known   bool         // the relay reports the device now. Otherwise only the name is known
-	All     bool         // the clients are those of the whole organization, and not only the person's own
-	Clients []Connection // that may read it
-	Calls   []AuditCall  // the newest ones about it
-	More    bool         // there are more calls than these
-	MayName bool         // the person can say what it is called
-	Hidden  bool         // the audit trail does not show this name, so nobody can tell which calls are about it
+	Relay    string       // its name, empty when none was added
+	Known    bool         // the relay reports the device now. Otherwise only the name is known
+	All      bool         // the clients are those of the whole organization, and not only the person's own
+	Clients  []Connection // that may read it
+	Calls    []AuditCall  // the newest ones about it
+	More     bool         // there are more calls than these
+	MayName  bool         // the person can say what it is called
+	Accepted bool         // there can be accepted findings, also while the device does not answer
+	Hidden   bool         // the audit trail does not show this name, so nobody can tell which calls are about it
 }
 
 func deviceURL(name string) string { return "/devices/device?name=" + url.QueryEscape(name) }
@@ -45,7 +46,7 @@ templ DevicePage(p Page, u User, v DeviceDetails) {
 				}
 				<p class="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
 					<a href="/questions" class="underline underline-offset-4">What can I ask?</a>
-					if v.Review {
+					if v.Accepted {
 						<a href={ templ.SafeURL(acceptedURL(v.Name)) } class="underline underline-offset-4">Accepted findings</a>
 					}
 				</p>
@@ -141,7 +142,12 @@ templ deviceNotes(d Device) {
 				The relay does not say why. A newer version of the relay does.
 			}
 		</p>
-		<p class="mt-1 text-sm text-mute"><a id={ "help-" + d.Name } href="https://github.com/besfort-ai/besfort/blob/main/docs/problems.md#a-device-cannot-be-read" class="text-ink underline underline-offset-4">What to do about it</a></p>
+		<p class="mt-1 text-sm text-mute">
+			if d.TellAdmin {
+				Tell an admin.
+			}
+			<a id={ "help-" + d.Name } href="https://github.com/besfort-ai/besfort/blob/main/docs/problems.md#a-device-cannot-be-read" class="text-ink underline underline-offset-4">What to do about it</a>
+		</p>
 	}
 	if d.Note != "" {
 		<p class="mt-3 max-w-2xl text-sm break-words"><strong class="font-medium">Good to know:</strong> { d.Note }</p>

@@ -151,12 +151,13 @@ Is there only one? Then the connection between the relay and the server breaks a
 
 The page "Devices" says why, behind "Why it can't be read:". It is the text of the relay. `besfort check` on the relay's
 computer asks the devices again. On Linux, [systemd starts the check](https://github.com/besfort-ai/relay/blob/main/docs/connect.md#linux),
-because only it can read the keys. For a FortiGate, most reasons are the token, its trusted hosts or the profile of the API admin:
+because only it can read the keys. The page of a review says the same when the relay can't read the device. For a FortiGate, most reasons are the token, its trusted hosts or the profile of the API admin:
 see [Set up your FortiGate](https://github.com/besfort-ai/relay/blob/main/docs/fortigate-setup.md). For the others, the guide
 that you set them up with explains the messages, too: [OPNsense](https://github.com/besfort-ai/relay/blob/main/docs/opnsense-setup.md),
 [a switch](https://github.com/besfort-ai/relay/blob/main/docs/switch-setup.md),
-[Active Directory](https://github.com/besfort-ai/relay/blob/main/docs/active-directory-setup.md) and
-[Veeam](https://github.com/besfort-ai/relay/blob/main/docs/veeam-setup.md).
+[Active Directory](https://github.com/besfort-ai/relay/blob/main/docs/active-directory-setup.md),
+[Veeam](https://github.com/besfort-ai/relay/blob/main/docs/veeam-setup.md) and
+[UniFi](https://github.com/besfort-ai/relay/blob/main/docs/unifi-setup.md).
 
 ## The clock is wrong
 

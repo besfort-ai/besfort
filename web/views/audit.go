@@ -132,20 +132,27 @@ func (c AuditCall) Fields() []Field {
 		case "finding_accepted":
 			what, from, to = "Finding", "open", c.To
 		}
-		return []Field{
+		fields := []Field{
 			at,
 			{Name: "Who did it", Value: c.Person},
 			{Name: "Person id", Value: c.PersonID, Code: true},
 			{Name: "Role", Value: User{Role: c.Role}.recordedRole()},
 			{Name: "Change", Value: c.Title()},
-			{Name: "To whom or what", Value: c.Target},
-			{Name: "Its id", Value: c.TargetID, Code: true},
-			{Name: what + " before", Value: from},
-			{Name: what + " after", Value: to},
-			{Name: "Organization id", Value: c.Organization, Code: true},
-			{Name: "Hash of the record before", Value: c.PrevHash, Code: true},
-			{Name: "Hash of this record", Value: c.Hash, Code: true},
 		}
+		// A pause is not about somebody or something, and only some changes have a before and an after.
+		if c.Target != "" {
+			fields = append(fields, Field{Name: "To whom or what", Value: c.Target})
+		}
+		if c.TargetID != "" {
+			fields = append(fields, Field{Name: "Its id", Value: c.TargetID, Code: true})
+		}
+		if c.From != "" || c.To != "" {
+			fields = append(fields, Field{Name: what + " before", Value: from}, Field{Name: what + " after", Value: to})
+		}
+		return append(fields,
+			Field{Name: "Organization id", Value: c.Organization, Code: true},
+			Field{Name: "Hash of the record before", Value: c.PrevHash, Code: true},
+			Field{Name: "Hash of this record", Value: c.Hash, Code: true})
 	}
 	access := ""
 	if c.ReadOnly {

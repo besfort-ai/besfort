@@ -81,6 +81,16 @@ func (s *Server) askPage(w http.ResponseWriter, r *http.Request) {
 	devices, told, connected := s.relays.Devices(u.TenantID)
 	v := whatToAsk(devices, s.relays.Tools(u.TenantID))
 	v.Connected, v.Told = connected, !told.IsZero()
+	if !connected {
+		st, err := s.relays.Status(r.Context(), u.TenantID)
+		if err != nil {
+			s.relayFailed(w, r, err)
+			return
+		}
+		if st.Relay != nil {
+			v.Away = st.Relay.Name
+		}
+	}
 	called := s.called(r.Context(), u.TenantID)
 	for _, k := range v.Kinds { // the questions stay as they are: an AI client only knows the name on the relay
 		for i, d := range k.Devices {
