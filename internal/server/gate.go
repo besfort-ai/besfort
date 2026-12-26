@@ -6,11 +6,12 @@ import (
 	"sync/atomic"
 
 	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/oauth"
 )
 
 // Gate answers from the first second, while the database and the sign-in setup are still
 // on their way. Until Open it only knows /healthz (ok), /readyz (503) and one "starting"
-// page (503) for everything else. It holds no store and no sign-in provider, so nothing can
+// page (503) for everything else, for AI clients as plain text. It holds no store and no sign-in provider, so nothing can
 // sign in, use a session or read data before the real handler is there.
 type Gate struct {
 	starting http.Handler
@@ -47,6 +48,14 @@ func (s *Server) startingHandler() http.Handler {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		_, _ = w.Write([]byte("starting\n"))
 	})
+	// An AI client shows people the text that it gets, so it gets no page. These are the addresses that only a client asks.
+	for _, path := range []string{oauth.MCPPath, oauth.TokenPath, oauth.RevokePath, oauth.ServerMetadataPath, oauth.ResourceMetadataPath} {
+		mux.HandleFunc(path, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Retry-After", "60")
+			http.Error(w, "Besfort is starting. Try again in a minute. If it stays like this, tell whoever runs this server.", http.StatusServiceUnavailable)
+		})
+	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		h := w.Header()
 		h.Set("Content-Type", "text/html; charset=utf-8")

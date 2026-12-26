@@ -306,7 +306,7 @@ func TestCallWhileANewerCopyTakesOver(t *testing.T) {
 	}
 	next, failed, err := call(t.Context(), ann, "echo", nil)
 	if err != nil || !failed || next != `the relay "office" has no connection to Besfort right now, for example because Besfort was just updated: `+
-		`try again in a minute, and if it stays away, check that it runs and reaches Besfort` {
+		`try again in a minute. If it stays away, whoever looks after its computer checks that it runs and reaches Besfort` {
 		t.Errorf("the next call: %q %v", next, err)
 	}
 	if why := s.client(t, "acme/bob").InitializeResult().Instructions; why != relayComes {

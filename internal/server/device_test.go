@@ -83,6 +83,7 @@ func TestDevicePage(t *testing.T) {
 		{Name: "wifi-off", Type: "UniFi", Since: since},
 		{Name: "backup", Type: "Veeam", Reachable: true, Since: since},
 	}
+	devices = append(devices, link.Device{Name: "ahead", Type: "FortiGate", Reachable: true, Since: time.Now().Add(time.Hour)}, link.Device{Name: "just-now", Type: "FortiGate", Reachable: true, Since: time.Now().Add(time.Minute)})
 	stop := relay(p.alice, func(context.Context) []link.Device { return devices })
 	until(bob, "/devices", shown)
 	shows("the list leads to it", bob, "/devices", `href="/devices/device?name=Site+1%2F%3Cb%3Efw%3C%2Fb%3E%26x"`, `href="/devices/device?name=silent"`)
@@ -100,6 +101,13 @@ func TestDevicePage(t *testing.T) {
 	}
 	if page = shows("one that doesn't, for an admin", p.alice, "/devices/device?name=silent", "What to do about it"); strings.Contains(page, "Tell an admin") {
 		t.Errorf("an admin is sent to an admin: %s", page)
+	}
+	const clock = "Mostly it is the clock of the computer with the relay."
+	shows("a time that has not come yet", bob, "/devices/device?name=ahead", clock)
+	for _, name := range []string{"just-now", "silent"} {
+		if page = shows("an ordinary time", bob, "/devices/device?name="+name, "since <time"); strings.Contains(page, clock) {
+			t.Errorf("%s: a clock is wrong: %s", name, page)
+		}
 	}
 	shows("a domain", bob, "/devices/device?name=corp", "Review this domain", "Accepted findings")
 	page = shows("one without a review", bob, "/devices/device?name=core", ">Can be read<", "What can I ask?</a>")

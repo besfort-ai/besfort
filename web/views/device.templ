@@ -1,6 +1,8 @@
 package views
 
-import "net/url"
+import (
+	"net/url"
+)
 
 // DeviceDetails is what the page about one device shows.
 type DeviceDetails struct {
@@ -130,6 +132,9 @@ templ deviceState(d Device) {
 		<span class="inline-block rounded-full border border-red px-2.5 py-0.5 text-xs font-semibold text-red">Can't be read</span>
 	}
 	<p class="mt-1 text-sm text-mute">since <time { inWords.attrs(d.Since)... }>{ inWords.of(d.Since) }</time></p>
+	if d.Ahead {
+		<p class="mt-1 max-w-2xl text-sm text-mute">This time has not come yet, so a clock is wrong. Mostly it is the clock of the computer with the relay. Whoever looks after that computer sets it, and then starts the relay again.</p>
+	}
 }
 
 // deviceNotes says why a device can't be read, and what to know about its version.
