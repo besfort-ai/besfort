@@ -36,7 +36,7 @@ templ Connect(p Page, u User, c Client) {
 			<form method="post" action={ templ.SafeURL("/oauth/authorize?" + c.Request) } class="mt-6">
 				<label class="block text-sm font-medium">
 					Name for this AI client
-					<input name="name" value={ c.Name } maxlength="60" autocomplete="off" aria-describedby="name-help" class="mt-1 w-full rounded-lg border border-line px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line"/>
+					<input name="name" value={ c.Name } maxlength="60" autocomplete="off" aria-describedby="name-help" class="mt-1 w-full rounded-lg border border-mute px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line"/>
 				</label>
 				<p id="name-help" class="mt-1 text-xs text-mute">So that you recognize it later, for example "{ c.Name } on my laptop". You can remove it at any time under "AI clients".</p>
 				<div class="mt-6">

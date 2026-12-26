@@ -50,7 +50,7 @@ templ UsersPage(p Page, u User, v Users) {
 		</section>
 		<ul class="mt-6 divide-y divide-line rounded-2xl border border-line bg-white">
 			for i, one := range v.People {
-				<li id={ "user-" + strconv.Itoa(i+1) } class="grid gap-4 p-5 md:grid-cols-[1fr_auto] md:items-start">
+				<li id={ "user-" + strconv.Itoa(i+1) } data-item={ one.ID } class="grid gap-4 p-5 md:grid-cols-[1fr_auto] md:items-start">
 					<div class="min-w-0">
 						<div class="flex flex-wrap items-center gap-2">
 							<h2 class="min-w-0 font-medium break-words">{ one.Name }</h2>
