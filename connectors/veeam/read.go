@@ -21,6 +21,7 @@ type Status struct {
 // clock is the time of the server when the relay asked for it.
 type clock struct {
 	at     time.Time
+	read   time.Time     // when that was, by the relay's own clock, which goes on
 	zone   string        // its name, for people
 	differ time.Duration // from the relay's own clock, when that is far too much
 	noZone int           // how many times came without a zone
@@ -48,12 +49,15 @@ func (c *Client) clock(ctx context.Context) (*clock, error) {
 	if !ok || !zone { // without a zone nobody knows which moment it is
 		return nil, c.failed(http.MethodGet, timePath, fmt.Errorf("%w: it has no time", ErrIncomplete))
 	}
-	k := &clock{at: at, zone: answer.Zone}
+	k := &clock{at: at, zone: answer.Zone, read: time.Now()}
 	if d := at.Sub(c.now()).Abs(); d > farOff {
 		k.differ = d
 	}
 	return k, nil
 }
+
+// now is the time of the server at this moment. Many questions can take half an hour.
+func (k *clock) now() time.Time { return k.at.Add(time.Since(k.read)) }
 
 func (k *clock) String() string { return k.at.Format(time.RFC3339) }
 
@@ -92,7 +96,7 @@ func (k *clock) when(s string, over bool) (shown, sent string) {
 	case !zone:
 		k.noZone++
 		return notKnown, at.Format(withoutZone)
-	case over && at.After(k.at.Add(drift)):
+	case over && at.After(k.now().Add(drift)):
 		k.ahead++
 		return notKnown, at.Format(time.RFC3339)
 	case k.differ != 0:

@@ -27,6 +27,12 @@ func (c *Client) SendForTest(method, address string, body io.Reader, change func
 
 func (c *Client) SetNowForTest(now func() time.Time) { c.now = now }
 
+// WhenForTest gives a time out that has to be over, some time after the relay has read the server's clock.
+func WhenForTest(clockSaid time.Time, ago time.Duration, s string) string {
+	shown, _ := (&clock{at: clockSaid, read: time.Now().Add(-ago)}).when(s, true)
+	return shown
+}
+
 func (c *Client) SetNameForTest(name string) { c.name = name }
 
 // UsesProxyForTest reports whether something could send the secret to a proxy.

@@ -69,7 +69,10 @@ type object struct {
 	Type     string `json:"type"`
 	Platform string `json:"platformName"`
 	Copies   *int   `json:"restorePointsCount"`
-	Failed   *bool  `json:"lastRunFailed"`
+	// What the machine is on its platform. It is the same in each backup.
+	PlatformID string `json:"platformId"`
+	ObjectID   string `json:"objectId"`
+	Failed     *bool  `json:"lastRunFailed"`
 }
 
 func (o object) id() string { return o.ID }
@@ -139,44 +142,16 @@ func (c *Client) machines(ctx context.Context, search string, offset, limit int)
 		return cmp.Or(a.urgent()-b.urgent(), strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), strings.Compare(a.Name, b.Name), strings.Compare(a.ID, b.ID))
 	})
 	shown, page := part(all, offset, min(cmp.Or(limit, usualMachines), mostMachines))
-	out := &Machines{Device: c.name, ServerTime: k.String(), States: map[string]int{}, Page: page, Items: []Machine{}}
-	ends := time.Now().Add(askTime)
-	if end, ok := ctx.Deadline(); ok {
-		if two := time.Now().Add(time.Until(end) / 3 * 2); two.Before(ends) {
-			ends = two
-		}
+	out := &Machines{Device: c.name, ServerTime: k.String(), States: map[string]int{}, Page: page}
+	if out.Items, err = c.newestOf(ctx, k, shown, askTime, false); err != nil {
+		return nil, err
 	}
-	answers, refused, files := 0, 0, 0
-	for _, o := range shown {
-		m := Machine{Name: o.Name, Kind: cmp.Or(o.Type, notKnown), Platform: cmp.Or(o.Platform, notKnown), Copies: o.Copies, LastRunFailed: o.Failed}
-		var no *statusError
-		switch {
-		case o.Copies != nil && *o.Copies == 0:
-			m.State = noCopy
-		case !uuid.MatchString(o.ID):
-			m.State, m.Reason = notComplete, "Veeam sent an ID that the relay doesn't put into a question"
-		case !time.Now().Before(ends):
-			m.State, m.Reason = notComplete, "the time was over before the relay asked for it. Ask for fewer machines"
-		default:
-			switch err := c.newest(ctx, k, o, &m); {
-			case err == nil:
-				answers++
-			case errors.As(err, &no): // the others may still have an answer
-				if refused++; answers == 0 && refused >= noUse {
-					return nil, err
-				}
-				m.State, m.Reason = notComplete, no.Error()
-			case errors.Is(err, errOther):
-				m.State, m.Reason = notComplete, err.Error()
-			default:
-				return nil, err
-			}
-		}
-		if o.maybeShare() {
+	files := 0
+	for i, m := range out.Items {
+		if shown[i].maybeShare() {
 			files++
 		}
 		out.States[m.State]++
-		out.Items = append(out.Items, m)
 	}
 	out.Notes = append(k.notes(), more...)
 	if left := page.Total - page.Offset - len(shown); left > 0 {
@@ -193,6 +168,57 @@ func (c *Client) machines(ctx context.Context, search string, offset, limit int)
 	}
 	return out, nil
 }
+
+// newestOf asks for the newest copy of each of them. What the time doesn't reach, or Veeam refuses, is not complete. With
+// goOn, that also goes for a question without a whole answer, and nothing but a stop is an error.
+func (c *Client) newestOf(ctx context.Context, k *clock, all []object, limit time.Duration, goOn bool) ([]Machine, error) {
+	ends := time.Now().Add(limit)
+	if end, ok := ctx.Deadline(); ok {
+		if two := time.Now().Add(time.Until(end) / 3 * 2); two.Before(ends) {
+			ends = two
+		}
+	}
+	out := []Machine{}
+	answers, refused, inRow := 0, 0, 0
+	for _, o := range all {
+		m := Machine{Name: o.Name, Kind: cmp.Or(o.Type, notKnown), Platform: cmp.Or(o.Platform, notKnown), Copies: o.Copies, LastRunFailed: o.Failed}
+		var no *statusError
+		switch {
+		case o.Copies != nil && *o.Copies == 0:
+			m.State = noCopy
+		case !uuid.MatchString(o.ID):
+			m.State, m.Reason = notComplete, "Veeam sent an ID that the relay doesn't put into a question"
+		case goOn && inRow >= noUse:
+			m.State, m.Reason = notComplete, "the server refused the questions before it, so the relay asked no more"
+		case !time.Now().Before(ends):
+			m.State, m.Reason = notComplete, noTime
+		default:
+			switch err := c.newest(ctx, k, o, &m); {
+			case err == nil:
+				answers, inRow = answers+1, 0
+			case ctx.Err() != nil:
+				return nil, err
+			case errors.As(err, &no): // the others may still have an answer
+				inRow++
+				if refused++; !goOn && answers == 0 && refused >= noUse {
+					return nil, err
+				}
+				m.State, m.Reason = notComplete, no.Error()
+			case errors.Is(err, errOther):
+				m.State, m.Reason = notComplete, err.Error()
+			case goOn:
+				inRow++
+				m.State, m.Reason = notComplete, err.Error()
+			default:
+				return nil, err
+			}
+		}
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+const noTime = "the time was over before the relay asked for it. Ask for fewer machines"
 
 // errOther means that the server answered another question than the one for this machine.
 var errOther = errors.New("the answer of Veeam doesn't fit this machine")
