@@ -173,29 +173,48 @@ part='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
 ipv4="^$part(\\.$part){3}\$"
 private='^(10\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|f[cd])'
 
-check_settings() {
+# The answer in a message. Not at a terminal: there it stands right above, and it can be the secret, when somebody
+# pasted several lines at once.
+asking=no
+typed() { [ "$asking" = yes ] || printf ' "%s"' "$1"; }
+check_address() {
   if [[ $inside = yes && $address =~ $ipv4 ]]; then
     [[ $address =~ $private ]] ||
-      problem "Address \"$address\": this is no address of a private network, like 192.168.1.20. Enter one of those, or a name."
+      problem "Address$(typed "$address"): this is no address of a private network, like 192.168.1.20. Enter one of those, or a name."
   elif [[ $address =~ $ipv4 ]]; then
-    problem "Address \"$address\": enter a name, like besfort.example.com. An IP address works only for a server that nobody can reach from the internet: ./setup.sh --inside"
+    problem "Address$(typed "$address"): enter a name, like besfort.example.com. An IP address works only for a server that nobody can reach from the internet: ./setup.sh --inside"
   elif [[ $inside = yes && ! $address =~ $host ]]; then
-    problem "Address \"$address\": enter only the name, in small letters, like besfort.corp.example.com, or only the IP address. No https:// and no port."
+    problem "Address$(typed "$address"): enter only the name, in small letters, like besfort.corp.example.com, or only the IP address. No https:// and no port."
   else
     [[ $address =~ $host ]] ||
-      problem "Address \"$address\": enter only the name, in small letters, like besfort.example.com. No https://, no port and no IP address."
+      problem "Address$(typed "$address"): enter only the name, in small letters, like besfort.example.com. No https://, no port and no IP address."
   fi
+}
+check_tenants() {
   if [[ $tenants =~ [^,[:space:]][[:space:]]+[^,[:space:]] ]]; then
-    problem "Directory (tenant) IDs \"$tenants\": put a comma between them."
+    problem "Directory (tenant) IDs$(typed "$tenants"): put a comma between them."
   fi
   local id
   for id in ${tenants//,/ }; do
-    [[ $id =~ $guid ]] ||
-      problem "Directory (tenant) ID \"$id\": it looks like 11111111-2222-3333-4444-555555555555. Copy it from the overview of the app registration."
+    [[ ! $id =~ $guid ]] || continue
+    if [ "$asking" = yes ] && [ "${tenants//[,[:space:]]/}" != "$id" ]; then
+      problem "One of the directory (tenant) IDs: each looks like 11111111-2222-3333-4444-555555555555. Copy it from the overview of the app registration."
+      break
+    fi
+    problem "Directory (tenant) ID$(typed "$id"): it looks like 11111111-2222-3333-4444-555555555555. Copy it from the overview of the app registration."
   done
   [ -n "${tenants//[, ]/}" ] || problem "The directory (tenant) ID is missing. Copy it from the overview of the app registration."
+}
+check_client() {
   [[ $client =~ $guid ]] ||
-    problem "Application (client) ID \"$client\": it looks like 11111111-2222-3333-4444-555555555555. Copy it from the overview of the app registration."
+    problem "Application (client) ID$(typed "$client"): it looks like 11111111-2222-3333-4444-555555555555. Copy it from the overview of the app registration."
+}
+check_ids() { # only for new answers. A server can work with such a list, when the right directory is in it too
+  if [[ $client =~ $guid ]] && grep -qixF -- "$client" <<<"${tenants//[,[:space:]]/$'\n'}"; then
+    problem "The directory (tenant) ID and the application (client) ID are the same here, and that can't be right. Both stand in the overview of the app registration."
+  fi
+}
+check_secret() {
   if [ -z "$secret" ]; then
     problem "The client secret is missing. Make one under \"Certificates & secrets\"."
   elif [[ $secret =~ $guid ]]; then
@@ -203,6 +222,30 @@ check_settings() {
   elif [[ $secret == *[[:space:]\'\\]* ]]; then
     problem "The client secret has a space, a quote or a backslash in it, and Microsoft makes none like that. Copy it again."
   fi
+}
+check_settings() {
+  check_address
+  check_tenants
+  check_client
+  check_secret
+}
+
+# Asks until the answer can be right, so that one typing mistake costs only one answer. Answers from a file or another
+# program can't be given again: check_settings looks at them at the end, all together.
+# What waits already was meant for later questions, for example after pasting several lines at once. So it goes away. Without
+# -n, read doesn't see a last line without an end, and that would become the beginning of the next answer.
+ask_again() { while read -rsn 1000 -t 0.1 _; do :; done; }
+ask() { # $1 is the setting, $2 the question, $3 is -s for an answer that stays invisible
+  while :; do
+    read -r ${3:+"$3"} -p "$2" "$1"
+    [ -z "${3:-}" ] || echo
+    [ -t 0 ] || return 0
+    problems=0 asking=yes
+    "check_$1"
+    asking=no
+    [ "$problems" -ne 0 ] || return 0
+    ask_again
+  done
 }
 
 # With -u, because in some time zones a day in spring has no midnight, and date refuses it.
@@ -265,25 +308,35 @@ if [ -f .env ]; then
   fi
 else
   if [ "$inside" = no ] && [ "$behind" = no ]; then
-    read -rp "Who can reach this server, the internet or only your own network? (internet/network) " answer
-    case $answer in
-      i | I | internet | Internet) ;;
-      n | N | network | Network) inside=yes ;;
-      *)
+    while :; do
+      read -rp "Who can reach this server, the internet or only your own network? (internet/network) " answer
+      case $answer in
+        i | I | internet | Internet) break ;;
+        n | N | network | Network) inside=yes && break ;;
+      esac
+      if [ ! -t 0 ]; then
         echo "Type \"internet\" or \"network\". Nothing was written. Run ./setup.sh again." >&2
         exit 1
-        ;;
-    esac
+      fi
+      echo "Type \"internet\" or \"network\"." >&2
+      ask_again
+    done
   fi
   if [ "$inside" = yes ]; then
-    read -rp "Address of this server, like besfort.corp.example.com or 192.168.1.20: " address
+    ask address "Address of this server, like besfort.corp.example.com or 192.168.1.20: "
   else
-    read -rp "Address of this server, like besfort.example.com: " address
+    ask address "Address of this server, like besfort.example.com: "
   fi
-  read -rp "Directory (tenant) ID: " tenants
-  read -rp "Application (client) ID: " client
-  read -rsp "Client secret (it stays invisible): " secret
-  echo
+  while :; do
+    ask tenants "Directory (tenant) ID: "
+    ask client "Application (client) ID: "
+    [ -t 0 ] || break
+    problems=0
+    check_ids # nobody knows which of the two is wrong, so both get asked again
+    [ "$problems" -ne 0 ] || break
+    ask_again
+  done
+  ask secret "Client secret (it stays invisible): " -s
   if [ "$nightly" = no ] && read -rp "Make a backup every night, here on this server? (yes/no) " answer; then
     case $answer in y | Y | yes | Yes | YES) nightly=yes ;; esac
   fi
@@ -295,6 +348,7 @@ else
   done
   { is_day "$ends" && [[ $ends > $(date +%F) ]]; } || ends= # the answers ended in the middle
   check_settings
+  check_ids
   stop_on_problems "Nothing was written. Run ./setup.sh again."
   umask 077
   cat > .env.new <<SETTINGS

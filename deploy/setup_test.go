@@ -3,6 +3,7 @@ package deploy
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -148,6 +149,139 @@ func TestSetupWritesTheSettingsOnce(t *testing.T) {
 	}
 }
 
+// only stands for no answer: the text before it has to come, and that is all.
+const only = "only"
+
+// noEnter at the end of an answer stands for a line without an end, as after pasting.
+const noEnter = "\x00"
+
+// typed runs setup.sh as somebody at a terminal does. Each answer waits for its question.
+func (s *server) typed(t *testing.T, command string, steps [][2]string) (ok bool, out string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	s.setup(t, "") // the stand-ins. It writes no settings without an answer
+	cmd := exec.CommandContext(ctx, "script", "-qec", command, "/dev/null")
+	cmd.Dir, cmd.Env = s.dir, append(os.Environ(), "PATH="+filepath.Join(s.dir, "bin")+":"+os.Getenv("PATH"))
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	screen, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	var all strings.Builder
+	read := func(until string) bool { // from where the last one ended
+		var part strings.Builder
+		b := make([]byte, 1)
+		for until == "" || !strings.HasSuffix(part.String(), until) {
+			if _, err := screen.Read(b); err != nil {
+				return false
+			}
+			part.Write(b)
+			all.Write(b)
+		}
+		return true
+	}
+	for _, step := range steps {
+		if !read(step[0]) {
+			t.Fatalf("no question %q: %s", step[0], all.String())
+		}
+		if step[1] != only {
+			if _, err := io.WriteString(in, strings.TrimSuffix(step[1]+"\n", noEnter+"\n")); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	read("")
+	err = cmd.Wait()
+	return err == nil, all.String()
+}
+
+// The questions of setup.sh, by how they end.
+const askWho, askAddress, askDirectory, askApp, askSecret, askBackup, askDay = "(internet/network) ", "besfort.example.com: ", "Directory (tenant) ID: ",
+	"Application (client) ID: ", "(it stays invisible): ", "(yes/no) ", "no warning): "
+
+// One typing mistake costs one answer and not all of them.
+func TestSetupAsksAgain(t *testing.T) {
+	t.Parallel()
+	s := newServer(t)
+	const wrong = "a wrong secret-7"
+	ok, out := s.typed(t, "bash setup.sh", [][2]string{
+		{askWho, "inet"}, {`Type "internet" or "network".`, only}, {askWho, "internet"},
+		{askAddress, "https://besfort.example.com"}, {"No https://, no port and no IP address.", only}, {askAddress, "besfort.example.com"},
+		{askDirectory, "1111"}, {"Directory (tenant) ID: it looks like", only}, {askDirectory, tenant + ",22"}, {"One of the directory (tenant) IDs: each looks like", only},
+		{askDirectory, tenant}, {askApp, tenant}, {"are the same here", only}, {askDirectory, tenant}, {askApp, client},
+		{askSecret, wrong}, {"has a space", only}, {askSecret, tenant}, {"looks like the ID of the secret", only}, {askSecret, secret},
+		{askBackup, "no"}, {askDay, ""},
+	})
+	if !ok || !strings.Contains(out, "Everything is ready") || strings.Contains(out, secret) || strings.Contains(out, wrong) {
+		t.Error(out)
+	}
+	s.hasSettings(t)
+}
+
+func (s *server) hasSettings(t *testing.T) {
+	t.Helper()
+	env := s.env(t)
+	for _, want := range []string{"BESFORT_ADDRESS='besfort.example.com'", "BESFORT_ALLOWED_TENANT_IDS='" + tenant + "'", "BESFORT_ENTRA_CLIENT_ID='" + client + "'", "BESFORT_ENTRA_CLIENT_SECRET='" + secret + "'"} {
+		if !strings.Contains(env, want+"\n") {
+			t.Errorf("no %s", want)
+		}
+	}
+}
+
+// Somebody pastes all answers at once, and the first one is wrong. The others must not slip into the wrong questions: then
+// the secret would come into a message, and from there into a log. The terminal shows pasted lines in any case.
+func TestSetupWithPastedLines(t *testing.T) {
+	t.Parallel()
+	s := newServer(t)
+	ok, out := s.typed(t, "bash -o pipefail -c 'bash setup.sh 2>&1 | tee log'", [][2]string{
+		{askWho, "inet\nnetwork\n" + secret + noEnter}, {`Type "internet" or "network".`, only}, {askWho, "internet"},
+		{askAddress, "https://x\nrest" + noEnter}, {"No https://", only}, {askAddress, "besfort.example.com"},
+		{askDirectory, "1111\n" + client + "\n" + secret + "\nno\n"}, {"it looks like", only},
+		{askDirectory, tenant}, {askApp, tenant + "\n" + secret + "\nno\n"}, {"are the same here", only},
+		{askDirectory, tenant}, {askApp, client}, {askSecret, "Besfort secret\n" + secret + noEnter}, {"has a space", only},
+		{askSecret, secret}, {askBackup, "no"}, {askDay, ""},
+	})
+	if !ok {
+		t.Error(out)
+	}
+	s.hasSettings(t)
+	if log, err := os.ReadFile(filepath.Join(s.dir, "log")); err != nil || strings.Contains(string(log), secret) || !strings.Contains(string(log), "Everything is ready") {
+		t.Errorf("%v: %s", err, log)
+	}
+}
+
+// The end of all answers, with Ctrl+D, ends the script too, also after a wrong one.
+func TestSetupEndsWithoutAnswers(t *testing.T) {
+	t.Parallel()
+	s := newServer(t)
+	if ok, out := s.typed(t, "bash setup.sh", [][2]string{{askWho, "internet"}, {askAddress, "wrong"}, {askAddress, "\x04"}}); ok || strings.Count(out, askAddress) != 2 {
+		t.Errorf("%v %s", ok, out)
+	}
+	if _, err := os.Stat(filepath.Join(s.dir, ".env")); err == nil {
+		t.Error("it wrote settings")
+	}
+}
+
+// Settings that worked before go on working: next to the right directory, one more ID does no harm.
+func TestSetupKeepsAListThatWorks(t *testing.T) {
+	t.Parallel()
+	s := newServer(t)
+	if ok, out := s.setup(t, good); !ok {
+		t.Fatal(out)
+	}
+	s.write(t, ".env", strings.Replace(s.env(t), "IDS='"+tenant+"'", "IDS='"+tenant+", "+client+"'", 1))
+	if ok, out := s.setup(t, ""); !ok || !strings.Contains(s.env(t), tenant+", "+client) || !strings.Contains(out, "Everything is ready") {
+		t.Error(out)
+	}
+}
+
 func TestSetupSaysWhatIsWrong(t *testing.T) {
 	t.Parallel()
 	const wrote = true
@@ -163,6 +297,8 @@ func TestSetupSaysWhatIsWrong(t *testing.T) {
 		"any directory":       {answers("besfort.example.com", "*", client, secret), nil, `Directory (tenant) ID "*"`, !wrote},
 		"two without a comma": {answers("besfort.example.com", tenant+" "+client, client, secret), nil, "put a comma between them", !wrote},
 		"name for the client": {answers("besfort.example.com", tenant, "Besfort", secret), nil, `Application (client) ID "Besfort"`, !wrote},
+		"the same ID twice":   {answers("besfort.example.com", tenant, tenant, secret), nil, "are the same here", !wrote},
+		"one of several IDs":  {answers("besfort.example.com", tenant+",\t"+client, strings.ToUpper(client), secret), nil, "are the same here", !wrote},
 		"no secret":           {answers("besfort.example.com", tenant, client, ""), nil, "client secret is missing", !wrote},
 		"ID of the secret":    {answers("besfort.example.com", tenant, client, tenant), nil, `Copy the column "Value"`, !wrote},
 		"secret with a quote": {answers("besfort.example.com", tenant, client, "it's"), nil, "a quote", !wrote},
