@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/besfort-ai/relay/internal/devicetls"
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
 
@@ -27,6 +28,7 @@ var (
 )
 
 // Read puts a whole answer into the value that into points to. It counts first, and a large answer waits for its turn.
+// When the call was stopped or took too long, an answer in another form gives the error for that.
 func Read(ctx context.Context, body []byte, into any) error {
 	if err := TooMany(body); err != nil {
 		return err
@@ -37,6 +39,10 @@ func Read(ctx context.Context, body []byte, into any) error {
 		}
 	}
 	if json.Unmarshal(body, into) != nil {
+		// The device can see the end of a stopped call and still answer, with nothing in it. That isn't its fault.
+		if err := ctx.Err(); err != nil {
+			return devicetls.Error(err)
+		}
 		return ErrForm
 	}
 	return nil
