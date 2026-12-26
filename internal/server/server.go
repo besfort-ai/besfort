@@ -50,6 +50,7 @@ type Server struct {
 	findings    Findings     // nil until WithFindings
 	names       DeviceNames  // nil until WithNames
 	certificate *Certificate // nil until WithCertificate
+	secretEnds  time.Time    // zero until WithSecretEnds
 	chains      sync.Map     // organization id to *chainCheck
 	providers   map[string]auth.Provider
 	order       []string

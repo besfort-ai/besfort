@@ -17,7 +17,8 @@ import (
 	"time"
 )
 
-// The whole app asks its web server under its own name, and an admin reads the answer.
+// The whole app asks its web server under its own name, and an admin reads the answer. And the day from the settings on
+// which the secret ends.
 func TestTheAppLooksAtItsCertificate(t *testing.T) {
 	cfg := twoRoles(t)
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -41,14 +42,19 @@ func TestTheAppLooksAtItsCertificate(t *testing.T) {
 	front.StartTLS()
 	t.Cleanup(front.Close)
 	cfg.CertificateFrom = front.Listener.Addr().String()
+	cfg.EntraSecretEnds = ends.Truncate(24 * time.Hour)
 
 	base, stop := start(t, testApp(t, cfg))
 	defer stop()
 	waitReady(t, base, 30*time.Second)
 	admin := signInAs(t, base, "Ann")
 	want := "The certificate of this server ends on " + ends.Format("2 January 2006")
+	secret := "The client secret for the sign-in with Microsoft ends on " + ends.Format("2 January 2006")
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
 		if _, page := send(t, admin, "GET", base+"/", url.Values{}); strings.Contains(page, want) {
+			if !strings.Contains(page, secret) {
+				t.Errorf("nothing about the secret on the start page: %s", page)
+			}
 			return
 		} else if time.Now().After(end) {
 			t.Fatalf("nothing about it on the start page: %s", page)

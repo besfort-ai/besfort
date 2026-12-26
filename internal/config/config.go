@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -66,6 +67,9 @@ type Config struct {
 	//     the registration and the identity are in the same directory.
 	EntraClientID     string
 	EntraClientSecret string
+	// EntraSecretEnds is the last day of that secret, as the person who made it wrote it down. Nobody else knows it: a
+	// server can't ask Microsoft. Zero when it is not set.
+	EntraSecretEnds time.Time
 	// AllowedTenantIDs limits sign-in to these Entra directories. Always required, so a
 	// forgotten setting never lets a stranger in. AnyTenant ("*") is the explicit way to let
 	// every directory in, each with its own workspace, and works only on prod.
@@ -140,6 +144,12 @@ func parse(get func(string) string) (Config, error) {
 	}
 
 	var errs []error
+	if day := strings.TrimSpace(get("BESFORT_ENTRA_SECRET_ENDS")); day != "" {
+		var err error
+		if c.EntraSecretEnds, err = time.Parse(time.DateOnly, day); err != nil {
+			errs = append(errs, errors.New("BESFORT_ENTRA_SECRET_ENDS must be a day like 2028-12-24, or empty"))
+		}
+	}
 	if c.CertificateFrom != "" {
 		if host, port, err := net.SplitHostPort(c.CertificateFrom); err != nil || host == "" || strings.Trim(port, "0123456789") != "" || port == "" {
 			errs = append(errs, errors.New("BESFORT_CERTIFICATE_FROM must be a name and a port, like web:443"))

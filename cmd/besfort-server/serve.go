@@ -319,6 +319,7 @@ func (a *app) prepare(ctx context.Context) (http.Handler, error) {
 		return nil, err
 	}
 	srv.WithRelays(hub).WithAIAccess(a.gateway).WithPeople(people.New(store.New(a.pool), trail)).WithFindings(findings.New(store.New(a.pool), trail)).WithNames(names.New(store.New(a.pool), trail)).ConnectClients(clients)
+	srv.WithSecretEnds(a.cfg.EntraSecretEnds)
 	if a.cfg.CertificateFrom != "" {
 		c := &server.Certificate{}
 		go c.Watch(ctx, a.cfg.CertificateFrom, a.cfg.PublicURL.Hostname(), time.Hour, a.log)
