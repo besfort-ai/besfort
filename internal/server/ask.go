@@ -22,26 +22,25 @@ const mostExamples = 5
 
 // kind is a type of device that a relay can read.
 type kind struct {
-	device    string
-	title     string
+	device    string // as the relay calls the type
 	some      string // stands for a device whose name is no plain name
 	questions []question
 }
 
 var kinds = []kind{
-	{device: "FortiGate", title: "FortiGate firewalls", some: "my firewall", questions: []question{
+	{device: "FortiGate", some: "my FortiGate", questions: []question{
 		{"Review {}. What should I look at first, and why?", []string{"review_firewall"}},
 		{"Which firewall rules on {} have not been used for 90 days?", []string{"list_firewall_rules", "get_firewall_rule_hits"}},
 		{"Which rules on {} let something in from the internet?", []string{"list_firewall_rules", "list_interfaces"}},
 		{"Which VPN tunnels on {} are down?", []string{"list_vpn_tunnels"}},
 		{"What does {} forward from the internet to computers inside?", []string{"list_nat_rules", "list_firewall_rules"}},
 	}},
-	{device: "OPNsense", title: "OPNsense firewalls", some: "my firewall", questions: []question{
+	{device: "OPNsense", some: "my OPNsense", questions: []question{
 		{"Which rules on {} are too open, and why?", []string{"list_firewall_rules", "list_address_objects", "list_interfaces"}},
 		{"Which aliases do the rules on {} use, and what is behind them?", []string{"list_firewall_rules", "list_address_objects"}},
 		{"Which version does {} run, and is a VPN down right now?", []string{"get_device_status", "list_vpn_tunnels", "list_interfaces"}},
 	}},
-	{device: "Switch", title: "Network switches", some: "my switch", questions: []question{
+	{device: "Switch", some: "my switch", questions: []question{
 		{"Review {}. What should worry me, and why?", []string{"review_switch"}},
 		{"What is connected to {}, and at which port?", []string{"list_neighbors", "list_mac_addresses"}},
 		{"At which switch and port is the device with the hardware address 00:00:5e:00:53:01 plugged in?", []string{"find_device_port"}},
@@ -50,18 +49,23 @@ var kinds = []kind{
 		{"Which ports on {} have errors?", []string{"list_interfaces"}},
 		{"How much power over Ethernet does {} give, and how much is left?", []string{"list_power_ports"}},
 	}},
-	{device: "Active Directory", title: "Active Directory", some: "of our company", questions: []question{
+	{device: "Active Directory", some: "of our company", questions: []question{
 		{"Review the domain {}. What should we clean up first, and why?", []string{"review_directory"}},
 		{"Who has the rights of an administrator in the domain {}, and through which groups?", []string{"list_privileged_accounts"}},
 		{"Which accounts in the domain {} have not been used for 90 days?", []string{"list_directory_users"}},
 		{"Which computers in the domain {} run a Windows without free updates?", []string{"list_directory_computers"}},
 		{"How long must a password be in the domain {}, and when does an account get locked?", []string{"get_directory_domain"}},
 	}},
-	{device: "Veeam", title: "Veeam backup servers", some: "our backup server", questions: []question{
+	{device: "Veeam", some: "our backup server", questions: []question{
 		{"Did last night's backups on {} run, and what went wrong?", []string{"list_backup_jobs", "list_backup_runs"}},
 		{"Which machines on {} have no good copy from the last 2 days?", []string{"list_backed_up_machines"}},
 		{"Which computers of our domain have no backup on {}?", []string{"find_machines_without_backup", "list_directory_computers"}},
 		{"How full is the backup storage of {}?", []string{"list_backup_storage"}},
+	}},
+	{device: "UniFi", some: "our UniFi console", questions: []question{
+		{"Which network devices on {} are not online?", []string{"list_network_devices"}},
+		{"Who is connected to {} right now, and where?", []string{"list_connected_clients"}},
+		{"Which WiFi networks does {} have, and how are they protected?", []string{"list_wifi_networks"}},
 	}},
 }
 
@@ -111,7 +115,7 @@ func whatToAsk(devices []link.Device, tools []link.Tool) (v views.Ask) {
 		if len(list) == 0 {
 			continue
 		}
-		about := askAbout(k.title, list)
+		about := askAbout(k.device, list)
 		name := k.some
 		for _, d := range list { // the first one that answers now
 			if d.Reachable && plainName.MatchString(d.Name) {
@@ -137,8 +141,8 @@ func whatToAsk(devices []link.Device, tools []link.Tool) (v views.Ask) {
 	return v
 }
 
-func askAbout(title string, list []link.Device) views.AskKind {
-	k := views.AskKind{Title: title, Silent: true}
+func askAbout(device string, list []link.Device) views.AskKind {
+	k := views.AskKind{Title: views.DevicesOfKind(device), Silent: true}
 	for _, d := range list {
 		k.Devices = append(k.Devices, d.Name)
 		if d.Reachable {

@@ -76,8 +76,8 @@ func TestDevicesPage(t *testing.T) {
 	})
 	_, empty := p.get(t, &bob, "/devices")
 	stop = connect()
-	devices("fw &lt;b&gt;one", "FortiGate at 10.0.0.1", "Software version v8.0.1", ">Can be read<", "3 December 2026 at 04:05", "fw-two", ">Can't be read<", "Software version not known",
-		"Why it can't be read:</strong> the key was &lt;i&gt;refused", "Good to know:</strong> v8.0.1 is &lt;i&gt;untested", "Active Directory at 10.0.0.3", "Functional level Windows Server 2016", "Functional level not known")
+	devices("fw &lt;b&gt;one", "FortiGate firewall at 10.0.0.1", "Software version v8.0.1", ">Can be read<", "3 December 2026 at 04:05", "fw-two", ">Can't be read<", "Software version not known",
+		"Why it can't be read:</strong> the key was &lt;i&gt;refused", "Good to know:</strong> v8.0.1 is &lt;i&gt;untested", "Active Directory domain at 10.0.0.3", "Functional level Windows Server 2016", "Functional level not known")
 	// What the open page asks for: nothing new keeps it as it is, a change brings the new list.
 	_, page := p.get(t, &bob, "/devices")
 	again := regexp.MustCompile(`/devices\?state=\w{16}`)
@@ -196,7 +196,7 @@ func TestManyDevices(t *testing.T) {
 		t.Errorf("%d devices, not in this order: %v", len(found), found)
 	}
 	var at []int
-	for _, title := range []string{">Can&#39;t be read <", ">FortiGate <", ">Switch <"} {
+	for _, title := range []string{">Can&#39;t be read <", ">FortiGate firewalls <", ">Network switches <"} {
 		at = append(at, strings.Index(page, title))
 	}
 	if !slices.IsSorted(at) || at[0] < 0 {

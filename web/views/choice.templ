@@ -61,7 +61,7 @@ templ chooseDevices(c DeviceChoice) {
 									if d.Gone {
 										<span class="block text-xs text-mute">not reported by the relay right now</span>
 									} else {
-										<span class="block text-xs text-mute">{ d.Type }</span>
+										<span class="block text-xs text-mute">{ kindOf(d.Type).one }</span>
 									}
 								</span>
 							</label>
