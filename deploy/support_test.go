@@ -1,6 +1,7 @@
 package deploy
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,6 +22,7 @@ type helped struct {
 	logs  map[string]string // of each part, without the time in front
 	state map[string]string // of each part, "running" for the others
 	more  map[string]string // what a stand-in does first, or a stand-in of its own
+	asked string            // the commands of the last run
 }
 
 func newHelped(t *testing.T) *helped {
@@ -49,10 +51,11 @@ func (h *helped) run(t *testing.T) (text, out string) {
 	t.Helper()
 	parts := map[string]string{"app": "a", "db": "b", "web": "c", "migrate": "d", "roles": "e", "backup": "f"}
 	docker := `case "$*" in
-"version --format "*) echo 29.1.3;; "compose version --short") echo 2.40.0;; "compose ps -a"*) echo "running healthy";;
+"version --format "*) echo "WARNING: 9.9.9 is old" >&2; echo ==29.1.3;; "compose version --short") echo 2.40.0;; "compose ps -a"*) echo "running healthy";;
 *server_version*) echo 18.1;; *goose_db_version*) echo 16;; *"FROM tenants"*) echo 3;; *"FROM users"*) echo 42;; *"FROM relays"*) echo 2;; *"/ 1048576"*) echo 60;;
 *"/besfort-server version") echo abc1234def56;; *" df "*) df;; *pg_size_pretty*) echo "60 MB";; "inspect -f {{.State.Running}} "*) echo true;;
 `
+	ps := ""
 	for part, letter := range parts {
 		id, state, log := strings.Repeat(letter, 64), h.state[part], ""
 		if state == "" {
@@ -62,10 +65,13 @@ func (h *helped) run(t *testing.T) (text, out string) {
 			log += "2027-01-15T10:20:30.123456789Z " + line
 		}
 		h.write(t, "logs/"+part, log)
-		docker += `"ps -aq"*"service=` + part + ` "*) [ "` + state + `" = none ] || echo ` + id + ";;\n\"inspect \"*" + id + ") echo '" + state + "';;\n\"logs -t --tail 5000 " + id + "\") cat '" + filepath.Join(h.dir, "logs", part) + "';;\n"
+		if state != "none" {
+			ps += part + " " + id + "\n"
+		}
+		docker += "\"inspect \"*" + id + ") echo '" + state + "';;\n\"logs -t --tail 200000 " + id + "\") cat '" + filepath.Join(h.dir, "logs", part) + "';;\n"
 	}
 	for name, does := range map[string]string{
-		"docker":      docker + "esac",
+		"docker":      docker + "\"ps \"*) echo '" + ps + "';;\nesac",
 		"git":         `case "$*" in "rev-parse HEAD") echo abc1234def56abc1234def56abc1234def56abcd;; describe*) echo v0.2.0;; *status*) echo " M compose.yaml";; merge-base*) exit 1;; esac`,
 		"df":          `printf 'Filesystem 1024-blocks Used Available Capacity Mounted\nx 52428800 1 41943040 20%% /\n'`,
 		"curl":        "echo ready",
@@ -107,6 +113,7 @@ func (h *helped) run(t *testing.T) (text, out string) {
 		t.Errorf("it changed the folder from %q to %q", before, after)
 	}
 	all, _ := os.ReadFile(asked)
+	h.asked = string(all)
 	for line := range strings.Lines(string(all)) {
 		if strings.HasPrefix(line, "no limit: ") && !strings.HasPrefix(line, "no limit: timeout ") {
 			t.Errorf("this could wait forever: %s", line)
@@ -161,7 +168,7 @@ func TestSupportSaysHowTheServerIs(t *testing.T) {
 {"time":"x","level":"WARN","msg":"not ready yet","stage":"prod","waiting_for":"database and migrations","try":1,"err":"dial tcp 172.18.0.2:5432: connect: connection refused"}
 {"time":"x","level":"WARN","msg":"not ready yet","stage":"prod","waiting_for":"database and migrations","try":2,"err":"dial tcp 172.18.0.2:5432: connect: connection refused"}
 {"time":"x","level":"ERROR","msg":"save user failed","err":"ERROR: duplicate key (SQLSTATE 23505)"}
-{"time":"x","level":"ERROR","msg":"sign-in failed","provider":"microsoft","err":"AADSTS7000222: The provided client secret keys for app 'x' are expired."}
+{"time":"x","level":"ERROR","msg":"sign-in failed","provider":"microsoft","err":"auth: code exchange: oauth2: \"invalid_client\" \"AADSTS7000222: The provided client secret keys for app 'x' are expired.\""}
 {"time":"x","level":"WARN","msg":"token refused","reason":"invalid_grant"}
 {"time":"x","level":"ERROR","msg":"stopped","err":"BESFORT_DB_CONNECTIONS must be a number from 2 to 100, got \"x\""}
 panic: something
@@ -184,7 +191,7 @@ panic: something
 		"BESFORT_ADDRESS: set\n", "BESFORT_ENTRA_CLIENT_SECRET: set\n", "BESFORT_DB_CONNECTIONS: 7\n", "BESFORT_GOOGLE_CLIENT_ID: not set\n",
 		" and has 8 kB. Backups here: 1\n",
 		"Version of PostgreSQL: 18.1\nSize in MB: 60\nNumber of its last change by Besfort: 16\nOrganizations: 3\nPeople: 42\nRelays: 2\n",
-		"2027-01-15 10:20:30 UTC, 2x: WARN not ready yet (connection refused, database and migrations)\n",
+		"2027-01-15 10:20:30 UTC, 2x: WARN not ready yet (database and migrations, connection refused)\n",
 		"1x: ERROR save user failed (SQLSTATE 23505)\n", "1x: ERROR sign-in failed (AADSTS7000222)\n", "1x: WARN token refused\n", "1x: ERROR stopped (BESFORT_DB_CONNECTIONS)\n",
 		"\nLines without a problem: 1. Other lines left out: 1.\n",
 		"1x: ERROR could not get certificate from issuer (acme:error:connection)\n", "1x: ERROR a request ended with 502 (connection refused)\n",
@@ -234,15 +241,16 @@ func TestSupportGivesNothingAway(t *testing.T) {
 			h.more["df"] = say
 		},
 		"in the list of files": func(h *helped) {
-			h.write(t, ".env", settings("compose.yaml:"+mark+".yaml:compose.inside.yaml")+odd)
+			h.write(t, ".env", settings("compose.yaml:compose*:"+mark+".yaml:compose.inside.yaml")+odd)
 			h.write(t, "backups/besfort-"+mark+".dump", "x")
+			h.write(t, "compose.behind.yaml", "")
 		},
 		"in every answer": func(h *helped) {
 			for _, name := range []string{"docker", "git", "curl", "openssl", "df", "timedatectl", "uname", "nproc", "hostname"} {
 				h.more[name] = say + "exit 0"
 			}
 			// The containers are there, and only then does somebody ask about them.
-			h.more["docker"] = `case "$*" in "ps -aq"* | "logs "* | "inspect -f {{.State.Running}} "*) ;; *) ` + h.more["docker"] + `;; esac`
+			h.more["docker"] = `case "$*" in "ps "* | "logs "* | "inspect -f {{.State.Running}} "*) ;; *) ` + h.more["docker"] + `;; esac`
 		},
 		"in every error": func(h *helped) {
 			for _, name := range []string{"git", "curl", "openssl", "df", "timedatectl", "uname", "nproc", "docker"} {
@@ -257,7 +265,7 @@ func TestSupportGivesNothingAway(t *testing.T) {
 			change(h)
 			text, out := h.run(t)
 			host, _ := os.Hostname()
-			for _, not := range []string{mark, "metallbau", "@", "203.0.113", "example.com", tenant, client, secret, h.dir, filepath.Base(filepath.Dir(h.dir)), host} {
+			for _, not := range []string{mark, "metallbau", "OWN_THING", "@", "203.0.113", "example.com", tenant, client, secret, h.dir, filepath.Base(filepath.Dir(h.dir)), host} {
 				if strings.Contains(strings.ToLower(text), strings.ToLower(not)) {
 					t.Errorf("%q is in the file: %s", not, text)
 				}
@@ -267,10 +275,10 @@ func TestSupportGivesNothingAway(t *testing.T) {
 			}
 			switch name {
 			case "in texts":
-				has(t, text, "BESFORT_OWN_THING: set\n", "BESFORT_DB_CONNECTIONS: set, but no number\n", "BESFORT_ENTRA_SECRET_ENDS: set, but no day\n", "BESFORT_PORT: set, but no number\n", "\nOther lines left out: 6\n", "Compose files of your own: 1\n",
+				has(t, text, "BESFORT_DB_CONNECTIONS: set, but no number\n", "BESFORT_ENTRA_SECRET_ENDS: set, but no day\n", "BESFORT_PORT: set, but no number\n", "\nOther lines left out: 7\n", "Compose files of your own: 1\n",
 					"  look at  From this server, the address does not answer as it should: [curl error 6]. Try it from another computer too", "1x: WARN stopped (connection refused)\n", "1x: ERROR will retry\n")
 			case "in the list of files":
-				has(t, text, "Compose file: compose.yaml\nCompose file: compose.inside.yaml\nCompose files of your own: 1\nBehind another web server: no\nOnly for the own network: yes\n")
+				has(t, text, "Compose file: compose.yaml\nCompose file: compose.inside.yaml\nCompose files of your own: 2\nBehind another web server: no\nOnly for the own network: yes\n")
 			case "in every answer":
 				has(t, text, "Docker: could not be read: no usual answer\n", "People: could not be read: the database gave no answer\n", "app: could not be read: Docker gave no usual answer\n", "Commit of the files: could not be read: Git gave no answer\n")
 			}
@@ -278,15 +286,58 @@ func TestSupportGivesNothingAway(t *testing.T) {
 	}
 }
 
+// Whoever opens the address can write into the logs. None of it gets into the file, and it pushes nothing out of it.
+func TestSupportWithTheRequestsOfAStranger(t *testing.T) {
+	t.Parallel()
+	h := newHelped(t)
+	h.logs["app"] = `{"time":"x","level":"ERROR","msg":"save user failed","err":"db: ERROR: could not extend file (SQLSTATE 53100)"}` + "\n"
+	h.logs["web"] = `{"level":"error","ts":1.1,"logger":"tls.obtain","msg":"could not get certificate from issuer","error":"[x] Obtain: HTTP 403 urn:ietf:params:acme:error:unauthorized - <p>HTTP 400 urn:ietf:params:acme:error:dns no such host"}
+{"level":"error","ts":1.1,"logger":"tls.obtain","msg":"will retry","error":"HTTP 400 urn:ietf:params:acme:error:other - HTTP 400 urn:ietf:params:acme:error:dns no such host"}
+{"level":"panic","ts":1.1,"msg":"will retry"}
+`
+	h.logs["app"] += `{"time":"x","level":"ERROR","msg":"sign-in failed","err":"auth: code exchange: oauth2: \"invalid_grant\" \"AADSTS9002313: x\""}` + "\n"
+	h.logs["app"] += `{"time":"x","level":"ERROR","msg":"save user failed","err":"ERROR: x (SQLSTATE Anna1)"}` + "\n"
+	for _, err := range []string{"connection refused", "no such host", "i/o timeout", "no route to host"} {
+		h.logs["app"] += `{"time":"x","level":"WARN","msg":"database not ready","err":"` + err + `"}` + "\n"
+	}
+	var app, web strings.Builder
+	for n := range 1000 {
+		words := fmt.Sprintf(`no such host AADSTS7%06d: (SQLSTATE 42P%02d) BESFORT_PORT acme:error:dns`, n, n%100)
+		all := words + `\",\"err\":\"` + words + `\\\",\"status\":504,\"waiting_for\":\"google sign-in\",\"err\":\"ERROR: x (SQLSTATE 42P01)`
+		fmt.Fprintf(&app, `{"time":"x","level":"INFO","msg":"request","path":"%[1]s"}
+{"time":"x","level":"WARN","msg":"identity provider returned an error","provider":"microsoft","error":"%[1]s"}
+{"time":"x","level":"ERROR","msg":"sign-in failed","provider":"microsoft","err":"auth: code exchange: oauth2: \"%[1]s\" \"AADSTS7000222: x"}
+{"time":"x","level":"WARN","msg":"a relay could not stay connected","tenant":"%[1]s","err":"ERROR: %[2]s (SQLSTATE 42P01)"}
+{"time":"x","level":"WARN","msg":"not ready yet","stage":"%[1]s","waiting_for":"microsoft sign-in","err":"auth: entra discovery: 404 Not Found: %[1]s"}
+{"time":"x","level":"ERROR","msg":"session lookup failed","stage":"%[1]s","err":"ERROR: invalid input: \"%[1]s\" (SQLSTATE 22P02)"}
+{"time":"x","level":"FATAL","msg":"stopped","err":"%[1]s"}
+`, all, words)
+		fmt.Fprintf(&web, `{"level":"error","ts":1.1,"logger":"http.log.error","msg":"dial tcp 172.18.0.3:8080: connect: connection refused","request":{"host":"%[1]s","uri":"/%[1]s","headers":{"User-Agent":["%[1]s"]}},"status":502}
+{"level":"error","ts":1.1,"logger":"http.log.error","msg":"%[1]s","request":{"host":"%[1]s"}}
+{"level":"error","ts":1.1,"logger":"tls","msg":"tls-alpn challenge","server_name":"%[1]s","error":"%[1]s"}
+`, all)
+	}
+	h.logs["app"] += app.String()
+	h.logs["web"] += web.String()
+	text, _ := h.run(t)
+	const at = "2027-01-15 10:20:30 UTC, "
+	has(t, text, "in the log of app ==\n"+at+"2x: ERROR save user failed (SQLSTATE 53100)\n"+at+"1001x: ERROR sign-in failed\n"+at+"1000x: ERROR session lookup failed (SQLSTATE 22P02)\n"+
+		at+"4x: WARN database not ready (no such host; no route to host; i/o timeout; and others)\n"+at+"1000x: WARN not ready yet (microsoft sign-in)\n"+
+		at+"1000x: WARN identity provider returned an error\n"+at+"1000x: WARN a relay could not stay connected\nLines without a problem: 1000. Other lines left out: 1000.\n",
+		"in the log of web ==\n"+at+"1x: ERROR will retry\n"+at+"1x: ERROR could not get certificate from issuer (acme:error:unauthorized)\n"+
+			at+"1000x: ERROR tls-alpn challenge\n"+at+"1000x: ERROR a request ended with an error\n"+at+"1000x: ERROR a request ended with 502 (connection refused)\nLines without a problem: 0. Other lines left out: 1.\n")
+}
+
 func TestSupportWithPartsDown(t *testing.T) {
 	t.Parallel()
+	unknown := []string{"app: could not be read: Docker did not answer\n", "People: could not be read: Docker did not answer\n", "Commit of the app that runs: could not be read: Docker did not answer\n", "in the log of db ==\ncould not be read: Docker did not answer\n", "Docker: 29.1.3\n"}
 	for name, c := range map[string]struct {
 		change func(h *helped)
 		want   []string
 	}{
 		"the database is stopped": {func(h *helped) {
 			h.state["db"] = "exited - 2027-01-15T10:20:30.5Z 0 0 false"
-			h.more["docker"] = `case "$*" in "inspect -f {{.State.Running}} "*) echo false; exit;; esac`
+			h.more["docker"] = `case "$*" in "inspect -f {{.State.Running}} bbb"*) echo false; exit;; esac`
 			h.logs["db"] = "2027-01-15 10:20:30.123 UTC [1] FATAL:  x\n"
 		}, []string{"People: could not be read: the database does not run\n", "db: exited, ended with 0", "1x: FATAL of the database\n", "Commit of the app that runs: abc1234def56\n"}},
 		"there is no container": {func(h *helped) { h.more["docker"] = `case "$1" in ps) exit 0;; esac` },
@@ -296,7 +347,10 @@ func TestSupportWithPartsDown(t *testing.T) {
 		}, []string{"Docker: could not be read: Docker does not run\n", "app: could not be read: Docker does not run\n", "Relays: could not be read: Docker does not run\n", "BESFORT_DB_CONNECTIONS: 7\n", "Docker does not answer. Is it running, and may your account use it?\n"}},
 		"the account may not use Docker": {func(h *helped) { h.more["docker"] = "echo 'permission denied while trying to connect' >&2; exit 1" },
 			[]string{"Docker: could not be read: this account may not use Docker\n"}},
-		"Docker hangs": {func(h *helped) { h.more["docker"] = "exit 124" }, []string{"web: could not be read: Docker did not answer in time\n"}},
+		"Docker hangs":                          {func(h *helped) { h.more["docker"] = "exit 124" }, []string{"web: could not be read: Docker did not answer in time\n"}},
+		"the containers can't be listed":        {func(h *helped) { h.more["docker"] = `case "$1" in ps) echo ` + mark + ` >&2; exit 1;; esac` }, unknown},
+		"the list of the containers hangs":      {func(h *helped) { h.more["docker"] = `case "$1" in ps) exit 124;; esac` }, unknown},
+		"Docker says nothing about a container": {func(h *helped) { h.more["docker"] = `case "$1" in inspect) exit 1;; esac` }, append(unknown[1:3:3], "db: could not be read: Docker did not answer\n")},
 		"a log hangs": {func(h *helped) { h.more["docker"] = `case "$1" in logs) exit 124;; esac` },
 			[]string{"could not be read: Docker gave no log, or not all of it\n", "People: 42\n"}},
 		"healthy.sh hangs": {func(h *helped) { h.more["timeout"] = `case "$*" in *healthy.sh) exit 124;; esac` },
@@ -318,6 +372,9 @@ func TestSupportWithPartsDown(t *testing.T) {
 			c.change(h)
 			text, out := h.run(t)
 			has(t, text, c.want...)
+			if n := strings.Count(h.asked, "yes docker ps "); n > 1 {
+				t.Errorf("it asked %d times for the containers", n)
+			}
 			if strings.Contains(text+out, mark) {
 				t.Errorf("a name is in the file or on the screen: %s %s", text, out)
 			}
