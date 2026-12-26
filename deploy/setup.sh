@@ -44,6 +44,18 @@ setting() { sed -n "s/^$1='\(.*\)'\$/\1/p" .env | tail -n 1; }
 # The line that says which files Compose reads. It takes the last one, also with a blank or "export" in front.
 compose_line() { grep -E '^[[:space:]]*(export[[:space:]]+)?COMPOSE_FILE[[:space:]]*[=:]' .env | tail -n 1; }
 
+# Docker stops at a COMPOSE_FILE without a value. So it goes away, unless the file names another one: then only the
+# person knows which files are right.
+empty="^[[:space:]]*(export[[:space:]]+)?COMPOSE_FILE[[:space:]]*[=:][[:space:]]*(''|\"\")?([[:space:]]#.*|[[:space:]]*)\$"
+if [ -f .env ] && grep -qE "$empty" <<<"$(compose_line)"; then
+  if grep -qE "(^|[^[:alnum:]_.\${-])COMPOSE_FILE[^[:alnum:]_.-]*[=:]" <(grep -avE "$empty|^[[:space:]]*#" .env); then
+    echo "In $PWD/.env, the last COMPOSE_FILE is empty, and Docker stops at it. There is another one too. Nothing was changed. Delete the empty line, or the other one too if it is not needed any more, and run ./setup.sh again." >&2
+    exit 1
+  fi
+  sed -i -E "/$empty/d" .env
+  echo "Removed the empty COMPOSE_FILE from $PWD/.env, because Docker stops at it."
+fi
+
 # The number of the last change of the database that the version $1 makes.
 last_change() { git ls-tree --full-tree --name-only "$1:migrations" | sed -n 's/^0*\([0-9][0-9]*\).*\.sql$/\1/p' | sort -n | tail -n 1; }
 # Whether this server has no database yet. That is only sure when Docker knows none under the name that the guide gives

@@ -163,7 +163,7 @@ func DevicesPage(p Page, u User, v Devices) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "<h1 class=\"font-display text-3xl font-semibold\">Devices</h1><p class=\"mt-2 max-w-2xl text-sm text-mute\">The devices your relay can read. It checks them about once a minute. After a restart of the relay, the \"since\" times start again too. Besfort does not get the credentials or settings of a device. <a href=\"https://github.com/besfort-ai/besfort/blob/main/docs/setup.md#what-the-page-devices-shows\" class=\"text-ink underline underline-offset-4\">What this page shows</a>. <a href=\"/questions\" class=\"text-ink underline underline-offset-4\">What can I ask?</a></p><div class=\"group\"><form method=\"get\" action=\"/devices\" role=\"search\" class=\"mt-6 hidden max-w-2xl flex-wrap items-end gap-3 group-has-[[data-many]]:flex focus-within:flex\"><label class=\"block min-w-0 flex-1 text-sm font-medium\">Search devices <input type=\"search\" name=\"q\" value=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "<h1 class=\"font-display text-3xl font-semibold\">Devices</h1><p class=\"mt-2 max-w-2xl text-sm text-mute\">The devices your relay can read. It checks them about once a minute. After a restart of the relay, the \"since\" times start again too. Besfort does not get the credentials or settings of a device. <a href=\"https://github.com/besfort-ai/besfort/blob/main/docs/setup.md#what-the-page-devices-shows\" class=\"text-ink underline underline-offset-4\">What this page shows</a>. <a href=\"/questions\" class=\"text-ink underline underline-offset-4\">What can I ask?</a></p><div class=\"group\"><form method=\"get\" action=\"/devices\" role=\"search\" class=\"mt-6 hidden max-w-2xl flex-wrap items-end gap-3 group-has-[[data-many]]:flex focus-within:flex\"><label class=\"block min-w-44 flex-1 text-sm font-medium\">Search devices <input type=\"search\" name=\"q\" value=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -181,7 +181,7 @@ func DevicesPage(p Page, u User, v Devices) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			if v.Search != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "<a href=\"/devices\" class=\"py-2 text-sm underline underline-offset-4\">Show all</a>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "<a href=\"/devices\" class=\"py-2.5 text-sm underline underline-offset-4\">Show all</a>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

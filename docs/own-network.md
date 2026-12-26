@@ -16,8 +16,12 @@ what is different.
 | Signing in with Microsoft | Its page opens in the browser, so each person needs the internet for it |
 | Signing in with Google | The same, but [Google takes no IP address](https://developers.google.com/identity/protocols/oauth2/web-server#uri-validation) and no name with an ending that only you use, like `besfort.internal`. A name like `besfort.corp.example.com` is fine |
 
-The server itself still has to reach the internet: for the download, for updates and for the sign-in.
-[These names](setup-other.md#out-only-through-a-proxy) are the ones, without Let's Encrypt.
+The server itself still has to reach the internet: for the download, for updates and for the sign-in. Does a firewall let
+out only names that you allow? Then allow [these names](setup-other.md#out-only-through-a-proxy), without Let's Encrypt.
+For the download, add `github.com`, `gcr.io` and, from [the list of Docker](https://docs.docker.com/desktop/setup/allow-list/),
+those for "Authentication" and "Docker Pull/Push". With the
+[ready-made image](setup-other.md#load-besfort-instead-of-building-it), it is `ghcr.io` and
+`pkg-containers.githubusercontent.com` in place of `gcr.io`.
 
 **Take a name if you can.** Every computer gets to trust the server for exactly this name or address. When it changes, all
 of them have to do that again, and an IP address changes more easily. IPv6 addresses don't work, only names that lead to one.
@@ -45,14 +49,26 @@ address in the browser and go on with step 4.
 besfort connect --ca-file authority.pem https://<your address> <code>
 ```
 
+On Windows, the relay refuses a file that others could change. So copy it into the relay's own folder first, in PowerShell,
+opened with "Run as administrator", in the folder where the file is now:
+
+```powershell
+Copy-Item authority.pem "$env:ProgramData\Besfort\relay\"
+besfort connect --ca-file "$env:ProgramData\Besfort\relay\authority.pem" https://<your address> <code>
+```
+
+Don't move the file, and don't use Explorer for it. Both can make the relay refuse that whole folder. If the folder isn't
+there yet, `besfort init` makes it.
+
 The relay keeps a copy, so you can delete the file there afterwards. With a certificate that this computer trusts already,
 it works without that.
 
 **Step 6** stays as it is, on each computer that trusts the server.
 
-Does Besfort run already, and should only your network reach it from now on? Write the new address into `.env`, behind
-`BESFORT_ADDRESS=`. Run `./setup.sh --inside`, and then `docker compose up -d`. The relay and the AI clients have to
-connect again when the address is another one. To go back, delete `:compose.inside.yaml` in the line `COMPOSE_FILE` in
+Does Besfort run already, and should only your network reach it from now on? With another address, first add the new
+redirect address to the app registration, as in step 1, or Microsoft refuses each sign-in. Write the new address into
+`.env`, behind `BESFORT_ADDRESS=`. Run `./setup.sh --inside`, and then `docker compose up -d`. The relay and the AI
+clients have to connect again when the address is another one. To go back, delete `:compose.inside.yaml` in the line `COMPOSE_FILE` in
 `.env`, write the public address there and do the same without `--inside`.
 
 Does it stand behind your own web server? Then it can stay so, and that web server has the certificate. Nothing on this
@@ -114,8 +130,8 @@ next time you run it, if the server went off at that moment.
 Then start the browser and Claude Code again. Claude Code uses the certificates of the computer by itself. If yours
 doesn't, for example an old one from npm, name the file before you start it, in the variable `NODE_EXTRA_CA_CERTS`.
 
-**Is it right?** `https://<your address>/readyz` shows `ready` without a warning, and `claude mcp list` says
-`Needs authentication` or `Connected` for Besfort.
+**Is it right?** `https://<your address>/readyz` shows `ready` without a warning. After step 6,
+`claude mcp list` says `Needs authentication` or `Connected` for Besfort.
 
 **For how long?** Almost ten years. The certificate of the server itself changes about every two years, and nobody has to
 do anything for it on their computer. An update of Besfort takes the next one in time. Without an update, this does it:

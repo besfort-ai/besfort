@@ -216,7 +216,7 @@ Besfort deletes no old records.
 |---|---|
 | 200 | Besfort runs and reaches its database |
 | 503 | It can't reach its database, or it is starting. The start waits until the database and your sign-in service, Microsoft or Google, answer |
-| 502 | Besfort itself does not run. [Behind your own web server](#behind-your-own-web-server) it can also mean that `X-Real-IP` is missing: open the address in a browser, it says so |
+| 502 | Besfort itself does not run, or it was started a moment ago. [Behind your own web server](#behind-your-own-web-server) it can also mean that `X-Real-IP` is missing: open the address in a browser, it says so |
 | no answer | The server, its web server, the network or the certificate has a problem |
 
 Nobody learns a version, a name or an address of yours there. Once a minute is often enough. An update makes it fail

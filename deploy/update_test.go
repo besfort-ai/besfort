@@ -38,7 +38,7 @@ func newCopy(t *testing.T) *copyOfBesfort {
 	}
 	up := &server{dir: c.github}
 	up.write(t, "deploy/update.sh", string(script))
-	up.write(t, "deploy/setup.sh", "#!/bin/sh\necho \"setup $*\" >> \"$ASKED\"\n[ ! -e fail-setup ] && { [ ! -e fail-new-setup ] || [ ! -e ../b ]; } || { echo 'a setting is wrong' >&2; exit 1; }\n[ ! -e fail-added ] || { rm fail-added; echo 'Added a password. Keep a new copy of the file.'; }\necho 'Everything is ready. Start Besfort with: docker compose up'\n")
+	up.write(t, "deploy/setup.sh", "#!/bin/sh\necho \"setup $*\" >> \"$ASKED\"\n[ ! -e fail-setup ] && { [ ! -e fail-new-setup ] || [ ! -e ../b ]; } || { echo 'a setting is wrong' >&2; exit 1; }\n[ ! -e fail-added ] || { [ ! -s fail-added ] && echo 'Added a password. Keep a new copy of the file.' || { cat fail-added; echo; }; rm fail-added; }\necho 'Everything is ready. Start Besfort with: docker compose up'\n")
 	up.write(t, "deploy/healthy.sh", "#!/bin/sh\necho \"healthy $*\" >> \"$ASKED\"\n[ ! -e fail-healthy ]\n")
 	up.write(t, "deploy/Caddyfile", "one")
 	up.write(t, "deploy/Caddyfile.behind", "one")
@@ -572,11 +572,21 @@ func TestUpdateSaysThatASettingWasAdded(t *testing.T) {
 	}
 }
 
+// setup.sh may also take a setting out, and that is said too.
+func TestUpdateSaysThatASettingWasRemoved(t *testing.T) {
+	c := newCopy(t)
+	c.write(t, "deploy/fail-added", "Removed the empty COMPOSE_FILE.")
+	c.release(t, "Show the devices faster", "b", "1")
+	if _, out, _ := c.update(t, "no\n", nil); !strings.Contains(out, "Removed the empty COMPOSE_FILE.\n") {
+		t.Error(out)
+	}
+}
+
 // Behind another web server, Besfort's own one says whether it is ready. The other one may listen elsewhere.
 func TestUpdateBehindAnotherWebServer(t *testing.T) {
 	const behind = "COMPOSE_FILE='compose.yaml:compose.behind.yaml'\n"
 	for port, line := range map[string]string{"8080": behind, "8081": "BESFORT_PORT=8081\n" + behind, "8082": "export BESFORT_PORT=8082 # ours\n export COMPOSE_FILE = compose.yaml:compose.behind.yaml # both\n",
-		"8083": "COMPOSE_FILE=other.yaml\nCOMPOSE_FILE: \"compose.yaml:compose.behind.yaml\"\nBESFORT_PORT=\"8083\"\n", "8080 ": "BESFORT_PORT=${WEB_PORT:-8080}\n" + behind} {
+		"8083": "COMPOSE_FILE=other.yaml\nCOMPOSE_FILE: \"compose.yaml:compose.behind.yaml\"\nBESFORT_PORT=\"8083\"\n", "8080 ": "BESFORT_PORT=${WEB_PORT:-8080}\n" + behind, " 8080": "BESFORT_PORT=\n" + behind} {
 		port = strings.TrimSpace(port)
 		c := newCopy(t)
 		newest := c.release(t, "Show the devices faster", "a", "1")

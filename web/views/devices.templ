@@ -82,13 +82,13 @@ templ DevicesPage(p Page, u User, v Devices) {
 		<div class="group">
 			// It shows as soon as the list below has many devices, also when that happens while the page is open.
 			<form method="get" action="/devices" role="search" class="mt-6 hidden max-w-2xl flex-wrap items-end gap-3 group-has-[[data-many]]:flex focus-within:flex">
-				<label class="block min-w-0 flex-1 text-sm font-medium">
+				<label class="block min-w-44 flex-1 text-sm font-medium">
 					Search devices
 					<input type="search" name="q" value={ v.Search } maxlength="200" class="mt-1 h-10 w-full rounded-lg border border-line bg-white px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line"/>
 				</label>
 				<button type="submit" class="h-10 rounded-xl bg-lime px-4 text-sm font-semibold text-ink hover:bg-lime-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Search</button>
 				if v.Search != "" {
-					<a href="/devices" class="py-2 text-sm underline underline-offset-4">Show all</a>
+					<a href="/devices" class="py-2.5 text-sm underline underline-offset-4">Show all</a>
 				}
 			</form>
 			@deviceList(v)

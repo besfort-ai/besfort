@@ -456,6 +456,61 @@ func TestSetupBehindAnotherWebServer(t *testing.T) {
 	}
 }
 
+// Docker stops at a COMPOSE_FILE without a value, so setup.sh takes it out. With another one beside it, only the person
+// knows which files are right.
+func TestSetupWithAnEmptyComposeFile(t *testing.T) {
+	s := newServer(t)
+	s.setup(t, good)
+	before := s.env(t)
+	const removed, behind = "Removed the empty COMPOSE_FILE", "COMPOSE_FILE='compose.yaml:compose.behind.yaml'\n"
+	for _, form := range []string{"COMPOSE_FILE=", "COMPOSE_FILE=''", `COMPOSE_FILE=""`, "COMPOSE_FILE:", "\texport COMPOSE_FILE = ", "COMPOSE_FILE= # none", "COMPOSE_FILE=\nCOMPOSE_FILE=''", "# COMPOSE_FILE=mine.yaml\nCOMPOSE_FILE="} {
+		without := before
+		if strings.HasPrefix(form, "#") {
+			without += "# COMPOSE_FILE=mine.yaml\n"
+		}
+		s.write(t, ".env", before+form+"\n")
+		if ok, out := s.setup(t, ""); !ok || !strings.Contains(out, removed) || s.env(t) != without {
+			t.Errorf("%q: %s", form, out)
+		}
+		s.write(t, ".env", before+form+"\nBESFORT_PORT=\n")
+		if ok, out := s.setup(t, "", "--behind"); !ok || !strings.Contains(out, removed) || s.env(t) != without+"BESFORT_PORT=\n"+behind {
+			t.Errorf("%q behind another web server: %s", form, out)
+		}
+	}
+	s.ports = "8080" // the one without a value in BESFORT_PORT
+	if ok, out := s.setup(t, ""); ok || !strings.Contains(out, "Port 8080 is in use") {
+		t.Errorf("a port without a value: %s", out)
+	}
+	s.ports = ""
+	// With the line ends of Windows, or without an end of the last line, only this line goes too.
+	for form, left := range map[string]string{"COMPOSE_FILE=\r\n": "", "COMPOSE_FILE=": "", "COMPOSE_FILE=\r\nOTHER='x'": "OTHER='x'"} {
+		s.write(t, ".env", before+form)
+		if ok, out := s.setup(t, ""); !ok || !strings.Contains(out, removed) || s.env(t) != before+left {
+			t.Errorf("%q: %s", form, out)
+		}
+	}
+	if i, err := os.Stat(filepath.Join(s.dir, ".env")); err != nil || i.Mode().Perm()&0o077 != 0 {
+		t.Errorf("others can read .env: %v %v", i.Mode(), err)
+	}
+	// What only looks like it stays, whatever setup.sh says about the rest.
+	for _, form := range []string{"MY_COMPOSE_FILE=", "COMPOSE_FILE_2=", "COMPOSE_FILES=", "#COMPOSE_FILE=", "COMPOSE_FILE=#x", "COMPOSE_FILE='", `COMPOSE_FILE="`, `COMPOSE_FILE="'`, "OTHER='a COMPOSE_FILE='", "COMPOSE_FILE= x", "COMPOSE_FILE=\\", "compose_file="} {
+		s.write(t, ".env", before+form+"\n")
+		if _, out := s.setup(t, ""); strings.Contains(out, removed) || !strings.HasPrefix(s.env(t), before+form+"\n") {
+			t.Errorf("%q: %s", form, out)
+		}
+	}
+	for theirs, fine := range map[string]bool{"COMPOSE_FILE='compose.yaml:mine.yaml'\nCOMPOSE_FILE=\n": false, "\ufeffCOMPOSE_FILE=mine.yaml\nCOMPOSE_FILE=\n": false, "COMPOSE_FILE=\nCOMPOSE_FILE='compose.yaml:mine.yaml'\n": true} {
+		env := before + theirs
+		if strings.HasPrefix(theirs, "\ufeff") {
+			env = theirs + before + "COMPOSE_FILE=\n"
+		}
+		s.write(t, ".env", env)
+		if ok, out := s.setup(t, ""); ok != fine || strings.Contains(out, "the last COMPOSE_FILE is empty") == fine || s.env(t) != env {
+			t.Errorf("%q: %s", theirs, out)
+		}
+	}
+}
+
 // Behind another web server, the address of the visitor comes from one header, and nothing else counts.
 func TestBehindAnotherWebServerTheVisitorIsKnown(t *testing.T) {
 	if _, err := exec.LookPath("caddy"); err != nil {
