@@ -141,6 +141,12 @@ func (g *Gateway) Handler(who func(ctx context.Context) (Caller, bool), connecte
 			http.Error(w, "The request is too large or broke off.", http.StatusRequestEntityTooLarge)
 			return
 		}
+		// MCP had several messages in one request only for a while, up to its version of 2025-03-26. Everything here
+		// looks at one: who stopped which call, and what a client gets to read when there are no tools.
+		if bytes.HasPrefix(bytes.TrimLeft(b, " \t\r\n"), []byte("[")) {
+			http.Error(w, "Send one message in each request. Several at once are not part of MCP any more.", http.StatusBadRequest)
+			return
+		}
 		var m message
 		_ = json.Unmarshal(b, &m) // what is no message is answered below
 		r = r.WithContext(context.WithValue(r.Context(), messageKey{}, m))
@@ -387,7 +393,7 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 		if !relay.Limits {
 			return link.Result{}, errors.New("this AI client may read only some of the devices, and the relay is too old for that: an admin has to update the relay")
 		}
-		if asked := namedDevice(args); asked != "" && !slices.Contains(only, asked) {
+		if asked, _ := namedDevice(args).(string); asked != "" && !slices.Contains(only, asked) {
 			return link.Result{}, errNotThisDevice
 		}
 	}
@@ -443,28 +449,27 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 var errNotThisDevice = errors.New("this AI client may not read a device with this name. The tool list_devices shows those it may read. " +
 	"Whoever connected this AI client can choose others in Besfort, on the page \"AI clients\"")
 
-// namedDevice returns the device that a call names, as the AI client wrote it, or "". The relay checks the
-// device again, also when the call names none.
-func namedDevice(args json.RawMessage) string {
+// namedDevice returns what a call names as the device, as the AI client wrote it, or nil. It reads the arguments
+// the way the relay does: "Device" is not "device". The relay checks the device again, also when the call names none.
+func namedDevice(args json.RawMessage) any {
 	var sent map[string]any
 	if json.Unmarshal(args, &sent) != nil {
-		return ""
+		return nil
 	}
-	name, _ := sent["device"].(string)
-	return name
+	return sent["device"]
 }
 
 // deviceAsked returns the device that a call names, or "". The AI client writes this text, so
 // anything can stand there. Only a name that the relay knows gets into the record.
 func (g *Gateway) deviceAsked(tenantID string, args json.RawMessage) string {
-	var sent struct{ Device any }
-	if len(args) == 0 || json.Unmarshal(args, &sent) != nil || sent.Device == nil || sent.Device == "" {
+	asked := namedDevice(args)
+	if asked == nil || asked == "" {
 		return ""
 	}
 	if relay := g.relays.Open(tenantID); relay != nil {
 		list, _ := relay.Devices()
 		for _, d := range list {
-			if sent.Device == d.Name {
+			if asked == d.Name {
 				return d.Name
 			}
 		}

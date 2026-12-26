@@ -3,6 +3,7 @@
 package gateway
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -62,6 +63,17 @@ func TestAnAIClientReadsOnlyItsDevices(t *testing.T) {
 	}
 	if nowhere, _, err := call(t.Context(), ann, "echo", args("nowhere")); err != nil || there != nowhere {
 		t.Errorf("%v: a device that is there gives %q, one that isn't %q", err, there, nowhere)
+	}
+	// "Device" is no name of an argument, for the relay neither. So it changes nothing about what the call asks for.
+	for sent, refused := range map[string]bool{`{"Device":"core"}`: false, `{"device":"core","Device":"fw1"}`: true, `{"Device":"fw1","device":"core"}`: true, `{"device":"fw1","Device":"core"}`: false} {
+		s.mu.Lock()
+		s.device = "" // so the record gets what the call names
+		before := len(s.got)
+		s.mu.Unlock()
+		text, failed, err := call(t.Context(), ann, "echo", json.RawMessage(sent))
+		if n, _ := heard(); err != nil || failed != refused || (n > before) == refused || refused && text != there {
+			t.Errorf("%s: %v, failed %v, the relay got %d calls: %s", sent, err, failed, n-before, text)
+		}
 	}
 	if text, failed, err := call(t.Context(), bob, "echo", args("core")); err != nil || failed {
 		t.Errorf("the choice of another AI client counts too: %v %s", err, text)
