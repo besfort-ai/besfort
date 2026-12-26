@@ -87,7 +87,7 @@ func reads(t *testing.T, c *mcp.ClientSession, device string) (text string, ok b
 	if err != nil {
 		t.Fatal(err)
 	}
-	return res.Content[0].(*mcp.TextContent).Text, !res.IsError
+	return res.Content[len(res.Content)-1].(*mcp.TextContent).Text, !res.IsError // first it can say which device that was
 }
 
 // Without this, a click on "Allow" when the client connects again would let it read every device.

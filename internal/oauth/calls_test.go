@@ -130,7 +130,7 @@ func TestAnAIClientReadsAFirewall(t *testing.T) {
 		t.Fatalf("tools: %+v %v", list, err)
 	}
 	res, err := c.CallTool(t.Context(), &mcp.CallToolParams{Name: tool, Arguments: map[string]any{"device": "lab"}})
-	if err != nil || res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "LAN to Internet") {
+	if err != nil || res.IsError || !strings.Contains(res.Content[len(res.Content)-1].(*mcp.TextContent).Text, "LAN to Internet") { // first it says where that is from
 		t.Fatalf("the firewall's rules: %+v %v", res, err)
 	}
 	_, page, _ := strings.Cut(pat.page("/audit/2", nil), "<main") // the top of the page shows a role too
