@@ -25,7 +25,8 @@ There is no contributor licence agreement.
 - Never log or return a credential. Device output goes through the guard.
 - Tests run against the mock FortiOS API (`mock/fortios`), never a real device.
 - People come from the newest release to the guides on `main`. When a guide describes something that this release doesn't
-  have, that part begins with "Not in" and the version, such as `**Not in v0.3.1.**`. The [threat model](docs/threat-model.md) has one list of them at its top
+  have, that part begins with "Not in" and the version, such as `**Not in v0.3.1.**`. The [threat model](docs/threat-model.md) has one list of them at its top.
+  A new check gets this line on [its page](docs/checks.md) by itself: `make docs`
 - Does somebody who uses the relay have to do something because of your change, such as give a setting another name? Then say
   so in the pull request, and [what it means for the version](docs/update.md#what-the-numbers-mean).
 - Before you push: `make check` (race tests, fuzz, cross-build, lint,
@@ -48,8 +49,12 @@ has none before it: look at every package in `go.mod` and every action.
 In the same release, the notes about the one before go out, because it has all of it now:
 
 ```sh
-git grep -nE 'Not in v|v0\.1\.0|newer versions' -- docs internal/checks internal/tried # with the number of the last release
+git grep -niE 'not in v|v0\.1\.0|newer versions' -- docs internal/checks internal/tried # with the number of the last release
 ```
+
+For the page of the checks, `make docs` does that as soon as the README names the new release. It then writes every check of
+today into `cmd/besfort/testdata/released-checks.txt`. Take out those that came after the release, and run it again.
+`git show v0.4.0:docs/checks.md` shows which ones it has, with its own number.
 
 Run `go generate ./internal/support` too. It collects the words of the relay's messages, because the file from
 `besfort support` shows no others.

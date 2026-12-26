@@ -46,13 +46,18 @@ func TestVersionIsEasyToSee(t *testing.T) {
 }
 
 // The first page names the newest release, and the link leads to the same one.
-func TestReadmeNamesTheRelease(t *testing.T) {
+func TestReadmeNamesTheRelease(t *testing.T) { newestRelease(t) }
+
+func newestRelease(t *testing.T) string {
+	t.Helper()
 	text, err := os.ReadFile("../../README.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 	line := regexp.MustCompile(`(?m)^The newest release is \[(v[0-9.]+)\]\(https://github\.com/besfort-ai/relay/releases/tag/(v[0-9.]+)\) of [0-9]{1,2} [A-Z][a-z]+ 20[0-9]{2}\.`)
-	if m := line.FindStringSubmatch(string(text)); m == nil || m[1] != m[2] || !releaseRE.MatchString(m[1]) {
-		t.Errorf("the README should name the newest release with its link and its date: %q", m)
+	m := line.FindStringSubmatch(string(text))
+	if m == nil || m[1] != m[2] || !releaseRE.MatchString(m[1]) {
+		t.Fatalf("the README should name the newest release with its link and its date: %q", m)
 	}
+	return m[1]
 }

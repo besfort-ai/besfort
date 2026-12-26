@@ -37,7 +37,7 @@ recognizes its own password when a switch sends it back, for example in a descri
 each switch passwords of its own: with the same ones, somebody who gets into one switch can answer for all of
 them.
 
-A switch that has SHA-1 but not SHA-256 works too, with [one more line in the config](#a-switch-that-has-only-sha-1). One
+A switch that has SHA-1 but not SHA-256 works too (**not in v0.4.0**), with [one more line in the config](#a-switch-that-has-only-sha-1). One
 that has only MD5 doesn't work.
 
 This makes a good password. Run it twice, once for the sign-in and once for the encryption. Windows mostly has no
@@ -201,7 +201,7 @@ without it, with the names from the table above:
 
 | Setting | Meaning |
 |---|---|
-| `auth` | `sha224`, `sha256`, `sha384` or `sha512`. Without it: `sha256`. `sha1` only for a switch that has [nothing better](#a-switch-that-has-only-sha-1) |
+| `auth` | `sha224`, `sha256`, `sha384` or `sha512`. Without it: `sha256`. `sha1` (**not in v0.4.0**) only for a switch that has [nothing better](#a-switch-that-has-only-sha-1) |
 | `priv` | `aes128` or `aes256`. Without it: `aes128`. AES-256 needs at least SHA-256 |
 | `address` | add the port if it is not 161, as in `192.168.1.2:1161` |
 | `timeout_seconds` | how long the relay waits for one answer. Without it: 10 |

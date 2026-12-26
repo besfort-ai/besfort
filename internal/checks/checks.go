@@ -83,8 +83,9 @@ type System struct {
 	NotLookedAt []string
 }
 
-// Page writes the documentation of all checks, for docs/checks.md.
-func Page(systems []System) string {
+// Page writes the documentation of all checks, for docs/checks.md. newest is the newest release, and has says whether it
+// has a check with this ID. People read this page with that release, so a newer check says that it isn't there yet.
+func Page(systems []System, newest string, has func(id string) bool) string {
 	var b strings.Builder
 	b.WriteString("# Checks\n\nWhat the reviews look for. A check runs only when somebody asks for a review.\n" +
 		"An ID never gets another meaning. \"Why it matters\" and \"What to do\" are the same words as in a report.\n\n" +
@@ -99,8 +100,12 @@ func Page(systems []System) string {
 			if c.Unless != "" {
 				severity += ", " + c.Unless
 			}
-			fmt.Fprintf(&b, "\n### %s: %s\n\n- Severity: %s\n- Example: %s\n- Why it matters: %s\n- What to do: %s\n- Where: %s\n- Fine to leave: %s\n",
-				c.ID, c.Title, severity, c.Example, c.Reason, c.Fix, c.Repair, c.Leave)
+			fmt.Fprintf(&b, "\n### %s: %s\n\n", c.ID, c.Title)
+			if !has(c.ID) {
+				fmt.Fprintf(&b, "**Not in %s.** To use this now, [build the relay yourself](start.md#newer-than-the-release).\n\n", newest)
+			}
+			fmt.Fprintf(&b, "- Severity: %s\n- Example: %s\n- Why it matters: %s\n- What to do: %s\n- Where: %s\n- Fine to leave: %s\n",
+				severity, c.Example, c.Reason, c.Fix, c.Repair, c.Leave)
 			if c.Docs != "" {
 				fmt.Fprintf(&b, "- [Documentation of the maker](%s)\n", c.Docs)
 			}

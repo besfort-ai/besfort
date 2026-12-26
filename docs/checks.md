@@ -268,6 +268,8 @@ No finding about these does not mean that they are fine.
 
 ### SW-004: The relay signs in to this switch with SHA-1
 
+**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
+
 - Severity: low
 - Example: The entry of the switch in the config of the relay has `"auth": "sha1"`.
 - Why it matters: SHA-1 is an old method. We know of no attack on the way SNMPv3 uses it, but NIST, the office for standards of the USA, wants it gone by the end of 2030.

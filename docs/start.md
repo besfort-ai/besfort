@@ -179,7 +179,7 @@ besfort review
 ```
 
 This runs on your computer, without any AI. With several devices in the config, name one with `--device`, or take
-[all of them in one report](tools.md#all-devices-in-one-report).
+[all of them in one report](tools.md#all-devices-in-one-report) (**not in v0.4.0**).
 
 ## 7. Ask your assistant
 

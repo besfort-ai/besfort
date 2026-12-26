@@ -217,7 +217,7 @@ client sees the names and says which one it asks.
 - All of them together share one limit: 60 calls a minute, at most 10 at once. From 11 FortiGates on it
   grows, so that one question to each of them fits: with 50 it is 300 a minute, 50 at once. It never grows over 600 a
   minute, 100 at once. `calls_per_minute` at the top of the config sets another number. Through a Besfort
-  server it stays at 16 at once, together with the calls that wait for their turn.
+  server it stays at 16 at once, together with the calls that wait for their turn (waiting is **not in v0.4.0**).
 
 Tried with 50 simulated FortiGates, among them slow and silent ones, one with a wrong certificate and one that was gone.
 
