@@ -160,9 +160,10 @@ terminal there: as root on Linux, as Administrator on Windows, as yourself on ma
   [FortiGate](https://github.com/besfort-ai/relay/blob/main/docs/fortigate-setup.md), an
   [OPNsense](https://github.com/besfort-ai/relay/blob/main/docs/opnsense-setup.md), a
   [switch](https://github.com/besfort-ai/relay/blob/main/docs/switch-setup.md), a
-  [domain](https://github.com/besfort-ai/relay/blob/main/docs/active-directory-setup.md) or a
-  [Veeam backup server](https://github.com/besfort-ai/relay/blob/main/docs/veeam-setup.md). The last one needs a relay that is
-  newer than v0.3.1, and was tested with a simulated server only.
+  [domain](https://github.com/besfort-ai/relay/blob/main/docs/active-directory-setup.md), a
+  [Veeam backup server](https://github.com/besfort-ai/relay/blob/main/docs/veeam-setup.md) or a
+  [UniFi console](https://github.com/besfort-ai/relay/blob/main/docs/unifi-setup.md). The last two need relay v0.4.0 or newer,
+  and were tested with simulated ones only.
 - **Connect it:** in Besfort, open the page "Relay" and click "Connect a relay". You get one line with a code. Run that line
   where the relay is. The code works once and for 10 minutes.
 - **Let it start by itself:**
@@ -684,7 +685,7 @@ also says when a software version is not a tested one. When the relay starts aga
 again too. Besfort does not store the list and never gets the credentials or settings of a device.
 
 Not every kind has a review in Besfort. A Veeam backup server and a UniFi console have none, and the page says so in place of
-the button. Both need a relay that is newer than v0.3.1. For a Veeam backup server, the page has a software version only when the relay says one.
+the button. Both need relay v0.4.0 or newer. For a Veeam backup server, the page has a software version only when the relay says one.
 
 With more than 10 devices, the page has a search by name, note, kind, address or version. The devices that
 the relay can't read come first, and the others are grouped by kind.
