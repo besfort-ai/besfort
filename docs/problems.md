@@ -199,7 +199,7 @@ Move them to another computer. Never delete the volume `besfort-server_database`
 ## The memory is full
 
 Then Linux ends a program, and Docker starts that part again by itself. Besfort is away for some seconds, or a build
-stops with `signal: killed`. This shows what was ended since the server started:
+stops with `signal: killed`. This shows what was ended, as far back as the log of the server goes:
 
 ```sh
 sudo dmesg -T | grep -i "out of memory"

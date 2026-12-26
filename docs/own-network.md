@@ -19,7 +19,9 @@ what is different.
 The server itself still has to reach the internet: for the download, for updates and for the sign-in. Does a firewall let
 out only names that you allow? Then allow [these names](setup-other.md#out-only-through-a-proxy), without Let's Encrypt.
 For the download, add `github.com`, `gcr.io` and, from [the list of Docker](https://docs.docker.com/desktop/setup/allow-list/),
-those for "Authentication" and "Docker Pull/Push".
+those for "Authentication" and "Docker Pull/Push". With the
+[ready-made image](setup-other.md#load-besfort-instead-of-building-it), it is `ghcr.io` and
+`pkg-containers.githubusercontent.com` in place of `gcr.io`.
 
 **Take a name if you can.** Every computer gets to trust the server for exactly this name or address. When it changes, all
 of them have to do that again, and an IP address changes more easily. IPv6 addresses don't work, only names that lead to one.
@@ -47,9 +49,19 @@ address in the browser and go on with step 4.
 besfort connect --ca-file authority.pem https://<your address> <code>
 ```
 
-On Windows, put the file into `%ProgramData%\Besfort\relay` and run the line there: the relay refuses a file that others
-could change. The relay keeps a copy, so you can delete the file there afterwards. With a certificate that this computer
-trusts already, it works without that.
+On Windows, the relay refuses a file that others could change. So copy it into the relay's own folder first, in PowerShell,
+opened with "Run as administrator", in the folder where the file is now:
+
+```powershell
+Copy-Item authority.pem "$env:ProgramData\Besfort\relay\"
+besfort connect --ca-file "$env:ProgramData\Besfort\relay\authority.pem" https://<your address> <code>
+```
+
+Don't move the file, and don't use Explorer for it. Both can make the relay refuse that whole folder. If the folder isn't
+there yet, `besfort init` makes it.
+
+The relay keeps a copy, so you can delete the file there afterwards. With a certificate that this computer trusts already,
+it works without that.
 
 **Step 6** stays as it is, on each computer that trusts the server.
 

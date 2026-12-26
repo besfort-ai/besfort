@@ -482,6 +482,23 @@ func TestSetupWithAnEmptyComposeFile(t *testing.T) {
 		t.Errorf("a port without a value: %s", out)
 	}
 	s.ports = ""
+	// With the line ends of Windows, or without an end of the last line, only this line goes too.
+	for form, left := range map[string]string{"COMPOSE_FILE=\r\n": "", "COMPOSE_FILE=": "", "COMPOSE_FILE=\r\nOTHER='x'": "OTHER='x'"} {
+		s.write(t, ".env", before+form)
+		if ok, out := s.setup(t, ""); !ok || !strings.Contains(out, removed) || s.env(t) != before+left {
+			t.Errorf("%q: %s", form, out)
+		}
+	}
+	if i, err := os.Stat(filepath.Join(s.dir, ".env")); err != nil || i.Mode().Perm()&0o077 != 0 {
+		t.Errorf("others can read .env: %v %v", i.Mode(), err)
+	}
+	// What only looks like it stays, whatever setup.sh says about the rest.
+	for _, form := range []string{"MY_COMPOSE_FILE=", "COMPOSE_FILE_2=", "COMPOSE_FILES=", "#COMPOSE_FILE=", "COMPOSE_FILE=#x", "COMPOSE_FILE='", `COMPOSE_FILE="`, `COMPOSE_FILE="'`, "OTHER='a COMPOSE_FILE='", "COMPOSE_FILE= x", "COMPOSE_FILE=\\", "compose_file="} {
+		s.write(t, ".env", before+form+"\n")
+		if _, out := s.setup(t, ""); strings.Contains(out, removed) || !strings.HasPrefix(s.env(t), before+form+"\n") {
+			t.Errorf("%q: %s", form, out)
+		}
+	}
 	for theirs, fine := range map[string]bool{"COMPOSE_FILE='compose.yaml:mine.yaml'\nCOMPOSE_FILE=\n": false, "\ufeffCOMPOSE_FILE=mine.yaml\nCOMPOSE_FILE=\n": false, "COMPOSE_FILE=\nCOMPOSE_FILE='compose.yaml:mine.yaml'\n": true} {
 		env := before + theirs
 		if strings.HasPrefix(theirs, "\ufeff") {
