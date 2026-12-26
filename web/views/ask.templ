@@ -19,6 +19,7 @@ type AskKind struct {
 	Title     string
 	Devices   []string
 	Silent    bool // none of its devices answers now
+	Simulated bool // the relay never read a real one
 	Questions []string
 }
 
@@ -66,6 +67,9 @@ templ AskPage(p Page, u User, v Ask) {
 					<p class="mt-1 text-sm break-words text-mute">{ k.names() }</p>
 					if k.Silent {
 						<p class="mt-2 text-sm">{ k.silence() } <a href="/devices" class="underline underline-offset-4">See why</a></p>
+					}
+					if k.Simulated {
+						<p class="mt-2 max-w-2xl text-sm">The relay was tested with a simulated device of this kind, never with a real one. Compare the answers with what the device itself shows.</p>
 					}
 					if len(k.Questions) == 0 {
 						<p class="mt-3 text-sm">There are no examples for this. The list below says what the relay can read.</p>

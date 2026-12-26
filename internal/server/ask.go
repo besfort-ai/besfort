@@ -24,18 +24,21 @@ const mostExamples = 5
 type kind struct {
 	device    string // as the relay calls the type
 	some      string // stands for a device whose name is no plain name
+	simulated bool   // the relay never read a real one
 	questions []question
 }
 
 var kinds = []kind{
 	{device: "FortiGate", some: "my FortiGate", questions: []question{
 		{"Review {}. What should I look at first, and why?", []string{"review_firewall"}},
+		{"Which rule on {} decides when 10.0.0.25 wants to reach 192.0.2.10 on port 443?", []string{"find_deciding_rule"}},
 		{"Which firewall rules on {} have not been used for 90 days?", []string{"list_firewall_rules", "get_firewall_rule_hits"}},
 		{"Which rules on {} let something in from the internet?", []string{"list_firewall_rules", "list_interfaces"}},
 		{"Which VPN tunnels on {} are down?", []string{"list_vpn_tunnels"}},
 		{"What does {} forward from the internet to computers inside?", []string{"list_nat_rules", "list_firewall_rules"}},
 	}},
 	{device: "OPNsense", some: "my OPNsense", questions: []question{
+		{"Review {}. What should I look at first, and why?", []string{"review_firewall"}},
 		{"Which rules on {} are too open, and why?", []string{"list_firewall_rules", "list_address_objects", "list_interfaces"}},
 		{"Which aliases do the rules on {} use, and what is behind them?", []string{"list_firewall_rules", "list_address_objects"}},
 		{"Which version does {} run, and is a VPN down right now?", []string{"get_device_status", "list_vpn_tunnels", "list_interfaces"}},
@@ -56,13 +59,13 @@ var kinds = []kind{
 		{"Which computers in the domain {} run a Windows without free updates?", []string{"list_directory_computers"}},
 		{"How long must a password be in the domain {}, and when does an account get locked?", []string{"get_directory_domain"}},
 	}},
-	{device: "Veeam", some: "our backup server", questions: []question{
+	{device: "Veeam", some: "our backup server", simulated: true, questions: []question{
 		{"Did last night's backups on {} run, and what went wrong?", []string{"list_backup_jobs", "list_backup_runs"}},
 		{"Which machines on {} have no good copy from the last 2 days?", []string{"list_backed_up_machines"}},
 		{"Which computers of our domain have no backup on {}?", []string{"find_machines_without_backup", "list_directory_computers"}},
 		{"How full is the backup storage of {}?", []string{"list_backup_storage"}},
 	}},
-	{device: "UniFi", some: "our UniFi console", questions: []question{
+	{device: "UniFi", some: "our UniFi console", simulated: true, questions: []question{
 		{"Which network devices on {} are not online?", []string{"list_network_devices"}},
 		{"Who is connected to {} right now, and where?", []string{"list_connected_clients"}},
 		{"Which WiFi networks does {} have, and how are they protected?", []string{"list_wifi_networks"}},
@@ -126,6 +129,7 @@ func whatToAsk(devices []link.Device, tools []link.Tool) (v views.Ask) {
 			continue
 		}
 		about := askAbout(k.device, list)
+		about.Simulated = k.simulated
 		name := k.some
 		for _, d := range list { // the first one that answers now
 			if d.Reachable && plainName.MatchString(d.Name) {
