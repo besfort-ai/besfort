@@ -60,7 +60,41 @@ seen: when a piece of the file is missing, an account or one of its ways to sign
 so can the sentence that single sign-on is on. The name of an account can hold a part of another value. The backup of a
 single VDOM has no list, because the admins belong to the whole FortiGate. The report then says so.
 
-## 4. Delete the file
+## 4. Compare two backups
+
+**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
+
+What is different between the backup from Monday and the one from Friday? Save both as in step 1, and run:
+
+```bash
+besfort compare monday.conf friday.conf
+```
+
+It names the rules, addresses, interfaces, VPNs and admins that were added, removed or changed, with the old and the new
+value. For rules it also says which ones moved, because their order decides. In every other part it only says that the
+order is another one.
+
+- **It doesn't know who changed something, or when.** What was changed and changed back isn't there.
+- **It can't tell whether a password or a key is another one.** A FortiGate writes them
+  [differently in each backup](https://community.fortinet.com/t5/FortiGate/Technical-Tip-Constant-changing-of-password-and-encrypted/ta-p/258874),
+  also when nobody changed them. The end of the report says how many settings that are. When only
+  one of the files has a password at a place, the report names it as changed.
+- **A setting that the relay doesn't know**, or a value in a form that it doesn't know, is named without its value,
+  because that could be a secret. When only one of the files has a setting whose name the relay doesn't know, the report
+  gives its line and not its name. Of parts such as the users, it only counts the entries, and names the lines in the
+  newer file.
+- **Of the first lines, those with `#`, it compares only** the model, the version, the build, the operation mode and the
+  VDOM.
+- **It doesn't judge.** Whether a change is right, only you know.
+
+Files with many thousands of differences can take some minutes. Ctrl+C ends it.
+
+The report has names and addresses of your network, those of admins, and the comments that people wrote in rules and
+objects. If somebody wrote a password into a comment, it can stand in the report, so read it before you pass it on. The
+exit code is 0 when there is a report, also with differences, and 3 when a file could not be opened or read completely.
+Tried with made-up files, and with two backups of a FortiGate 7.4.14 between which nothing had changed.
+
+## 5. Delete the files
 
 A backup holds everything somebody needs to attack your network: password
 hashes, VPN keys and certificates. Even with a password mask, it still shows

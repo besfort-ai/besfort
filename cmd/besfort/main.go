@@ -64,6 +64,7 @@ Set up:
 Use:
   review               look for common mistakes in a firewall, a switch or
                        an Active Directory
+  compare OLD NEW      say what is different between two backup files of a FortiGate
   mcp                  the connection for an AI client on this computer, which starts it
   extension            the same for the extension of Claude Desktop
   audit                show the last calls, and check the record of all calls
@@ -104,7 +105,7 @@ func (q quietLog) Write(p []byte) (int, error) {
 }
 
 // commands are the ones in the switch of run.
-var commands = []string{"init", "fingerprint", "secret", "check", "review", "mcp", "extension", "connect", "run", "status", "disconnect", "audit", "support", "version", "help"}
+var commands = []string{"init", "fingerprint", "secret", "check", "review", "compare", "mcp", "extension", "connect", "run", "status", "disconnect", "audit", "support", "version", "help"}
 
 // alone are the commands that take nothing. The others look at what stands behind them by themselves.
 var alone = []string{"init", "check", "extension", "status", "disconnect", "support", "version"}
@@ -156,6 +157,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = cmdCheck(ctx, *cfgPath, stdout)
 	case "review":
 		err = cmdReview(ctx, *cfgPath, rest[1:], stdout, stderr)
+	case "compare":
+		err = cmdCompare(ctx, rest[1:], stdout, stderr)
 	case "mcp":
 		var socket string
 		if socket, err = mcpArgs(rest[1:], stderr); errors.Is(err, errUsage) {
@@ -1014,16 +1017,26 @@ func (chosen *review) reviewed(ctx context.Context, log *audit.Log) (found []byt
 	return checked.JSON, gaps, nil
 }
 
-// reviewBackup asks no device, so it needs no settings and writes no audit line.
-func reviewBackup(ctx context.Context, path string, asJSON bool, stdout io.Writer) error {
+var errNoFile = errors.New("it is no ordinary file")
+
+// openRegular opens a file that the person named.
+func openRegular(path string) (*os.File, error) {
 	st, err := os.Stat(path)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !st.Mode().IsRegular() { // opening a pipe that nobody writes to would wait for ever
-		return incompleteError{fmt.Errorf("%w: it is no ordinary file. There is no report", fortigate.ErrBackup)}
+		return nil, errNoFile
 	}
-	file, err := os.Open(path)
+	return os.Open(path)
+}
+
+// reviewBackup asks no device, so it needs no settings and writes no audit line.
+func reviewBackup(ctx context.Context, path string, asJSON bool, stdout io.Writer) error {
+	file, err := openRegular(path)
+	if errors.Is(err, errNoFile) {
+		return incompleteError{fmt.Errorf("%w: %w. There is no report", fortigate.ErrBackup, err)}
+	}
 	if err != nil {
 		return err
 	}

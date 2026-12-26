@@ -327,7 +327,7 @@ The setting is there for each FortiGate, and it is off if you leave it out. [Vee
 has it, too. Switches, Active Directory, OPNsense and UniFi don't have it, and neither has the extension for Claude Desktop. A Besfort server gets the same answers as the AI, and the
 list of devices without the public address. A network too large to say whose it is, such as `8.0.0.0/7`, stays as it is.
 
-An AI client that may run commands on this computer can start `besfort review` itself and read the real values there.
+An AI client that may run commands on this computer can start `besfort review` itself, or `besfort compare` (**not in v0.4.0**), and read the real values there.
 
 ## What the relay never does
 

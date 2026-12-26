@@ -187,6 +187,7 @@ community_credential
 company
 compare
 compared
+comparison
 complete
 completely
 computer
@@ -564,6 +565,7 @@ most
 mostly
 mount
 move
+moved
 much
 must
 n

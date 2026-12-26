@@ -61,6 +61,18 @@ Examples:
   besfort review --all > review.md
   besfort review --backup fw1.conf
 `,
+	"compare": `besfort compare OLD NEW
+
+Says what is different between two backup files of a FortiGate: what was added, removed, changed or moved. It needs
+no connection and no config, and changes nothing. It can't tell who changed something, when, or whether a password
+is another one.
+
+  OLD  the older file
+  NEW  the newer one
+
+Example:
+  besfort compare monday.conf friday.conf
+`,
 	"mcp": `besfort mcp [--socket PATH]
 
 The connection for an AI client on this computer. You don't start it yourself: you write it into the settings

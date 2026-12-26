@@ -688,17 +688,23 @@ type backupLines struct {
 	twice bool
 	// plain says for each word of the last line whether it has no quotes.
 	plain []bool
+	// most is how many words the file can have, and 0 means any number. words counts them.
+	most, words int
 }
 
 // next returns the words of the next line that has some, and nil at the end of the file.
 func (r *backupLines) next() (words []string, line int, err error) {
 	line, r.twice, r.plain = r.line, false, r.plain[:0]
 	for r.at < len(r.text) {
+		if r.most > 0 && r.words+len(words) > r.most {
+			return nil, line, tooMuch(line, "it has", r.most, "words")
+		}
 		switch c := r.text[r.at]; {
 		case c == '\n':
 			r.at++
 			r.line++
 			if words != nil {
+				r.words += len(words)
 				return words, line, nil
 			}
 			line = r.line

@@ -335,6 +335,7 @@ func TestNoOtherConnection(t *testing.T) {
 		{[]string{"version"}, nil, 0},
 		{[]string{"--config", filepath.Join(t.TempDir(), "config.json"), "init"}, nil, 0},
 		{[]string{"review", "--backup", backup}, nil, 0},
+		{[]string{"compare", backup, backup}, nil, 0},
 		{[]string{"fingerprint", address}, []string{fortigate}, 0},
 		{[]string{"--config", s.cfg, "check"}, devices, 0},
 		{[]string{"--config", s.cfg, "review", "--device", "lab"}, []string{fortigate}, 0},
