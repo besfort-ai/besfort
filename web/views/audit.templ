@@ -40,11 +40,11 @@ templ Audit(p Page, u User, v AuditList) {
 					<label class="block text-sm font-medium">
 						<span data-zone-label>Day ({ cmp.Or(v.Zone, "UTC") })</span>
 						<input type="hidden" name="zone" value={ v.Zone }/>
-						<input type="date" name="day" value={ v.Day } class="mt-1 h-10 w-full rounded-lg border border-line bg-white px-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-lime-line"/>
+						<input type="date" name="day" value={ v.Day } class="mt-1 h-10 w-full rounded-lg border border-mute bg-white px-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-lime-line"/>
 					</label>
 					<label class="block text-sm font-medium">
 						Search tools and devices
-						<input type="search" name="q" value={ v.Search } maxlength="200" class="mt-1 h-10 w-full rounded-lg border border-line bg-white px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line"/>
+						<input type="search" name="q" value={ v.Search } maxlength="200" class="mt-1 h-10 w-full rounded-lg border border-mute bg-white px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line"/>
 					</label>
 					<div class="flex items-end gap-3">
 						<button type="submit" class="h-10 rounded-xl bg-lime px-4 text-sm font-semibold text-ink hover:bg-lime-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Filter</button>
@@ -143,7 +143,7 @@ templ Audit(p Page, u User, v AuditList) {
 templ choose(name, label, all string, options []Option) {
 	<label class="block min-w-0 text-sm font-medium">
 		{ label }
-		<select name={ name } class="mt-1 h-10 w-full rounded-lg border border-line bg-white px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">
+		<select name={ name } class="mt-1 h-10 w-full rounded-lg border border-mute bg-white px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">
 			<option value="">{ all }</option>
 			for _, o := range options {
 				<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>

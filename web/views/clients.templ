@@ -82,7 +82,7 @@ templ Clients(p Page, u User, address string, all bool, most MostCalls, relay Re
 		} else {
 			<ul aria-label="Connected AI clients" class="mt-6 space-y-4">
 				for _, c := range list {
-					<li id={ "client-" + c.ID } class="rounded-2xl border border-line bg-white p-6 scroll-mt-4 target:border-ink">
+					<li id={ "client-" + c.ID } data-item={ c.ID } class="rounded-2xl border border-line bg-white p-6 scroll-mt-4 target:border-ink">
 						<h2 class="font-semibold break-words">{ c.Name }</h2>
 						<dl class="mt-3 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
 							@fact("Original name", c.Client + " (" + c.Host + ")")
@@ -103,7 +103,7 @@ templ Clients(p Page, u User, address string, all bool, most MostCalls, relay Re
 								<details>
 									<summary class={ smallButton } aria-label={ "Rename " + c.Name }>Rename</summary>
 									<form method="post" action={ templ.SafeURL("/clients/" + c.ID + "/rename") } class="mt-3 flex flex-wrap gap-2">
-										<input name="name" value={ c.Name } maxlength="60" required autocomplete="off" aria-label="New name" class="rounded-lg border border-line px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line"/>
+										<input name="name" value={ c.Name } maxlength="60" required autocomplete="off" aria-label="New name" class="rounded-lg border border-mute px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line"/>
 										<button type="submit" class="rounded-lg bg-lime px-3 py-2 text-sm font-semibold hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Save</button>
 									</form>
 								</details>
@@ -168,7 +168,7 @@ templ numberField(name, label string, value, most int) {
 		<span class="block text-mute">{ label }</span>
 		<input type="number" name={ name } if value > 0 {
 				value={ strconv.Itoa(value) }
-			} min="1" max={ strconv.Itoa(most) } inputmode="numeric" class="mt-1 w-24 rounded-lg border border-line px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line"/>
+			} min="1" max={ strconv.Itoa(most) } inputmode="numeric" class="mt-1 w-24 rounded-lg border border-mute px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line"/>
 	</label>
 }
 

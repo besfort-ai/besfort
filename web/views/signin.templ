@@ -47,11 +47,11 @@ templ DevSignIn(p Page, state, nonce string) {
 				<input type="hidden" name="nonce" value={ nonce }/>
 				<label class="block text-sm font-medium">
 					Name
-					<input name="name" required autocomplete="name" value="Dev User" class="mt-1 w-full rounded-lg border border-line px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line"/>
+					<input name="name" required autocomplete="name" value="Dev User" class="mt-1 w-full rounded-lg border border-mute px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line"/>
 				</label>
 				<label class="block text-sm font-medium">
 					Work email
-					<input name="email" type="email" required autocomplete="email" value="dev@example.com" class="mt-1 w-full rounded-lg border border-line px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line"/>
+					<input name="email" type="email" required autocomplete="email" value="dev@example.com" class="mt-1 w-full rounded-lg border border-mute px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line"/>
 				</label>
 				<button type="submit" class="w-full rounded-xl bg-lime px-4 py-3 font-semibold text-ink hover:brightness-95">Continue</button>
 			</form>

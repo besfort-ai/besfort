@@ -229,7 +229,7 @@ func layout(p Page, user *User) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "</span> <details class=\"relative min-w-0\"><summary class=\"flex cursor-pointer list-none items-center gap-2 rounded-lg px-2 py-1 hover:bg-paper\"><span class=\"grid size-8 shrink-0 place-items-center rounded-full bg-ink text-sm font-semibold text-white\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "</span> <details data-menu class=\"relative min-w-0\"><summary class=\"flex cursor-pointer list-none items-center gap-2 rounded-lg px-2 py-1 hover:bg-paper\"><span class=\"grid size-8 shrink-0 place-items-center rounded-full bg-ink text-sm font-semibold text-white\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

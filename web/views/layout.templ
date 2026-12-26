@@ -90,7 +90,7 @@ templ layout(p Page, user *User) {
 					<div class="flex max-w-full grow items-center justify-end gap-3">
 						if user != nil {
 							<span class="hidden w-0 min-w-24 flex-1 text-right text-sm break-words text-mute sm:line-clamp-2">{ user.TenantName }</span>
-							<details class="relative min-w-0">
+							<details data-menu class="relative min-w-0">
 								<summary class="flex cursor-pointer list-none items-center gap-2 rounded-lg px-2 py-1 hover:bg-paper">
 									<span class="grid size-8 shrink-0 place-items-center rounded-full bg-ink text-sm font-semibold text-white">{ user.Initials() }</span>
 									<span class="line-clamp-2 min-w-0 text-sm font-medium break-words">{ user.Name }</span>

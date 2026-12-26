@@ -34,8 +34,8 @@ func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var all []views.Device
-	for i, d := range list {
-		one := s.viewDevice(u.TenantID, i, d)
+	for _, d := range list {
+		one := s.viewDevice(u.TenantID, d)
 		one.TellAdmin = !v.MayConnect
 		one.Called, one.About = called[d.Name].Name, called[d.Name].Note
 		all = append(all, one)
@@ -55,8 +55,8 @@ func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) viewDevice(tenantID string, i int, d link.Device) views.Device {
-	return views.Device{Number: i + 1, Name: d.Name, Type: d.Type, Address: d.Address, Version: d.Version, Reachable: d.Reachable, Since: d.Since.UTC(), Problem: d.Problem, Note: d.Note,
+func (s *Server) viewDevice(tenantID string, d link.Device) views.Device {
+	return views.Device{Name: d.Name, Type: d.Type, Address: d.Address, Version: d.Version, Reachable: d.Reachable, Since: d.Since.UTC(), Problem: d.Problem, Note: d.Note,
 		Review: d.Reachable && s.canReview(tenantID, d.Type)}
 }
 
@@ -98,7 +98,7 @@ func (s *Server) devicePage(w http.ResponseWriter, r *http.Request) {
 	list, told, connected := s.relays.Devices(u.TenantID)
 	mentioned := len(calls) > 0 && name != audit.UnknownDevice && !strings.Contains(name, secret.RemovedByServer)
 	if i := slices.IndexFunc(list, func(d link.Device) bool { return d.Name == name }); i >= 0 {
-		v.Device, v.Known = s.viewDevice(u.TenantID, i, list[i]), true
+		v.Device, v.Known = s.viewDevice(u.TenantID, list[i]), true
 		v.TellAdmin, v.Accepted = !v.All, s.canReview(u.TenantID, v.Type)
 	} else if connected && !told.IsZero() {
 		unknown()

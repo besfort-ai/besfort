@@ -204,13 +204,13 @@ func TestManyDevices(t *testing.T) {
 	}
 	// The button of a device has an id of its own, the same after a search: a click must not lose its place.
 	buttons := map[string]bool{}
-	for _, m := range regexp.MustCompile(`id="(review-\d+)"`).FindAllStringSubmatch(page, -1) {
+	for _, m := range regexp.MustCompile(`id="(review-[^"]+)"`).FindAllStringSubmatch(page, -1) {
 		buttons[m[1]] = true
 	}
 	if n := strings.Count(page, `id="review-`); n != 99 || len(buttons) != 99 {
 		t.Errorf("%d buttons with %d ids, want 99", n, len(buttons))
 	}
-	if page, _ := shows("/devices?q=site-015", "1 of 500 devices"); strings.Count(page, `id="review-`) != 1 || !strings.Contains(page, `id="review-486"`) {
+	if page, _ := shows("/devices?q=site-015", "1 of 500 devices"); strings.Count(page, `id="review-`) != 1 || !strings.Contains(page, `id="review-Site-015"`) {
 		t.Error("after a search the button has another id")
 	}
 	for search, want := range map[string]struct {

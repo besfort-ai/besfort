@@ -33,6 +33,9 @@ func MayRead(devices []string) string {
 	return strings.Join(devices, ", ")
 }
 
+// So many devices make a list that somebody with a keyboard wants to skip.
+const manyDevices = 20
+
 // chooseDevices are the fields of a form. The list shows only with "Only these devices".
 templ chooseDevices(c DeviceChoice) {
 	<fieldset class="group min-w-0">
@@ -48,6 +51,9 @@ templ chooseDevices(c DeviceChoice) {
 			</label>
 			<div class="mt-2 ml-6 hidden group-has-[.which-some:checked]:block">
 				<p class="text-xs text-mute">A device that is added or gets a new name later is not included until you choose it here.</p>
+				if len(c.List) > manyDevices {
+					<a href="#after-devices" class="sr-only focus:not-sr-only focus:mt-2 focus:inline-block focus:text-sm focus:underline focus:underline-offset-4">Skip the list</a>
+				}
 				<ul aria-label="Devices" class="mt-2 max-h-72 divide-y divide-line overflow-y-auto rounded-lg border border-line">
 					for _, d := range c.List {
 						<li>
@@ -68,6 +74,7 @@ templ chooseDevices(c DeviceChoice) {
 						</li>
 					}
 				</ul>
+				<span id="after-devices" tabindex="-1"></span>
 			</div>
 		} else if c.OldRelay {
 			<p class="mt-2 text-xs text-mute">To choose single devices, an admin has to update the relay first.</p>
@@ -85,7 +92,7 @@ templ ClientDevices(p Page, u User, id, name string, c DeviceChoice) {
 		<section class="mx-auto mt-6 max-w-lg rounded-2xl border border-line bg-white p-8 shadow-sm">
 			<h1 class="font-display text-2xl font-semibold break-words">Devices for { name }</h1>
 			<p class="mt-2 text-sm text-mute">This counts from the next question on. You don't have to connect the AI client again.</p>
-			<form method="post" action={ templ.SafeURL("/clients/" + id + "/devices") } class="mt-6">
+			<form method="post" action={ templ.SafeURL("/clients/" + id + "/devices") } data-item={ id } data-list="/clients" class="mt-6">
 				@chooseDevices(c)
 				<div class="mt-6 flex flex-col gap-3 sm:flex-row">
 					<button type="submit" class="flex-1 rounded-xl bg-lime px-4 py-3 font-semibold text-ink hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Save</button>
