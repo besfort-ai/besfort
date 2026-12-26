@@ -180,7 +180,7 @@ backup=${backup#./}
 if [ -d backups ] && [ ! -r backups ]; then
   wrong "This account can't look into the folder \"backups\". Run this as \"$(stat -c %U backups)\"."
 elif [ -z "$backup" ] && [ $nightly = yes ]; then
-  wrong "There is no backup yet, although one should come every night. \"docker compose logs --tail 20 backup\" says why."
+  wrong "There is no backup yet, although one should come every night. \"docker compose logs --tail 20 backup\" says why. On the first day that is normal: the first one comes at most two hours after somebody signed in for the first time."
 elif [ -z "$backup" ]; then
   wrong "There is no backup in this folder. If you keep them elsewhere, look there. If not, see \"Back up\" in the guide."
 elif [ ! -r "$backup" ] || { [ -e "$backup.sha256" ] && [ ! -r "$backup.sha256" ]; }; then
