@@ -319,6 +319,9 @@ program whose password never expires. On the page of the review, an admin clicks
 give a last day. The next review shows it under "Accepted", with the reason and the name of the admin. Nothing on the
 device changes.
 
+Only the pages of Besfort know what is accepted. When an AI client reviews the device, its answer lists an accepted
+finding like any other. So tell the AI yourself what is fine.
+
 An accepted finding comes back when
 
 - the last day is over
@@ -326,7 +329,8 @@ An accepted finding comes back when
 - something new belongs to it, such as one more rule, or one more member of Domain Admins. When one goes away, that
   doesn't bring it back
 - it is more serious than it was
-- somebody takes it back, on the page "Accepted findings"
+- somebody takes it back, on the page "Accepted findings". The page of the device links to it, and while the relay is
+  away the page "Devices" too
 - a new relay is set up, the relay is connected with a new code, or the device gets another name there. The same for a
   FortiGate when the relay's settings name a domain of it for the first time. Then all of them come back, because the
   relay no longer recognizes them.
@@ -357,20 +361,34 @@ time.
 For a FortiGate, this works with a relay from v0.2.0 on. For an OPNsense, a switch and a domain, it needs a relay
 from v0.4.0 on. With an older one, the page has no "Accept this finding".
 
-With a relay that can do it, a finding still has no button when the relay can't say what it is about. The page says so
-when another finding on it has a button. The reasons are:
+When a review no longer finds something that was accepted, it says at its end how many that are. Look at the device
+before an admin takes one back: what was found can be gone, or only switched off, such as a port that is down. The review
+doesn't say it
 
-- A change could stay unseen. Examples are a rule with a schedule on an OPNsense, a switch port without a name, and a
-  domain whose admin groups the relay can't see.
+- when it has more findings than one page shows
+- when it couldn't do the check completely
+- when it has an open finding of the same check that can be the accepted one under another name. On an OPNsense and in a
+  domain that is every open finding of the check. On a FortiGate and a switch it is not one about another policy number
+  or another port. A port with a new name counts as another one.
+
+There is room for 1,000 accepted findings of a device and 5,000 in your organization, and for fewer when they are about
+very many rules.
+
+#### Why a finding can't be accepted
+
+With a relay that can do it, a finding still has no button when the relay can't tell Besfort about a later change. The
+page says so when another finding on it has a button. Such a finding stays open in every review. The reasons are:
+
+- The relay can't see everything that belongs to it, so a change could stay unseen. Examples are a rule with a schedule
+  on an OPNsense, a rule on a FortiGate with a schedule that comes again every week, a rule whose addresses come from a
+  list on the internet, a switch port without a name, and a domain whose admin groups the relay can't see. When that
+  is no longer so, the button comes.
 - The name looks like a secret, such as the account `svc-password` or a rule called "RADIUS secret", so the relay removes
   it. With another name, the button comes.
 - The name has more than 200 characters, or the finding is about more than 1,000 things.
 
 All buttons are missing when an answer would get too large, because a device has very many findings about very many
 rules. The page says so when some of them were accepted.
-
-There is room for 1,000 accepted findings of a device and 5,000 in your organization, and for fewer when they are about
-very many rules.
 
 ### No admin left
 

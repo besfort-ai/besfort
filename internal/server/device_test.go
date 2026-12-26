@@ -11,6 +11,7 @@ import (
 	"github.com/besfort-ai/relay/pkg/link"
 
 	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/names"
 	"github.com/besfort-ai/besfort/internal/store"
 )
 
@@ -185,8 +186,36 @@ func TestDevicePage(t *testing.T) {
 	// person sees was given it by name.
 	call(p.alice, "tool_wrong", audit.UnknownDevice)
 	call(p.alice, "tool_hidden", audit.WithoutSecrets(likeAKey)) // as the gateway does it
+	// What was accepted, for one device that somebody asked for, one that nobody did, and one without a review.
+	for _, device := range []string{name, "corp", "core"} {
+		p.past(t, p.alice, `INSERT INTO accepted_findings (tenant_id, device, check_id, severity, objects, reason, user_name) VALUES ('`+p.alice.TenantID+`', '`+device+`', 'c', 'high', '{"rule 1": "x"}', 'r', 'A')`)
+	}
+	shows("accepted findings of a device without a review", bob, "/devices/device?name=core", `href="/devices/findings?device=core"`)
+	const nobody = "so nobody can review this device right now"
+	if page = shows("the list while the relay is there", bob, "/devices/findings?device=corp", "Review this domain"); strings.Contains(page, nobody) {
+		t.Errorf("the relay is there: %s", page)
+	}
+	if page = shows("the devices while the relay is there", bob, "/devices", ">corp<"); strings.Contains(page, "Accepted findings") {
+		t.Errorf("the relay is there: %s", page)
+	}
+	p.past(t, p.alice, `ALTER TABLE accepted_findings RENAME TO away`)
+	shows("when the accepted findings can't be read", bob, "/devices/device?name=core", ">Can be read<")
+	p.past(t, p.alice, `ALTER TABLE away RENAME TO accepted_findings`)
+	if err := p.srv.names.Set(t.Context(), p.alice, names.Name{Device: "wifi", Name: "Attic"}, nil); err != nil {
+		t.Fatal(err)
+	}
 	stop()
 	until(bob, path, away)
+	shows("the relay is away, with accepted findings", bob, path, `href="/devices/findings?device=Site+1%2F%3Cb%3Efw%3C%2Fb%3E%26x"`)
+	shows("a device that only has accepted findings", bob, "/devices/device?name=corp", away, `href="/devices/findings?device=corp"`)
+	shows("the list while the relay is away", bob, "/devices/findings?device=corp", nobody, `href="/devices/device?name=corp"`, "Reason:</strong> r")
+	page = shows("the devices while the relay is away", bob, "/devices", ">Accepted findings<", `href="/devices/findings?device=corp"`, "</a>: 1 accepted finding<")
+	if strings.Contains(page, "any more") || strings.Contains(page, "Names without a device") {
+		t.Errorf("the relay is away, so nobody knows that a device is gone: %s", page)
+	}
+	if page = shows("a device without them", p.alice, "/devices/device?name=quiet", away); strings.Contains(page, "Accepted findings") {
+		t.Errorf("nothing was accepted for it: %s", page)
+	}
 	page = shows("the relay is away", bob, path, shown, "bobs laptop", "newest", "See the relay")
 	if strings.Contains(page, ">Can be read<") || strings.Contains(page, "Review this") || strings.Contains(page, "What can I ask") {
 		t.Errorf("the relay is away: %s", page)

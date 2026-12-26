@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -50,7 +51,7 @@ func acceptedView(a findings.Accepted, now time.Time) *views.Accepted {
 
 // markAccepted says at each finding whether somebody accepted it, and gives an admin the form to do it.
 func (s *Server) markAccepted(ctx context.Context, u store.User, v *views.Review) {
-	if s.findings == nil || len(v.Findings) == 0 {
+	if s.findings == nil || v.Problem != "" {
 		return
 	}
 	checks, names, prints := map[string]bool{}, map[string]bool{}, map[string]bool{}
@@ -62,25 +63,21 @@ func (s *Server) markAccepted(ctx context.Context, u store.User, v *views.Review
 			}
 		}
 	}
-	if len(checks) == 0 {
-		s.sayWhatIsMissing(ctx, u, v)
-		return
+	// Both are read before the first finding is marked: without one of them, all findings have to be open.
+	all, err := s.findings.List(ctx, u.TenantID, v.Device)
+	var list []findings.Accepted
+	if err == nil && len(checks) > 0 {
+		list, err = s.findings.About(ctx, u.TenantID, v.Device, slices.Collect(maps.Keys(checks)), slices.Collect(maps.Keys(names)), slices.Collect(maps.Keys(prints)))
 	}
-	list, err := s.findings.About(ctx, u.TenantID, v.Device, slices.Collect(maps.Keys(checks)), slices.Collect(maps.Keys(names)), slices.Collect(maps.Keys(prints)))
 	if err != nil {
-		s.cantReadAccepted(ctx, u, v, err)
-		return
-	}
-	// Read before the first finding is marked: without it, all of them have to be open.
-	var all []findings.Listed
-	if slices.ContainsFunc(v.Findings, func(f views.Finding) bool { return !findings.CanAccept(f.ID, f.Severity, f.Objects) }) {
-		if all, err = s.findings.List(ctx, u.TenantID, v.Device); err != nil {
-			s.cantReadAccepted(ctx, u, v, err)
-			return
+		s.log.ErrorContext(ctx, "reading the accepted findings failed", "tenant", u.TenantID, "err", err)
+		if len(v.Findings) > 0 {
+			v.Notes = slices.Insert(v.Notes, 0, "Besfort cannot read right now which findings were accepted. So all of them are shown as open.")
 		}
+		return
 	}
 	now := time.Now()
-	holds := map[string]bool{}                                               // for a finding of this page
+	holds, met := map[string]bool{}, map[string]bool{}                       // for a finding of this page, and is about the same as one
 	first := func(fits func(a *findings.Accepted) bool) *findings.Accepted { // the newest
 		for i := range list {
 			if fits(&list[i]) {
@@ -99,13 +96,16 @@ func (s *Server) markAccepted(ctx context.Context, u store.User, v *views.Review
 		}); a != nil {
 			f.Accepted, holds[a.ID] = acceptedView(*a, now), true
 		}
-	}
-	lost := map[string]bool{} // checks with something accepted that is not on this page as accepted
-	for _, a := range all {
-		if !holds[a.ID] && !findings.Over(a.Until, now) {
-			lost[a.Check] = true
+		for j := range list {
+			met[list[j].ID] = met[list[j].ID] || list[j].About(f.ID, f.Objects)
 		}
 	}
+	sayWhatIsLeft(v, slices.DeleteFunc(all, func(a findings.Listed) bool { return holds[a.ID] || findings.Over(a.Until, now) }), met)
+	if len(checks) == 0 {
+		sayWhatIsMissing(v)
+		return
+	}
+	asked := false
 	for i := range v.Findings {
 		if ctx.Err() != nil {
 			return // nobody waits for the page any more
@@ -115,37 +115,103 @@ func (s *Server) markAccepted(ctx context.Context, u store.User, v *views.Review
 			continue
 		}
 		if !findings.CanAccept(f.ID, f.Severity, f.Objects) {
-			f.NoForm, f.Unclear = u.Role == store.Admin, lost[f.ID]
+			f.NoForm = u.Role == store.Admin
 			continue
 		}
 		if a := first(func(a *findings.Accepted) bool { return a.About(f.ID, f.Objects) && !holds[a.ID] }); a != nil {
 			f.Before = acceptedView(*a, now)
 			f.Before.Worse = a.Worse(f.ID, f.Severity, f.Objects)
+			added := a.Added(f.Objects)
+			f.Before.About = added[:min(len(added), 3)]
+			f.Before.More = len(added) - len(f.Before.About)
 		}
 		if u.Role == store.Admin {
 			objects, _ := json.Marshal(f.Objects)
 			f.Form = &views.AcceptForm{Number: i + 1, Device: v.Device, Check: f.ID, Severity: f.Severity, Title: f.Title, Objects: string(objects), Today: now.UTC().Format(time.DateOnly)}
+		} else if !asked {
+			f.AskAdmin, asked = true, true
 		}
 	}
 }
 
-func (s *Server) cantReadAccepted(ctx context.Context, u store.User, v *views.Review, err error) {
-	s.log.ErrorContext(ctx, "reading the accepted findings failed", "tenant", u.TenantID, "err", err)
-	v.Notes = slices.Insert(v.Notes, 0, "Besfort cannot read right now which findings were accepted. So all of them are shown as open.")
+// sayWhatIsLeft looks at the accepted findings that no finding of the page is known to be. Each can be one for which the
+// relay doesn't say what it is about, or the review didn't find it. met are those that share an object with a finding.
+func sayWhatIsLeft(v *views.Review, left []findings.Listed, met map[string]bool) {
+	byCheck, skipped := map[string][]int{}, map[string]bool{}
+	about := make([]thing, len(v.Findings))
+	for i, f := range v.Findings {
+		if f.Accepted != nil {
+			continue
+		}
+		byCheck[f.ID] = append(byCheck[f.ID], i)
+		if about[i] = oneThing(v.Type, f.Object); len(f.Objects) > 0 {
+			about[i] = oneThing(v.Type, slices.Collect(maps.Keys(f.Objects))...)
+		}
+	}
+	for _, g := range v.NotChecked {
+		skipped[g.ID] = true
+	}
+	whole := len(v.Findings) == v.Total && !skipped[""] // otherwise it can be on another page
+	for _, a := range left {
+		was := thing{}
+		if a.More == 0 {
+			was = oneThing(v.Type, a.About...)
+		}
+		found := met[a.ID]
+		for _, i := range byCheck[a.Check] {
+			if was.differs(about[i]) {
+				continue
+			}
+			found = true
+			if f := &v.Findings[i]; !findings.CanAccept(f.ID, f.Severity, f.Objects) {
+				f.Unclear = true
+			}
+		}
+		if whole && !found && !skipped[a.Check] {
+			v.NotFound++
+		}
+	}
+}
+
+// thing is a policy of a FortiGate or a port of a switch. It is empty for everything that can get another name, and when
+// a finding is about more than one.
+type thing struct{ domain, name string }
+
+var (
+	policyName = regexp.MustCompile(`^(?:([^ /]+)/)?policy ([0-9]+)(?: .*)?$`)
+	portName   = regexp.MustCompile(`^port (.+?)(?: \((?:in|out)(?:, from [0-9]+ percent)?\))?$`)
+	noName     = regexp.MustCompile(`^interface [0-9]+$|\(name not shown\)|\[removed`) // the relay counts a port without a name
+)
+
+func oneThing(kind string, names ...string) (one thing) {
+	for i, n := range names {
+		var t thing
+		if m := policyName.FindStringSubmatch(n); kind == "FortiGate" && m != nil {
+			t = thing{m[1], m[2]}
+		} else if m := portName.FindStringSubmatch(n); kind == "Switch" && m != nil && !noName.MatchString(m[1]) {
+			t.name = m[1]
+		}
+		if t.name == "" || i > 0 && t != one {
+			return thing{}
+		}
+		one = t
+	}
+	return one
+}
+
+// differs says whether two are surely not the same.
+func (t thing) differs(other thing) bool {
+	return t.name != "" && other.name != "" && (t.name != other.name || t.domain != "" && other.domain != "" && t.domain != other.domain)
 }
 
 // sayWhatIsMissing is for an answer without what the findings are about. A relay leaves it out when the answer would
-// get too large with it, and v0.1.0 never sends it.
-func (s *Server) sayWhatIsMissing(ctx context.Context, u store.User, v *views.Review) {
-	list, err := s.findings.List(ctx, u.TenantID, v.Device)
-	if err != nil {
-		s.cantReadAccepted(ctx, u, v, err)
-		return
+// get too large with it, and v0.1.0 never sends it. One note at the top is enough then.
+func sayWhatIsMissing(v *views.Review) {
+	hides := false
+	for i := range v.Findings {
+		hides, v.Findings[i].Unclear = hides || v.Findings[i].Unclear, false
 	}
-	now := time.Now()
-	if slices.ContainsFunc(list, func(a findings.Listed) bool {
-		return !findings.Over(a.Until, now) && slices.ContainsFunc(v.Findings, func(f views.Finding) bool { return f.ID == a.Check })
-	}) {
+	if hides {
 		v.Notes = slices.Insert(v.Notes, 0, "The relay did not say what each finding is about, for example because there are very many. So Besfort can't tell which ones were accepted. All are shown as open, and none can be accepted here.")
 	}
 }
