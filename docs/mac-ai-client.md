@@ -22,6 +22,15 @@ in System Settings > General > Time Machine > Options.
 **Quit the AI client before you begin,** use a terminal of its own for these steps, and close it afterwards. `sudo` doesn't ask again for some minutes, and a
 command of the client must not be able to use that.
 
+**Did the client already run commands on this Mac?** Then one of them can have changed the settings of your shell, so that `sudo` is
+another program. Begin with a shell that doesn't read them and looks for programs only where macOS keeps its own:
+`exec /usr/bin/env -i HOME="$HOME" TERM="$TERM" PATH=/usr/bin:/bin:/usr/sbin:/sbin /bin/zsh -f`. That helps, but it is no proof,
+because you type it into the old shell. To be sure, sign out and sign in to macOS as another administrator, whose files the client
+can't change. Don't become that administrator with `su` in the old terminal: it asks for a password there. Only in step 3, put the number of the user who runs the client in place of `$(id -u)`. `id -u NAME` shows it. Step 4 is for that user again,
+like each line that begins with `claude`.
+
+All of this also goes for [an update](#update) and for [removing it](#remove-it).
+
 ## 1. A user for the relay
 
 This looks whether the name or the number 470 is taken. It should say `no such user` twice:
@@ -30,7 +39,9 @@ This looks whether the name or the number 470 is taken. It should say `no such u
 id _besfort; id 470
 ```
 
-Is the number taken? Then use another one between 450 and 499 in the next line:
+Is the number taken? Then use another one between 450 and 499 in the next line. **Is the name taken?**
+Then stop here, because the next lines would change that account. When `dscl . -read /Users/_besfort RealName` says "Besfort relay", you
+did this step before: leave out the first line, and type the other two.
 
 ```sh
 sudo sysadminctl -addUser _besfort -roleAccount -UID 470 -fullName "Besfort relay" -home /var/empty -shell /usr/bin/false
@@ -39,8 +50,16 @@ sudo dscl . -create /Users/_besfort Password "*"
 ```
 
 The first line alone makes a user with an empty password. The other two take the password away, so that nobody can sign in as this
-user. macOS has it the same way for its own users of this kind. See that it worked: `dscl . -authonly _besfort ""` has to
-say `eDSAuthMethodNotSupported`. **Does it say nothing? Then stop here,** because the password is still empty.
+user. macOS has it the same way for its own users of this kind.
+
+Does one of the last two lines say `eDSPermissionError`? Then your terminal may need
+[Full Disk Access](https://support.apple.com/guide/mac-help/change-privacy-security-settings-on-mac-mchl211c911f/mac).
+Give it that, and type the two lines again. Take the access away when you are done with this page. macOS may close the terminal for
+that. Then begin the new one as above, before you type `sudo`.
+
+See that it worked: `dscl . -authonly _besfort ""` has to say `eDSAuthMethodNotSupported`. **Is that word not there? Then stop here,**
+because the password can still be empty. Do this check once more after a big update of macOS. We don't know whether one can change
+this account.
 
 ## 2. The program, the config and the key
 
@@ -147,7 +166,7 @@ sudo -k
 claude mcp add --scope user besfort -- /Library/Besfort/besfort mcp --socket /var/run/besfort-mcp.sock
 ```
 
-`sudo -k` makes `sudo` ask for your password again.
+`sudo -k` makes `sudo` ask for your password again. Is `claude` not found? Then open a new terminal for the second line.
 `--scope user` makes the relay known in all your folders. Did you add a relay with this name before? Run
 `claude mcp remove besfort` first, in the folder where you did that. `claude mcp list` should say "Connected".
 
