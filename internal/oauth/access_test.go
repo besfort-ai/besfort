@@ -30,6 +30,7 @@ type tokens struct {
 	Access  string `json:"access_token"`
 	Refresh string `json:"refresh_token"`
 	Expires int    `json:"expires_in"`
+	Scope   string `json:"scope"`
 }
 
 func (w *world) post(address string, form url.Values) (got tokens) {
@@ -70,6 +71,25 @@ func (p *person) connect(name string) tokens {
 		p.t.Fatalf("no tokens: %d %s", got.Status, got.Error)
 	}
 	return got
+}
+
+// Some clients ask for more than there is. They get in, and the answer says what they really got.
+func TestAClientIsToldWhatItMayDo(t *testing.T) {
+	w := newWorld(t, nil)
+	p := w.signIn("pat@example.com")
+	for _, wants := range []string{"", "read", "openid offline_access", "read write"} {
+		verifier := xoauth2.GenerateVerifier()
+		ask := w.ask(verifier)
+		ask.Set("scope", wants)
+		_, q := p.answer(ask, "allow", "")
+		got := p.redeem(q.Get("code"), verifier)
+		if got.Status != http.StatusOK || got.Scope != "read" {
+			t.Errorf("asked for %q: %d %s, may do %q", wants, got.Status, got.Error, got.Scope)
+		}
+		if again := p.refresh(got.Refresh); again.Status != http.StatusOK || again.Scope != "read" {
+			t.Errorf("asked for %q, later: %d %s, may do %q", wants, again.Status, again.Error, again.Scope)
+		}
+	}
 }
 
 // call sends the first message of an MCP client.
