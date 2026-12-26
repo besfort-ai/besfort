@@ -8,6 +8,7 @@ import (
 type DeviceDetails struct {
 	Device
 	Relay    string       // its name, empty when none was added
+	Decide   bool         // it can be asked which of its rules decides
 	Known    bool         // the relay reports the device now. Otherwise only the name is known
 	All      bool         // the clients are those of the whole organization, and not only the person's own
 	Clients  []Connection // that may read it
@@ -45,6 +46,12 @@ templ DevicePage(p Page, u User, v DeviceDetails) {
 					@reviewButton("", v.Name, v.Type, 0, v.reviewLabel())
 				} else if v.noReview() {
 					<p class="mt-4 max-w-2xl text-sm text-mute">Besfort has no review for this kind of device. Ask your AI client about it instead.</p>
+				}
+				if v.Decide {
+					<details data-keep class="mt-4 text-sm">
+						<summary class="w-fit cursor-pointer underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Which rule decides?</summary>
+						@ruleForm(RuleQuestion{Device: v.Name, Type: v.Type})
+					</details>
 				}
 				<p class="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
 					<a href="/questions" class="underline underline-offset-4">What can I ask?</a>

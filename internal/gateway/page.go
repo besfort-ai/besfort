@@ -20,7 +20,7 @@ const (
 
 const (
 	stoppedByLeaving stopped = "the page was closed before the answer came"
-	stoppedBySignOut stopped = "this person is no longer signed in to Besfort: sign in and start the review again"
+	stoppedBySignOut stopped = "this person is no longer signed in to Besfort: sign in and try again"
 )
 
 // FromPage runs a tool for a person who pressed a button in Besfort. It has the same checks, limits

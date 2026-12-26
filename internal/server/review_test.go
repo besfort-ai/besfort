@@ -21,7 +21,13 @@ import (
 
 func (p *portal) review(t *testing.T, ctx context.Context, u store.User, form string) (int, string) {
 	t.Helper()
-	req, _ := http.NewRequestWithContext(ctx, "POST", p.url+"/devices/review", strings.NewReader(form))
+	return p.press(t, ctx, u, reviewPath, form)
+}
+
+// press sends a form of a page.
+func (p *portal) press(t *testing.T, ctx context.Context, u store.User, path, form string) (int, string) {
+	t.Helper()
+	req, _ := http.NewRequestWithContext(ctx, "POST", p.url+path, strings.NewReader(form))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.AddCookie(p.cookies[u.ID])
 	r, err := client(t, false).Do(req)

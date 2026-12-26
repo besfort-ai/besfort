@@ -8,7 +8,7 @@ import (
 templ Audit(p Page, u User, v AuditList) {
 	@layout(p, &u) {
 		<h1 class="font-display text-3xl font-semibold">Audit trail</h1>
-		<p class="mt-2 max-w-2xl text-sm text-mute">The calls of AI clients, the reviews and most changes by people in the last 7 days. Many refused calls in one minute share a record. <span data-zone>Times are in UTC.</span> <a href="https://github.com/besfort-ai/besfort/blob/main/docs/audit.md" class="text-ink underline underline-offset-4">What has a record</a></p>
+		<p class="mt-2 max-w-2xl text-sm text-mute">The calls of AI clients, the reviews, the questions about rules and most changes by people in the last 7 days. Many refused calls in one minute share a record. <span data-zone>Times are in UTC.</span> <a href="https://github.com/besfort-ai/besfort/blob/main/docs/audit.md" class="text-ink underline underline-offset-4">What has a record</a></p>
 		if v.named() {
 			<p class="mt-2 max-w-2xl text-sm text-mute">The names that people gave to devices are those of today. They are not a part of the records.</p>
 		}
@@ -18,7 +18,7 @@ templ Audit(p Page, u User, v AuditList) {
 		if v.Empty {
 			<section class="mt-6 rounded-2xl border border-line bg-white p-6">
 				<h2 class="font-display text-lg font-semibold">Nothing yet</h2>
-				<p class="mt-2 max-w-2xl text-sm text-mute">A call shows up here as soon as someone in { u.TenantName } reads a device with an <a href="/clients" class="text-ink underline underline-offset-4">AI client</a> through Besfort, or reviews one on the page <a href="/devices" class="text-ink underline underline-offset-4">Devices</a>. So does a change, for example when somebody removes an AI client or pauses all AI access.</p>
+				<p class="mt-2 max-w-2xl text-sm text-mute">A call shows up here as soon as someone in { u.TenantName } reads a device with an <a href="/clients" class="text-ink underline underline-offset-4">AI client</a> through Besfort, or reviews one or asks which rule decides on the page <a href="/devices" class="text-ink underline underline-offset-4">Devices</a>. So does a change, for example when somebody removes an AI client or pauses all AI access.</p>
 			</section>
 		} else {
 			// On a phone the records come first. A wide screen always shows the form, see input.css.

@@ -178,6 +178,8 @@ func (s *Server) routes() *http.ServeMux {
 		mux.HandleFunc("POST /relay/pause", limited(s.pageLimit, s.pauseAI))
 		mux.HandleFunc("POST /relay/resume", limited(s.pageLimit, s.resumeAI))
 		mux.HandleFunc("POST "+reviewPath, s.reviewDevice)
+		mux.HandleFunc("POST "+decidePath, s.decideRule)
+		mux.Handle("GET "+decidePath, http.RedirectHandler("/devices", http.StatusSeeOther)) // the answer has no address
 		if s.findings != nil {
 			mux.HandleFunc("GET /devices/findings", limited(s.pageLimit, s.findingsPage))
 			mux.HandleFunc("POST "+acceptPath, limited(s.pageLimit, s.findingAccept))

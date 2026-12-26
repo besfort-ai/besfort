@@ -1,0 +1,369 @@
+package views
+
+import (
+	"strconv"
+	"strings"
+	"time"
+)
+
+// What a rule does, and the result of a question, in the words of the relay.
+const (
+	Accept   = "accept"
+	Deny     = "deny"
+	VPN      = "ipsec"
+	NotKnown = "not known"
+)
+
+// RuleFields are the fields of a question about a rule, by their names in the tool, and what the page calls them.
+var RuleFields = map[string]string{"source_ip": "From address", "destination_ip": "To address", "port": "To port", "protocol": "Protocol",
+	"from_interface": "Comes in on", "to_interface": "Goes out on"}
+
+// RuleQuestion is the traffic that somebody asks about.
+type RuleQuestion struct {
+	Device, Type string
+	Fields       map[string]string // what was typed, by field
+	Wrong        map[string]string // what is wrong or missing, by field
+}
+
+// Decision is what the rules of a firewall say about some traffic, or why there is no answer.
+type Decision struct {
+	Question RuleQuestion
+	Called   string // what people call the device, mostly empty
+	At       time.Time // UTC
+	Problem  string
+
+	Result                           string // one of the four words above
+	From, To                         string // the interfaces
+	Rule                             *DecidingRule // the first one that fits for sure, nil without one
+	Before, Near, Virtual            []DecidingRule
+	MoreBefore, MoreVirtual, Checked int
+	Note, Version                    string // what the relay says about it
+	Removed                          int // texts that the relay took out
+	Hidden                           string // what the relay says about names that stand in for hidden ones
+}
+
+// DecidingRule is a rule in the answer.
+type DecidingRule struct {
+	ID          *int     `json:"id"`
+	Name        string   `json:"name"`
+	Place       int      `json:"place"`
+	Action      string   `json:"action"`
+	Unsure      []string `json:"unsure"` // what nobody can tell from here
+	Why         string   `json:"why"`    // it only nearly fits
+	VirtualIP   string   `json:"virtual_ip"`
+	Inside      []string `json:"inside"`
+	MoreInside  int      `json:"more_inside"`
+	InsidePorts string   `json:"inside_ports"`
+}
+
+func (r DecidingRule) where() string {
+	number := "Number not known"
+	if r.ID != nil {
+		number = "Number " + strconv.Itoa(*r.ID)
+	}
+	does := map[string]string{Accept: "allow", Deny: "deny", VPN: "send into a VPN"}[r.Action]
+	if does == "" {
+		does = "not known"
+	}
+	return number + ", place " + strconv.Itoa(r.Place) + " in the list. Its action: " + does + "."
+}
+
+func (r DecidingRule) inside() string {
+	s := strings.Join(r.Inside, ", ")
+	if s == "" {
+		s = "not known"
+	}
+	if r.MoreInside > 0 {
+		s += " and " + strconv.Itoa(r.MoreInside) + " more"
+	}
+	if r.InsidePorts != "" {
+		s += ", port " + r.InsidePorts
+	}
+	return s
+}
+
+// ruleParts say in words what the relay can't tell about a rule, and what is missing when only that doesn't fit.
+var ruleParts = map[string]struct{ unsure, missing string }{
+	"from_interface": {"whether it is for the interface where the traffic comes in", "It is for traffic that comes in on another interface."},
+	"to_interface":   {"whether it is for the interface where the traffic goes out", "It is for traffic that goes out on another interface."},
+	"source_ip":      {"whether the address where the traffic comes from belongs to it", "The address where the traffic comes from doesn't belong to it."},
+	"destination_ip": {"whether the address where the traffic goes to belongs to it", "The address where the traffic goes to doesn't belong to it."},
+	"service":        {"whether this port belongs to its services", "This port doesn't belong to its services."},
+	"status":         {"whether it is switched on", ""},
+	"schedule":       {"whether its schedule holds at the moment", ""},
+	"expires":        {"whether it has run out", "It has run out."},
+	"users":          {"whether the person is one of its users or in one of its groups", ""},
+	"other_limits":   {"whether its other limits hold", ""},
+	"virtual_ip":     {"whether it can use this virtual IP", ""},
+}
+
+func (r DecidingRule) unsure() string {
+	var all []string
+	for _, word := range r.Unsure {
+		s := ruleParts[word].unsure
+		if word == "to_interface" && r.VirtualIP != "" {
+			s = "whether it leads to the interface of the address inside"
+		} else if s == "" {
+			s = "something that Besfort has no words for (" + word + ")"
+		}
+		all = append(all, s)
+	}
+	return strings.Join(all, "; ")
+}
+
+func (r DecidingRule) missing() string {
+	if r.Why == "it fits, but stands further down" {
+		return "It fits too, but it stands further down in the list."
+	}
+	if part, ok := strings.CutPrefix(r.Why, "everything fits but "); ok && ruleParts[part].missing != "" {
+		return "All else fits. " + ruleParts[part].missing
+	}
+	return r.Why // in the words of the relay
+}
+
+func (d Decision) title() string {
+	switch d.Result {
+	case Accept:
+		return "The rules allow it"
+	case Deny:
+		return "The rules deny it"
+	case VPN:
+		return "The rules send it into a VPN"
+	}
+	return "Not known"
+}
+
+// first says what the rule below it is, or why there is none. Only a certain result says what happens to the traffic.
+func (d Decision) first() (title, text string) {
+	unsure := len(d.Before) > 0
+	switch {
+	case d.Result == NotKnown && d.Rule == nil:
+		return "No rule fits for sure", "This does not mean that the traffic is blocked."
+	case d.Result == NotKnown:
+		return "The first rule that fits for sure", "Its action does not say what happens to the traffic. The reasons are above."
+	case d.Rule == nil && unsure:
+		return "No rule fits for sure", "What no rule allows, the firewall blocks. The rules below that can fit deny it too."
+	case d.Rule == nil:
+		return "No rule fits", "What no rule allows, the firewall blocks."
+	case unsure:
+		return "The first rule that fits for sure", "One of the rules below can come first. The result is the same either way."
+	}
+	return "The rule that decides", ""
+}
+
+// noteWords explain the names in the note of the relay, which are for AI clients.
+var noteWords = [][2]string{
+	{"source_ip", "the address where the traffic comes from"},
+	{"destination_ip", "the address where the traffic goes to"},
+	{"from_interface", "the interface where the traffic comes in"},
+	{"to_interface", "the interface where the traffic goes out"},
+	{"may_come_first", "the rules above that can fit too"},
+	{"unsure", "what nobody can tell from here"},
+	{"virtual_ip_rules", "the rules for the port forward"},
+	{"list_nat_rules", "a tool for AI clients. On the FortiGate, look under Virtual IPs"},
+}
+
+func (d Decision) words() (out [][2]string) {
+	for _, w := range noteWords {
+		if strings.Contains(d.Note, w[0]) {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+templ DecisionPage(p Page, u User, d Decision) {
+	@layout(p, &u) {
+		<p class="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+			<a href="/devices" class="underline underline-offset-4">Devices</a>
+			<a href={ templ.SafeURL(deviceURL(d.Question.Device)) } class="min-w-0 break-words underline underline-offset-4">{ d.Question.Device }</a>
+		</p>
+		<h1 class="mt-2 font-display text-3xl font-semibold break-words">Which rule decides on { d.Question.Device }?</h1>
+		@calledSo(d.Called, "")
+		if d.Problem != "" {
+			<section class="mt-6 rounded-2xl border border-red bg-white p-6">
+				<h2 class="font-display text-lg font-semibold">There is no answer</h2>
+				<p class="mt-2 text-sm break-words">{ d.Problem }</p>
+			</section>
+		}
+		if d.Result != "" {
+			@decisionAnswer(d)
+		}
+		<section aria-labelledby="ask" class="mt-6 rounded-2xl border border-line bg-white p-6">
+			<h2 id="ask" class="font-display text-lg font-semibold">
+				if len(d.Question.Wrong) > 0 {
+					Something is missing or wrong
+				} else {
+					Ask again
+				}
+			</h2>
+			@ruleForm(d.Question)
+		</section>
+	}
+}
+
+templ decisionAnswer(d Decision) {
+	<p class="mt-2 max-w-2xl text-sm break-words text-mute">
+		From { d.Question.Fields["source_ip"] } to { d.Question.Fields["destination_ip"] }, port { d.Question.Fields["port"] }, { strings.ToUpper(d.Question.Fields["protocol"]) }. The relay looked for rules for traffic that comes in on { d.From } and goes out on { d.To }.
+		Asked on <time { inWords.attrs(d.At)... }>{ inWords.of(d.At) }</time>. Besfort does not store the answer.
+	</p>
+	<section class="mt-6 rounded-2xl border border-line bg-white p-6 text-sm">
+		<h2 class="font-display text-xl font-semibold">{ d.title() }</h2>
+		<p class="mt-2">The relay reads the rules, not the traffic. It looked at { plural(d.Checked, "rule that is", "rules that are") } switched on.</p>
+		if d.Result == NotKnown {
+			@decisionNote(d)
+		}
+		{{ title, text := d.first() }}
+		<h3 class="mt-5 font-medium">{ title }</h3>
+		if text != "" {
+			<p class="mt-1">{ text }</p>
+		}
+		if d.Rule != nil {
+			<div class="mt-2 border-l-2 border-line pl-4">
+				@decidingRule(*d.Rule)
+			</div>
+		}
+		if d.Result != NotKnown {
+			@decisionNote(d)
+		}
+	</section>
+	if d.Rule != nil {
+		@decidingRules("before", "Rules above it that can fit too", "The firewall takes the first rule that fits, and nobody can tell from here whether one of these does.", d.Before, d.MoreBefore)
+	} else {
+		@decidingRules("before", "Rules that can fit", "The firewall takes the first rule that fits, and nobody can tell from here whether one of these does.", d.Before, d.MoreBefore)
+	}
+	@decidingRules("virtual", "Rules for the port forward", "The address belongs to a virtual IP, or can belong to one. A virtual IP leads on to an address inside. These rules name it and can fit. This does not say which one decides.", d.Virtual, d.MoreVirtual)
+	@decidingRules("near", "Rules that nearly fit", "One thing is different, or they stand further down. Often one of these is the rule that somebody looks for.", d.Near, 0)
+}
+
+templ decisionNote(d Decision) {
+	<h3 class="mt-5 font-medium">In the words of the relay</h3>
+	if d.Version != "" {
+		<p class="mt-1 break-words">{ d.Version }</p>
+	}
+	<p class="mt-1 break-words">{ d.Note }</p>
+	if d.Removed > 0 {
+		<p class="mt-2">The relay took out { plural(d.Removed, "text", "texts") } that looked like a secret or like instructions to an AI.</p>
+	}
+	if words := d.words(); len(words) > 0 {
+		<p class="mt-2 text-mute">What its names mean:</p>
+		<ul class="mt-1 list-disc space-y-1 pl-5 text-mute">
+			for _, w := range words {
+				<li class="break-words"><code>{ w[0] }</code>: { w[1] }</li>
+			}
+		</ul>
+	}
+	if d.Hidden != "" {
+		<p class="mt-2">Some names here stand in for what the relay hides. It writes this about them, for an AI:</p>
+		<p class="mt-1 break-words">{ d.Hidden }</p>
+	}
+}
+
+templ decidingRules(id, title, about string, list []DecidingRule, more int) {
+	if len(list) > 0 || more > 0 {
+		<section aria-labelledby={ "rules-" + id } class="mt-6">
+			<h2 id={ "rules-" + id } class="font-display text-lg font-semibold">{ title }</h2>
+			<p class="mt-1 max-w-2xl text-sm text-mute">{ about }</p>
+			if len(list) > 0 {
+				<ul class="mt-3 divide-y divide-line rounded-2xl border border-line bg-white text-sm">
+					for _, r := range list {
+						<li class="p-5">
+							@decidingRule(r)
+						</li>
+					}
+				</ul>
+			}
+			if more > 0 {
+				<p class="mt-2 text-sm">{ plural(more, "more rule like these is", "more rules like these are") } not shown.</p>
+			}
+		</section>
+	}
+}
+
+templ decidingRule(r DecidingRule) {
+	<p class="font-medium break-words">
+		if r.Name != "" {
+			{ r.Name }
+		} else {
+			A rule without a name
+		}
+	</p>
+	<p class="mt-1 text-mute">{ r.where() }</p>
+	if r.VirtualIP != "" {
+		<p class="mt-1 break-words">Virtual IP { r.VirtualIP }, address inside: { r.inside() }</p>
+	}
+	if len(r.Unsure) > 0 {
+		<p class="mt-1 break-words"><strong class="font-semibold">Nobody can tell from here:</strong> { r.unsure() }</p>
+	}
+	if r.Why != "" {
+		<p class="mt-1 break-words">{ r.missing() }</p>
+	}
+}
+
+templ ruleForm(q RuleQuestion) {
+	<form method="post" action="/devices/rule" data-busy="Asking, up to a minute" class="mt-3 max-w-2xl rounded-xl bg-paper p-4 text-sm">
+		<input type="hidden" name="device" value={ q.Device }/>
+		<input type="hidden" name="type" value={ q.Type }/>
+		<div class="grid gap-4 sm:grid-cols-2">
+			@ruleField(q, "source_ip", "The IP address that begins the connection, such as 10.0.0.5")
+			@ruleField(q, "destination_ip", "The IP address that it goes to, such as 192.0.2.10")
+			@ruleField(q, "port", "Such as 443")
+			@ruleField(q, "protocol", "")
+			@ruleField(q, "from_interface", "Optional. The interface or zone, by its name on the firewall")
+			@ruleField(q, "to_interface", "Optional, but needed for the internet: the interface that leads there")
+		</div>
+		<p class="mt-4 text-mute">It changes nothing on the firewall. What you ask is written into the audit trail, which everybody in your organization can read.</p>
+		<button type="submit" class="mt-3 rounded-xl border border-ink bg-white px-4 py-2 font-medium hover:bg-ink hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Find the rule</button>
+	</form>
+}
+
+// firstWrong is the field that gets the focus.
+func (q RuleQuestion) firstWrong() string {
+	for _, f := range []string{"source_ip", "destination_ip", "port", "protocol", "from_interface", "to_interface"} {
+		if q.Wrong[f] != "" {
+			return f
+		}
+	}
+	return ""
+}
+
+func (q RuleQuestion) describe(field, hint string) templ.Attributes {
+	a := templ.Attributes{"id": "rule-" + field, "name": field, "autofocus": q.firstWrong() == field,
+		"required": field == "source_ip" || field == "destination_ip" || field == "port"}
+	var about []string
+	if q.Wrong[field] != "" {
+		a["aria-invalid"] = "true"
+		about = append(about, "rule-"+field+"-wrong")
+	}
+	if hint != "" {
+		about = append(about, "rule-"+field+"-hint")
+	}
+	if len(about) > 0 {
+		a["aria-describedby"] = strings.Join(about, " ")
+	}
+	return a
+}
+
+templ ruleField(q RuleQuestion, field, hint string) {
+	<div class="min-w-0">
+		<label for={ "rule-" + field } class="font-medium">{ RuleFields[field] }</label>
+		if q.Wrong[field] != "" {
+			<p id={ "rule-" + field + "-wrong" } class="mt-1 font-medium break-words text-red">{ q.Wrong[field] }</p>
+		}
+		if field == "protocol" {
+			<select { q.describe(field, hint)... } class="mt-1 block h-10 w-full rounded-lg border border-mute bg-white px-3 focus-visible:outline-2 focus-visible:outline-lime-line">
+				<option value="tcp">TCP</option>
+				<option value="udp" selected?={ q.Fields[field] == "udp" }>UDP</option>
+			</select>
+		} else {
+			<input { q.describe(field, hint)... } value={ q.Fields[field] } autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100"
+				if field == "port" {
+					inputmode="numeric"
+				}
+				class="mt-1 block h-10 w-full rounded-lg border border-mute bg-white px-3 focus-visible:outline-2 focus-visible:outline-lime-line"/>
+		}
+		if hint != "" {
+			<p id={ "rule-" + field + "-hint" } class="mt-1 text-xs text-mute">{ hint }</p>
+		}
+	</div>
+}

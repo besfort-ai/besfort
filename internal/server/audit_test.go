@@ -407,7 +407,7 @@ func TestAuditPagesKeepTheFilter(t *testing.T) {
 func TestAuditShowsSevenDays(t *testing.T) {
 	p := newPortal(t)
 	for _, path := range []string{"/audit", "/audit?tool=x&day=2026-01-01"} {
-		if _, page := p.get(t, &p.alice, path); !strings.Contains(page, "Nothing yet") || !strings.Contains(page, `reads a device with an <a href="/clients" `) || !strings.Contains(page, `on the page <a href="/devices" `) {
+		if _, page := p.get(t, &p.alice, path); !strings.Contains(page, "Nothing yet") || !strings.Contains(page, "the reviews, the questions about rules and most changes") || !strings.Contains(page, `reads a device with an <a href="/clients" `) || !strings.Contains(page, `on the page <a href="/devices" `) {
 			t.Errorf("%s: an empty list must say what has to happen", path)
 		}
 	}

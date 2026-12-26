@@ -100,6 +100,7 @@ func (s *Server) devicePage(w http.ResponseWriter, r *http.Request) {
 	mentioned := len(calls) > 0 && name != audit.UnknownDevice && !strings.Contains(name, secret.RemovedByServer)
 	if i := slices.IndexFunc(list, func(d link.Device) bool { return d.Name == name }); i >= 0 {
 		v.Device, v.Known = s.viewDevice(u.TenantID, list[i]), true
+		v.Decide = v.Reachable && s.ai != nil && s.ai.Offers(u.TenantID, decideTool[v.Type])
 		v.TellAdmin, v.Accepted = !v.All, s.canReview(u.TenantID, v.Type)
 	} else if connected && !told.IsZero() {
 		unknown()

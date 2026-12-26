@@ -36,9 +36,9 @@ var nexts = []struct {
 	{regexp.MustCompile(`^too many calls: an admin allows this AI client`), Next{"Too many calls", "Wait a minute and go on. An admin set this limit for this one AI client, and an admin can raise it.", "/clients", "Go to the AI clients"}},
 	{regexp.MustCompile(`^this AI client may read only some of the devices, and the relay is too old|^this relay is too old to keep`), Next{"Relay too old", "Whoever runs the computer with the relay updates it. Until then, the person who connected this AI client can let it read every device.", "/relay", "Go to the relay"}},
 	{regexp.MustCompile(`^this AI client may not read a device with this name`), Next{"Not a chosen device", "The person who connected this AI client can choose more devices for it.", "/clients", "Go to the AI clients"}},
-	// Without the advice to ask for less, it was a review from a page of Besfort.
-	{regexp.MustCompile(`^the call took longer than \d+ seconds and was stopped: try again$`), Next{"Took too long", "Start the review again. If it takes too long again, the device or the connection may be slow.", "/devices", "See the devices"}},
-	{regexp.MustCompile(`^the answer is larger than \d+ KB$`), Next{"Too large", "On the relay's computer, \"besfort review --device NAME\" shows all of it. NAME is the name of the device.", "", ""}},
+	// Without the advice to ask for less, it was a button on a page of Besfort.
+	{regexp.MustCompile(`^the call took longer than \d+ seconds and was stopped: try again$`), Next{"Took too long", "Try again. If it takes too long again, the device or the connection may be slow.", "/devices", "See the devices"}},
+	{regexp.MustCompile(`^the answer is larger than \d+ KB$`), Next{"Too large", "For a review: on the relay's computer, \"besfort review --device NAME\" shows all of it. NAME is the name of the device. For a question about a rule, look at the rules on the device itself.", "", ""}},
 	{regexp.MustCompile(`^the call took longer than`), Next{"Took too long", "Ask for less at once, such as one device or one part of the rules. If short questions take this long too, look at the device.", "/devices", "See the devices"}},
 	{regexp.MustCompile(`^the answer is larger than`), Next{"Too large", "Ask for less at once, such as one device or one part of the rules.", "", ""}},
 	{regexp.MustCompile(`^the relay answered with an error`), Next{"Error from the relay", "Whoever asked has the reason in the answer. Often the device was away, or the key that the relay uses for the device has no right to read this. Or the question named no device, or doesn't fit this kind of device. The relay also refuses calls when too many come at once.", "/devices", "See the devices"}},
@@ -50,9 +50,9 @@ var nexts = []struct {
 	{regexp.MustCompile(`^not a valid message`), Next{"Not understood", "The AI client sent something that is no question to a tool. Ask again in other words. If it happens again, update the AI client.", "", ""}},
 	{regexp.MustCompile(`^the access of this AI client has ended`), Next{"Access ended", "The person can connect the AI client again.", "/clients", "Go to the AI clients"}},
 	{regexp.MustCompile(`^this person was removed`), Next{"Person removed", "An admin did this on purpose, and an admin can let the person in again.", "", ""}},
-	{regexp.MustCompile(`^this person is no longer signed in`), Next{"Signed out", "The person signs in again and starts the review again.", "", ""}},
+	{regexp.MustCompile(`^this person is no longer signed in`), Next{"Signed out", "The person signs in and tries again.", "", ""}},
 	{regexp.MustCompile(`^the AI client stopped the call`), Next{"By the AI client", "Often nothing is wrong: the person or the AI client did not wait for the answer. If this happens again and again, the device or the connection may be slow.", "", ""}},
-	{regexp.MustCompile(`^the page was closed`), Next{"Page closed", "Often nothing is wrong: the person left the page before the review was done. If the review takes long each time, the device or the connection may be slow.", "", ""}},
+	{regexp.MustCompile(`^the page was closed`), Next{"Page closed", "Often nothing is wrong: the person left the page before the answer came. If it takes long each time, the device or the connection may be slow.", "", ""}},
 	{regexp.MustCompile(`^\d+ more refused calls? ha(s|ve) no record`), Next{"Many refused calls", "The records of this person from the minute before say why.", "", ""}},
 }
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"maps"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/besfort-ai/relay/pkg/link"
 
+	"github.com/besfort-ai/besfort/internal/store"
 	"github.com/besfort-ai/besfort/web/views"
 )
 
@@ -40,33 +42,19 @@ func (s *Server) reviewDevice(w http.ResponseWriter, r *http.Request) {
 		s.problemWay(w, r, http.StatusBadRequest, "Nothing was reviewed", "The form is too large or broke off. Start the review on the page \"Devices\".", views.Way{URL: "/devices", Text: "See the devices"})
 		return
 	}
-	name, kind := r.PostFormValue("device"), r.PostFormValue("type")
+	name, kind, tool := s.toolFor(u.TenantID, r.PostForm, reviewTool)
 	from, _ := strconv.Atoi(r.PostFormValue("from"))
 	from = min(max(from, 0), 1_000_000)
-	list, _, connected := s.relays.Devices(u.TenantID)
-	i := slices.IndexFunc(list, func(d link.Device) bool { return d.Name == name })
-	if connected { // without a relay only the page knows, and the kind only chooses one of these tools
-		kind = ""
-		if i >= 0 {
-			kind = list[i].Type
-		}
-	}
-	tool := reviewTool[kind]
-	if tool == "" || name == "" {
+	if tool == "" {
 		s.problemWay(w, r, http.StatusNotFound, "Nothing to review", "The relay does not know this device, or cannot review it. Look at the page \"Devices\" again.", views.Way{URL: "/devices", Text: "See the devices"})
 		return
 	}
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(reviewTime)) // longer than for a page
 	args, err := json.Marshal(map[string]any{"device": name, "offset": from, "limit": views.FindingsOnPage})
 	if err != nil {
 		s.problemWay(w, r, http.StatusBadRequest, "Nothing to review", "This is not the name of a device.", views.Way{URL: "/devices", Text: "See the devices"})
 		return
 	}
-	res := s.ai.FromPage(r.Context(), *u, func(ctx context.Context) (bool, error) {
-		now, err := s.currentUser(r.WithContext(ctx))
-		return now != nil, err
-	}, tool, args, s.findings != nil)
-	v := readReview(res)
+	v := readReview(s.askRelay(w, r, *u, tool, args, s.findings != nil))
 	v.Device, v.Type, v.At = name, kind, time.Now().UTC()
 	v.Seen, v.TooLong = seen(v)
 	compare(&v, r.PostFormValue("seen"))
@@ -78,6 +66,31 @@ func (s *Server) reviewDevice(w http.ResponseWriter, r *http.Request) {
 	if p, ok := s.userPage(w, r, u, "Review of "+name, "devices"); ok {
 		s.render(w, r, http.StatusOK, views.ReviewPage(p, viewUser(*u), v))
 	}
+}
+
+// toolFor returns the device that a form names, its kind, and the tool of tools for it. Without a tool there is nothing to ask.
+func (s *Server) toolFor(tenantID string, form url.Values, tools map[string]string) (name, kind, tool string) {
+	name, kind = form.Get("device"), form.Get("type")
+	list, _, connected := s.relays.Devices(tenantID)
+	if connected { // without a relay only the page knows, and the kind only chooses one of these tools
+		kind = ""
+		if i := slices.IndexFunc(list, func(d link.Device) bool { return d.Name == name }); i >= 0 {
+			kind = list[i].Type
+		}
+	}
+	if name == "" {
+		return name, kind, ""
+	}
+	return name, kind, tools[kind]
+}
+
+// askRelay runs a tool for the person who pressed a button. The answer can take longer than a page.
+func (s *Server) askRelay(w http.ResponseWriter, r *http.Request, u store.User, tool string, args json.RawMessage, objects bool) link.Result {
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(reviewTime))
+	return s.ai.FromPage(r.Context(), u, func(ctx context.Context) (bool, error) {
+		now, err := s.currentUser(r.WithContext(ctx))
+		return now != nil, err
+	}, tool, args, objects)
 }
 
 // pageFindings are the findings that one page shows. A relay sends no more, because the page asks for so many.
@@ -125,9 +138,7 @@ func readReview(res link.Result) views.Review {
 		return views.Review{Problem: unreadable}
 	}
 	if res.Failed {
-		text := []rune(res.Texts[0] + " ")
-		text[0] = unicode.ToUpper(text[0])
-		return views.Review{Problem: string(text[:min(len(text), 500)])}
+		return views.Review{Problem: failure(res.Texts[0])}
 	}
 	var a struct {
 		Truncated bool `json:"truncated"`
@@ -181,14 +192,27 @@ func readReview(res link.Result) views.Review {
 	slices.SortStableFunc(findings, func(x, y views.Finding) int { return cmp.Compare(x.Rank(), y.Rank()) })
 	v := views.Review{Hostname: cmp.Or(a.Hostname, a.Domain), Firmware: cmp.Or(a.Firmware, a.Release), Parts: parts, Counts: a.Counts, Findings: findings,
 		Notes: a.Notes, NotChecked: a.NotChecked, Total: *a.Total, From: a.Offset}
-	for _, text := range res.Texts[1:] { // the relay can say more than one thing beside an answer
+	v.Removed = removed(res.Texts[1:])
+	return v
+}
+
+// failure is the reason why there is no answer, as a page shows it.
+func failure(reason string) string {
+	text := []rune(reason + " ")
+	text[0] = unicode.ToUpper(text[0])
+	return string(text[:min(len(text), 500)])
+}
+
+// removed is how many texts the relay took out. It can say more than one thing beside an answer.
+func removed(beside []string) (most int) {
+	for _, text := range beside {
 		var n struct {
 			Removed int `json:"removed_total"`
 		}
 		_ = json.Unmarshal([]byte(text), &n)
-		v.Removed = max(v.Removed, n.Removed)
+		most = max(most, n.Removed)
 	}
-	return v
+	return most
 }
 
 // partName is what a review counts, such as "policies", "access_points" or "ipv6_rules".
