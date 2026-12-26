@@ -223,6 +223,25 @@ func TestSetupAsksWhoCanReachTheServer(t *testing.T) {
 	}
 }
 
+// Somebody moves Besfort to another server and forgets the folder with the certificate. Then no computer trusts the new one.
+func TestANewServerWithoutTheCertificateOfTheOldOne(t *testing.T) {
+	t.Parallel()
+	const moved = "Did Besfort move here from another server, and nobody stole the old certificate?"
+	old := insideServer(t)
+	if ok, out := old.setup(t, inside(insideName)); !ok || strings.Contains(out, moved) {
+		t.Fatal(out)
+	}
+	s := insideServer(t)
+	s.write(t, ".env", old.env(t))
+	if ok, out := s.setup(t, ""); !ok || !strings.Contains(out, "Made a certificate") || !strings.Contains(out, moved) {
+		t.Errorf("it does not say that something is missing: %s", out)
+	}
+	s.run(t, "rm -r certificate; cp -r "+old.dir+"/certificate .")
+	if ok, out := s.setup(t, ""); !ok || strings.Contains(out, "Made") || s.env(t) != old.env(t) {
+		t.Errorf("with the old folder it is not as before: %s", out)
+	}
+}
+
 // With both files, the web server would not open port 443 and Besfort would not work.
 func TestInsideOrBehind(t *testing.T) {
 	t.Parallel()

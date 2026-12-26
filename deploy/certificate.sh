@@ -109,6 +109,9 @@ if [ ! -d certificate ] || [ -z "$(ls -A certificate)" ]; then
   echo "Made a certificate for $address, in $PWD/certificate."
   echo "Every computer that uses Besfort has to trust the file authority.pem there. The guide says how: ../docs/own-network.md"
   echo "Its fingerprint (SHA-256): $(openssl x509 -in certificate/authority.pem -noout -fingerprint -sha256 | cut -d= -f2)"
+  if grep -qs '^BESFORT_CERTIFICATE=' .env; then
+    echo "With this .env there was another certificate before. Did Besfort move here from another server, and nobody stole the old certificate? Then no computer and no relay trusts this new one: delete the folder $PWD/certificate, copy the one of the old server to this place, and $again."
+  fi
 fi
 
 for file in server.pem server.key; do

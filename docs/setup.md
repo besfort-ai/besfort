@@ -520,21 +520,57 @@ that are there stay.
 
 **On a new server:**
 
-1. If the old server still runs, run `docker compose stop web app` there, in the folder `besfort/deploy`. Nobody can
+1. **Is the old server gone?** Then take your own copies: the newest backup with its checksum, `.env`, and for a server
+   in your own network the folder `certificate`. Go on with step 2.
+
+   If it still runs, run `docker compose stop web app` there, in the folder `besfort/deploy`. Nobody can
    use Besfort from now on, so the backup holds everything, also the newest sign-ins of the AI clients. Then
-   [make a new backup](#back-up) and fetch it. While the app is stopped, this counts the records:
+   [make a new backup](#back-up). While the app is stopped, this counts the records:
    `docker compose run --rm --no-deps app audit verify`. At the end run `docker compose down`. That keeps the data there.
-2. Point the DNS record to the new server.
-3. On the new server, get everything from "What you need" and clone Besfort as in step 2. Put your copy of `.env`,
-   the backup and its checksum into the folder `besfort/deploy`, for a server in your own network also the folder
-   `certificate`, and run `./setup.sh`. It keeps the settings in `.env`,
+   Fetch the backup and the settings. On your computer, in a folder that only you can read, and with the name of your
+   backup:
+
+   ```sh
+   scp "<old server>:besfort/deploy/besfort-2027-01-15-1830.dump*" "<old server>:besfort/deploy/.env" .
+   ```
+
+   **For a server in your own network** fetch the folder `certificate` too, or no computer and no relay trusts the new
+   server: `scp -r "<old server>:besfort/deploy/certificate" .`. Does the line `COMPOSE_FILE` in `.env` name a Compose
+   file of your own, or is there a `compose.override.yaml`? Then fetch that as well, with the
+   files that it names, such as the certificate of a database.
+2. Point the DNS record to the new server. Is the address of Besfort an IP address? Then turn the old server off, and give
+   the new one this address.
+3. On the new server, get everything from "What you need" and clone Besfort as in step 2, but don't run `./setup.sh` yet.
+   Did the old one have [a proxy](setup-other.md#out-only-through-a-proxy) or
+   [your own web server in front](setup-other.md#behind-your-own-web-server)? Set that up first. On your computer, bring
+   the files there, with `certificate` and the others in the same line if you have them. With the name or IP address of
+   the old server, `ssh` and `scp` refuse the new one at first, because its key is another one: `ssh-keygen -R <server>`
+   forgets the old key.
+
+   ```sh
+   scp -r besfort-2027-01-15-1830.dump* .env "<new server>:besfort/deploy/"
+   ```
+
+   Did the old server run [the ready-made image](setup-other.md#load-besfort-instead-of-building-it)? Then first delete
+   `:compose.image.yaml` in the line `COMPOSE_FILE` of this `.env`. The backup can be from a newer version than the image,
+   and then Besfort would not start.
+
+   Then run `./setup.sh` on the new server, in the folder `besfort/deploy`. It keeps the settings in `.env`,
    and may ask you once more to compare the address. This server gets the newest commit of Besfort, which can be a little
    newer than the newest release. The next release brings it back on the line.
 4. **Don't start Besfort yet**, although `setup.sh` says so: the block below starts it. Until then the database is
    empty. The relay would give up there and can stay off, and the first person who signs in would become Admin.
 
 With the same address, you change nothing in Microsoft Entra, and the relay connects again by itself. If it does not,
-start its service again.
+start its service again. Does something on the old server run `./healthy.sh` or copy the backups away every day? Set that
+up on the new one too.
+
+**When all works,** delete the copies on your computer, and Besfort on the old server. **First make sure that you are on
+the old one,** for example with `hostname`: the name of Besfort leads to the new server now, and there the same commands
+delete everything. Did the old one have the same IP address? Then give it another one, or no network, before you turn it
+on again. Do only [this step of "Remove"](remove.md#3-the-server), and nothing else on that page, because the new server
+still needs the AI clients, the relay, the app in Microsoft Entra and the DNS record. Does it use the same PostgreSQL of
+your own? Then leave out what that step says about it.
 
 **On any server**, the block below **deletes** what Besfort has there now. Is there anything in it that you need? Then
 make a new backup first. Besfort is away until the block ends. In the folder `besfort/deploy`:
