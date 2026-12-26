@@ -460,7 +460,6 @@ itself
 job
 jobs
 joins
-journalctl
 json
 judged
 just
@@ -847,7 +846,6 @@ snapshot
 snmp
 so
 socket
-socketuser
 some
 somebody
 something
@@ -894,7 +892,6 @@ switch
 switched
 switches
 system
-systemctl
 systemd
 systemd-creds
 systems

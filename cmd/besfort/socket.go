@@ -11,6 +11,7 @@ import (
 	"io"
 	"io/fs"
 	"net"
+	"runtime"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -33,16 +34,29 @@ func mcpArgs(args []string, stderr io.Writer) (socket string, err error) {
 	return socket, nil
 }
 
+// lookAt says where a person finds out why no answer comes: whether the relay is on, who may ask it, and why it stopped.
+type lookAt struct{ on, who, why string }
+
+func whereToLook(system string) lookAt {
+	if system == "darwin" {
+		return lookAt{"Is its socket on? sudo launchctl print system/ai.besfort.mcp", "SockPathOwner in /Library/LaunchDaemons/ai.besfort.mcp.plist says who may",
+			"Why: sudo tail -n 5 /Library/Besfort/record/relay.log"}
+	}
+	return lookAt{"Is its socket on? systemctl status besfort-mcp.socket", "SocketUser= in the settings of besfort-mcp.socket says who may",
+		"Why: sudo journalctl -u 'besfort-mcp@*' -n 20"}
+}
+
 // cmdSocket stands between an AI client and a relay that runs under another user. It only hands the
 // messages on. It reads no config and no key, because whoever starts it could read them too.
 func cmdSocket(ctx context.Context, path string, stdin io.Reader, stdout io.Writer) error {
+	look := whereToLook(runtime.GOOS)
 	c, err := (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, "unix", path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ECONNREFUSED), errors.Is(err, wsaRefused),
 		errors.Is(err, syscall.ENOTSOCK): // macOS says the last one for a file that is no socket
-		return fmt.Errorf("no relay listens at %s. Is its socket on? systemctl status besfort-mcp.socket", path)
+		return fmt.Errorf("no relay listens at %s. %s", path, look.on)
 	case errors.Is(err, fs.ErrPermission):
-		return fmt.Errorf("this user may not ask the relay at %s. SocketUser= in the settings of besfort-mcp.socket says who may", path)
+		return fmt.Errorf("this user may not ask the relay at %s. %s", path, look.who)
 	case err != nil:
 		return err
 	}
@@ -62,9 +76,9 @@ func cmdSocket(ctx context.Context, path string, stdin io.Reader, stdout io.Writ
 	case ctx.Err() != nil, left.Load():
 		return nil
 	case n == 0:
-		return errors.New("the relay stopped before it said anything. Why: sudo journalctl -u 'besfort-mcp@*' -n 20")
+		return errors.New("the relay stopped before it said anything. " + look.why)
 	case err != nil:
 		return fmt.Errorf("the connection to the relay broke: %w", err)
 	}
-	return errors.New("the relay stopped. Why: sudo journalctl -u 'besfort-mcp@*' -n 20")
+	return errors.New("the relay stopped. " + look.why)
 }

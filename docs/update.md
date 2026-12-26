@@ -111,6 +111,9 @@ Your AI client starts the relay itself. So close the client, copy the new progra
 | Linux and macOS | `sudo cp -p /usr/local/bin/besfort /usr/local/bin/besfort-old` |
 | Windows, as Administrator | `Copy-Item "C:\Program Files\Besfort\besfort.exe" "C:\Program Files\Besfort\besfort-old.exe"` |
 
+**On a Mac, with the relay under [a user of its own](mac-ai-client.md#update)?** Then the program is in `/Library/Besfort`, and that page
+has the update and the way back. The commands here would change another program.
+
 A relay on macOS that is connected to a server works the same way: end `besfort run`, swap, and start it again.
 
 The [extension for Claude Desktop](claude-desktop-extension.md) is one file. Install the new one over it.

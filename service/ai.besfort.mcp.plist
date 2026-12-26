@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- One relay for each AI client that connects to the socket, on macOS. See docs/mac-ai-client.md. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>ai.besfort.mcp</string>
+	<!-- Not the user of the AI client: nobody else can read the keys. -->
+	<key>UserName</key>
+	<string>_besfort</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Library/Besfort/besfort</string>
+		<string>--config</string>
+		<string>/Library/Besfort/private/config.json</string>
+		<string>mcp</string>
+	</array>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>BESFORT_SECRETS</key>
+		<string>/Library/Besfort/private/keys</string>
+	</dict>
+	<key>Sockets</key>
+	<dict>
+		<key>Listeners</key>
+		<dict>
+			<key>SockPathName</key>
+			<string>/var/run/besfort-mcp.sock</string>
+			<!-- Who may ask. 0 is root, until the guide puts in the number of your user. -->
+			<key>SockPathOwner</key>
+			<integer>0</integer>
+			<!-- 384 is 0600: nobody but the owner. -->
+			<key>SockPathMode</key>
+			<integer>384</integer>
+		</dict>
+	</dict>
+	<!-- macOS starts a relay of its own for each connection. -->
+	<key>inetdCompatibility</key>
+	<dict>
+		<key>Wait</key>
+		<false/>
+	</dict>
+	<!-- Without this line, the messages of the relay would stand between its answers. -->
+	<key>StandardErrorPath</key>
+	<string>/Library/Besfort/record/relay.log</string>
+	<!-- 63 is 077: what the relay writes is only for itself. -->
+	<key>Umask</key>
+	<integer>63</integer>
+	<!-- When the client is gone, calls that still run get a moment, so that the record is complete. -->
+	<key>ExitTimeOut</key>
+	<integer>20</integer>
+</dict>
+</plist>

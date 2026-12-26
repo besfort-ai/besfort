@@ -5,7 +5,7 @@ here the relay runs as somebody else: systemd starts it under the user `besfort`
 reaches it through a socket and can only ask questions.
 
 You need systemd 251 or newer, `sudo`, and a key from [step 3 of the start page](start.md#3-create-a-key-on-the-fortigate).
-For macOS and Windows there is no such setup yet. [What is true there](start.md#7-ask-your-assistant)
+There is a page [for the Mac](mac-ai-client.md) too, but nothing like it for Windows. [What is true there](start.md#7-ask-your-assistant)
 
 This page shows a FortiGate with the key `fortigate-fw1`.
 

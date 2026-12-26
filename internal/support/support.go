@@ -42,7 +42,7 @@ connectex connection context cryptobyte current deadline denied dial directory d
 exceeded exist existing expired failed failure file find first forcibly handshake header headers host
 i/o internal invalid is issuer legacy looks lookup machine made malformed message misbehaving missing name network no
 not operation party peer period permission permitted pipe process properly protocol read record refused relies remote
-reset respond response route server signed socket space specified system target tcp temporary time timeout tls unable
+reset respond response route server signed journalctl socketuser sockpathowner systemctl launchctl socket space specified system target tcp temporary time timeout tls unable
 pin_sha256 stat mkdir unexpected unknown unreachable unrecognized unsupported value verify version wsarecv wsasend x509
 yet
 `

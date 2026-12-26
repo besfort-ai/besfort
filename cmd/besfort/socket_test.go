@@ -203,3 +203,71 @@ func TestServicesAreEquallyClosed(t *testing.T) {
 		t.Errorf("who may ask is open from the start:\n%s", socket)
 	}
 }
+
+// On a Mac too, only root and the relay's own user get to the key, and nobody may ask before the guide says who.
+// TestMacGuide runs all of it, but only on a Mac of GitHub.
+func TestMacServiceIsClosed(t *testing.T) {
+	read := func(name string) string {
+		b, err := os.ReadFile(filepath.Join("..", "..", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.ReplaceAll(string(b), "\r\n", "\n")
+	}
+	plist := strings.Join(strings.Fields(read("service/ai.besfort.mcp.plist")), "")
+	for _, want := range []string{"<key>UserName</key><string>_besfort</string>", "<key>SockPathOwner</key><integer>0</integer>", "<key>SockPathMode</key><integer>384</integer>",
+		"<key>Umask</key><integer>63</integer>", "<array><string>/Library/Besfort/besfort</string><string>--config</string><string>/Library/Besfort/private/config.json</string><string>mcp</string></array>"} {
+		if strings.Count(plist, want) != 1 {
+			t.Errorf("the file for launchd without %s", want)
+		}
+	}
+	guide := read("docs/mac-ai-client.md")
+	for _, want := range []string{"sudo chown -R root:wheel /Library/Besfort", "sudo chmod 755 /Library/Besfort /Library/Besfort/private/keys", "sudo chmod 700 /Library/Besfort/private /Library/Besfort/record",
+		"sudo dscl . -delete /Users/_besfort AuthenticationAuthority", `sudo dscl . -create /Users/_besfort Password "*"`,
+		`sudo chmod +a "_besfort allow search" /Library/Besfort/private`, "sudo chown _besfort /Library/Besfort/record",
+		"sudo install -m 755 -o root -g wheel /Library/Besfort/new/besfort /Library/Besfort/besfort"} {
+		if strings.Count(guide, "\n"+want+"\n") != 1 {
+			t.Errorf("the guide without the line %s", want)
+		}
+	}
+	for line := range strings.Lines(guide) {
+		if strings.HasPrefix(line, "sudo ") && strings.Contains(line, "/usr/local/") {
+			t.Errorf("root takes something from where a person can write: %s", line)
+		}
+	}
+	// Root never opens what a person can swap for a link to the key, and the folder is closed before the key is in it.
+	const download = "cat ~/Downloads/FILE | sudo tee /Library/Besfort/new.tar.gz > /dev/null"
+	if strings.Count(guide, "Downloads/") != 1 || !strings.Contains(guide, "\n"+download+"\n") {
+		t.Errorf("the guide touches the downloads in another way than %s", download)
+	}
+	closes, key := strings.Index(guide, "\nsudo chmod 700 /Library/Besfort/private"), strings.Index(guide, "keys/fortigate-fw1\n")
+	if closes < 0 || key < closes {
+		t.Errorf("the key comes at %d, before the folder is closed at %d", key, closes)
+	}
+	if n := strings.Count(guide, "sudo chmod "); n != 4 {
+		t.Errorf("%d lines change rights, want the three above and the one of the file for launchd", n)
+	}
+}
+
+// The messages name what is there on this system, with the names that its files and its guide have.
+func TestWhereToLook(t *testing.T) {
+	for system, files := range map[string][]string{"linux": {"../../docs/linux-ai-client.md"}, "darwin": {"../../docs/mac-ai-client.md", "../../service/ai.besfort.mcp.plist"}} {
+		var all string
+		for _, name := range files {
+			b, err := os.ReadFile(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			all += string(b)
+		}
+		look := whereToLook(system)
+		_, on, _ := strings.Cut(look.on, "? ")
+		_, why, _ := strings.Cut(look.why, "Why: ")
+		who, _, _ := strings.Cut(look.who, " ")
+		for _, part := range []string{on, why, strings.TrimSuffix(who, "=")} {
+			if part == "" || !strings.Contains(all, part) {
+				t.Errorf("%s: %q is not in its guide", system, part)
+			}
+		}
+	}
+}

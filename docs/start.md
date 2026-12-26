@@ -187,7 +187,8 @@ This runs on your computer, without any AI. With several devices in the config, 
 Claude Desktop, runs them as you. What you can read, they can read:
 
 - **macOS and Windows:** the store gives the key to every program that runs as you and asks for it. That is so since step 5,
-  whether or not you add the relay to the assistant.
+  whether or not you add the relay to the assistant. On a Mac, a relay with [a user of its own](mac-ai-client.md) and a new key
+  change that.
 - **Linux:** a relay with [a user of its own](linux-ai-client.md) keeps the key away from your programs. Without that, every
   program that you start from the terminal with the key has it, and while one of them runs, your other programs can read it
   too.
@@ -203,7 +204,7 @@ the terminal and everything you started from it on Linux. On macOS and Windows, 
 - **Linux:** follow [the page for Linux](linux-ai-client.md). It takes some minutes more, and then the assistant can ask, but
   not read the key.
 - **macOS and Windows,** for Claude Desktop: [these steps](claude-desktop.md#claude-desktop).
-- **macOS,** for Claude Code:
+- **macOS,** for Claude Code: [the page that keeps the key away from it](mac-ai-client.md). Or, when it may read the key:
 
   ```sh
   claude mcp add --scope user besfort -- /usr/local/bin/besfort mcp
