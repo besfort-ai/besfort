@@ -101,9 +101,9 @@ esac`)
 			out, err := cmd.CombinedOutput()
 			fine := strings.HasPrefix(c.want, "git push")
 			if fine {
-				c.want += named + ":refs/tags/v0.2.0"
+				c.want += named + ":refs/tags/v0.2.0\n    gh release create v0.2.0 -R besfort-ai/besfort --verify-tag --title \"Besfort server v0.2.0\" --notes-file text.md\n"
 			}
-			if (err == nil) != fine || !strings.Contains(string(out), c.want) || !fine && strings.Contains(string(out), "git push") {
+			if (err == nil) != fine || !strings.Contains(string(out), c.want) || !fine && (strings.Contains(string(out), "git push") || strings.Contains(string(out), "gh release")) {
 				t.Errorf("%v %s", err, out)
 			}
 		})

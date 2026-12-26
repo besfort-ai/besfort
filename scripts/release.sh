@@ -40,4 +40,5 @@ for kind in amd64 arm64; do
 done
 echo "This commit can become $1, with the image of ${from:0:12}. The day in it is ${line#* }. After the last yes:"
 echo "    git push origin $commit:refs/tags/$1"
+echo "    gh release create $1 -R besfort-ai/besfort --verify-tag --title \"Besfort server $1\" --notes-file text.md"
 echo "README.md names it only when it is out, so that no link leads nowhere: merge that change right after."
