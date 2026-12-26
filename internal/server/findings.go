@@ -91,12 +91,29 @@ func (s *Server) markAccepted(ctx context.Context, u store.User, v *views.Review
 			f.Accepted, holds[a.ID] = acceptedView(*a, now), true
 		}
 	}
+	lost := map[string]bool{} // checks with something accepted that is not on this page as accepted
+	if slices.ContainsFunc(v.Findings, func(f views.Finding) bool { return !findings.CanAccept(f.ID, f.Severity, f.Objects) }) {
+		all, err := s.findings.List(ctx, u.TenantID, v.Device)
+		if err != nil {
+			s.cantReadAccepted(ctx, u, v, err)
+			return
+		}
+		for _, a := range all {
+			if !holds[a.ID] && !findings.Over(a.Until, now) {
+				lost[a.Check] = true
+			}
+		}
+	}
 	for i := range v.Findings {
 		if ctx.Err() != nil {
 			return // nobody waits for the page any more
 		}
 		f := &v.Findings[i]
-		if f.Accepted != nil || !findings.CanAccept(f.ID, f.Severity, f.Objects) {
+		if f.Accepted != nil {
+			continue
+		}
+		if !findings.CanAccept(f.ID, f.Severity, f.Objects) {
+			f.NoForm, f.Unclear = u.Role == store.Admin, lost[f.ID]
 			continue
 		}
 		if a := first(func(a *findings.Accepted) bool { return a.About(f.ID, f.Objects) && !holds[a.ID] }); a != nil {
@@ -127,7 +144,7 @@ func (s *Server) sayWhatIsMissing(ctx context.Context, u store.User, v *views.Re
 	if slices.ContainsFunc(list, func(a findings.Listed) bool {
 		return !findings.Over(a.Until, now) && slices.ContainsFunc(v.Findings, func(f views.Finding) bool { return f.ID == a.Check })
 	}) {
-		v.Notes = slices.Insert(v.Notes, 0, "The relay did not say what each finding is about, mostly because there are very many. So Besfort can't tell which ones were accepted. All are shown as open, and none can be accepted here.")
+		v.Notes = slices.Insert(v.Notes, 0, "The relay did not say what each finding is about, for example because there are very many. So Besfort can't tell which ones were accepted. All are shown as open, and none can be accepted here.")
 	}
 }
 

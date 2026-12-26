@@ -305,33 +305,60 @@ A rule with a new name counts as gone and new. After an update of the relay, fin
 
 ### Accept a finding
 
-A review shows what looks risky. Some of it is meant that way, like a rule for a guest network. On the page of the
-review, an admin clicks "Accept this finding", says why, and can give a last day. The next review shows it under
-"Accepted", with the reason and the name of the admin. Nothing on the device changes.
+A review shows what looks risky. Some of it is meant that way, like a rule for a guest network, or an account of a
+program whose password never expires. On the page of the review, an admin clicks "Accept this finding", says why, and can
+give a last day. The next review shows it under "Accepted", with the reason and the name of the admin. Nothing on the
+device changes.
 
 An accepted finding comes back when
 
 - the last day is over
-- one of its rules or settings changes in a point that the check looked at, or a new rule belongs to it. A new name for
-  a rule doesn't bring it back, and neither does a rule that goes away
+- something that the check looked at changes. The table below says what that is for each kind of device
+- something new belongs to it, such as one more rule, or one more member of Domain Admins. When one goes away, that
+  doesn't bring it back
 - it is more serious than it was
 - somebody takes it back, on the page "Accepted findings"
 - a new relay is set up, the relay is connected with a new code, or the device gets another name there. The same for a
   FortiGate when the relay's settings name a domain of it for the first time. Then all of them come back, because the
   relay no longer recognizes them.
 
+| Device | What brings a finding back | What doesn't |
+|---|---|---|
+| FortiGate | Another setting of the rule that the check looked at, also in an address or a service that the rule uses | A new name for the rule |
+| OPNsense | Another setting of the rule or the port forward, also in an alias it uses. Another network on its interface, or a new name for the interface. For a rule that is switched off, only another action | A new description, unless it is a rule in the old form. The counters. Another address from your provider |
+| Switch | The port has another name, such as `1/1/4` in place of `1/1/3`. More broken packets, once it is more serious or from 10 or 50 percent on | The counters, as long as that isn't so. **Another device or cable on the same port,** another description or another speed |
+| Domain | An account gets into an admin group or leaves one. Any change of a description that may hold a password. For a computer with an old Windows, another version, or the day on which its free updates end. Another minimum length for passwords. Another number of computers that everybody may add | A new name for the account. The age of its password or of its last sign-in. A computer that gets into an admin group |
+
+So who accepts a slow port because of an old printer has accepted it for whatever is plugged in there next. In a domain,
+the admin groups are the eleven that the relay knows, such as Domain Admins and Backup Operators. `DnsAdmins` and groups
+of your own are none of them.
+
 When the relay no longer has a device with that name, the page "Devices" lists the old name at the end. An admin accepts
 again under the new name what is still fine, and then takes back the old ones behind the link on that page, one by one or
 with "Take all back" in one step.
 
 Besfort stores the check and how serious it was, the reason, the last day and the admin's name. It also stores what the
-finding is about, such as "policy 7" or the name of an interface. It does not store the finding or the rule. For each of
-these names it stores a fingerprint that the relay makes, and only this relay can make it. Besfort recognizes the finding
-by its fingerprints, not by the names. The names stay until somebody takes it back, also after the last day.
+finding is about, such as "policy 7", the name of an interface, or in a domain the names of accounts. That can be many:
+for "Domain Admins has more than five members" it is each of the members. It does not store the finding or the rule. For
+each of these names it stores a fingerprint that the relay makes, and only this relay can make it. Besfort recognizes the
+finding by its fingerprints, not by the names. The names stay until somebody takes it back, also after the last day, and
+also when the account is gone. The audit trail names what was accepted too, for 7 days, and so does every backup from that
+time.
 
-This works for the review of a FortiGate, with a relay from v0.2.0 on. Otherwise the page has no "Accept this
-finding". It has none either when an answer would get too large with it, because a device has very many findings about
-very many rules. The page says so when some of them were accepted.
+For a FortiGate, this works with a relay from v0.2.0 on. For an OPNsense, a switch and a domain, it needs a relay that is
+newer than v0.3.1. With an older one, the page has no "Accept this finding".
+
+With a relay that can do it, a finding still has no button when the relay can't say what it is about. The page says so
+when another finding on it has a button. The reasons are:
+
+- A change could stay unseen. Examples are a rule with a schedule on an OPNsense, a switch port without a name, and a
+  domain whose admin groups the relay can't see.
+- The name looks like a secret, such as the account `svc-password` or a rule called "RADIUS secret", so the relay removes
+  it. With another name, the button comes.
+- The name has more than 200 characters, or the finding is about more than 1,000 things.
+
+All buttons are missing when an answer would get too large, because a device has very many findings about very many
+rules. The page says so when some of them were accepted.
 
 There is room for 1,000 accepted findings of a device and 5,000 in your organization, and for fewer when they are about
 very many rules.
@@ -436,8 +463,8 @@ backup=besfort-$(date +%F-%H%M).dump
 You should get a file like `besfort-2027-01-15-1830.dump`, and next to it its checksum, which ends in `.sha256`. If it
 does not say that the backup is ready, don't use it. Look at the error and make a new one.
 
-The file holds the names and email addresses of your people, which AI clients they connected, and the
-records of AI calls, so store it like other personal data, and not only on this server. To fetch it, run
+The file holds the names and email addresses of your people, which AI clients they connected, the
+records of AI calls, and the findings that somebody accepted, with the names of accounts in them. So store it like other personal data, and not only on this server. To fetch it, run
 `scp "<server>:besfort/deploy/<file>*" .` on your computer. That brings the checksum too. Keep your copy of `.env`
 as safe as them, and note how many records the [check below](#restore) counts.
 
