@@ -261,6 +261,22 @@ signin() {
 }
 [ -z "$(setting BESFORT_ENTRA_CLIENT_ID)" ] || signin Microsoft https://login.microsoftonline.com/organizations/v2.0/.well-known/openid-configuration
 [ -z "$(setting BESFORT_GOOGLE_CLIENT_ID)" ] || signin Google https://accounts.google.com/.well-known/openid-configuration
+# Nobody can ask Microsoft for this day. It is what the person who made the secret wrote down.
+if [ -n "$(setting BESFORT_ENTRA_CLIENT_ID)" ] && [ -n "$(setting BESFORT_ENTRA_CLIENT_SECRET)" ]; then
+  last=$(setting BESFORT_ENTRA_SECRET_ENDS | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
+  today=$(date +%F)
+  if [ -z "$last" ]; then
+    good "The client secret for Microsoft ends one day. With its last day behind BESFORT_ENTRA_SECRET_ENDS in .env, you are warned 30 days before."
+  elif ! [[ $last =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || ! day=$(date -u -d "$last" +%s 2>/dev/null); then # with -u, because in some time zones a day in spring has no midnight
+    wrong "BESFORT_ENTRA_SECRET_ENDS in .env is no day like 2028-12-24."
+  elif [[ $last < $today ]]; then
+    wrong "The client secret for Microsoft ended on $last, as .env says. Without a new one, nobody can sign in with Microsoft. \"Renew the secret\" in the guide says how. Is there a new one already? Then write its last day into .env."
+  elif days=$(((day - $(date -u -d "$today" +%s)) / 86400)) && [ $days -le 30 ]; then
+    wrong "The client secret for Microsoft ends on $last. From then on, nobody can sign in with Microsoft. \"Renew the secret\" in the guide says how to get a new one."
+  else
+    good "The client secret for Microsoft is good for $days more days, as .env says."
+  fi
+fi
 [ $asked = yes ] || wrong "There is no client ID of Microsoft or Google in .env, so the sign-in was not checked. Run ./setup.sh."
 
 # The app deletes no old records while the clock is off by more than 10 minutes, and a sign-in can fail.

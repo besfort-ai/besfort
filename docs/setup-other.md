@@ -362,6 +362,7 @@ address of Docker. We have not tried it. Without IPv6 on your server it cannot h
 | `BESFORT_DB_CONNECTIONS` | How many connections to the database the app keeps open at most, from 2 to 100, default 5. More help when many people work at the same time. The database has to allow them. With the compose file, put it into `.env` |
 | `BESFORT_ENTRA_CLIENT_ID` | Application (client) id |
 | `BESFORT_ENTRA_CLIENT_SECRET` | The client secret |
+| `BESFORT_ENTRA_SECRET_ENDS` | The last day of the client secret, like `2028-12-24`. From 30 days before, admins read it on the page "Home". Empty by default |
 | `BESFORT_ALLOWED_TENANT_IDS` | Your directory (tenant) id. Several: separate with commas |
 | `BESFORT_GOOGLE_CLIENT_ID`, `BESFORT_GOOGLE_CLIENT_SECRET`, `BESFORT_GOOGLE_DOMAINS` | [Sign in with Google](google.md), off by default |
 | `BESFORT_ONLY_INSIDE` | `yes` when the internet can't reach the server. The page "AI clients" then says which clients can't either, and the page "Users" that your colleagues need your network |

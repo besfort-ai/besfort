@@ -74,8 +74,9 @@ one, or shall the server build nothing itself? Then look at [Other ways to set i
    The comma at the end belongs there, unless a `}` follows. Click "Save". Then open the page again and look whether
    `amr` and `acct` are there.
 5. **A client secret.** Certificates & secrets > New client secret. Copy its **Value**, not its ID, into your password
-   manager now. Microsoft shows it only once. It runs out after the time that you choose, two years at most. Put the day
-   into your calendar: from then on nobody can sign in, until you [renew it](#renew-the-secret).
+   manager now. Microsoft shows it only once. It runs out after the time that you choose, two years at most. Note its last
+   day, from the column "Expires": from then on nobody can sign in, until you [renew it](#renew-the-secret). Step 2 asks for
+   that day, and then Besfort warns you 30 days before.
 6. **Choose who may ask.** Without a choice, everybody in your directory can sign in, ask about your devices and see the
    review of your firewall. To let in only some, do [these steps](#who-may-sign-in) now.
 
@@ -96,7 +97,8 @@ cd besfort/deploy
 First it puts the folder on the newest release and says which one that is. Then it asks who can reach the server, for its
 name, and for the three things from step 1: the two IDs and the value of the secret. At last it asks whether it should
 make a backup every night. Say yes, unless you save this server in another way.
-[Every night](#every-night) says what you get. At the end it checks the server.
+[Every night](#every-night) says what you get. Then it asks for the last day of the secret, so that Besfort can warn
+you in time. At the end it checks the server.
 
 You should see `Everything is ready`. Otherwise it says what is wrong. Correct that and run it again. When all
 your answers fit, it keeps them in the file `.env`.
@@ -209,7 +211,8 @@ run it. What to do about a line, [When something does not work](problems.md) say
 On the first day it says "There is no backup yet", and that is normal. The first one of the night comes at most two hours
 after somebody signed in for the first time. Did you say no to backups every night? Then [make one by hand](#back-up).
 
-It looks for backups in this folder and in `backups`. Whether the client secret is still good, only a sign-in shows.
+It looks for backups in this folder and in `backups`. Whether the client secret is still good, only a sign-in shows. It
+warns you 30 days before the last day that stands in [`.env`](#renew-the-secret).
 For the clock it takes the time from the answer of Microsoft or Google. While the clock is off by more than 10 minutes,
 Besfort deletes no old records.
 
@@ -226,8 +229,8 @@ Nobody learns a version, a name or an address of yours there. Once a minute is o
 for a moment, so let the tool warn you after two or three misses. [The address does not
 open](problems.md#the-address-does-not-open) says what to do then.
 
-This address does not notice a relay that is away, an old backup or a client secret that ran out. For the relay and
-the backup, let `./healthy.sh` run once a day.
+This address does not notice a relay that is away, an old backup or a client secret that ran out. For them, let
+`./healthy.sh` run once a day.
 
 ## Who may sign in
 
@@ -588,11 +591,24 @@ token. Its old line stays on the page "AI clients" until you remove it, or for 3
 
 The client secret from step 1 runs out. Then nobody can sign in: the page says "Sign-in failed. Try
 again.", and `docker compose logs app` shows `invalid_client`. `/readyz` still says `ready`. Whoever is signed
-in stays so for the rest of their 8 hours. You can renew it before that day. Besfort is away for a few seconds:
+in stays so for the rest of their 8 hours. Relays go on, and an AI client does until its connection ends, 30 days at most. Then it needs a sign-in.
 
-1. In the app registration, Certificates & secrets: create a new secret and copy its **Value**.
-2. In the folder `besfort/deploy`, open `.env` in an editor and put the value between the quotes behind
-   `BESFORT_ENTRA_CLIENT_SECRET=`. Keep a new copy of the file.
+**To hear it in time,** `.env` needs the last day of the secret, in a line like this:
+
+```sh
+BESFORT_ENTRA_SECRET_ENDS='2028-12-24'
+```
+
+`./setup.sh` asks for it on a new server. On an older one, write the line yourself and run `docker compose up -d`. From 30
+days before that day on, each admin reads it on the page "Home", and `./healthy.sh` says it. Besfort can't ask Microsoft for
+the day, so it knows only what stands there.
+
+**To renew it,** also long before that day. The old secret stays good until its last day, or until you delete it. Besfort is away for a few seconds:
+
+1. In the app registration, Certificates & secrets: create a new secret and copy its **Value**. Leave the old one there.
+2. In the folder `besfort/deploy`, open `.env` in an editor. Put the value between the quotes behind
+   `BESFORT_ENTRA_CLIENT_SECRET=`, and the last day of the new secret behind `BESFORT_ENTRA_SECRET_ENDS=`. Keep a new copy of
+   the file.
 3. Check it and start the app with it:
 
    ```sh
@@ -600,7 +616,8 @@ in stays so for the rest of their 8 hours. You can renew it before that day. Bes
    docker compose up -d
    ```
 
-Sign in once yourself. Then delete the old secret in the app registration.
+4. Sign in once in a private window. Does it work? Then delete the old secret in the app registration. If not, put the
+   old value back and run the two lines again. The log has [the reason](problems.md#sign-in-with-microsoft).
 
 ## Remove
 

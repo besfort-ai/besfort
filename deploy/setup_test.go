@@ -593,7 +593,7 @@ func TestOnlyTheWebServerCanBeReached(t *testing.T) {
 		t.Skip("needs Docker Compose")
 	}
 	s := newServer(t)
-	s.setup(t, good)
+	s.setup(t, good+"no\n2098-12-24\n")
 	settings := s.env(t) + "BESFORT_STAGE='local'\nBESFORT_DEV_SIGNIN='1'\n" + // somebody tries to turn it on
 		"BESFORT_GOOGLE_CLIENT_ID='id'\nBESFORT_GOOGLE_CLIENT_SECRET='secret'\nBESFORT_GOOGLE_DOMAINS='example.com'\n"
 	env := filepath.Join(t.TempDir(), "env")
@@ -656,6 +656,9 @@ func TestOnlyTheWebServerCanBeReached(t *testing.T) {
 	// Compose prints a dollar sign twice, so that its output can be used as a file again.
 	if app.Environment["BESFORT_ENTRA_CLIENT_SECRET"] != strings.ReplaceAll(secret, "$", "$$") {
 		t.Error("the client secret does not reach the app as it was entered")
+	}
+	if app.Environment["BESFORT_ENTRA_SECRET_ENDS"] != "2098-12-24" {
+		t.Errorf("the app does not learn the last day of the secret: %q", app.Environment["BESFORT_ENTRA_SECRET_ENDS"])
 	}
 	owner := regexp.MustCompile(`(?m)^BESFORT_DB_PASSWORD='(.+)'$`).FindStringSubmatch(settings)[1]
 	admin := regexp.MustCompile(`(?m)^BESFORT_DB_ADMIN_PASSWORD='(.+)'$`).FindStringSubmatch(settings)[1]

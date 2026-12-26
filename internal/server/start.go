@@ -42,6 +42,9 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if u.Role == store.Admin {
+		if l := s.secretLook(time.Now()); l != nil {
+			v.Looks = slices.Insert(v.Looks, 0, *l)
+		}
 		if l := s.certificateLook(time.Now()); l != nil {
 			v.Looks = slices.Insert(v.Looks, 0, *l) // without it, nobody gets to this page any more
 		}

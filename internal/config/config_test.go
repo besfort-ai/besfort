@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 func env(m map[string]string) func(string) string {
@@ -163,6 +164,16 @@ func TestParse(t *testing.T) {
 		c, err := parse(env(m))
 		if got := fmt.Sprint(c.Proxies, err); got != "{[10.0.0.1/32 2001:db8::/32] [my_web]} <nil>" {
 			t.Fatal(got)
+		}
+	})
+
+	t.Run("the last day of the secret", func(t *testing.T) {
+		m := base()
+		for day, want := range map[string]string{"": "0001-01-01", " 2028-12-24 ": "2028-12-24", "2028-02-30": "", "24.12.2028": "", "2028-12-24T10:00": "", "soon": ""} {
+			m["BESFORT_ENTRA_SECRET_ENDS"] = day
+			if c, err := parse(env(m)); (err == nil) != (want != "") || err == nil && c.EntraSecretEnds.Format(time.DateOnly) != want {
+				t.Errorf("%q: %v %v", day, c.EntraSecretEnds, err)
+			}
 		}
 	})
 

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // healthy runs healthy.sh with stand-ins for everything it asks. more is what is different: the
@@ -47,6 +48,9 @@ func healthy(t *testing.T, more map[string]string, change func(s *server)) (ok b
 	cmd.Dir = t.TempDir()
 	list := filepath.Join(cmd.Dir, "asked")
 	cmd.Env = append(os.Environ(), "PATH="+filepath.Join(s.dir, "bin")+":"+os.Getenv("PATH"), "ASKED="+list)
+	if s.more != "" {
+		cmd.Env = append(cmd.Env, s.more)
+	}
 	s.write(t, "input", "a list that the monitoring still needs")
 	input, inErr := os.Open(filepath.Join(s.dir, "input"))
 	if inErr != nil {
@@ -66,6 +70,24 @@ func healthy(t *testing.T, more map[string]string, change func(s *server)) (ok b
 		onlyLooks(t, strings.TrimSpace(line))
 	}
 	return err == nil, string(b)
+}
+
+// secretEnds writes a last day of the client secret into .env, and lastDay the one in some days.
+func secretEnds(day string) func(*server) {
+	return func(s *server) {
+		f, err := os.OpenFile(filepath.Join(s.dir, ".env"), os.O_APPEND|os.O_WRONLY, 0)
+		if err == nil {
+			_, err = f.WriteString("BESFORT_ENTRA_SECRET_ENDS='" + day + "'\n")
+			_ = f.Close()
+		}
+		if err != nil {
+			panic(err)
+		}
+	}
+}
+
+func lastDay(in int) func(*server) {
+	return secretEnds(time.Now().AddDate(0, 0, in).Format(time.DateOnly))
 }
 
 // onlyLooks fails when a command could change something, or could wait forever.
@@ -158,18 +180,26 @@ func TestHealthySaysWhatIsWrong(t *testing.T) {
 		want   string
 		fine   bool // it says so, but nothing is wrong
 	}{
-		"a newer version":       {more: map[string]string{"git": tags("abc1234def567890 v0.9.0", "def5678 v0.10.0", "eee v0.11.0-rc1", "fff vnext")}, want: "Version v0.9.0 runs. There is a newer one, v0.10.0: ./update.sh shows", fine: true},
-		"older than a release":  {more: map[string]string{"git": tags("def5678 v0.1.0")}, want: "Version abc1234def56 runs. There is a newer one, v0.1.0: ./update.sh shows", fine: true},
-		"after a release":       {more: map[string]string{"git": tags("def5678 v0.1.0") + `[ "$1 $3 $4" != "merge-base def5678 abc1234def567890" ] || exit 0`}, want: "Version abc1234def56 runs. It is a little newer than the newest release, v0.1.0.", fine: true},
-		"a part of the history": {more: map[string]string{"git": `[ "$2" != --is-shallow-repository ] || { echo true; exit; }; ` + tags("def5678 v0.1.0")}, want: `nobody can say whether v0.1.0 is newer. "git fetch --unshallow" gets it.`, fine: true},
-		"no release":            {more: map[string]string{"git": tags()}, want: "There is no release yet where this folder comes from.", fine: true},
-		"no answer from GitHub": {more: map[string]string{"git": `[ "$1" != ls-remote ] || exit 128`}, want: "GitHub did not say"},
-		"the app is down":       {more: map[string]string{"docker": `case "$*" in *"ps -a"*" app") echo "exited "; exit;; esac`}, want: `"app" is exited. "docker compose logs --tail 50 app roles migrate"`},
-		"no database":           {more: map[string]string{"docker": `case "$*" in *"ps -a"*" db") exit;; *exec*) exit 1;; esac`}, want: `"db" is not there`},
-		"a sick database":       {more: map[string]string{"docker": `case "$*" in *"ps -a"*" db") echo "running unhealthy"; exit;; esac`}, want: `"db" is running unhealthy`},
+		"the secret has long":                          {change: lastDay(31), want: "The client secret for Microsoft is good for 31 more days", fine: true},
+		"the secret ends soon":                         {change: lastDay(30), want: "The client secret for Microsoft ends on 20"},
+		"the last day of it":                           {change: lastDay(0), want: "The client secret for Microsoft ends on 20"},
+		"the secret is over":                           {change: lastDay(-1), want: "The client secret for Microsoft ended on 20"},
+		"no midnight on that day":                      {change: func(s *server) { secretEnds("2098-03-30")(s); s.more = "TZ=Asia/Beirut" }, want: "The client secret for Microsoft is good for ", fine: true},
+		"nobody wrote the day":                         {want: "With its last day behind BESFORT_ENTRA_SECRET_ENDS in .env", fine: true},
+		"the day is no day":                            {change: secretEnds("24.12.2028"), want: "BESFORT_ENTRA_SECRET_ENDS in .env is no day"},
+		"a day that there is not":                      {change: secretEnds("2028-02-30"), want: "BESFORT_ENTRA_SECRET_ENDS in .env is no day"},
+		"a newer version":                              {more: map[string]string{"git": tags("abc1234def567890 v0.9.0", "def5678 v0.10.0", "eee v0.11.0-rc1", "fff vnext")}, want: "Version v0.9.0 runs. There is a newer one, v0.10.0: ./update.sh shows", fine: true},
+		"older than a release":                         {more: map[string]string{"git": tags("def5678 v0.1.0")}, want: "Version abc1234def56 runs. There is a newer one, v0.1.0: ./update.sh shows", fine: true},
+		"after a release":                              {more: map[string]string{"git": tags("def5678 v0.1.0") + `[ "$1 $3 $4" != "merge-base def5678 abc1234def567890" ] || exit 0`}, want: "Version abc1234def56 runs. It is a little newer than the newest release, v0.1.0.", fine: true},
+		"a part of the history":                        {more: map[string]string{"git": `[ "$2" != --is-shallow-repository ] || { echo true; exit; }; ` + tags("def5678 v0.1.0")}, want: `nobody can say whether v0.1.0 is newer. "git fetch --unshallow" gets it.`, fine: true},
+		"no release":                                   {more: map[string]string{"git": tags()}, want: "There is no release yet where this folder comes from.", fine: true},
+		"no answer from GitHub":                        {more: map[string]string{"git": `[ "$1" != ls-remote ] || exit 128`}, want: "GitHub did not say"},
+		"the app is down":                              {more: map[string]string{"docker": `case "$*" in *"ps -a"*" app") echo "exited "; exit;; esac`}, want: `"app" is exited. "docker compose logs --tail 50 app roles migrate"`},
+		"no database":                                  {more: map[string]string{"docker": `case "$*" in *"ps -a"*" db") exit;; *exec*) exit 1;; esac`}, want: `"db" is not there`},
+		"a sick database":                              {more: map[string]string{"docker": `case "$*" in *"ps -a"*" db") echo "running unhealthy"; exit;; esac`}, want: `"db" is running unhealthy`},
 		"a stopped database that Docker calls running": {more: map[string]string{"docker": `case "$*" in *"ps -a"*" db") echo "running "; exit;; esac`}, want: `Try "docker compose restart db"`},
-		"just started":         {more: map[string]string{"docker": `case "$*" in *"ps -a"*" db") echo "running starting"; exit;; esac`}, want: `"db" is still starting`},
-		"without the database": {more: map[string]string{"docker": `case "$*" in *exec*) exit 1;; esac`}, want: "nobody can say whether the newest backup"},
+		"just started":                                 {more: map[string]string{"docker": `case "$*" in *"ps -a"*" db") echo "running starting"; exit;; esac`}, want: `"db" is still starting`},
+		"without the database":                         {more: map[string]string{"docker": `case "$*" in *exec*) exit 1;; esac`}, want: "nobody can say whether the newest backup"},
 		"another backup": {change: func(s *server) {
 			_ = os.WriteFile(filepath.Join(s.dir, "besfort-2027-01-15-1830.dump"), []byte("b backup"), 0o600)
 		}, want: "is not what it was"},

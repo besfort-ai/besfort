@@ -205,6 +205,9 @@ check_settings() {
   fi
 }
 
+# With -u, because in some time zones a day in spring has no midnight, and date refuses it.
+is_day() { [[ $1 =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] && date -u -d "$1" >/dev/null 2>&1; }
+
 # Adds a line to the settings. A last line without an end would swallow it.
 add() {
   [ -z "$(tail -c 1 .env)" ] || echo >> .env
@@ -246,6 +249,12 @@ if [ -f .env ]; then
   client=$(setting BESFORT_ENTRA_CLIENT_ID)
   secret=$(setting BESFORT_ENTRA_CLIENT_SECRET)
   check_settings
+  ends=$(as_compose BESFORT_ENTRA_SECRET_ENDS | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
+  if [ -n "$ends" ] && ! is_day "$ends"; then
+    problem "BESFORT_ENTRA_SECRET_ENDS is no day: write the last day of the client secret like 2028-12-24, or delete the line." # without the value, which can be the secret in the wrong line
+  elif [ -n "$ends" ] && [[ $ends < $(date +%F) ]]; then
+    echo "BESFORT_ENTRA_SECRET_ENDS says that the client secret ended on $ends. Did you put in a new one? Then write its last day there. If not, nobody can sign in with Microsoft: see \"Renew the secret\" in the guide."
+  fi
   for name in BESFORT_DB_PASSWORD BESFORT_DB_ADMIN_PASSWORD; do
     [ -n "$(setting $name)" ] || problem "$name is missing. Put it back from your copy of .env. The database knows only the old one."
   done
@@ -278,6 +287,13 @@ else
   if [ "$nightly" = no ] && read -rp "Make a backup every night, here on this server? (yes/no) " answer; then
     case $answer in y | Y | yes | Yes | YES) nightly=yes ;; esac
   fi
+  ends=
+  while read -rp "Last day of the client secret, like 2028-12-24, to be warned in time (only Enter: no warning): " ends; do
+    if [ -z "$ends" ] || { is_day "$ends" && [[ $ends > $(date +%F) ]]; }; then break; fi
+    echo "Type a day that is still to come, with the year first, or only press Enter."
+    ends=
+  done
+  { is_day "$ends" && [[ $ends > $(date +%F) ]]; } || ends= # the answers ended in the middle
   check_settings
   stop_on_problems "Nothing was written. Run ./setup.sh again."
   umask 077
@@ -290,6 +306,7 @@ BESFORT_DB_PASSWORD='$(password)'
 BESFORT_DB_APP_PASSWORD='$(password)'
 BESFORT_DB_ADMIN_PASSWORD='$(password)'
 SETTINGS
+  [ -z "$ends" ] || echo "BESFORT_ENTRA_SECRET_ENDS='$ends'" >>.env.new
   mv .env.new .env
   new=yes
   echo "Wrote $PWD/.env. Only you can read it. Keep a copy in a safe place."
