@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/besfort-ai/relay/pkg/secret"
@@ -93,9 +94,38 @@ var secretForms = []*regexp.Regexp{
 	regexp.MustCompile(`(?s)()-----BEGIN [A-Z ]*PRIVATE KEY-----.*`),
 }
 
-// hideSecrets takes the secrets out of a text. After a name like "password" everything
-// goes, because nobody can tell where a secret ends.
+// hideSecrets takes the secrets out of a text. It also reads the text the way people see it, because a character that
+// nobody sees can stand in the middle of a name like "password". A text without a secret stays as it is.
 func hideSecrets(s string) string {
+	seen := visible(s)
+	hidden, asSeen := hideAsWritten(s), hideAsWritten(seen)
+	switch {
+	case asSeen == seen:
+		return hidden
+	case hidden != s && visible(hidden) != asSeen: // each way finds something else
+		return removed
+	}
+	return asSeen
+}
+
+// visible leaves out the characters that nobody sees, as the relay does before it looks for secrets. Every kind of
+// space becomes the usual one, line ends and tabs stay.
+func visible(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == '\n' || r == '\t':
+		case unicode.IsSpace(r) || r == '\u2800': // the last one is an empty Braille pattern
+			return ' '
+		case !unicode.IsGraphic(r) || unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector):
+			return -1
+		}
+		return r
+	}, strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(s))
+}
+
+// hideAsWritten takes the secrets out of a text. After a name like "password" everything
+// goes, because nobody can tell where a secret ends.
+func hideAsWritten(s string) string {
 	rest := ""
 	if end := secretName(s); end >= 0 && end < len(s) {
 		_, size := utf8.DecodeRuneInString(s[end:])
@@ -155,13 +185,15 @@ func hide(v any) any {
 		named := false
 		for _, child := range t {
 			s, _ := child.(string)
-			named = named || endsInSecretName(s)
+			named = named || endsInSecretName(s) || endsInSecretName(visible(s))
 		}
 		out := make(map[string]any, len(t))
 		for _, k := range slices.Sorted(maps.Keys(t)) {
 			child := t[k]
-			if isSecretKey(k) || secret.Field(k) || named && valueKey.MatchString(k) {
-				child = removed
+			for _, name := range []string{k, visible(k)} {
+				if isSecretKey(name) || secret.Field(name) || named && valueKey.MatchString(name) {
+					child = removed
+				}
 			}
 			k = hideSecrets(k)
 			for _, taken := out[k]; taken; _, taken = out[k] {
@@ -178,7 +210,7 @@ func hide(v any) any {
 			if next {
 				child = removed
 			}
-			next = endsInSecretName(s)
+			next = endsInSecretName(s) || endsInSecretName(visible(s))
 			t[i] = hide(child)
 		}
 	case string:
