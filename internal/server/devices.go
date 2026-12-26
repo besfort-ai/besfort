@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/besfort-ai/relay/pkg/link"
+	"github.com/besfort-ai/relay/pkg/secret"
 
 	"github.com/besfort-ai/besfort/internal/audit"
 	"github.com/besfort-ai/besfort/internal/store"
@@ -89,7 +90,7 @@ func (s *Server) devicePage(w http.ResponseWriter, r *http.Request) {
 	// Without the list of the relay, a call for this device or an AI client that may read it shows that there is one.
 	// A record has another text in place of a name that the relay didn't know or that looks like a key.
 	list, told, connected := s.relays.Devices(u.TenantID)
-	mentioned := len(calls) > 0 && name != audit.UnknownDevice && !strings.Contains(name, "[removed: secret]")
+	mentioned := len(calls) > 0 && name != audit.UnknownDevice && !strings.Contains(name, secret.RemovedByServer)
 	if i := slices.IndexFunc(list, func(d link.Device) bool { return d.Name == name }); i >= 0 {
 		v.Device, v.Known = s.viewDevice(u.TenantID, i, list[i]), true
 	} else if connected && !told.IsZero() {
