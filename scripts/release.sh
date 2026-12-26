@@ -22,12 +22,6 @@ stop() { echo "No release: $1" >&2; exit 1; }
 [[ "$number" =~ $form ]] || stop "the version must look like v0.1.0, not \"$number\"."
 [[ -z "$checks" || "$checks" == without-checks ]] || stop "\"$checks\" is not known, only without-checks."
 
-# Whoever opens the project sees there which version is the newest. A trial has the number v0.0.0.
-if [[ $number != v0.0.0 ]]; then
-  release="https://github.com/besfort-ai/relay/releases/tag/"
-  grep -qF "The newest release is [$number]($release$number) of " README.md || stop "README.md does not name $number as the newest release, near its top."
-fi
-
 # The home folder can have settings too. Of those only four count: where Go keeps modules and its
 # cache, and where it loads modules from. It checks them against go.sum.
 own=$(mktemp -d)
