@@ -150,4 +150,21 @@ What the assistant reads goes to the company that runs its AI model, unless the 
 - `HTTP 403` names the right that the key needs. If the group has that right, the relay may come from an address that
   **Source Networks** leaves out. Over a VPN it is often another one. OPNsense gives the same answer for both. `HTTP 401` means that the key, the secret or the user is wrong.
 
+## With many rules
+
+Tried with a simulated OPNsense that answers at once, on a desktop processor from 2017 (Intel i7-8700K). Memory is the most
+that the relay had in use:
+
+| | 500 rules, 100 aliases | 5,000 rules, 500 aliases | 9,900 rules, 3,000 aliases |
+|---|---|---|---|
+| list of rules, the rule that decides, or the uses of an alias | less than 0.1 seconds, 30 MB | 0.2 seconds, 60 MB | 0.5 seconds, 95 MB |
+| review | 0.1 seconds, 35 MB | 3 seconds, 75 MB | 16 seconds, 150 MB |
+
+- The time of a real OPNsense comes on top. The relay asks it one question after the other, up to seven of them for the rule
+  that decides. When each took 5 seconds, that answer took 35 seconds, and the review with 5,000 rules took 29.
+- For each question, the relay waits 20 seconds for OPNsense (`timeout_seconds` in the config changes that). A call from an AI
+  client may take two minutes in all, and then the relay stops it and says so. `besfort review` has no such limit.
+- OPNsense sends at most 9,999 entries of a list, and the rules that it makes itself count too. With more rules than that,
+  there is no list of rules, no review, no rule that decides and no uses of an alias, but an error.
+
 OPNsense is a trademark of Deciso B.V. This project is not affiliated with or endorsed by Deciso.
