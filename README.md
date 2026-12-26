@@ -9,7 +9,7 @@ to the assistant and keeps the credentials to itself. There is no tool in it tha
 - "Can somebody reach our admin pages from the internet?"
 - "What should we fix first?"
 
-The newest release is [v0.3.1](https://github.com/besfort-ai/relay/releases/tag/v0.3.1) of 26 December 2026. `besfort --version` shows yours.
+The newest release is [v0.4.0](https://github.com/besfort-ai/relay/releases/tag/v0.4.0) of 26 December 2026. `besfort --version` shows yours.
 
 This is an early version. [Which devices it reads today](#what-works-today)
 
@@ -112,8 +112,8 @@ Should your colleagues ask too, but without a key to your devices on every compu
 | Network switch of any brand, over SNMP | ports, VLANs, neighbors, hardware addresses, power over Ethernet, and the review | [a virtual MikroTik, all else simulated](docs/switch-setup.md) |
 | Active Directory | accounts, groups, admins and computers, and the review | [one domain on Windows Server 2025](docs/active-directory-setup.md) |
 | OPNsense firewall, from version 26.7 on | rules, port forwards (from 26.7.4 on), aliases, interfaces, gateways and VPNs, and the review | [26.7.11 in a virtual machine](docs/opnsense-setup.md) |
-| UniFi console in your own network, from Network 10.1 on | access points, switches and gateways, connected clients, networks and WiFi networks | [with a simulated console only](docs/unifi-setup.md), not in v0.3.1 |
-| Veeam Backup & Replication 13.2 | jobs, their runs in the last days, the newest copy of each machine, how full the storage is, which of your computers have no backup there, and whether the backup server answers | [with a simulated server only](docs/veeam-setup.md), not in v0.3.1 |
+| UniFi console in your own network, from Network 10.1 on | access points, switches and gateways, connected clients, networks and WiFi networks | [with a simulated console only](docs/unifi-setup.md) |
+| Veeam Backup & Replication 13.2 | jobs, their runs in the last days, the newest copy of each machine, how full the storage is, which of your computers have no backup there, and whether the backup server answers | [with a simulated server only](docs/veeam-setup.md) |
 
 Yours is another device? [Tell us which one](https://github.com/besfort-ai/relay/issues), or
 [add it yourself](docs/add-a-device.md).
