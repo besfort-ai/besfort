@@ -256,6 +256,22 @@ Go on with `./setup.sh` as in the [guide](setup.md#update).
 
 ## Nothing of this fits
 
-[Open an issue](https://github.com/besfort-ai/besfort/issues) with what you did, what you saw and the version from
-`git log -1 --format=%h`. Look through log lines before you post them: they hold internet addresses of visitors.
+1. Make a file about this server, in the folder `besfort/deploy` (not in v0.1.0):
+
+   ```sh
+   ./support.sh
+   ```
+
+   It takes up to some minutes, says where the file lies, and sends it to nobody. It also works when the database, the app
+   or Docker is down, or when `.env` is missing: the file then says what could not be read, and why.
+2. **Read the file.** In it are the versions, how Besfort is set up, the state of its parts, what `./healthy.sh` says, the
+   last backup, some numbers such as how many people there are, and warnings and errors from the logs. Of the settings it
+   shows the names and whether they are set, and the value only of a few harmless ones. Secrets, names, mail and IP
+   addresses, the address of your server and the audit trail are not in it. `[...]` stands for something left out.
+3. [Open an issue](https://github.com/besfort-ai/besfort/issues), say what you did and what you saw, and attach the file.
+   Everybody can read an issue.
+
+With v0.1.0, write the version from `git log -1 --format=%h` instead. Look through log lines before you post them: they
+hold internet addresses of visitors.
+
 A security problem does not belong there. [SECURITY.md](../SECURITY.md) says where to report it.

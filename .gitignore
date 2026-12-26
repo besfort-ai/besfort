@@ -8,6 +8,8 @@
 # Backups hold personal data.
 *.dump
 *.dump.sha256
+# What support.sh writes about a server.
+/deploy/besfort-help-*.txt
 # The certificate of a server that only an own network can reach, with its key.
 /deploy/certificate/
 /deploy/certificate.new/
