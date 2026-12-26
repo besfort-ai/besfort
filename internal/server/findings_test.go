@@ -192,6 +192,10 @@ func TestAcceptAFinding(t *testing.T) {
 	if done != "" || !strings.Contains(open, "Accepted before:") || !strings.Contains(open, "something has changed since") || strings.Count(open, "Accept this finding") != 2 {
 		t.Errorf("after a change: %s %s", open, done)
 	}
+	// Then another one of this check without what it is about can still be the accepted one.
+	if open, _ = review(p.alice, mild("z"), rule(2, "y"), bare); strings.Count(open, "tell whether this is one of them") != 1 {
+		t.Errorf("after a change, with one that nobody can recognize: %s", open)
+	}
 	// So it is when it is more serious than it was.
 	if open, done = review(p.alice, rule(1, "x"), rule(2, "y"), old); done != "" || !strings.Contains(open, "it is more serious now") {
 		t.Errorf("more serious: %s %s", open, done)

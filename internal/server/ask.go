@@ -31,7 +31,7 @@ type kind struct {
 var kinds = []kind{
 	{device: "FortiGate", some: "my FortiGate", questions: []question{
 		{"Review {}. What should I look at first, and why?", []string{"review_firewall"}},
-		{"Which rule on {} decides when 10.0.0.25 wants to reach 192.0.2.10 on port 443?", []string{"find_deciding_rule"}},
+		{"Which rule on {} decides when 10.0.0.25 on interface lan wants to reach 192.0.2.10 on port 443 through interface wan1?", []string{"find_deciding_rule"}},
 		{"Which firewall rules on {} have not been used for 90 days?", []string{"list_firewall_rules", "get_firewall_rule_hits"}},
 		{"Which rules on {} let something in from the internet?", []string{"list_firewall_rules", "list_interfaces"}},
 		{"Which VPN tunnels on {} are down?", []string{"list_vpn_tunnels"}},

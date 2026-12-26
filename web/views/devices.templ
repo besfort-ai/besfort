@@ -17,7 +17,7 @@ type Devices struct {
 	Found      int
 	Silent     int           // of those found, can't be read
 	Groups     []DeviceGroup // of those found
-	Gone       []GoneDevice  // no longer on the relay, with accepted findings
+	Gone       []GoneDevice  // not on the relay, or it doesn't say so right now, with accepted findings
 	MoreGone   bool
 	GoneNames  []GoneName // of devices that are no longer on the relay
 	MoreNames  bool
@@ -114,8 +114,13 @@ templ DevicesPage(p Page, u User, v Devices) {
 templ goneDevices(v Devices) {
 	if len(v.Gone) > 0 {
 		<section aria-labelledby="gone" class="mt-8 max-w-2xl text-sm">
-			<h2 id="gone" class="font-display text-lg font-semibold">Accepted findings without a device</h2>
-			<p class="mt-2 text-mute">The relay has no device with these names any more. Maybe it was removed, or it has another name now.</p>
+			if v.Connected && v.Told {
+				<h2 id="gone" class="font-display text-lg font-semibold">Accepted findings without a device</h2>
+				<p class="mt-2 text-mute">The relay has no device with these names any more. Maybe it was removed, or it has another name now.</p>
+			} else {
+				<h2 id="gone" class="font-display text-lg font-semibold">Accepted findings</h2>
+				<p class="mt-2 text-mute">You can read these without the relay, too.</p>
+			}
 			<ul class="mt-3 space-y-2">
 				for _, d := range v.Gone {
 					<li class="break-words"><a id={ "gone-" + d.Name } href={ templ.SafeURL(acceptedURL(d.Name)) } class="font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">{ d.Name }</a>{ d.brackets() }: { d.number() }</li>

@@ -17,7 +17,7 @@ import (
 // Accepted is what is stored about a finding that an admin accepted.
 type Accepted struct {
 	ID, Check, Reason, By string
-	About                 []string // the first rules or other objects
+	About                 []string // the first rules or other objects. In a review, those that are new since then
 	More                  int      // how many are not in About
 	At                    time.Time
 	Until                 *time.Time // the last day, nil without an end
@@ -407,7 +407,7 @@ func AcceptFinding(f AcceptForm) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "\" class=\"mt-1 block rounded-lg border border-mute bg-white px-3 py-2 focus-within:outline-2 focus-within:outline-lime-line\"><p class=\"mt-3 text-mute\">Everybody in your organization can read the reason. The finding is open again after that day, when what it is about changes, or when it gets more serious.</p><button type=\"submit\" class=\"mt-3 rounded-xl border border-ink bg-white px-4 py-2 font-medium hover:bg-ink hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line\">Accept</button></form></details>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "\" class=\"mt-1 block rounded-lg border border-mute bg-white px-3 py-2 focus-within:outline-2 focus-within:outline-lime-line\"><p class=\"mt-3 text-mute\">Everybody in your organization can read the reason. AI clients still list the finding like any other. It is open again after that day, when what it is about changes, or when it gets more serious.</p><button type=\"submit\" class=\"mt-3 rounded-xl border border-ink bg-white px-4 py-2 font-medium hover:bg-ink hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line\">Accept</button></form></details>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -501,7 +501,7 @@ func AcceptedFindings(p Page, u User, device, called, kind string, there, gone, 
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			if there {
+			if there || !gone && len(list) > 0 {
 				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "<a href=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
@@ -770,6 +770,11 @@ func AcceptedFindings(p Page, u User, device, called, kind string, there, gone, 
 			}
 			if kind != "" {
 				templ_7745c5c3_Err = reviewButton("", device, kind, 0, Device{Type: kind}.reviewLabel()).Render(ctx, templ_7745c5c3_Buffer)
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+			} else if !there && !gone {
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 65, "<p class=\"mt-6 text-sm\">The relay is not connected or has just started, so nobody can review this device right now. <a href=\"/relay\" class=\"underline underline-offset-4\">See the relay</a></p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

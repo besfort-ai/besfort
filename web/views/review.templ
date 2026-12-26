@@ -32,6 +32,8 @@ type Review struct {
 	Seen     string      // what the next review is compared with, empty when it can't be
 	TooLong  bool        // it can't be, because the texts are too long
 	Compared *Comparison // with the review before, nil without one
+
+	NotFound int // accepted findings that are not in this review. 0 also when nobody can tell
 }
 
 // Comparison says what changed since the review before.
@@ -156,6 +158,7 @@ type Finding struct {
 	Form     *AcceptForm `json:"-"` // for an admin
 	NoForm   bool        `json:"-"` // for an admin, when others on this page have one
 	Unclear  bool        `json:"-"` // somebody accepted a finding of this check, and nobody can tell whether it is this one
+	AskAdmin bool        `json:"-"` // for others, at the first finding that an admin could accept
 }
 
 var severities = []string{"high", "medium", "low", "info"}
@@ -252,6 +255,14 @@ func (v Review) nothingStep() string {
 		return "Whoever runs the relay's computer updates the relay. Then review again."
 	}
 	return "If the device has some, check what the relay's key or account for the device is allowed to read."
+}
+
+// notFound is NotFound, but a review that looked at nothing did not look for them.
+func (v Review) notFound() int {
+	if _, why := v.nothing(); why != "" {
+		return 0
+	}
+	return v.NotFound
 }
 
 func plural(n int, one, more string) string {
@@ -360,7 +371,9 @@ templ ReviewPage(p Page, u User, v Review) {
 										if f.Form != nil {
 											@AcceptFinding(*f.Form)
 										} else if f.NoForm {
-											<p class="mt-3 text-sm text-mute">This one can't be accepted. The relay did not say what it is about, so Besfort would not notice a later change.</p>
+											<p class="mt-3 text-sm text-mute">This one can't be accepted. An accepted finding opens again when something about it changes, and here the relay can't tell Besfort when that happens. <a href="https://github.com/besfort-ai/besfort/blob/main/docs/setup.md#why-a-finding-cant-be-accepted" class="text-ink underline underline-offset-4">Why, and what helps</a></p>
+										} else if f.AskAdmin {
+											<p class="mt-3 text-sm text-mute">Is a finding fine as it is? An admin of your organization can accept it.</p>
 										}
 										if f.Unclear {
 											<p class="mt-3 text-sm text-mute">Findings of this check were accepted before. Besfort can't tell whether this is one of them.</p>
@@ -396,6 +409,9 @@ templ ReviewPage(p Page, u User, v Review) {
 						</ul>
 					</section>
 				}
+			}
+			if n := v.notFound(); n > 0 {
+				<p class="mt-6 max-w-2xl text-sm">This review did not find { plural(n, "accepted finding", "accepted findings") }. Before an admin takes one back, look at the device: what was found can be gone, or only switched off. <a href={ templ.SafeURL(acceptedURL(v.Device)) } class="underline underline-offset-4">All accepted findings of this device</a></p>
 			}
 			<div class="mt-6 flex flex-wrap gap-x-3">
 				if v.From > 0 {

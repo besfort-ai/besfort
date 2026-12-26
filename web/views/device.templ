@@ -14,7 +14,7 @@ type DeviceDetails struct {
 	Calls    []AuditCall  // the newest ones about it
 	More     bool         // there are more calls than these
 	MayName  bool         // the person can say what it is called
-	Accepted bool         // there can be accepted findings, also while the device does not answer
+	Accepted bool         // there are accepted findings or there can be, also while the device or the relay does not answer
 	Hidden   bool         // the audit trail does not show this name, so nobody can tell which calls are about it
 }
 
@@ -58,6 +58,9 @@ templ DevicePage(p Page, u User, v DeviceDetails) {
 			} else {
 				<h2 class="font-display text-lg font-semibold">Besfort can't say how this device is right now</h2>
 				<p class="mt-2 max-w-2xl text-sm text-mute">The relay tells it, and the relay is not connected or has just started. <a href="/relay" class="text-ink underline underline-offset-4">See the relay</a></p>
+				if v.Accepted {
+					<p class="mt-4 text-sm"><a href={ templ.SafeURL(acceptedURL(v.Name)) } class="underline underline-offset-4">Accepted findings</a></p>
+				}
 			}
 		</section>
 		<section aria-labelledby="who" class="mt-6 rounded-2xl border border-line bg-white p-6">

@@ -161,6 +161,22 @@ func (a *Accepted) About(check string, objects map[string]string) bool {
 	return false
 }
 
+// Added returns the names of what a finding is about and the one that was accepted wasn't. It is nil when something
+// that was accepted has changed.
+func (a *Accepted) Added(objects map[string]string) (names []string) {
+	for name, print := range objects {
+		if a.has(print) {
+			continue
+		}
+		if a.Objects[name] != "" {
+			return nil
+		}
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
+}
+
 // Findings reads and changes the accepted findings of organizations.
 type Findings struct {
 	store *store.Store

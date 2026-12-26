@@ -52,6 +52,8 @@ func (f Finding) before() string {
 		return "It is open again, because that day has passed."
 	case f.Before.Worse:
 		return "It is open again, because it is more serious now."
+	case len(f.Before.About) > 0:
+		return "It is open again, because it is now also about " + f.Before.about() + "."
 	}
 	return "That doesn't hold for this finding: it is about more than that, or something has changed since."
 }

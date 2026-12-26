@@ -42,8 +42,8 @@ func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
 		all = append(all, one)
 	}
 	v.Show(all, r.URL.Query().Get("q"))
+	v.Gone, v.MoreGone = s.goneDevices(r.Context(), u.TenantID, list, called) // without the relay all that have some
 	if v.Connected && v.Told {
-		v.Gone, v.MoreGone = s.goneDevices(r.Context(), u.TenantID, list, called)
 		v.GoneNames, v.MoreNames = namesWithoutDevice(called, list)
 	}
 	v.State = fmt.Sprintf("%.8x", sha256.Sum256(fmt.Append(nil, v)))
@@ -104,6 +104,14 @@ func (s *Server) devicePage(w http.ResponseWriter, r *http.Request) {
 	} else if connected && !told.IsZero() {
 		unknown()
 		return
+	}
+	if !v.Accepted && s.findings != nil {
+		accepted, err := s.findings.List(r.Context(), u.TenantID, name)
+		if err != nil { // the rest of the page is worth more than this link
+			s.log.ErrorContext(r.Context(), "reading the accepted findings failed", "tenant", u.TenantID, "err", err)
+		}
+		v.Accepted = len(accepted) > 0
+		mentioned = mentioned || v.Accepted
 	}
 	called := s.called(r.Context(), u.TenantID)
 	if s.oauth != nil {
