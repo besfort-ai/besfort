@@ -210,7 +210,7 @@ func TestSupportWithDomains(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = log.Append(audit.Event{Time: time.Now(), Tool: "list_directory_users", Device: "office", Decision: audit.Allowed, Outcome: audit.Failed, Error: "active directory office: search: the domain controller did not answer in time"})
+	_, err = log.Append(audit.Event{Time: time.Now(), Tool: "list_directory_users", Device: "office", Decision: audit.Allowed, Outcome: audit.Failed, Error: "Active Directory office: search: the domain controller did not answer in time"})
 	if err = errors.Join(err, log.Close()); err != nil {
 		t.Fatal(err)
 	}
@@ -222,10 +222,10 @@ func TestSupportWithDomains(t *testing.T) {
 	for _, want := range []string{
 		"Devices, asked now: 7",
 		"device 4: Active Directory, password in env, fingerprint set, time limit 20 s\n    ok after ",
-		"active directory device 5: sign in: the domain controller refuses the account",
-		"active directory device 6: ",
+		"Active Directory device 5: sign in: the domain controller refuses the account",
+		"Active Directory device 6: ",
 		"credential in env: there is no secret under this name",
-		"failed, list_directory_users, device 4, 0 ms\n    active directory device 4: search: the domain controller did not answer in time",
+		"failed, list_directory_users, device 4, 0 ms\n    Active Directory device 4: search: the domain controller did not answer in time",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q is missing:\n%s", want, got)
@@ -258,7 +258,7 @@ func TestSupportWithOPNsense(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = log.Append(audit.Event{Time: time.Now(), Tool: "list_interfaces", Device: "office", Decision: audit.Allowed, Outcome: audit.Failed, Error: "opnsense office: the device did not answer in time"})
+	_, err = log.Append(audit.Event{Time: time.Now(), Tool: "list_interfaces", Device: "office", Decision: audit.Allowed, Outcome: audit.Failed, Error: "OPNsense office: the device did not answer in time"})
 	if err = errors.Join(err, log.Close()); err != nil {
 		t.Fatal(err)
 	}
@@ -268,9 +268,9 @@ func TestSupportWithOPNsense(t *testing.T) {
 		"Devices, asked now: 5",
 		"device 2: OPNsense, key in env, fingerprint set, time limit ",
 		"device 3: OPNsense, ",
-		"opnsense device 3: ",
+		"OPNsense device 3: ",
 		"credential in env: there is no secret under this name",
-		"failed, list_interfaces, device 2, 0 ms\n    opnsense device 2: the device did not answer in time",
+		"failed, list_interfaces, device 2, 0 ms\n    OPNsense device 2: the device did not answer in time",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q is missing:\n%s", want, got)
@@ -302,7 +302,7 @@ func TestSupportWithVeeam(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = log.Append(audit.Event{Time: time.Now(), Tool: "get_device_status", Device: "office", Decision: audit.Allowed, Outcome: audit.Failed, Error: "veeam office: GET /api/v1/serverTime: HTTP 403: something refuses the request, although everybody may read the clock"})
+	_, err = log.Append(audit.Event{Time: time.Now(), Tool: "get_device_status", Device: "office", Decision: audit.Allowed, Outcome: audit.Failed, Error: "Veeam office: GET /api/v1/serverTime: HTTP 403: something refuses the request, although everybody may read the clock"})
 	if err = errors.Join(err, log.Close()); err != nil {
 		t.Fatal(err)
 	}
@@ -314,9 +314,9 @@ func TestSupportWithVeeam(t *testing.T) {
 	for _, want := range []string{
 		"Devices, asked now: 4",
 		"device 2: Veeam, secret in env, fingerprint set, time limit 20 s\n    ok after ",
-		"veeam device 3: [...]: HTTP 401: the sign-in was refused; check the ID and the secret of the application, and whether the secret has expired",
+		"Veeam device 3: [...]: HTTP 401: the sign-in was refused; check the ID and the secret of the application, and whether the secret has expired",
 		"credential in env: there is no secret under this name",
-		"failed, get_device_status, device 2, 0 ms\n    veeam device 2: GET [...]: HTTP 403: something refuses the request, although everybody may read the clock",
+		"failed, get_device_status, device 2, 0 ms\n    Veeam device 2: GET [...]: HTTP 403: something refuses the request, although everybody may read the clock",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q is missing:\n%s", want, got)
@@ -338,6 +338,13 @@ func TestSupportWithABrokenConfig(t *testing.T) {
 		{`{"fortigate":[{"company":"https://zebra.example"}]}`, ` "[...]"`},
 		// "company" is also a word in the relay's messages.
 		{`{"fortigate":[{"name":"company","url":"https://zebra.example","credential":"env:X"},{"name":"company","url":"https://zebra.example","credential":"env:X"}]}`, "FAILED: "},
+		// It says in which part of the config the mistake is.
+		{`{"fortigate":[{"name":"office","credential":"env:X"}]}`, `fortigate "[...]": url is missing`},
+		{`{"opnsense":[{"name":"office","credential":"env:X"}]}`, `opnsense "[...]": url is missing`},
+		{`{"active_directory":[{"name":"office","credential":"env:X"}]}`, `active_directory "[...]": url is missing`},
+		{`{"unifi":[{"name":"office","credential":"env:X"}]}`, `unifi "[...]": url is missing`},
+		{`{"veeam":[{"name":"office","credential":"env:X"}]}`, `veeam "[...]": url is missing`},
+		{`{"switches":[{"name":"office"}]}`, `switch "[...]": address is missing`},
 	} {
 		if err := os.WriteFile(cfg, []byte(c.text), 0o600); err != nil {
 			t.Fatal(err)

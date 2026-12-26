@@ -62,7 +62,7 @@ func TestVeeamOnly(t *testing.T) {
 	}
 	t.Setenv("BESFORT_VEEAM", "wrong-"+secret)
 	out, errOut, code := runCLI(t, "--config", cfg, "check")
-	if code != 1 || !strings.Contains(out, "backup: FAILED: veeam backup: POST /api/oauth2/token: HTTP 401: the sign-in was refused; check the ID and the secret of the application, and whether the secret has expired") {
+	if code != 1 || !strings.Contains(out, "backup: FAILED: Veeam backup: POST /api/oauth2/token: HTTP 401: the sign-in was refused; check the ID and the secret of the application, and whether the secret has expired") {
 		t.Errorf("check with a wrong secret: %d %s", code, out)
 	}
 	hidden("a check with a wrong secret", out+errOut)

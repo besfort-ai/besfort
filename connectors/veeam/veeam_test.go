@@ -599,7 +599,7 @@ func TestErrors(t *testing.T) {
 			return r.URL.Path == c.path
 		})
 		got, err := status(t, conn)
-		if err == nil || !strings.Contains(err.Error(), c.want) || strings.Contains(err.Error(), "quoted") || !strings.HasPrefix(err.Error(), "veeam backup: ") {
+		if err == nil || !strings.Contains(err.Error(), c.want) || strings.Contains(err.Error(), "quoted") || !strings.HasPrefix(err.Error(), "Veeam backup: ") {
 			t.Errorf("%s: %v, %s", name, err, got)
 		}
 	}

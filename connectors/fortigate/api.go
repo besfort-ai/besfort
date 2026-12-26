@@ -402,10 +402,10 @@ func (c *Client) sdwanZonesIn(ctx context.Context) (zones map[string][]string, v
 		return nil, "", err
 	}
 	if sdwan.Zones == nil || sdwan.Members == nil {
-		return nil, "", fmt.Errorf("fortigate %s: GET %s: the FortiGate left out the zones or their members", c.name, PathSDWAN)
+		return nil, "", fmt.Errorf("FortiGate %s: GET %s: the FortiGate left out the zones or their members", c.name, PathSDWAN)
 	}
 	if len(*sdwan.Zones) == 0 {
-		return nil, "", fmt.Errorf("fortigate %s: GET %s: the FortiGate sent no SD-WAN zone at all, not even its own, so they could not be read; check that the API admin's profile may read Network", c.name, PathSDWAN)
+		return nil, "", fmt.Errorf("FortiGate %s: GET %s: the FortiGate sent no SD-WAN zone at all, not even its own, so they could not be read; check that the API admin's profile may read Network", c.name, PathSDWAN)
 	}
 	zones = map[string][]string{}
 	for _, z := range *sdwan.Zones {
@@ -649,7 +649,7 @@ func (c *Client) PolicyHits(ctx context.Context) ([]PolicyHits, error) {
 			fields = append(fields, "first_used", "last_used")
 		}
 		if max(r.FirstUsed, r.LastUsed) > lastTime {
-			return nil, fmt.Errorf("fortigate %s: GET %s: unexpected results: a time after the year 9999", c.name, PathPolicyHits)
+			return nil, fmt.Errorf("FortiGate %s: GET %s: unexpected results: a time after the year 9999", c.name, PathPolicyHits)
 		}
 		out = append(out, PolicyHits{
 			NotSent: e.notSent(fields...),

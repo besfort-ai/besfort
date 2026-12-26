@@ -30,7 +30,7 @@ func New(clients ...*Client) (*Connector, error) {
 	c := &Connector{devices: map[string]*Client{}, now: func() time.Time { return time.Now().UTC() }}
 	for _, cl := range clients {
 		if _, dup := c.devices[cl.Name()]; dup {
-			return nil, fmt.Errorf("fortigate: device name %q used twice", cl.Name())
+			return nil, fmt.Errorf("FortiGate: device name %q used twice", cl.Name())
 		}
 		c.devices[cl.Name()] = cl
 		c.order = append(c.order, cl.Name())

@@ -647,7 +647,7 @@ func checkConfig(cfgPath string) error {
 	for _, d := range cfg.FortiGate {
 		key, err := noKey(d.Credential)
 		if err != nil {
-			return fmt.Errorf("config %s: fortigate %s: %w", cfgPath, d.Name, err)
+			return fmt.Errorf("config %s: FortiGate %s: %w", cfgPath, d.Name, err)
 		}
 		if _, err := fortigate.NewClient(firewall(d, key)); err != nil {
 			return fmt.Errorf("config %s: %w", cfgPath, err)
@@ -656,7 +656,7 @@ func checkConfig(cfgPath string) error {
 	for _, d := range cfg.Switches {
 		access, err := switchAccess(d, noKey)
 		if err != nil {
-			return fmt.Errorf("config %s: switches %s: %w", cfgPath, d.Name, err)
+			return fmt.Errorf("config %s: switch %s: %w", cfgPath, d.Name, err)
 		}
 		if _, err := switches.NewClient(switches.DeviceConfig{Name: d.Name, SNMP: access}); err != nil {
 			return fmt.Errorf("config %s: %w", cfgPath, err)
@@ -665,7 +665,7 @@ func checkConfig(cfgPath string) error {
 	for _, d := range cfg.ActiveDirectory {
 		password, err := noKey(d.Credential)
 		if err != nil {
-			return fmt.Errorf("config %s: active_directory %s: %w", cfgPath, d.Name, err)
+			return fmt.Errorf("config %s: Active Directory %s: %w", cfgPath, d.Name, err)
 		}
 		if _, err := activedirectory.NewClient(domain(d, password)); err != nil {
 			return fmt.Errorf("config %s: %w", cfgPath, err)
@@ -674,7 +674,7 @@ func checkConfig(cfgPath string) error {
 	for _, d := range cfg.OPNsense {
 		secret, err := noKey(d.Credential)
 		if err != nil {
-			return fmt.Errorf("config %s: opnsense %s: %w", cfgPath, d.Name, err)
+			return fmt.Errorf("config %s: OPNsense %s: %w", cfgPath, d.Name, err)
 		}
 		if _, err := opnsense.NewClient(opnSense(d, secret)); err != nil {
 			return fmt.Errorf("config %s: %w", cfgPath, err)
@@ -683,7 +683,7 @@ func checkConfig(cfgPath string) error {
 	for _, d := range cfg.Veeam {
 		secret, err := noKey(d.Credential)
 		if err != nil {
-			return fmt.Errorf("config %s: veeam %s: %w", cfgPath, d.Name, err)
+			return fmt.Errorf("config %s: Veeam %s: %w", cfgPath, d.Name, err)
 		}
 		if _, err := veeam.NewClient(backupServer(d, secret)); err != nil {
 			return fmt.Errorf("config %s: %w", cfgPath, err)
@@ -692,7 +692,7 @@ func checkConfig(cfgPath string) error {
 	for _, d := range cfg.UniFi {
 		key, err := noKey(d.Credential)
 		if err != nil {
-			return fmt.Errorf("config %s: unifi %s: %w", cfgPath, d.Name, err)
+			return fmt.Errorf("config %s: UniFi %s: %w", cfgPath, d.Name, err)
 		}
 		if _, err := unifi.NewClient(console(d, key)); err != nil {
 			return fmt.Errorf("config %s: %w", cfgPath, err)

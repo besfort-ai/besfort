@@ -36,6 +36,9 @@ var (
 	ErrNotReadOnly = errors.New("only searches for known attributes are allowed (read-only connector)")
 )
 
+// product stands at the beginning of every error.
+const product = "Active Directory"
+
 const (
 	pageSize = 500 // a domain controller sends up to 1,000 at once by default, but one page has to fit into memory 16 times
 	maxPages = 5000
@@ -103,12 +106,12 @@ const secondTry = 5 * time.Minute
 // NewClient checks the config. It does not connect.
 func NewClient(cfg DeviceConfig) (*Client, error) {
 	fail := func(what string) (*Client, error) {
-		return nil, fmt.Errorf("active directory %s: %s", cfg.Name, what)
+		return nil, fmt.Errorf("%s %s: %s", product, cfg.Name, what)
 	}
 	name, host := cfg.address()
 	switch {
 	case cfg.Name == "":
-		return nil, errors.New("active directory: a domain needs a name")
+		return nil, fmt.Errorf("%s: a domain needs a name", product)
 	case host == "":
 		return fail("url must be just ldaps://host[:port]; LDAP without encryption is not possible")
 	case cfg.User == "" || cfg.Password == "":
@@ -116,7 +119,7 @@ func NewClient(cfg DeviceConfig) (*Client, error) {
 	}
 	t, err := devicetls.Config(cfg.PinSHA256, cfg.CAFile)
 	if err != nil {
-		return nil, fmt.Errorf("active directory %s: %w", cfg.Name, err)
+		return nil, fmt.Errorf("%s %s: %w", product, cfg.Name, err)
 	}
 	t.ServerName = name
 	if cfg.Timeout == 0 {
@@ -235,7 +238,7 @@ func (c *Client) open(ctx context.Context) (s *session, close func(), err error)
 	defer cancel()
 	conn, err := dialer.DialContext(dialing, "tcp", c.host)
 	if err != nil {
-		return nil, nil, fmt.Errorf("active directory %s: %w", c.cfg.Name, devicetls.ErrorLDAPS(err))
+		return nil, nil, fmt.Errorf("%s %s: %w", product, c.cfg.Name, devicetls.ErrorLDAPS(err))
 	}
 	g := &gate{Conn: conn, limit: c.limit}
 	s = &session{c: c, ctx: ctx, gate: g, ldap: ldap.NewConn(g, true), members: map[string][]Account{}}
@@ -249,7 +252,7 @@ func (c *Client) open(ctx context.Context) (s *session, close func(), err error)
 	err = s.search("", ldap.ScopeBaseObject, "(objectClass=*)", []string{"defaultNamingContext", "configurationNamingContext", "dnsHostName", "domainFunctionality"},
 		func(e *ldap.Entry) error { s.root = e; return nil })
 	if err == nil && (s.root == nil || s.root.GetEqualFoldAttributeValue("defaultNamingContext") == "") {
-		err = fmt.Errorf("active directory %s: %w: it does not say which domain it holds", c.cfg.Name, ErrIncomplete)
+		err = fmt.Errorf("%s %s: %w: it does not say which domain it holds", product, c.cfg.Name, ErrIncomplete)
 	}
 	if err != nil {
 		close()
@@ -328,19 +331,19 @@ func (s *session) answer(err error) error {
 		c.held, c.refused = nil, false
 		return nil
 	case ldap.IsErrorWithCode(err, ldap.LDAPResultInvalidCredentials):
-		c.held = fmt.Errorf("active directory %s: sign in: the domain controller refuses the account; %s, then restart the relay if it is running; by itself it tries a refused account at most once more, after 5 minutes, because the domain could lock it", c.cfg.Name, whyRefused(err))
+		c.held = fmt.Errorf("%s %s: sign in: the domain controller refuses the account; %s, then restart the relay if it is running; by itself it tries a refused account at most once more, after 5 minutes, because the domain could lock it", product, c.cfg.Name, whyRefused(err))
 		c.refused, c.stopped = true, c.refused
 		return c.held
 	case errors.As(err, &code) && code.ResultCode < ldap.ErrorNetwork: // an answer, but not about the account
 		if !c.refused {
 			c.held = nil
 		}
-		return fmt.Errorf("active directory %s: sign in: %w", c.cfg.Name, s.reason(err))
+		return fmt.Errorf("%s %s: sign in: %w", product, c.cfg.Name, s.reason(err))
 	case c.refused: // this was the second try
 		c.stopped = true
 		return c.held
 	}
-	c.held = fmt.Errorf("active directory %s: sign in: %w; the domain may count that as a wrong password, so the relay signs in again after 5 minutes at the earliest", c.cfg.Name, s.reason(err))
+	c.held = fmt.Errorf("%s %s: sign in: %w; the domain may count that as a wrong password, so the relay signs in again after 5 minutes at the earliest", product, c.cfg.Name, s.reason(err))
 	return c.held
 }
 
@@ -375,7 +378,7 @@ func (s *session) failed(what string, err error) error {
 	} else {
 		err = s.reason(err)
 	}
-	return fmt.Errorf("active directory %s: %s: %w", s.c.cfg.Name, what, err)
+	return fmt.Errorf("%s %s: %s: %w", product, s.c.cfg.Name, what, err)
 }
 
 func (s *session) reason(err error) error {
@@ -455,13 +458,13 @@ func (s *session) search(base string, scope int, filter string, attributes []str
 			return s.failed("search", err)
 		}
 		if s.objects += len(found.Entries); s.objects > s.c.objects {
-			return fmt.Errorf("active directory %s: search: %w", s.c.cfg.Name, errTooManyThings)
+			return fmt.Errorf("%s %s: search: %w", product, s.c.cfg.Name, errTooManyThings)
 		}
 		for _, e := range found.Entries {
 			s.inGroups += members(e)
 		}
 		if s.inGroups > s.c.inGroups {
-			return fmt.Errorf("active directory %s: search: %w", s.c.cfg.Name, errTooManyInGroups)
+			return fmt.Errorf("%s %s: search: %w", product, s.c.cfg.Name, errTooManyInGroups)
 		}
 		if err := s.room(); err != nil {
 			return err
@@ -472,7 +475,7 @@ func (s *session) search(base string, scope int, filter string, attributes []str
 				err = each(e)
 			}
 			if err != nil {
-				return fmt.Errorf("active directory %s: %w", s.c.cfg.Name, err)
+				return fmt.Errorf("%s %s: %w", product, s.c.cfg.Name, err)
 			}
 		}
 		next, _ := ldap.FindControl(found.Controls, ldap.ControlTypePaging).(*ldap.ControlPaging)
@@ -481,5 +484,5 @@ func (s *session) search(base string, scope int, filter string, attributes []str
 		}
 		page.SetCookie(next.Cookie)
 	}
-	return fmt.Errorf("active directory %s: %w: it has too many pages", s.c.cfg.Name, ErrIncomplete)
+	return fmt.Errorf("%s %s: %w: it has too many pages", product, s.c.cfg.Name, ErrIncomplete)
 }

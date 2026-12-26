@@ -449,7 +449,7 @@ func TestListsThatAreNotWhole(t *testing.T) {
 				return true
 			})
 			got, err := call(t.Context(), c, tool, `{}`)
-			if err == nil || !strings.Contains(err.Error(), one.want) || strings.Contains(err.Error(), "quoted") || !strings.HasPrefix(err.Error(), "veeam backup: GET "+path+": ") {
+			if err == nil || !strings.Contains(err.Error(), one.want) || strings.Contains(err.Error(), "quoted") || !strings.HasPrefix(err.Error(), "Veeam backup: GET "+path+": ") {
 				t.Errorf("%s, %s: %v, %.300s", tool, name, err, got)
 			}
 		}

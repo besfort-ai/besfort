@@ -57,7 +57,7 @@ var readPaths = map[string]struct{ query, right string }{
 }
 
 // ErrNotReadOnly means that something else than reading was about to be sent to the firewall.
-var ErrNotReadOnly = errors.New("opnsense: only reading a fixed list of addresses is allowed (read-only connector)")
+var ErrNotReadOnly = errors.New("OPNsense: only reading a fixed list of addresses is allowed (read-only connector)")
 
 // ErrIncomplete means that the firewall sent less than a whole answer.
 var ErrIncomplete = errors.New("the answer is not complete")
@@ -105,20 +105,20 @@ func Unusable(cfg DeviceConfig, why error) *Client {
 // NewClient checks the config and builds a client. It does not contact the firewall.
 func NewClient(cfg DeviceConfig) (*Client, error) {
 	if cfg.Name == "" {
-		return nil, errors.New("opnsense: device needs a name")
+		return nil, errors.New("OPNsense: device needs a name")
 	}
 	host := devicetls.Host(cfg.URL)
 	if host == "" {
-		return nil, fmt.Errorf("opnsense %s: url must be just https://host or https://host:port", cfg.Name)
+		return nil, fmt.Errorf("OPNsense %s: url must be just https://host or https://host:port", cfg.Name)
 	}
 	for what, part := range map[string]string{"user must be the key of the API key": cfg.Key, "the stored credential must be the secret of the API key": cfg.Secret} {
 		if part == "" || strings.ContainsFunc(part, func(r rune) bool { return r <= ' ' || r > '~' || r == ':' || r == '=' }) {
-			return nil, fmt.Errorf("opnsense %s: %s and nothing else, without \"key=\" or \"secret=\"", cfg.Name, what)
+			return nil, fmt.Errorf("OPNsense %s: %s and nothing else, without \"key=\" or \"secret=\"", cfg.Name, what)
 		}
 	}
 	tlsCfg, err := devicetls.Config(cfg.PinSHA256, cfg.CAFile)
 	if err != nil {
-		return nil, fmt.Errorf("opnsense %s: %w", cfg.Name, err)
+		return nil, fmt.Errorf("OPNsense %s: %w", cfg.Name, err)
 	}
 	if cfg.Timeout == 0 {
 		cfg.Timeout = 20 * time.Second
@@ -182,7 +182,7 @@ func (c *Client) get(ctx context.Context, path string, into any) error {
 }
 
 func (c *Client) failed(path string, err error) error {
-	return fmt.Errorf("opnsense %s: GET %s: %w", c.name, base+path, err)
+	return fmt.Errorf("OPNsense %s: GET %s: %w", c.name, base+path, err)
 }
 
 func hint(status int, right string) string {

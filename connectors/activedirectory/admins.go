@@ -70,7 +70,7 @@ func (s *session) privileged() (all, wide []Privileged, missing, empty []string,
 		return nil, nil, nil, nil, err
 	}
 	if len(sid) != 24 {
-		return nil, nil, nil, nil, fmt.Errorf("active directory %s: %w", s.c.cfg.Name, broken("objectSid"))
+		return nil, nil, nil, nil, fmt.Errorf("%s %s: %w", product, s.c.cfg.Name, broken("objectSid"))
 	}
 	filter := "(|"
 	want := make([]string, len(adminGroups)) // the number of each group
@@ -97,7 +97,7 @@ func (s *session) privileged() (all, wide []Privileged, missing, empty []string,
 		found := slices.DeleteFunc(slices.Clone(groups), func(a Account) bool { return string(a.sid) != want[i] })
 		main := g.rid == 512 || g.rid == 544
 		if len(found) == 0 && main {
-			return nil, nil, nil, nil, fmt.Errorf("active directory %s: %w: the group %s can't be found", s.c.cfg.Name, ErrIncomplete, g.name)
+			return nil, nil, nil, nil, fmt.Errorf("%s %s: %w: the group %s can't be found", product, s.c.cfg.Name, ErrIncomplete, g.name)
 		}
 		if len(found) == 0 {
 			missing = append(missing, g.name)

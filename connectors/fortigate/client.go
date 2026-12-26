@@ -78,7 +78,7 @@ type Client struct {
 }
 
 // ErrNotReadOnly is returned when anything tries a request that is not GET.
-var ErrNotReadOnly = errors.New("fortigate: only GET requests are allowed (read-only connector)")
+var ErrNotReadOnly = errors.New("FortiGate: only GET requests are allowed (read-only connector)")
 
 // readOnlyTransport refuses every request that could change the device.
 type readOnlyTransport struct{ next http.RoundTripper }
@@ -93,18 +93,18 @@ func (t readOnlyTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 // NewClient checks the config and builds a client.
 func NewClient(cfg DeviceConfig) (*Client, error) {
 	if cfg.Name == "" {
-		return nil, errors.New("fortigate: device needs a name")
+		return nil, errors.New("FortiGate: device needs a name")
 	}
 	u, err := cfg.address()
 	if err != nil {
 		return nil, err
 	}
 	if cfg.Token == "" {
-		return nil, fmt.Errorf("fortigate %s: no API token", cfg.Name)
+		return nil, fmt.Errorf("FortiGate %s: no API token", cfg.Name)
 	}
 	tlsCfg, err := devicetls.Config(cfg.PinSHA256, cfg.CAFile)
 	if err != nil {
-		return nil, fmt.Errorf("fortigate %s: %w", cfg.Name, err)
+		return nil, fmt.Errorf("FortiGate %s: %w", cfg.Name, err)
 	}
 	timeout := cfg.Timeout
 	if timeout == 0 {
@@ -162,13 +162,13 @@ func (cfg DeviceConfig) hide() *sdk.Hide {
 func (cfg DeviceConfig) address() (*url.URL, error) {
 	u, err := url.Parse(cfg.URL)
 	if err != nil { // the error of Go says it in words that only developers know
-		return nil, fmt.Errorf("fortigate %s: the url can't be read; it must be just https://host[:port], for example https://192.0.2.1:8443", cfg.Name)
+		return nil, fmt.Errorf("FortiGate %s: the url can't be read; it must be just https://host[:port], for example https://192.0.2.1:8443", cfg.Name)
 	}
 	if u.Scheme != "https" {
-		return nil, fmt.Errorf("fortigate %s: url must start with https://", cfg.Name)
+		return nil, fmt.Errorf("FortiGate %s: url must start with https://", cfg.Name)
 	}
 	if u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
-		return nil, fmt.Errorf("fortigate %s: url must be just https://host[:port], without anything behind it such as /login", cfg.Name)
+		return nil, fmt.Errorf("FortiGate %s: url must be just https://host[:port], without anything behind it such as /login", cfg.Name)
 	}
 	return &url.URL{Scheme: u.Scheme, Host: u.Host}, nil
 }
@@ -217,7 +217,7 @@ func (e *APIError) Error() string {
 			hint = ": the answer leads to another page; check that the address and the port are those of the FortiGate's admin page"
 		}
 	}
-	return fmt.Sprintf("fortigate %s: GET %s returned HTTP %d%s", e.Device, e.Path, e.Status, hint)
+	return fmt.Sprintf("FortiGate %s: GET %s returned HTTP %d%s", e.Device, e.Path, e.Status, hint)
 }
 
 // jsonError says what is wrong with an answer without quoting it: Go's own
@@ -256,7 +256,7 @@ func (c *Client) get(ctx context.Context, path string, results any) (_ *envelope
 		return c.decode(&try{}, path, status, body, results)
 	}
 	if err := ctx.Err(); err != nil { // so that a stopped question doesn't count as a try
-		return nil, fmt.Errorf("fortigate %s: GET %s: %w", c.name, path, devicetls.Error(err, ErrNotReadOnly))
+		return nil, fmt.Errorf("FortiGate %s: GET %s: %w", c.name, path, devicetls.Error(err, ErrNotReadOnly))
 	}
 	t, err := c.holdBack()
 	if err != nil {
@@ -273,7 +273,7 @@ func (c *Client) get(ctx context.Context, path string, results any) (_ *envelope
 	if len(a.body) > devicejson.Large {
 		if err := sdk.Room(ctx); err != nil {
 			t.settled = true // the FortiGate is not the reason
-			return nil, fmt.Errorf("fortigate %s: GET %s: the relay was busy with other large answers: %w", c.name, path, err)
+			return nil, fmt.Errorf("FortiGate %s: GET %s: the relay was busy with other large answers: %w", c.name, path, err)
 		}
 	}
 	return c.decode(t, path, a.status, a.body, results)
@@ -315,7 +315,7 @@ func (c *Client) ask(ctx context.Context, t *try, path string) reply {
 		default:
 		}
 	}
-	stopped := reply{err: fmt.Errorf("fortigate %s: GET %s: %w", c.name, path, devicetls.Error(ctx.Err(), ErrNotReadOnly))}
+	stopped := reply{err: fmt.Errorf("FortiGate %s: GET %s: %w", c.name, path, devicetls.Error(ctx.Err(), ErrNotReadOnly))}
 	c.mu.Lock()
 	if t.sent.Load() && !c.goesOn {
 		c.goesOn, t.late = true, came
@@ -350,7 +350,7 @@ func (c *Client) send(ctx context.Context, t *try, path string) (a reply) {
 		if broken := (*net.OpError)(nil); errors.As(err, &broken) && broken.Op == "remote error" {
 			t.sent.Store(false) // it refused the connection, so nobody there read the key
 		}
-		return reply{err: fmt.Errorf("fortigate %s: GET %s: %w", c.name, path, devicetls.Error(err, ErrNotReadOnly))}
+		return reply{err: fmt.Errorf("FortiGate %s: GET %s: %w", c.name, path, devicetls.Error(err, ErrNotReadOnly))}
 	}
 	defer resp.Body.Close()
 	a.status = resp.StatusCode
@@ -359,11 +359,11 @@ func (c *Client) send(ctx context.Context, t *try, path string) (a reply) {
 		return a
 	}
 	if a.body, err = io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1)); err != nil {
-		a.err = fmt.Errorf("fortigate %s: GET %s: %w: %w", c.name, path, ErrIncomplete, devicetls.Error(err, ErrNotReadOnly))
+		a.err = fmt.Errorf("FortiGate %s: GET %s: %w: %w", c.name, path, ErrIncomplete, devicetls.Error(err, ErrNotReadOnly))
 		return a
 	}
 	if a.whole = true; len(a.body) > maxResponseBytes {
-		a.err = fmt.Errorf("fortigate %s: GET %s: %w: it is larger than %d MB, the most the relay reads", c.name, path, ErrIncomplete, maxResponseBytes>>20)
+		a.err = fmt.Errorf("FortiGate %s: GET %s: %w: it is larger than %d MB, the most the relay reads", c.name, path, ErrIncomplete, maxResponseBytes>>20)
 	}
 	return a
 }
@@ -375,15 +375,15 @@ func (c *Client) open(path string, status int, body []byte) (*envelope, error) {
 	}
 	if c.backup == nil { // a backup file has its own limits
 		if err := devicejson.TooMany(body); err != nil {
-			return nil, fmt.Errorf("fortigate %s: GET %s: %w: %w", c.name, path, ErrIncomplete, err)
+			return nil, fmt.Errorf("FortiGate %s: GET %s: %w: %w", c.name, path, ErrIncomplete, err)
 		}
 	}
 	var env envelope
 	if err := json.Unmarshal(body, &env); err != nil {
 		if err.Error() == "unexpected end of JSON input" { // Go has no type for this one
-			return nil, fmt.Errorf("fortigate %s: GET %s: %w: it ends in the middle; try again", c.name, path, ErrIncomplete)
+			return nil, fmt.Errorf("FortiGate %s: GET %s: %w: it ends in the middle; try again", c.name, path, ErrIncomplete)
 		}
-		return nil, fmt.Errorf("fortigate %s: GET %s: answer is not FortiOS JSON: %w; check that the address and the port are those of the FortiGate's admin page", c.name, path, jsonError(err))
+		return nil, fmt.Errorf("FortiGate %s: GET %s: answer is not FortiOS JSON: %w; check that the address and the port are those of the FortiGate's admin page", c.name, path, jsonError(err))
 	}
 	if env.Status != "" && env.Status != "success" {
 		st := env.HTTPStatus
@@ -414,7 +414,7 @@ func (c *Client) decode(t *try, path string, status int, body []byte, results an
 	}
 	if results != nil {
 		if len(env.Results) == 0 || string(env.Results) == "null" {
-			return nil, fmt.Errorf("fortigate %s: GET %s: %w: it holds no results", c.name, path, ErrIncomplete)
+			return nil, fmt.Errorf("FortiGate %s: GET %s: %w: it holds no results", c.name, path, ErrIncomplete)
 		}
 		wrong := json.Unmarshal(env.Results, results)
 		n := 1 // one object
@@ -424,17 +424,17 @@ func (c *Client) decode(t *try, path string, status int, body []byte, results an
 		}
 		if wrong == nil || list.Kind() != reflect.Slice {
 			if err := env.complete(path, n); err != nil {
-				return nil, fmt.Errorf("fortigate %s: GET %s: %w: %w", c.name, path, ErrIncomplete, err)
+				return nil, fmt.Errorf("FortiGate %s: GET %s: %w: %w", c.name, path, ErrIncomplete, err)
 			}
 		}
 		if wrong != nil {
-			return nil, fmt.Errorf("fortigate %s: GET %s: unexpected results: %w; please open an issue and name the FortiOS version", c.name, path, jsonError(wrong))
+			return nil, fmt.Errorf("FortiGate %s: GET %s: unexpected results: %w; please open an issue and name the FortiOS version", c.name, path, jsonError(wrong))
 		}
 	}
 	// FortiOS ignores a parameter it doesn't know and answers as if all was well. The interfaces,
 	// the status and the password policy belong to the whole device, so their answers don't have to name this VDOM.
 	if c.vdom != "" && env.VDOM != c.vdom && path != PathInterfaces && path != PathSystemStatus && path != PathAdminRules {
-		return nil, fmt.Errorf("fortigate %s: GET %s: the FortiGate did not answer for the VDOM in the settings; check vdom there, also capital and small letters", c.name, path)
+		return nil, fmt.Errorf("FortiGate %s: GET %s: the FortiGate did not answer for the VDOM in the settings; check vdom there, also capital and small letters", c.name, path)
 	}
 	return env, nil
 }

@@ -17,7 +17,7 @@ import (
 type RightError struct{ Device, Path string }
 
 func (e *RightError) Error() string {
-	return fmt.Sprintf("fortigate %s: GET %s: the FortiGate sent only a part of the values, and some of them wrong, because the API admin's profile may not read %s. "+
+	return fmt.Sprintf("FortiGate %s: GET %s: the FortiGate sent only a part of the values, and some of them wrong, because the API admin's profile may not read %s. "+
 		"The relay passes none of them on. Give the profile read access to %[3]s under System > Admin Profiles, then ask again", e.Device, e.Path, area(e.Path))
 }
 

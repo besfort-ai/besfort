@@ -480,7 +480,7 @@ func TestConfig(t *testing.T) {
 		"user must be": func(d *opnsense.DeviceConfig) { d.Key = "key=abc" },
 		"the secret of the API key and nothing else": func(d *opnsense.DeviceConfig) { d.Secret = "abc:def" },
 		"without \"key=\"":                           func(d *opnsense.DeviceConfig) { d.Secret = "" },
-		"opnsense edge: ":                            func(d *opnsense.DeviceConfig) { d.PinSHA256 = "abc" },
+		"OPNsense edge: ":                            func(d *opnsense.DeviceConfig) { d.PinSHA256 = "abc" },
 	} {
 		bad := good
 		change(&bad)

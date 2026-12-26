@@ -23,7 +23,7 @@ func New(clients ...*Client) (*Connector, error) {
 	seen := map[string]bool{}
 	for _, c := range clients {
 		if seen[c.name] {
-			return nil, fmt.Errorf("opnsense: device name %q used twice", c.name)
+			return nil, fmt.Errorf("OPNsense: device name %q used twice", c.name)
 		}
 		seen[c.name] = true
 	}

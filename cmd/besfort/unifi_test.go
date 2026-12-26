@@ -35,12 +35,12 @@ func TestUniFiOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("BESFORT_UNIFI", "wrong-"+key)
-	if out, _, code := runCLI(t, "--config", cfg, "check"); code != 1 || !strings.Contains(out, "home: FAILED: unifi home: GET info: HTTP 401") || strings.Contains(out, key) {
+	if out, _, code := runCLI(t, "--config", cfg, "check"); code != 1 || !strings.Contains(out, "home: FAILED: UniFi home: GET info: HTTP 401") || strings.Contains(out, key) {
 		t.Errorf("check with a wrong key: %d %s", code, out)
 	}
 	t.Setenv("BESFORT_UNIFI", key)
 	sim.Refused["sites/"+mock.Office+"/devices"] = 403
-	if out, _, code := runCLI(t, "--config", cfg, "check"); code != 1 || !strings.Contains(out, "home: FAILED: unifi home: GET devices: HTTP 403") {
+	if out, _, code := runCLI(t, "--config", cfg, "check"); code != 1 || !strings.Contains(out, "home: FAILED: UniFi home: GET devices: HTTP 403") {
 		t.Errorf("check with a key that can't see the devices: %d %s", code, out)
 	}
 	delete(sim.Refused, "sites/"+mock.Office+"/devices")
@@ -142,13 +142,13 @@ func TestSupportWithUniFi(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = log.Append(audit.Event{Time: time.Now(), Tool: "list_connected_clients", Device: "attic", Decision: audit.Allowed, Outcome: audit.Failed, Error: "unifi attic: the device did not answer in time"})
+	_, err = log.Append(audit.Event{Time: time.Now(), Tool: "list_connected_clients", Device: "attic", Decision: audit.Allowed, Outcome: audit.Failed, Error: "UniFi attic: the device did not answer in time"})
 	if err = errors.Join(err, log.Close()); err != nil {
 		t.Fatal(err)
 	}
 	got := supportFile(t, cfg)
 	holdsNone(t, got, "zebra", "attic", "company", "north", "shed", "127.0.0.1", "uni_right", "uni_wrong", "cellar", "meeting")
-	if want := "failed, list_connected_clients, device 2, 0 ms\n    unifi device 2: the device did not answer in time"; !strings.Contains(got, want) {
+	if want := "failed, list_connected_clients, device 2, 0 ms\n    UniFi device 2: the device did not answer in time"; !strings.Contains(got, want) {
 		t.Errorf("%q is missing:\n%s", want, got)
 	}
 	for device, want := range map[string]string{"device 2": "    ok after [0-9.]+ s, UniFi Network 10\\.1\\.84\n", "device 3": "    FAILED after ", "device 4": "    FAILED after ", "device 5": "    FAILED after .* can't reach \\[address 5] "} {

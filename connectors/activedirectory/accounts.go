@@ -324,7 +324,7 @@ func (s *session) walk(group Account) ([]Member, error) {
 	next := []step{{group: group}}
 	for n := 0; len(next) > 0; n++ {
 		if n == s.c.groups {
-			return nil, fmt.Errorf("active directory %s: %w: it has more than %d groups inside", s.c.cfg.Name, ErrIncomplete, n)
+			return nil, fmt.Errorf("%s %s: %w: it has more than %d groups inside", product, s.c.cfg.Name, ErrIncomplete, n)
 		}
 		at := next[0]
 		next = next[1:]
@@ -342,7 +342,7 @@ func (s *session) walk(group Account) ([]Member, error) {
 			if m.Kind == kindGroup {
 				through := append(slices.Clone(at.through), m.Name)
 				if len(strings.Join(through, "")) > maxPath {
-					return nil, fmt.Errorf("active directory %s: %w", s.c.cfg.Name, errLongPath)
+					return nil, fmt.Errorf("%s %s: %w", product, s.c.cfg.Name, errLongPath)
 				}
 				next = append(next, step{m, through})
 			}

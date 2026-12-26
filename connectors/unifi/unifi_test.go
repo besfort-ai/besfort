@@ -243,7 +243,7 @@ func TestGaps(t *testing.T) {
 			}
 			sim.ServeHTTP(w, r)
 		})
-		if got, err := call(t, c, "list_vlans", `{"site":"Office"}`); !errors.Is(err, unifi.ErrIncomplete) || strings.Contains(err.Error(), "zebra") || strings.Contains(err.Error(), mock.Office) || !strings.Contains(err.Error(), "unifi home: GET networks: ") {
+		if got, err := call(t, c, "list_vlans", `{"site":"Office"}`); !errors.Is(err, unifi.ErrIncomplete) || strings.Contains(err.Error(), "zebra") || strings.Contains(err.Error(), mock.Office) || !strings.Contains(err.Error(), "UniFi home: GET networks: ") {
 			t.Errorf("%s: %s %v", name, got, err)
 		}
 	}
@@ -495,7 +495,7 @@ func TestErrors(t *testing.T) {
 	sim, c, _, _ := start(t, nil)
 	for status, want := range map[int]string{401: "HTTP 401: the key was refused", 403: "HTTP 403: the admin who made the key may not see this", 404: "HTTP 404: the console doesn't know the address", 429: "HTTP 429: the console was asked too often", 500: "HTTP 500"} {
 		sim.Refused[office+"networks"] = status
-		if _, err := call(t, c, "list_vlans", `{}`); err == nil || !strings.HasPrefix(err.Error(), "unifi home: GET networks: "+want) {
+		if _, err := call(t, c, "list_vlans", `{}`); err == nil || !strings.HasPrefix(err.Error(), "UniFi home: GET networks: "+want) {
 			t.Errorf("%d: %v", status, err)
 		}
 	}

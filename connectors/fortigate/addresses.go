@@ -386,5 +386,5 @@ func (p Policy) lookInside(ctx context.Context, v4, v6 *addressBook) (_ Policy, 
 
 // noAddresses is the error for an empty list. A key without the right for the firewall gets one, without a mark.
 func (c *Client) noAddresses(path string) error {
-	return fmt.Errorf("fortigate %s: GET %s: the FortiGate sent no address object at all, not even its own, so they could not be read; check that the API admin's profile may read Firewall", c.name, path)
+	return fmt.Errorf("FortiGate %s: GET %s: the FortiGate sent no address object at all, not even its own, so they could not be read; check that the API admin's profile may read Firewall", c.name, path)
 }

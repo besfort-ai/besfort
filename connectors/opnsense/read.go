@@ -58,7 +58,7 @@ func (c *Client) version(ctx context.Context) (*Status, error) {
 	part, _ := strconv.Atoi(m[3])
 	switch {
 	case year < 26 || year == 26 && part < 7:
-		return nil, fmt.Errorf("opnsense %s: this is version %s: %w", c.name, st.Version, ErrTooOld)
+		return nil, fmt.Errorf("OPNsense %s: this is version %s: %w", c.name, st.Version, ErrTooOld)
 	case year != 26 || part != 7:
 		st.VersionNote = "Made for OPNsense 26.7. Version " + st.Version + " is untested."
 	}

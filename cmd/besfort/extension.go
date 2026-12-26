@@ -106,7 +106,7 @@ func extensionConnector(device config.FortiGate, key string) (sdk.Connector, err
 	}
 	client, err := fortigate.NewClient(firewall(device, key))
 	if err != nil {
-		return nil, errors.New(strings.TrimPrefix(err.Error(), "fortigate "+extensionDevice+": "))
+		return nil, errors.New(strings.TrimPrefix(err.Error(), "FortiGate "+extensionDevice+": "))
 	}
 	// Without a fingerprint the relay would trust every authority that this computer trusts.
 	if device.PinSHA256 == "" {

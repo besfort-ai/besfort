@@ -23,7 +23,7 @@ func New(clients ...*Client) (*Connector, error) {
 	seen := map[string]bool{}
 	for _, c := range clients {
 		if seen[c.Name()] {
-			return nil, fmt.Errorf("active directory: name %q used twice", c.Name())
+			return nil, fmt.Errorf("%s: name %q used twice", product, c.Name())
 		}
 		seen[c.Name()] = true
 	}

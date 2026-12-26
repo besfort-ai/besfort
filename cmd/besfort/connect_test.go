@@ -686,16 +686,16 @@ func TestConnectSparesTheCode(t *testing.T) {
 		"lab: the credential must begin":   broken(`"credential":"[^"]*"`, `"credential":"abcdef0123456789"`),
 		"the server with the keys: the cr": broken(`^{`, `{"openbao":{"url":"https://192.0.2.1","role_id":"a","credential":"vault:b"},`),
 		"with the keys: the credential":    broken(`^{`, `{"infisical":{"url":"https://192.0.2.1","client_id":"a","project_id":"b","environment":"c","credential":"vault:b"},`),
-		"switches sw1: the credential":     broken(`^{`, `{"switches":[{"name":"sw1","address":"192.0.2.7","user":"u","auth_credential":"env:A","priv_credential":"abcdef0123456789"}],`),
+		"switch sw1: the credential":       broken(`^{`, `{"switches":[{"name":"sw1","address":"192.0.2.7","user":"u","auth_credential":"env:A","priv_credential":"abcdef0123456789"}],`),
 		"(setting priv_credential)":        broken(`^{`, `{"switches":[{"name":"sw1","address":"192.0.2.7","user":"u","auth_credential":"env:A","priv_credential":"vault:b"}],`),
 		"switch sw1: the sign-in must be":  broken(`^{`, `{"switches":[{"name":"sw1","address":"192.0.2.7","user":"u","auth":"md5","auth_credential":"env:A","priv_credential":"env:B"}],`),
-		"active_directory ad: the cred":    broken(`^{`, `{"active_directory":[{"name":"ad","url":"ldaps://dc.example.com","user":"u@example.com","credential":"abcdef0123456789"}],`),
+		"Active Directory ad: the cred":    broken(`^{`, `{"active_directory":[{"name":"ad","url":"ldaps://dc.example.com","user":"u@example.com","credential":"abcdef0123456789"}],`),
 		"no-such-domain.pem":               broken(`^{`, `{"active_directory":[{"name":"ad","url":"ldaps://dc.example.com","user":"u@example.com","credential":"env:A","ca_file":"no-such-domain.pem"}],`),
-		"opnsense edge: the credential":    broken(`^{`, `{"opnsense":[{"name":"edge","url":"https://192.0.2.9","user":"k","credential":"abcdef0123456789"}],`),
-		"veeam backup: the credential":     broken(`^{`, `{"veeam":[{"name":"backup","url":"https://192.0.2.10:9419","user":"k","credential":"abcdef0123456789"}],`),
+		"OPNsense edge: the credential":    broken(`^{`, `{"opnsense":[{"name":"edge","url":"https://192.0.2.9","user":"k","credential":"abcdef0123456789"}],`),
+		"Veeam backup: the credential":     broken(`^{`, `{"veeam":[{"name":"backup","url":"https://192.0.2.10:9419","user":"k","credential":"abcdef0123456789"}],`),
 		"no-such-server.pem":               broken(`^{`, `{"veeam":[{"name":"backup","url":"https://192.0.2.10:9419","user":"k","credential":"env:A","ca_file":"no-such-server.pem"}],`),
 		"no-such-firewall.pem":             broken(`^{`, `{"opnsense":[{"name":"edge","url":"https://192.0.2.9","user":"k","credential":"env:A","ca_file":"no-such-firewall.pem"}],`),
-		"unifi home: the credential":       broken(`^{`, `{"unifi":[{"name":"home","url":"https://192.0.2.9","credential":"abcdef0123456789"}],`),
+		"UniFi home: the credential":       broken(`^{`, `{"unifi":[{"name":"home","url":"https://192.0.2.9","credential":"abcdef0123456789"}],`),
 		"in your own network":              broken(`^{`, `{"unifi":[{"name":"home","url":"https://api.ui.com","credential":"env:A"}],`),
 	} {
 		if err := os.WriteFile(s.cfg, content, 0o600); err != nil {
@@ -716,7 +716,7 @@ func TestConnectSparesTheCode(t *testing.T) {
 	if err := os.WriteFile(s.cfg, broken(`"credential":"[^"]*"`, `"credential":"`+other+`:fw1"`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s.cli(1, "the code was not used: config "+s.cfg+": fortigate lab: credential in "+other+": "+secrets.ErrUnsupported.Error(), "connect", "--ca-file", s.ca, s.url, "good-code")
+	s.cli(1, "the code was not used: config "+s.cfg+": FortiGate lab: credential in "+other+": "+secrets.ErrUnsupported.Error(), "connect", "--ca-file", s.ca, s.url, "good-code")
 	openStores = working
 	if err := os.Remove(s.cfg); err != nil {
 		t.Fatal(err)

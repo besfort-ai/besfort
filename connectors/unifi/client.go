@@ -43,7 +43,7 @@ var (
 const idForm = `[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}`
 
 // ErrNotReadOnly means that something else than reading was about to be sent to the console.
-var ErrNotReadOnly = errors.New("unifi: only reading a fixed list of addresses is allowed (read-only connector)")
+var ErrNotReadOnly = errors.New("UniFi: only reading a fixed list of addresses is allowed (read-only connector)")
 
 // ErrIncomplete means that the console sent less than a whole answer.
 var ErrIncomplete = errors.New("the answer is not complete")
@@ -89,14 +89,14 @@ func Unusable(cfg DeviceConfig, why error) *Client {
 // NewClient checks the config and builds a client. It does not contact the console.
 func NewClient(cfg DeviceConfig) (*Client, error) {
 	if cfg.Name == "" {
-		return nil, errors.New("unifi: device needs a name")
+		return nil, errors.New("UniFi: device needs a name")
 	}
 	host := devicetls.Host(cfg.URL)
 	if host == "" {
-		return nil, fmt.Errorf("unifi %s: url must be just https://host or https://host:port", cfg.Name)
+		return nil, fmt.Errorf("UniFi %s: url must be just https://host or https://host:port", cfg.Name)
 	}
 	if strings.ContainsFunc(host, func(r rune) bool { return r > '~' }) { // some of these letters mean a plain one, and the name another computer
-		return nil, fmt.Errorf("unifi %s: url has letters that aren't in an address. Write such a name in the form that begins with xn--", cfg.Name)
+		return nil, fmt.Errorf("UniFi %s: url has letters that aren't in an address. Write such a name in the form that begins with xn--", cfg.Name)
 	}
 	if name, _, err := net.SplitHostPort(host); err == nil {
 		host = strings.TrimSuffix(host, ":443")
@@ -107,11 +107,11 @@ func NewClient(cfg DeviceConfig) (*Client, error) {
 		return nil, errCloud(cfg.Name)
 	}
 	if cfg.Key == "" || strings.ContainsFunc(cfg.Key, func(r rune) bool { return r <= ' ' || r > '~' }) {
-		return nil, fmt.Errorf("unifi %s: the stored credential must be the API key and nothing else", cfg.Name)
+		return nil, fmt.Errorf("UniFi %s: the stored credential must be the API key and nothing else", cfg.Name)
 	}
 	tlsCfg, err := devicetls.Config(cfg.PinSHA256, cfg.CAFile)
 	if err != nil {
-		return nil, fmt.Errorf("unifi %s: %w", cfg.Name, err)
+		return nil, fmt.Errorf("UniFi %s: %w", cfg.Name, err)
 	}
 	if cfg.Timeout == 0 {
 		cfg.Timeout = 20 * time.Second
@@ -141,7 +141,7 @@ func inCloud(host string) bool {
 }
 
 func errCloud(name string) error {
-	return fmt.Errorf("unifi %s: url must be the address of the console in your own network. The relay doesn't go through Ubiquiti's cloud", name)
+	return fmt.Errorf("UniFi %s: url must be the address of the console in your own network. The relay doesn't go through Ubiquiti's cloud", name)
 }
 
 // session is one call of a tool. It counts what the console sent for it, so that many pages or many sites don't become
@@ -199,7 +199,7 @@ func (c *Client) failed(path string, err error) error {
 	if parts := strings.SplitN(path, "/", 3); len(parts) == 3 {
 		path = parts[2]
 	}
-	return fmt.Errorf("unifi %s: GET %s: %w", c.name, path, err)
+	return fmt.Errorf("UniFi %s: GET %s: %w", c.name, path, err)
 }
 
 func hint(status int) string {

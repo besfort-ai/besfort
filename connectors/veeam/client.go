@@ -23,6 +23,9 @@ import (
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
 
+// product stands at the beginning of every error.
+const product = "Veeam"
+
 const (
 	// edition of the API. Every request has to name it. This one came with version 13.2.
 	edition = "1.3-rev3"
@@ -69,7 +72,7 @@ const (
 
 var (
 	// ErrNotReadOnly means that something else than the sign-in or reading was about to be sent to the server.
-	ErrNotReadOnly = errors.New("veeam: only the sign-in and reading the clock, the jobs, their runs, the copies and the storage are allowed (read-only connector)")
+	ErrNotReadOnly = fmt.Errorf("%s: only the sign-in and reading the clock, the jobs, their runs, the copies and the storage are allowed (read-only connector)", product)
 	// ErrIncomplete means that the server sent less than a whole answer.
 	ErrIncomplete = errors.New("the answer is not complete")
 
@@ -155,20 +158,20 @@ func Unusable(cfg DeviceConfig, why error) *Client {
 // NewClient checks the config and builds a client. It does not contact the server.
 func NewClient(cfg DeviceConfig) (*Client, error) {
 	if cfg.Name == "" {
-		return nil, errors.New("veeam: device needs a name")
+		return nil, fmt.Errorf("%s: device needs a name", product)
 	}
 	host := devicetls.Host(cfg.URL)
 	if host == "" {
-		return nil, fmt.Errorf("veeam %s: url must be just https://host:port, and the port is 9419 when nobody changed it", cfg.Name)
+		return nil, fmt.Errorf("%s %s: url must be just https://host:port, and the port is 9419 when nobody changed it", product, cfg.Name)
 	}
 	for what, part := range map[string]string{"user must be the ID of the application": cfg.ID, "the stored credential must be the secret of the application": cfg.Secret} {
 		if part == "" || strings.ContainsFunc(part, func(r rune) bool { return r <= ' ' || r > '~' }) {
-			return nil, fmt.Errorf("veeam %s: %s and nothing else, without blanks", cfg.Name, what)
+			return nil, fmt.Errorf("%s %s: %s and nothing else, without blanks", product, cfg.Name, what)
 		}
 	}
 	tlsCfg, err := devicetls.Config(cfg.PinSHA256, cfg.CAFile)
 	if err != nil {
-		return nil, fmt.Errorf("veeam %s: %w", cfg.Name, err)
+		return nil, fmt.Errorf("%s %s: %w", product, cfg.Name, err)
 	}
 	if cfg.Timeout == 0 {
 		cfg.Timeout = 20 * time.Second
@@ -386,7 +389,7 @@ func list[T interface{ id() string }](ctx context.Context, c *Client, path strin
 const changed = "Maybe the list changed in that moment: ask again"
 
 func (c *Client) failed(method, path string, err error) error {
-	return fmt.Errorf("veeam %s: %s %s: %w", c.name, method, path, err)
+	return fmt.Errorf("%s %s: %s %s: %w", product, c.name, method, path, err)
 }
 
 // hint says what to do next.

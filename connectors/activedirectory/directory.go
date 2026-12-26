@@ -63,7 +63,7 @@ func (s *session) domain() (*Domain, error) {
 			v[n], ok, err = number(e, n)
 		}
 		if err != nil || !ok {
-			return nil, fmt.Errorf("active directory %s: %w", s.c.cfg.Name, broken(n))
+			return nil, fmt.Errorf("%s %s: %w", product, s.c.cfg.Name, broken(n))
 		}
 	}
 	// Ages are negative, in steps of 100 nanoseconds. The smallest number means never. Parts of a

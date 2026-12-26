@@ -698,7 +698,7 @@ func TestCrashInTheCheck(t *testing.T) {
 	c := (&slowFortiGate{right: func() bool { panic("hunter2") }}).client()
 	for range 2 {
 		_, err := c.check(t.Context())
-		if caught := (*crash.Error)(nil); !errors.As(err, &caught) || !strings.HasPrefix(caught.Place, "string at fortigate/client_internal_test.go:") || err.Error() != "fortigate lab: the check crashed" {
+		if caught := (*crash.Error)(nil); !errors.As(err, &caught) || !strings.HasPrefix(caught.Place, "string at fortigate/client_internal_test.go:") || err.Error() != "FortiGate lab: the check crashed" {
 			t.Errorf("%v", err)
 		}
 	}

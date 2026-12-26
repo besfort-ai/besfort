@@ -20,7 +20,7 @@ func New(clients ...*Client) (*Connector, error) {
 	seen := map[string]bool{}
 	for _, c := range clients {
 		if seen[c.name] {
-			return nil, fmt.Errorf("unifi: device name %q used twice", c.name)
+			return nil, fmt.Errorf("UniFi: device name %q used twice", c.name)
 		}
 		seen[c.name] = true
 	}

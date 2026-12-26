@@ -94,7 +94,7 @@ func TestDevicesThatAnswerAndNot(t *testing.T) {
 			t.Errorf("%q is not a right address, and the list shows %+v", wrong, d)
 		}
 	}
-	if _, err := fortigate.NewClient(fortigate.DeviceConfig{Name: "e", URL: "https://admin:hunter%zz@fw.example"}); err == nil || err.Error() != "fortigate e: the url can't be read; it must be just https://host[:port], for example https://192.0.2.1:8443" {
+	if _, err := fortigate.NewClient(fortigate.DeviceConfig{Name: "e", URL: "https://admin:hunter%zz@fw.example"}); err == nil || err.Error() != "FortiGate e: the url can't be read; it must be just https://host[:port], for example https://192.0.2.1:8443" {
 		t.Errorf("a url that can't be read: %v", err)
 	}
 	if version, err := got[3].Check(t.Context()); version != "" || !errors.Is(err, why) {

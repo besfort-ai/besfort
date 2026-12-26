@@ -168,14 +168,14 @@ func (c *Client) stoppedAnswer(late <-chan reply, began time.Time) {
 // wait holds the next questions back. Only the text of err stays: it is the end of another question,
 // and a later one isn't canceled or too late because that one was. The caller holds mu.
 func (c *Client) wait(d time.Duration, err error) {
-	long, why := "a minute", strings.TrimPrefix(err.Error(), "fortigate "+c.name+": ")
+	long, why := "a minute", strings.TrimPrefix(err.Error(), "FortiGate "+c.name+": ")
 	if d == secondTry {
 		long = "5 minutes"
 	}
 	if errors.Is(err, context.Canceled) {
 		why = "somebody stopped the last question before its answer came"
 	}
-	c.key.last = fmt.Errorf("fortigate %s: the relay waits %s before it asks again: it doesn't know yet whether the key is right, and the FortiGate blocks the relay's address after a few tries with a wrong key. What happened last: %s", c.name, long, why)
+	c.key.last = fmt.Errorf("FortiGate %s: the relay waits %s before it asks again: it doesn't know yet whether the key is right, and the FortiGate blocks the relay's address after a few tries with a wrong key. What happened last: %s", c.name, long, why)
 	c.key.next = c.now().Add(d)
 }
 
@@ -187,7 +187,7 @@ func (c *Client) check(ctx context.Context) (string, error) {
 		return "", c.unusable
 	}
 	if ctx.Err() != nil {
-		return "", fmt.Errorf("fortigate %s: %w", c.name, devicetls.Error(ctx.Err()))
+		return "", fmt.Errorf("FortiGate %s: %w", c.name, devicetls.Error(ctx.Err()))
 	}
 	c.mu.Lock()
 	run := c.checking
@@ -201,7 +201,7 @@ func (c *Client) check(ctx context.Context) (string, error) {
 	case <-run.done:
 		return run.version, run.err
 	case <-ctx.Done():
-		return "", fmt.Errorf("fortigate %s: GET %s: %w", c.name, PathSystemStatus, devicetls.Error(ctx.Err()))
+		return "", fmt.Errorf("FortiGate %s: GET %s: %w", c.name, PathSystemStatus, devicetls.Error(ctx.Err()))
 	}
 }
 
@@ -214,7 +214,7 @@ type statusCheck struct {
 func (r *statusCheck) do(ctx context.Context, c *Client) {
 	defer func() {
 		if v := recover(); v != nil { // nobody else would catch it here
-			r.err = fmt.Errorf("fortigate %s: %w", c.name, &crash.Error{Place: crash.Where(v)})
+			r.err = fmt.Errorf("FortiGate %s: %w", c.name, &crash.Error{Place: crash.Where(v)})
 		}
 		c.mu.Lock()
 		c.checking = nil

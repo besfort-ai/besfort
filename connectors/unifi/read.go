@@ -43,7 +43,7 @@ func (c *session) version(ctx context.Context) (string, error) {
 	major, _ := strconv.Atoi(m[1])
 	minor, _ := strconv.Atoi(m[2])
 	if major < 10 || major == 10 && minor < 1 {
-		return "", fmt.Errorf("unifi %s: this is version %s: %w", c.name, answer.Version, ErrTooOld)
+		return "", fmt.Errorf("UniFi %s: this is version %s: %w", c.name, answer.Version, ErrTooOld)
 	}
 	return answer.Version, nil
 }
