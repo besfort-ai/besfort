@@ -70,6 +70,14 @@ func (s *Server) markAccepted(ctx context.Context, u store.User, v *views.Review
 		s.cantReadAccepted(ctx, u, v, err)
 		return
 	}
+	// Read before the first finding is marked: without it, all of them have to be open.
+	var all []findings.Listed
+	if slices.ContainsFunc(v.Findings, func(f views.Finding) bool { return !findings.CanAccept(f.ID, f.Severity, f.Objects) }) {
+		if all, err = s.findings.List(ctx, u.TenantID, v.Device); err != nil {
+			s.cantReadAccepted(ctx, u, v, err)
+			return
+		}
+	}
 	now := time.Now()
 	holds := map[string]bool{}                                               // for a finding of this page
 	first := func(fits func(a *findings.Accepted) bool) *findings.Accepted { // the newest
@@ -92,16 +100,9 @@ func (s *Server) markAccepted(ctx context.Context, u store.User, v *views.Review
 		}
 	}
 	lost := map[string]bool{} // checks with something accepted that is not on this page as accepted
-	if slices.ContainsFunc(v.Findings, func(f views.Finding) bool { return !findings.CanAccept(f.ID, f.Severity, f.Objects) }) {
-		all, err := s.findings.List(ctx, u.TenantID, v.Device)
-		if err != nil {
-			s.cantReadAccepted(ctx, u, v, err)
-			return
-		}
-		for _, a := range all {
-			if !holds[a.ID] && !findings.Over(a.Until, now) {
-				lost[a.Check] = true
-			}
+	for _, a := range all {
+		if !holds[a.ID] && !findings.Over(a.Until, now) {
+			lost[a.Check] = true
 		}
 	}
 	for i := range v.Findings {
