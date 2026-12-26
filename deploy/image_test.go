@@ -77,17 +77,25 @@ func TestUpdateWithAReadyMadeImage(t *testing.T) {
 // the image, and after "git pull" there are commits that no image has.
 func TestWhatIsNewInAReadyMadeImage(t *testing.T) {
 	const file = "deploy/compose.image.yaml"
-	for name, pull := range map[string]bool{"as it is": false, "after git pull": true} {
+	for name, is := range map[string]struct {
+		pull  bool
+		image string
+	}{
+		"as it is":                          {false, anImage},
+		"after git pull":                    {true, anImage},
+		"the name of today":                 {false, "ghcr.io/besfort-ai/besfort-server@sha256:1"},
+		"the name of today, after git pull": {true, "ghcr.io/besfort-ai/besfort-server@sha256:1"},
+	} {
 		c := newCopy(t)
 		c.release(t, "Name the first image", file, names(t, c.first))
 		c.git(t, c.dir, "pull", "-q")
 		c.write(t, "deploy/.env", "BESFORT_ADDRESS='besfort.example.com'\nCOMPOSE_FILE='"+imageFile+"'\n")
-		c.write(t, "../running.image", anImage)
+		c.write(t, "../running.image", is.image)
 		second := c.release(t, "In the second image", "a", "1")
 		c.release(t, "Merged after it was built", "b", "1")
 		c.release(t, "Name the second image", file, names(t, second))
 		c.release(t, "Only on main", "c", "1")
-		if pull {
+		if is.pull {
 			c.git(t, c.dir, "pull", "-q")
 		}
 		for range 2 { // the second try goes on with the first, and knows that the version from before was an image
