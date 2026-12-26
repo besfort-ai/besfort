@@ -88,6 +88,9 @@ const (
 // ErrRemoved means that an admin took this person's access away.
 var ErrRemoved = errors.New("store: this person was removed")
 
+// ErrMaybeGuest means that this person would become the first admin, and Microsoft didn't say whether they are a guest.
+var ErrMaybeGuest = errors.New("store: nobody knows whether the first person is a guest (the claim acct is missing)")
+
 // User is a signed-in person.
 type User struct {
 	ID          string
@@ -105,7 +108,8 @@ type User struct {
 // The first person from a directory who is not known to be a guest becomes its Admin, everybody
 // else a Viewer. That happens once: when there is no admin any more, signing in makes nobody one.
 // The organization gets the name that the first person brings who is not known to be a guest, because
-// a guest brings the name of another one. Somebody who was removed gets ErrRemoved.
+// a guest brings the name of another one. Somebody who was removed gets ErrRemoved. When Microsoft doesn't say whether
+// the first person is a guest, it is ErrMaybeGuest, and nothing is stored.
 func (s *Store) UpsertUser(ctx context.Context, id Identity) (User, error) {
 	var u User
 	name := id.TenantName
@@ -132,6 +136,9 @@ func (s *Store) UpsertUser(ctx context.Context, id Identity) (User, error) {
 		var first, onlyGuests bool
 		if err := tx.QueryRow(ctx, "SELECT "+noAdmin+", NOT EXISTS (SELECT 1 FROM users WHERE guest <> 'yes') FROM tenants t WHERE t.id = $1", u.TenantID).Scan(&first, &onlyGuests); err != nil {
 			return err
+		}
+		if first && id.IdP == "entra" && id.Guest == "" {
+			return ErrMaybeGuest
 		}
 		first = first && id.Guest != GuestYes
 		if onlyGuests && id.Guest != GuestYes && u.TenantName != name {

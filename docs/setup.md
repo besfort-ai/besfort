@@ -53,8 +53,8 @@ one, or shall the server build nothing itself? Then look at [Other ways to set i
 3. **Permissions.** API permissions > Add a permission > Microsoft Graph > Delegated permissions: `openid`, `profile` and
    `email`. Then click "Grant admin consent". `User.Read` can be there already. Besfort does not use it.
 4. **Two claims.** Manage > Manifest: ask for `amr` and `acct`. `amr` tells Besfort that a second factor was used. Without
-   it nobody can sign in. `acct` tells it who is a guest in your directory. Without it Besfort does not know, and a guest
-   could become the first admin.
+   it nobody can sign in. `acct` tells it who is a guest in your directory. Without it nobody can become the first
+   admin.
 
    Search the text for `optionalClaims`:
 

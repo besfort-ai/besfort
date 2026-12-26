@@ -101,7 +101,7 @@ var good = answers("besfort.example.com", tenant, client, secret)
 
 func TestSetupWritesTheSettingsOnce(t *testing.T) {
 	s := newServer(t)
-	if ok, out := s.setup(t, good); !ok || !strings.Contains(out, "Everything is ready") {
+	if ok, out := s.setup(t, good); !ok || !strings.Contains(out, "Everything is ready") || !strings.Contains(out, "the claims amr and acct") {
 		t.Fatal(out)
 	}
 	s.containersCanRead(t, "the first run")
@@ -124,8 +124,8 @@ func TestSetupWritesTheSettingsOnce(t *testing.T) {
 		}
 	}
 	// Running it again must not lock Besfort out of its own database.
-	if ok, out := s.setup(t, ""); !ok || s.env(t) != first {
-		t.Errorf("the second run changed the settings: %s", out)
+	if ok, out := s.setup(t, ""); !ok || s.env(t) != first || strings.Contains(out, "acct") {
+		t.Errorf("the second run changed the settings, or asks for the claims again: %s", out)
 	}
 	s.containersCanRead(t, "the second run")
 	if info, err := os.Stat(filepath.Join(s.dir, ".env")); err != nil || info.Mode().Perm() != 0o600 {

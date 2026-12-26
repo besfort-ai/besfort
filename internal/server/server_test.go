@@ -298,7 +298,7 @@ func TestSessionOfAnOrganizationThatIsNoLongerAllowed(t *testing.T) {
 	p := newPortal(t)
 	cookies := map[string]*http.Cookie{}
 	for _, directory := range []string{"stays", "goes"} {
-		u, err := p.st.UpsertUser(t.Context(), store.Identity{IdP: "entra", IdPTenantID: directory, Subject: "a", Name: "Pat", TenantName: directory})
+		u, err := p.st.UpsertUser(t.Context(), store.Identity{IdP: "entra", IdPTenantID: directory, Subject: "a", Name: "Pat", TenantName: directory, Guest: store.GuestNo})
 		if err != nil {
 			t.Fatal(err)
 		}
