@@ -103,7 +103,7 @@ templ AcceptedFindings(p Page, u User, device, called, kind string, there, gone,
 			<ul aria-label="Accepted findings" class="mt-6 divide-y divide-line rounded-2xl border border-line bg-white">
 				for _, a := range list {
 					<li class="p-5 text-sm">
-						<h2 class="font-medium break-words">{ a.Check }</h2>
+						<h2 class="font-medium break-words">{ withTitle(a.Check) }</h2>
 						<p class="mt-1 break-words text-mute">{ a.about() }</p>
 						<p class="mt-2 break-words"><strong class="font-semibold">Reason:</strong> { a.Reason }</p>
 						<p class="mt-1 break-words text-mute">

@@ -251,6 +251,21 @@ func TestAcceptAFinding(t *testing.T) {
 		t.Errorf("many rules in the list: %.3000s", page)
 	}
 
+	// The list and the newest record know the title of a check, although only its ID is stored.
+	form.Set("check", "FGT-003")
+	if status, page := send(p.alice, acceptPath, form, true); status != 200 || !strings.Contains(page, "Accepted.") {
+		t.Errorf("a check with a title: %d %.300s", status, page)
+	}
+	const title = "A policy opens a risky service to the whole internet"
+	if _, page := p.get(t, &p.alice, "/devices/findings?device=fw"); !strings.Contains(page, "FGT-003: "+title) {
+		t.Errorf("the list has no title: %.3000s", page)
+	}
+	_, page = p.get(t, &p.alice, "/audit")
+	if _, page = p.get(t, &p.alice, regexp.MustCompile(`/audit/\d+`).FindString(page)); !strings.Contains(page, `FGT-003 is the check "`+title+`"`) {
+		t.Errorf("the record has no title: %s", page)
+	}
+	p.past(t, p.alice, `DELETE FROM accepted_findings WHERE check_id = 'FGT-003'`)
+
 	// The relay has the firewall under another name now.
 	const without, room = "Accepted findings without a device", "take up room"
 	if _, page := p.get(t, &p.alice, "/devices"); strings.Contains(page, without) {

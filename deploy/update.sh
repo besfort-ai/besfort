@@ -147,7 +147,7 @@ The new version could not be fetched from GitHub, so nothing was changed."
   # The settings come first, because without them Docker answers nothing. The new files get the same check later.
   says=$(./setup.sh "$@" </dev/null 2>&1) || stop "$says
 Nothing was changed. The lines above are from ./setup.sh. When they are settled, run ./update.sh$([ $# -gt 0 ] || echo ", or ./update.sh --address-is-right if they ask for that")."
-  sed -n '/^Added /p' <<<"$says"
+  sed -nE '/^(Added|Removed) /p' <<<"$says"
   if [ -z "$now" ] || [ "$(git rev-parse HEAD)" != "$old" ]; then
     versions
     look

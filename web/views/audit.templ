@@ -60,26 +60,27 @@ templ Audit(p Page, u User, v AuditList) {
 					<p class="mt-2 text-sm text-mute">Change the filters or <a href="/audit" class="text-ink underline underline-offset-4">show everything</a>.</p>
 				</section>
 			} else {
+				// The narrowest phones get less space between the columns, or longer words don't fit into the middle one.
 				<div class="mt-5 overflow-hidden rounded-2xl border border-line bg-white">
 					<table class="w-full table-fixed text-left text-sm">
 						<caption class="sr-only">Calls and changes, newest first</caption>
 						<thead class="border-b border-line text-xs text-mute">
 							<tr>
-								<th scope="col" class="w-22 px-3 py-3 font-medium md:w-40 md:px-4">Time</th>
-								<th scope="col" class="px-3 py-3 font-medium md:px-4">Tool or change</th>
+								<th scope="col" class="w-22 px-3 py-3 font-medium max-[22rem]:w-19.5 max-[22rem]:pr-1.25 max-[22rem]:pl-2.5 md:w-40 md:px-4">Time</th>
+								<th scope="col" class="px-3 py-3 font-medium max-[22rem]:px-1.25 md:px-4">Tool or change</th>
 								<th scope="col" class="hidden px-4 py-3 font-medium md:table-cell">Device, person or relay</th>
 								<th scope="col" class="hidden px-4 py-3 font-medium md:table-cell">Person</th>
 								<th scope="col" class="hidden px-4 py-3 font-medium lg:table-cell">AI client</th>
-								<th scope="col" class="w-24 px-3 py-3 font-medium md:w-28 md:px-4">Decision</th>
+								<th scope="col" class="w-24 px-3 py-3 font-medium max-[22rem]:w-22 max-[22rem]:pr-2.5 max-[22rem]:pl-1.25 md:w-28 md:px-4">Decision</th>
 							</tr>
 						</thead>
 						<tbody class="divide-y divide-line">
 							for _, c := range v.Calls {
 								<tr id={ "call-" + strconv.FormatInt(c.Number, 10) } class="align-top hover:bg-paper">
-									<td class="px-3 py-3 tabular-nums md:px-4">
+									<td class="px-3 py-3 tabular-nums max-[22rem]:pr-1.25 max-[22rem]:pl-2.5 md:px-4">
 										<time { row.attrs(c.Time)... }><span class="block md:inline">{ row.of(c.Time) }</span> <span>{ rowTime.of(c.Time) }</span></time>
 									</td>
-									<td class="px-3 py-3 md:px-4">
+									<td class="px-3 py-3 max-[22rem]:px-1.25 md:px-4">
 										<a href={ templ.SafeURL(c.URL()) } class="font-medium break-words underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">
 											@title(c)
 										</a>
@@ -91,10 +92,10 @@ templ Audit(p Page, u User, v AuditList) {
 										<span class="mt-1 block text-mute lg:hidden">{ orDash(c.Client) }</span>
 									</td>
 									<td class="hidden px-4 py-3 break-words lg:table-cell">{ orDash(c.Client) }</td>
-									<td class="px-3 py-3 md:px-4">
+									<td class="px-3 py-3 max-[22rem]:pr-2.5 max-[22rem]:pl-1.25 md:px-4">
 										@decision(c)
 										if c.ended() != "" {
-											<span class="mt-1 block text-xs break-words text-mute">{ c.ended() }</span>
+											<span class="-mr-2 mt-1 block text-xs break-words text-mute md:mr-0">{ c.ended() }</span>
 										}
 									</td>
 								</tr>
@@ -182,6 +183,9 @@ templ AuditRecord(p Page, u User, c AuditCall, chain *AuditChain) {
 			<h2 class="font-display text-lg font-semibold">Record { strconv.FormatInt(c.Number, 10) }</h2>
 			if c.Called != "" {
 				<p class="mt-2 text-sm break-words">People call { c.Device } "{ c.Called }" now. This is not a part of the record.</p>
+			}
+			if id, title := c.checked(); title != "" {
+				<p class="mt-2 text-sm break-words">{ id } is the check "{ title }". This title is not a part of the record.</p>
 			}
 			<dl class="mt-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[12rem_1fr]">
 				for _, f := range c.Fields() {
