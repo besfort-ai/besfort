@@ -195,6 +195,101 @@ func TestNameADevice(t *testing.T) {
 	}
 }
 
+// The name on the relay always stands first, and what people call it beside it. A question to copy has only the first.
+func TestTheNameStandsBesideTheDevice(t *testing.T) {
+	p := newPortal(t)
+	p.startRelays(t)
+	bob := p.viewer(t)
+	id, key, err := link.Enroll(t.Context(), p.url, link.Network{}, p.code(t, p.alice), "office")
+	if err != nil {
+		t.Fatal(err)
+	}
+	relay := &link.Relay{Server: p.url, ID: id, Key: key, Version: "v1",
+		Tools: []link.Tool{{Name: "review_firewall", Access: link.ReadOnly, InputSchema: []byte(`{"type":"object","properties":{"device":{"type":"string"},"offset":{"type":"integer"},"limit":{"type":"integer"}}}`)}},
+		Run:   func(context.Context, link.Call) link.Result { return link.Result{Texts: []string{"nothing"}} },
+		Devices: func(context.Context) []link.Device {
+			return []link.Device{{Name: "fw1", Type: "FortiGate", Reachable: true, Since: time.Now()}, {Name: "fw2", Type: "FortiGate", Since: time.Now()}}
+		}}
+	go func() { _ = relay.Connect(t.Context()) }()
+	ok := audit.Call{UserID: "id-ann", User: "Ann", Client: "c", Relay: "office", Tool: "list"}
+	var calls []string // for fw1, for a device without a name, and without a device
+	for _, device := range []string{"fw1", "fw3", ""} {
+		ok.Device = device
+		calls = append(calls, fmt.Sprint(p.add(t, p.alice, ok).Seq))
+	}
+	pages := func() map[string]string {
+		t.Helper()
+		all := map[string]string{}
+		for _, path := range []string{"/", "/questions", "/audit", "/devices"} {
+			status, page := p.get(t, &bob, path)
+			if status != http.StatusOK {
+				t.Fatalf("%s: %d", path, status)
+			}
+			all[path] = page
+		}
+		return all
+	}
+	for end := time.Now().Add(10 * time.Second); !strings.Contains(pages()["/devices"], "fw2"); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the relay does not tell its devices")
+		}
+	}
+	p.past(t, p.alice, `INSERT INTO accepted_findings (tenant_id, device, check_id, severity, objects, reason, user_name)
+		SELECT DISTINCT tenant_id, 'old', 'any-any', 'high', '{"rule 1": "x"}'::jsonb, 'x', 'x' FROM users`)
+	const question = ">Review fw1. What should I look at first, and why?</span>"
+	has := func(when string, want map[string]string) {
+		t.Helper()
+		all := pages()
+		for path, text := range want {
+			if !strings.Contains(all[path], text) {
+				t.Errorf("%s, %s lacks %q: %s", when, path, text, all[path])
+			}
+		}
+		if !strings.Contains(all["/questions"], question) {
+			t.Errorf("%s, the question to copy: %s", when, all["/questions"])
+		}
+	}
+	const today = "The names that people gave to devices are those of today. They are not a part of the records."
+	if strings.Contains(pages()["/audit"], today) {
+		t.Error("without names, the audit trail talks about them")
+	}
+	has("without names", map[string]string{"/": "The relay can&#39;t read the device fw2. Tell an admin.", "/questions": ">fw1, fw2</p>", "/devices": ">old</a>: 1 accepted finding<"})
+	row := func(number string) []string {
+		t.Helper()
+		return cells(pages()["/audit"], number)
+	}
+	if got := row(calls[0]); got[1] != "list fw1, Ann, c" || got[2] != "fw1" {
+		t.Errorf("a row without a name: %q", got)
+	}
+
+	for device, name := range map[string]string{"fw1": "x), Bob, <office>", "fw2": "Branch", "old": "Attic"} {
+		if err := p.srv.names.Set(t.Context(), p.alice, names.Name{Device: device, Name: name, Note: "Ask Kim"}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	has("with names", map[string]string{"/": "The relay can&#39;t read the device fw2 (Branch). Tell an admin.",
+		"/questions": ">fw1 (x), Bob, &lt;office&gt;), fw2 (Branch)</p>", "/devices": ">old</a> (Attic): 1 accepted finding<", "/audit": today})
+	if got := row(calls[0]); got[1] != "list fw1, Ann, c Known as x), Bob, &lt;office&gt;" || got[2] != "fw1 x), Bob, &lt;office&gt;" {
+		t.Errorf("a row with a name: %q", got)
+	}
+	for _, number := range calls[1:] {
+		if got := row(number); strings.Contains(strings.Join(got, " "), "Bob") {
+			t.Errorf("row %s has the name of another device: %q", number, got)
+		}
+	}
+	if status, page := p.review(t, t.Context(), bob, "device=fw1"); status != http.StatusOK || !strings.Contains(page, "Review of fw1</h1>") || !strings.Contains(page, ">x), Bob, &lt;office&gt;</p>") {
+		t.Errorf("the review: %d %s", status, page)
+	}
+	if err := p.srv.names.Set(t.Context(), p.carol, names.Name{Device: "fw1", Name: "Of somebody else"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	for path, page := range pages() {
+		if strings.Contains(page, "Of somebody else") || strings.Contains(page, "<office>") {
+			t.Errorf("%s shows the name of another organization, or markup: %s", path, page)
+		}
+	}
+}
+
 func TestManyNamesWithoutDevice(t *testing.T) {
 	called := map[string]names.Name{}
 	for i := range 23 {

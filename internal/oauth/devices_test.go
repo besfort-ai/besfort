@@ -297,6 +297,60 @@ func TestAPersonChoosesTheDevices(t *testing.T) {
 	}
 }
 
+// What people call a device is for the pages. An AI client gets the same as before, to the last character.
+func TestAnAIClientGetsNoNameOfPeople(t *testing.T) {
+	w := newWorld(t, nil)
+	pat := w.signIn("pat@example.com")
+	pat.devices(true, "branch", "office")
+	token := pat.connect("Laptop").Access
+	choose := regexp.MustCompile(`/clients/[^/"]+/devices`).FindString(pat.open("/clients"))
+	if status := pat.post(choose, url.Values{"which": {"some"}, "device": {"office"}}); status != http.StatusOK {
+		t.Fatalf("choosing a device: %d", status)
+	}
+	const name, note = "Main firewall", "Ask Kim first"
+	gets := func() string {
+		t.Helper()
+		c := w.client(token) // each time a new one, because only a new one is greeted
+		all := []any{c.InitializeResult()}
+		tools, err := c.ListTools(t.Context(), nil)
+		if err != nil || len(tools.Tools) != 1 {
+			t.Fatalf("tools: %+v %v", tools, err)
+		}
+		all = append(all, tools)
+		// One it may read, one it may not, none, and what people call the first one.
+		for _, args := range []map[string]any{{"device": "office"}, {"device": "branch"}, {}, {"device": name}} {
+			res, err := c.CallTool(t.Context(), &mcp.CallToolParams{Name: "read", Arguments: args})
+			if err != nil || res.IsError != (args["device"] == "branch" || args["device"] == name) {
+				t.Fatalf("%v: %+v %v", args, res, err)
+			}
+			all = append(all, res)
+		}
+		b, err := json.Marshal(all)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	before := gets()
+	for _, device := range []string{"office", "branch"} {
+		if status := pat.post("/devices/device/name", url.Values{"device": {device}, "name": {name}, "note": {note}}); status != http.StatusOK {
+			t.Fatalf("naming %s: %d", device, status)
+		}
+	}
+	if after := gets(); after != before || !strings.Contains(after, "office") || strings.Contains(after, name) || strings.Contains(after, note) {
+		t.Errorf("the AI client gets\n%s\nand before the devices had names\n%s", after, before)
+	}
+	// A person sees the name where they choose. What the form sends stays the name on the relay.
+	for what, page := range map[string]string{"letting an AI client in": pat.page("/oauth/authorize?"+pat.ask(xoauth2.GenerateVerifier()).Encode(), nil), "choosing its devices": pat.page(choose, nil)} {
+		if all, _ := boxes(page); !slices.Equal(all, []string{"branch", "office"}) || strings.Count(page, ">"+name+"<") != 2 {
+			t.Errorf("%s offers %q: %s", what, all, page)
+		}
+	}
+	if page := pat.open("/clients"); !strings.Contains(page, "office ("+name+")") {
+		t.Errorf("the list of the AI clients: %s", page)
+	}
+}
+
 // Without a list, or with an older relay, only every device can be chosen.
 func TestNoChoiceOfDevices(t *testing.T) {
 	w := newWorld(t, nil)

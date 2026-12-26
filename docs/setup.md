@@ -623,8 +623,9 @@ newest calls about it. An admin sees the AI clients of everybody, and others onl
 ### A name people know
 
 On the page of a device, an admin clicks "Give it a name people know" and writes a name, such as "Firewall main office",
-and a short note if there is something to know. Both are shown below the name that the device has on the relay. In the
-audit trail, the filter for devices and the page of a call show the name too.
+and a short note if there is something to know. "Devices" shows both below the name that the device has on the relay.
+Most other pages with the device show the name beside it. The audit trail shows the name of today, which is not a part of
+the record.
 
 - **The name on the relay stays the one that counts.** An AI client gets neither the new name nor the note, so ask it
   about the name on the relay.

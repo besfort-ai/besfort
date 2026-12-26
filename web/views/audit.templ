@@ -9,6 +9,9 @@ templ Audit(p Page, u User, v AuditList) {
 	@layout(p, &u) {
 		<h1 class="font-display text-3xl font-semibold">Audit trail</h1>
 		<p class="mt-2 max-w-2xl text-sm text-mute">The calls of AI clients, the reviews and most changes by people in the last 7 days. Many refused calls in one minute share a record. <span data-zone>Times are in UTC.</span> <a href="https://github.com/besfort-ai/besfort/blob/main/docs/audit.md" class="text-ink underline underline-offset-4">What has a record</a></p>
+		if v.named() {
+			<p class="mt-2 max-w-2xl text-sm text-mute">The names that people gave to devices are those of today. They are not a part of the records.</p>
+		}
 		for _, n := range v.Notes {
 			<p role="alert" class="mt-4 rounded-lg border border-amber bg-amber/10 px-3 py-2 text-sm">{ n }</p>
 		}
@@ -85,8 +88,16 @@ templ Audit(p Page, u User, v AuditList) {
 											@title(c)
 										</a>
 										<span class="mt-1 block break-words text-mute md:hidden">{ c.inShort() }</span>
+										if c.Called != "" {
+											<span class="mt-1 block break-words text-mute md:hidden">Known as { c.Called }</span>
+										}
 									</td>
-									<td class="hidden px-4 py-3 break-words md:table-cell">{ orDash(c.Subject()) }</td>
+									<td class="hidden px-4 py-3 break-words md:table-cell">
+										{ orDash(c.Subject()) }
+										if c.Called != "" {
+											<span class="mt-1 block text-mute">{ c.Called }</span>
+										}
+									</td>
 									<td class="hidden px-4 py-3 break-words md:table-cell">
 										{ c.Person }
 										<span class="mt-1 block text-mute lg:hidden">{ orDash(c.Client) }</span>

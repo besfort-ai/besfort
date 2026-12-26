@@ -3,7 +3,9 @@ package names_test
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -13,6 +15,53 @@ import (
 	"github.com/besfort-ai/besfort/internal/names"
 	"github.com/besfort-ai/besfort/internal/store"
 )
+
+// The changes of two admins at the same moment wait for each other: the last one counts, and each record goes on where
+// the one before ended.
+func TestTwoAdminsAtOnce(t *testing.T) {
+	pool, owner := dbtest.Pools(t)
+	st := store.New(pool)
+	trail := audit.New(st)
+	n := names.New(st, trail)
+	var admins []store.User
+	for _, name := range []string{"alice", "bob"} {
+		u, err := st.UpsertUser(t.Context(), store.Identity{IdP: "dev", IdPTenantID: "a.example", Subject: name, Email: name + "@a.example", Name: name, TenantName: "a.example"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		admins = append(admins, u)
+	}
+	if err := store.New(owner).InTenant(t.Context(), admins[0].TenantID, func(tx pgx.Tx) error {
+		_, err := tx.Exec(t.Context(), `UPDATE users SET role = $1`, store.Admin)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i := range 20 {
+		wg.Go(func() {
+			by := admins[i%2]
+			if err := n.Set(t.Context(), by, names.Name{Device: "fw1", Name: fmt.Sprintf("%s %d", by.DisplayName, i)}, nil); err != nil {
+				t.Errorf("%s: %v", by.DisplayName, err)
+			}
+		})
+	}
+	wg.Wait()
+	records, _, err := trail.List(t.Context(), admins[0].TenantID, audit.Filter{})
+	if err != nil || len(records) != 20 {
+		t.Fatalf("%d records, %v", len(records), err)
+	}
+	before := "no name"
+	for _, r := range slices.Backward(records) { // the oldest first
+		if r.From != before || !strings.HasPrefix(r.To, `"`+r.User+" ") {
+			t.Errorf("a change by %s from %s to %s, after %s", r.User, r.From, r.To, before)
+		}
+		before = r.To
+	}
+	if all, err := n.All(t.Context(), admins[1].TenantID); err != nil || len(all) != 1 || `"`+all["fw1"].Name+`"` != before {
+		t.Errorf("stored is %+v, and the last record says %s: %v", all, before, err)
+	}
+}
 
 func TestNames(t *testing.T) {
 	pool, _ := dbtest.Pools(t)

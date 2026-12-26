@@ -144,13 +144,13 @@ func (s *Server) auditList(w http.ResponseWriter, r *http.Request) {
 		s.auditFailed(w, r, err)
 		return
 	}
-	q := auditQuery(f)
+	q, called := auditQuery(f), s.called(r.Context(), u.TenantID)
 	v := views.AuditList{
 		Notes:    notes,
 		Filtered: len(q) > 0,
 		People:   options(choices.Users, f.UserID, choices.Cut),
 		Clients:  options(choices.Clients, f.Client, choices.Cut),
-		Devices:  s.calledToo(r.Context(), u.TenantID, options(choices.Devices, f.Device, choices.Cut)),
+		Devices:  calledToo(called, options(choices.Devices, f.Device, choices.Cut)),
 		Tools:    options(choices.Tools, f.Tool, choices.Cut),
 		Decision: f.Decision,
 		Kind:     f.Kind,
@@ -161,7 +161,9 @@ func (s *Server) auditList(w http.ResponseWriter, r *http.Request) {
 		Cut:      choices.Cut,
 	}
 	for _, rec := range records {
-		v.Calls = append(v.Calls, viewCall(rec))
+		c := viewCall(rec)
+		c.Called = called[rec.Device].Name
+		v.Calls = append(v.Calls, c)
 	}
 	if f.Before > 0 {
 		v.NewestURL = "/audit?" + q.Encode()
