@@ -49,6 +49,7 @@ func (s *Server) showRelay(w http.ResponseWriter, r *http.Request, u *store.User
 	}
 	if st.Relay != nil {
 		v.Exists, v.Name, v.Version, v.Often = true, st.Relay.Name, st.Relay.Version, st.Relay.Often
+		v.Old = relays.Old(v.Version)
 		list, _, here := s.relays.Devices(u.TenantID)
 		v.Connected, v.Comes, v.LastSeen = st.Relay.Connected && here, st.Relay.Connected && !here, st.Relay.LastSeen.UTC()
 		if v.Connected {

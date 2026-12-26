@@ -14,6 +14,7 @@ type RelayStatus struct {
 	Exists    bool
 	Name      string
 	Version   string
+	Old       bool // there is a newer release
 	Connected bool
 	Comes     bool      // the database calls it connected, but it is not connected here: mostly after an update
 	LastSeen  time.Time // zero when it was never connected
@@ -130,6 +131,9 @@ templ relayState(v RelayStatus) {
 					It has the code and is connecting. If this takes longer than a minute, <a id="to-help" href="https://github.com/besfort-ai/besfort/blob/main/docs/problems.md#the-relay-does-not-connect" class="text-ink underline underline-offset-4">the guide helps</a>.
 				} else {
 					Version { v.Version }.
+					if v.Old {
+						There is a newer one. <a id="to-update" href="https://github.com/besfort-ai/relay/blob/main/docs/update.md" class="text-ink underline underline-offset-4">Update the relay</a>.
+					}
 					if v.Comes {
 						It has no connection to Besfort right now, for example because Besfort was just updated. It usually comes back in less than a minute. If it does not, <a id="to-help" href="https://github.com/besfort-ai/besfort/blob/main/docs/problems.md#the-relay-does-not-connect" class="text-ink underline underline-offset-4">the guide helps</a>.
 					} else if !v.Connected {

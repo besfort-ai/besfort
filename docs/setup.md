@@ -163,7 +163,7 @@ terminal there: as root on Linux, as Administrator on Windows, as yourself on ma
 
 You should see "Connected" on the page "Relay", and your device on the page "Devices". If the relay can't read it,
 that page says why. A click on "Review this firewall", "Review this switch" or "Review this domain" shows what is risky there, also
-without an AI client. For an OPNsense and a switch, the relay has to be newer than v0.2.0.
+without an AI client. For an OPNsense and a switch, this works with a relay from v0.3.0 on.
 
 The relay connects out to your server over HTTPS and needs no open port in your network. If a firewall opens encrypted
 connections to look inside, make an exception for `<your address>`.
@@ -371,6 +371,10 @@ is in the way, it stops and says what to do. At the end it says how to go back, 
 
 This takes a few minutes. Besfort stays there while the new version is built, and is away for some seconds at
 the end. Everything is still there, and nobody has to sign in again.
+
+**The relay is a program of its own** and stays as it is. The page "Relay" says when there is a newer release than the one
+you have, as far as this version of Besfort knows it. [Update the relay](https://github.com/besfort-ai/relay/blob/main/docs/update.md)
+then. Besfort asks nobody for that.
 
 The backup stays in this folder. Copy it to another computer. `setup.sh` adds a setting that the new version
 needs. If it says so, keep a new copy of `.env`.
