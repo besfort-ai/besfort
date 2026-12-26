@@ -258,7 +258,7 @@ func TestTheNameStandsBesideTheDevice(t *testing.T) {
 		t.Helper()
 		return cells(pages()["/audit"], number)
 	}
-	if got := row(calls[0]); got[1] != "list fw1, Ann, c" || got[2] != "fw1" {
+	if got := row(calls[0]); got[1] != "list Allowed fw1, Ann, c" || got[2] != "fw1" {
 		t.Errorf("a row without a name: %q", got)
 	}
 
@@ -269,7 +269,7 @@ func TestTheNameStandsBesideTheDevice(t *testing.T) {
 	}
 	has("with names", map[string]string{"/": "The relay can&#39;t read the device fw2 (Branch). Tell an admin.",
 		"/questions": ">fw1 (x), Bob, &lt;office&gt;), fw2 (Branch)</p>", "/devices": ">old</a> (Attic): 1 accepted finding<", "/audit": today})
-	if got := row(calls[0]); got[1] != "list fw1, Ann, c Known as x), Bob, &lt;office&gt;" || got[2] != "fw1 x), Bob, &lt;office&gt;" {
+	if got := row(calls[0]); got[1] != "list Allowed fw1, Ann, c Known as x), Bob, &lt;office&gt;" || got[2] != "fw1 x), Bob, &lt;office&gt;" {
 		t.Errorf("a row with a name: %q", got)
 	}
 	for _, number := range calls[1:] {
@@ -288,6 +288,54 @@ func TestTheNameStandsBesideTheDevice(t *testing.T) {
 			t.Errorf("%s shows the name of another organization, or markup: %s", path, page)
 		}
 	}
+}
+
+// The search of the audit trail goes by the names of today, and only by those of the own organization.
+func TestTheSearchFindsTheNameThatPeopleKnow(t *testing.T) {
+	p := newPortal(t)
+	p.startRelays(t)
+	call := audit.Call{UserID: "id-ann", User: "Ann", Client: "c", Relay: "office", Tool: "list"}
+	add := func(u store.User, tool, device string) string {
+		call.Tool, call.Device = tool, device
+		return fmt.Sprint(p.add(t, u, call).Seq)
+	}
+	first, plain, second := add(p.alice, "list", "fw1"), add(p.alice, "list", "fw2"), add(p.alice, "status", "fw1")
+	theirs := add(p.carol, "list", "fw1")
+	add(p.alice, "list", "")
+	name := func(u store.User, device, name, note string) {
+		t.Helper()
+		if err := p.srv.names.Set(t.Context(), u, names.Name{Device: device, Name: name, Note: note}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	finds := func(u store.User, query string, want ...string) {
+		t.Helper()
+		if status, page := p.get(t, &u, "/audit?"+query); status != http.StatusOK || !slices.Equal(calls(page), want) {
+			t.Errorf("%s: %d, finds %v, want %v", query, status, calls(page), want)
+		}
+	}
+	finds(p.alice, "q=main+office")
+	name(p.alice, "fw1", "Firewall MAIN office", "Ask Kim")
+	name(p.alice, "fw3", "Main office, spare", "") // without a call
+	name(p.carol, "fw2", "Branch", "")
+	for _, q := range []string{"q=main+office", "q=Firewall", "q=++WALL+m++", "q=main&device=fw1", "q=main&kind=calls"} {
+		finds(p.alice, q, second, first)
+	}
+	finds(p.alice, "q=main&tool=status", second)
+	finds(p.alice, "q=main&before="+second, first)
+	finds(p.alice, "q=main&device=fw2")
+	finds(p.alice, "q=fw", second, plain, first)
+	for _, q := range []string{"q=kim", "q=%25", "q=main_office", "q=branch", "q=spare", "q=%27+OR+true+--"} { // a note, no pattern, of others, without a call, no SQL
+		finds(p.alice, q)
+	}
+	finds(p.carol, "q=main")
+	name(p.carol, "fw1", "Main entrance", "")
+	finds(p.carol, "q=main", theirs)
+	name(p.alice, "fw1", "Warehouse", "")
+	finds(p.alice, "q=main")
+	finds(p.alice, "q=ware", second, first)
+	name(p.alice, "fw1", "", "Ask Kim")
+	finds(p.alice, "q=ware")
 }
 
 func TestManyNamesWithoutDevice(t *testing.T) {

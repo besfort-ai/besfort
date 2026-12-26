@@ -35,6 +35,10 @@ func TestAnAcceptedFindingHasATitle(t *testing.T) {
 	if !strings.Contains(page, ">FGT-003: "+title+"</h2>") || !strings.Contains(page, ">FGT-999</h2>") {
 		t.Errorf("the list: %s", page)
 	}
+	// Somebody who hears the page gets it from the button, too.
+	if !strings.Contains(page, ">: FGT-003: "+title+", policy 4</span>") || !strings.Contains(page, ">: FGT-999, policy 5</span>") {
+		t.Errorf("the buttons: %s", page)
+	}
 	for name, x := range map[string]struct {
 		call AuditCall
 		want bool
@@ -48,6 +52,14 @@ func TestAnAcceptedFindingHasATitle(t *testing.T) {
 		page := shown(t, AuditRecord(Page{}, User{}, x.call, nil))
 		if strings.Contains(page, `FGT-003 is the check "`+title+`". This title is not a part of the record.`) != x.want || strings.Contains(page, "is the check") != x.want {
 			t.Errorf("%s: %s", name, page)
+		}
+		// In the list it stands once for a wide screen and once for a phone, always with the ID.
+		page = shown(t, Audit(Page{}, User{}, AuditList{Calls: []AuditCall{x.call}}))
+		if n := strings.Count(page, ">FGT-003: "+title+"</span>"); n != 2 && x.want || n != 0 && !x.want {
+			t.Errorf("%s: %d times in the list: %s", name, n, page)
+		}
+		if !strings.Contains(page, x.call.Target) || strings.Contains(page, "FGT-999:") {
+			t.Errorf("%s: not as the record has it: %s", name, page)
 		}
 	}
 }

@@ -24,7 +24,7 @@ type Filter struct {
 	Tool     string
 	Decision string    // of a call, so changes are left out
 	Kind     string    // "calls" or "changes"
-	Search   string    // part of a tool or device name, upper and lower case are the same
+	Search   string    // part of a tool or device name, or of what people call the device today. Upper and lower case are the same
 	Day      time.Time // any time of a day, in the time zone that the person means
 	Before   int64     // only records with a smaller number, for the next page
 }
@@ -86,7 +86,8 @@ func (l *Log) List(ctx context.Context, tenantID string, f Filter) (records []Re
 			 WHERE `+recent+`
 			   AND ($2 = '' OR user_id = $2) AND ($12 = '' OR client = $12) AND ($3 = '' OR device = $3) AND ($4 = '' OR tool = $4)
 			   AND ($5 = '' OR decision = $5 AND change = '')
-			   AND ($6 = '' OR strpos(lower(tool), lower($6)) > 0 OR strpos(lower(device), lower($6)) > 0)
+			   AND ($6 = '' OR strpos(lower(tool), lower($6)) > 0 OR strpos(lower(device), lower($6)) > 0
+			        OR device IN (SELECT device FROM device_names WHERE tenant_id = $1 AND strpos(lower(name), lower($6)) > 0))
 			   AND ($11 = '' OR (change = '') = ($11 = 'calls'))
 			   AND ($7::timestamptz IS NULL OR time >= $7 AND time < $8)
 			   AND ($9::bigint = 0 OR seq < $9)
