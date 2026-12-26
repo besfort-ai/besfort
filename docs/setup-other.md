@@ -51,6 +51,11 @@ database. Your server builds the app as before.
 `:compose.image.yaml` in the line `COMPOSE_FILE` of the `.env` that you bring along. The backup can be from a newer version
 than the image, and then the app from the image does not start. Change to the image afterwards, with the line above.
 
+**Do you go back to a ready-made image from before v0.1.0?** Until 26 December 2026 the image was called `besfort`, and
+nobody can load that one any more. The command behind "To go back" works only while the image is still on your server, so
+don't delete images before you are sure. Is it gone? Then put `sed -i 's/:compose.image.yaml//' .env && ` in front of the
+command. Your server builds that version then.
+
 **To build it yourself again,** delete `:compose.image.yaml` in the line `COMPOSE_FILE` in `.env`, and run `./update.sh`.
 
 ## Behind your own web server
@@ -298,7 +303,8 @@ Then start it with `docker compose up -d --build`. What is different from now on
 - **There is no `db` and no `roles` any more.** Leave out `roles` when you look at the logs:
   `docker compose logs --tail 50 app web migrate`.
 - **`./update.sh` stops**, because it asks the database of the guide. For an update, make a backup of your own, then run
-  the block in [Update](setup.md#update) that begins with `git pull`.
+  the block in [Update](setup.md#update) that begins with `git pull`. It takes the newest commit, which can be a little
+  newer than the newest release.
 - **`./healthy.sh` can't be used**, also not for monitoring: it always finds something wrong, and it doesn't know whether
   the relay is connected or how your backup is. Watch `/readyz`, and look at the page "Relay".
 - **[Removing Besfort](remove.md) doesn't delete your database.** The names, email addresses and records stay in it,
