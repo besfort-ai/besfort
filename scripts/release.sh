@@ -22,7 +22,6 @@ commit=$(git rev-parse HEAD)
 [ "${line%% *}" = "$1" ] || fail "$file says \"$line\", not $1."
 newest=$(git ls-remote --tags --refs origin 'v*' | sed -nE 's|.*refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)$|\1|p' | sort -V | tail -n 1)
 [ "$newest" != "$1" ] && [ "$(printf '%s\n' "$newest" "$1" | sort -V | tail -n 1)" = "$1" ] || fail "$newest is out already, so the number has to be higher."
-grep -qF "/releases/tag/$1)" README.md || fail "README.md doesn't name $1 as the newest release."
 # The image was built from an earlier commit, and has to know its number as well.
 scripts/image.sh --check
 from=$(sed -n 's/^# version: //p' $image)
@@ -41,3 +40,4 @@ for kind in amd64 arm64; do
 done
 echo "This commit can become $1, with the image of ${from:0:12}. The day in it is ${line#* }. After the last yes:"
 echo "    git push origin $commit:refs/tags/$1"
+echo "README.md names it only when it is out, so that no link leads nowhere: merge that change right after."
