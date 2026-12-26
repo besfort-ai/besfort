@@ -9,6 +9,7 @@ import (
 	"crypto/cipher"
 	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha1" // #nosec G505 -- only for a switch that has nothing better, see digests
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/binary"
@@ -20,7 +21,8 @@ import (
 	"time"
 )
 
-// Sign-in and encryption of SNMPv3 (RFC 3414): SHA-2 after RFC 7860, AES after RFC 3826.
+// Sign-in and encryption of SNMPv3 (RFC 3414): SHA-2 after RFC 7860, AES after RFC 3826. SHA-1 is
+// there for a device that has nothing better, when somebody writes it into the config.
 
 const (
 	flagAuth       = 1
@@ -40,6 +42,7 @@ type digest struct {
 }
 
 var digests = map[string]digest{
+	"sha1":   {sha1.New, 12},
 	"sha224": {sha256.New224, 16},
 	"sha256": {sha256.New, 24},
 	"sha384": {sha512.New384, 32},

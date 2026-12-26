@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"net"
 	"slices"
@@ -36,9 +37,9 @@ func configV3() Config {
 }
 
 func TestEveryWayToSignIn(t *testing.T) {
-	for _, auth := range []string{"sha224", "sha256", "sha384", "sha512"} {
+	for _, auth := range []string{"sha1", "sha224", "sha256", "sha384", "sha512"} {
 		for _, priv := range []string{"aes128", "aes256"} {
-			if auth == "sha224" && priv == "aes256" {
+			if (auth == "sha1" || auth == "sha224") && priv == "aes256" {
 				continue // the sum is too short to make this key
 			}
 			t.Run(auth+priv, func(t *testing.T) {
@@ -47,6 +48,21 @@ func TestEveryWayToSignIn(t *testing.T) {
 				readsEverything(t, a, cfg)
 			})
 		}
+	}
+}
+
+// The example in RFC 3414, appendix A.3.2.
+func TestKeyWithSHA1(t *testing.T) {
+	d := digests["sha1"]
+	key := d.stretch("maplesyrup")
+	if got := fmt.Sprintf("%x", key); got != "9fb5cc0381497b3793528939ff788d5d79145211" {
+		t.Errorf("the key is %s", got)
+	}
+	if got := fmt.Sprintf("%x", d.localize(key, []byte("\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02"))); got != "6695febc9288e36282235fc7151f128497b38f3f" {
+		t.Errorf("the key for one device is %s", got)
+	}
+	if n := len(d.sum(key, []byte("message"))); n != 12 {
+		t.Errorf("%d bytes go into a message, want 12", n)
 	}
 }
 
@@ -433,6 +449,7 @@ func TestConfig(t *testing.T) {
 		"user and community":  func(c *Config) { c.Community = "x" },
 		"neither":             func(c *Config) { *c = Config{Address: c.Address} },
 		"a sum that is short": func(c *Config) { c.Auth, c.Priv = "sha224", "aes256" },
+		"an old sum":          func(c *Config) { c.Auth, c.Priv = "sha1", "aes256" },
 	} {
 		cfg := configV3()
 		cfg.Address = "192.0.2.1"

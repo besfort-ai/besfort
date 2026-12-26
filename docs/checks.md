@@ -266,6 +266,15 @@ No finding about these does not mean that they are fine.
 - Where: The [switch guide](switch-setup.md) shows the user and the entry in the config.
 - Fine to leave: When the switch can't do SNMPv3. Then let the community only read, and only from the address of the relay, over a network for management.
 
+### SW-004: The relay signs in to this switch with SHA-1
+
+- Severity: low
+- Example: The entry of the switch in the config of the relay has `"auth": "sha1"`.
+- Why it matters: SHA-1 is an old method. We know of no attack on the way SNMPv3 uses it, but NIST, the office for standards of the USA, wants it gone by the end of 2030.
+- What to do: Look whether a newer software of the switch has SHA-256 for SNMPv3. Then make the user again with it, and take `auth` out of the entry in the config of the relay.
+- Where: The [switch guide](switch-setup.md#a-switch-that-has-only-sha-1) shows the entry in the config.
+- Fine to leave: When the switch has nothing better. It is still much safer than SNMPv2c, which protects nothing.
+
 ### What the Network switch review does not look at
 
 No finding about these does not mean that they are fine.

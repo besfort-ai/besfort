@@ -112,6 +112,10 @@ func (c *Client) review(ctx context.Context) (*Report, error) {
 		r.found(checkReadable, checkReadable.Severity, "access of the relay", "The relay reads this switch over SNMPv2c", "The community and all answers go over the network readable.").
 			About("access of the relay", "SNMPv2c")
 	}
+	if c.oldSignIn {
+		r.found(checkOldSignIn, checkOldSignIn.Severity, "access of the relay", "The relay signs in to this switch with SHA-1", "The answers are signed and encrypted, but SHA-1 is an old method.").
+			About("access of the relay", "SNMPv3 with SHA-1")
+	}
 	r.down(ports)
 	c.crowded(ctx, r, ports)
 	r.Notes = append(r.Notes, "The relay only read what the switch says about itself. No finding does not mean that everything is fine.")

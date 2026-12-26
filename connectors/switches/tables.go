@@ -89,11 +89,16 @@ type Unit struct {
 
 const readableNote = "This switch is read over SNMPv2c. The community and all answers go over the network readable. SNMPv3 with sign-in and encryption protects them."
 
+const oldSignInNote = "The relay signs in to this switch with SHA-1, an old method. SHA-256 is better, if the switch has it."
+
 // Status reads what the switch says about itself.
 func (c *Client) Status(ctx context.Context) (*Status, error) {
 	st := &Status{Device: c.name}
 	if c.readable {
 		st.Connection = readableNote
+	}
+	if c.oldSignIn {
+		st.Connection = oldSignInNote
 	}
 	missing, err := c.read(ctx, func(r *reading) error {
 		rows, err := r.system()

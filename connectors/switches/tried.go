@@ -9,7 +9,7 @@ import "github.com/besfort-ai/relay/internal/tried"
 var Tried = tried.Kind{
 	Name:     "Network switch",
 	Guide:    "switch-setup.md",
-	MadeFor:  "any brand, with SNMPv3 and SHA-2 or with SNMPv2c and the standard tables",
+	MadeFor:  "any brand, with SNMPv3 or with SNMPv2c and the standard tables",
 	Tried:    "a virtual MikroTik with RouterOS 7.25.3: status, interfaces, hardware addresses and the review. Status, interfaces and neighbors also with the SNMP and LLDP services of a Linux computer. All else only simulated",
 	NotTried: "a switch as a device of its own, any other brand",
 	Others:   "the relay doesn't look at brand or version. The answer names what a switch gives no data for.",

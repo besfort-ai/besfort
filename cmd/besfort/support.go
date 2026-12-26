@@ -280,7 +280,7 @@ func keptIn(credential string) string {
 
 // method is how a switch protects its answers. Until the relay asks it, anything can stand there.
 func method(name string) string {
-	if slices.Contains([]string{"sha224", "sha256", "sha384", "sha512", "aes128", "aes256"}, name) {
+	if slices.Contains([]string{"sha1", "sha224", "sha256", "sha384", "sha512", "aes128", "aes256"}, name) {
 		return name
 	}
 	return support.Left

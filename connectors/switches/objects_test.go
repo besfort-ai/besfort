@@ -20,7 +20,7 @@ func accepted(t *testing.T, v mock.Values, a *mock.Agent, check string) (all map
 	t.Helper()
 	cfg := snmp.Config{Community: a.Community}
 	if a.Community == "" {
-		cfg = snmp.Config{User: "besfort", Auth: "sha256", AuthPassword: "a-long-password", Priv: "aes128", PrivPassword: "a-long-password"}
+		cfg = snmp.Config{User: "besfort", Auth: a.Auth, AuthPassword: "a-long-password", Priv: "aes128", PrivPassword: "a-long-password"}
 	}
 	c, err := switches.New(open(t, a, v.Handler(), cfg))
 	if err != nil {
@@ -172,5 +172,18 @@ func TestObjectsOnlyForAServer(t *testing.T) {
 	}
 	if all, none := accepted(t, v, &mock.Agent{Community: "made-up"}, "SW-003"); len(all) != 1 || none > 0 {
 		t.Errorf("the access of the relay: %v, %d without", all, none)
+	}
+	old := agent("a-long-password")
+	old.Auth = "sha1"
+	if all, none := accepted(t, v, old, "SW-004"); len(all) != 1 || none > 0 {
+		t.Errorf("the old sign-in of the relay: %v, %d without", all, none)
+	}
+	for id, a := range map[string]*mock.Agent{"SW-004": {Community: "made-up"}, "SW-003": old} {
+		if all, _ := accepted(t, v, a, id); len(all) > 0 {
+			t.Errorf("%s for the other way to ask: %v", id, all)
+		}
+	}
+	if all, _ := accepted(t, v, agent("a-long-password"), "SW-004"); len(all) > 0 {
+		t.Errorf("SW-004 with SHA-256: %v", all)
 	}
 }

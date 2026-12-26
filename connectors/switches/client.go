@@ -32,6 +32,7 @@ type DeviceConfig struct {
 type Client struct {
 	name, address string
 	readable      bool // SNMPv2c: others on the network can read along
+	oldSignIn     bool // SNMPv3 with SHA-1
 	snmp          interface {
 		Open(context.Context) (*snmp.Session, error)
 	}
@@ -51,7 +52,7 @@ func NewClient(cfg DeviceConfig) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("switch %s: %w", cfg.Name, err)
 	}
-	return &Client{name: cfg.Name, address: cfg.SNMP.Address, readable: cfg.SNMP.Community != "", limit: readTime, snmp: c}, nil
+	return &Client{name: cfg.Name, address: cfg.SNMP.Address, readable: cfg.SNMP.Community != "", oldSignIn: cfg.SNMP.Community == "" && cfg.SNMP.Auth == "sha1", limit: readTime, snmp: c}, nil
 }
 
 // Name is the switch's name in the relay.

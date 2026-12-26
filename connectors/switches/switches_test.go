@@ -332,6 +332,20 @@ func TestReadableConnection(t *testing.T) {
 	}
 }
 
+// SHA-1 works when somebody wrote it into the config, and the status says so. With another sign-in it says nothing.
+func TestOldSignIn(t *testing.T) {
+	const note = `"connection_note":"The relay signs in to this switch with SHA-1,`
+	for _, auth := range []string{"sha1", "sha256"} {
+		a := agent("a-long-password")
+		a.Auth = auth
+		cfg := snmp.Config{User: "besfort", Auth: auth, AuthPassword: "a-long-password", Priv: "aes128", PrivPassword: "a-long-password"}
+		got := askWith(t, a, mock.Switch().Handler(), cfg)("get_device_status", `{}`)
+		if !strings.Contains(got, `"name":"sw-floor-1"`) || strings.Contains(got, note) != (auth == "sha1") || strings.Contains(got, "connection_note") != (auth == "sha1") {
+			t.Errorf("%s: got %s", auth, got)
+		}
+	}
+}
+
 // A few KB from a switch must not become an answer that keeps the relay busy.
 func TestVeryLongLists(t *testing.T) {
 	for name, c := range map[string]struct {

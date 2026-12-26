@@ -37,7 +37,8 @@ recognizes its own password when a switch sends it back, for example in a descri
 each switch passwords of its own: with the same ones, somebody who gets into one switch can answer for all of
 them.
 
-A switch that only has MD5 or SHA-1 for the sign-in doesn't work with the relay today.
+A switch that has SHA-1 but not SHA-256 works too, with [one more line in the config](#a-switch-that-has-only-sha-1). One
+that has only MD5 doesn't work.
 
 This makes a good password. Run it twice, once for the sign-in and once for the encryption. Windows mostly has no
 `openssl`: let your password manager make two, with letters and digits only.
@@ -64,8 +65,8 @@ Otherwise the user is gone when the switch starts again:
 
 **Cisco Catalyst with IOS XE.** SHA-256 is there from version 17.10 on, says Cisco's
 [SNMP guide](https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/snmp/configuration/xe-17-x/snmp-xe-17-book/nm-snmp-cfg-snmp-support.html).
-The guides of some switches name only MD5 and SHA. When the switch doesn't take `sha-2`, it doesn't work
-with the relay. Stay with SHA-256 and AES-128 here: Cisco
+The guides of some switches name only MD5 and SHA, which is SHA-1. When the switch doesn't take `sha-2`, see
+[a switch that has only SHA-1](#a-switch-that-has-only-sha-1). Stay with SHA-256 and AES-128 here: Cisco
 [warns](https://www.cisco.com/c/en/us/support/docs/csa/cisco-sa-snmpv3-qKEYvzsy.html) that some versions can lose
 SNMPv3 settings with long keys, such as those for AES-256, when the switch starts again.
 
@@ -77,7 +78,7 @@ snmp-server user besfort BESFORT v3 auth sha-2 256 SIGN-IN-PASSWORD priv aes 128
 
 **HPE Aruba Networking CX.** From the page about
 [snmpv3 user](https://arubanetworking.hpe.com/techdocs/AOS-CX/10.15/HTML/snmp_mib/Content/Chp_SNMP/SNMP_cmds/snm-use.htm)
-in AOS-CX 10.15. Older versions such as 10.09 only have MD5 and SHA-1. `ro` means read only. SNMP is off until
+in AOS-CX 10.15. Older versions such as 10.09 only have MD5 and SHA-1: see [below](#a-switch-that-has-only-sha-1). `ro` means read only. SNMP is off until
 `snmp-server vrf` switches it on, here for the management port. A password can have up to 32 characters.
 
 **Keep the first line, and before the second.** Without it the switch may also answer everybody who asks over SNMPv1 or
@@ -119,8 +120,8 @@ addresses arrives with another one than its own. With a wrong address the MikroT
 second password and the allowed addresses as possible reasons. v0.3.1 names only the password.
 
 **This needs RouterOS 7.25 or newer.** SHA-256 for SNMPv3 is there [since that version](https://forum.mikrotik.com/t/7-25-stable-is-released/273987).
-The long-term version 7.24 [has only MD5 and SHA-1](https://manual.mikrotik.com/docs/7.24/cli-reference/snmp/community/), so it
-doesn't work with the relay. `/system/resource/print` shows your version.
+The long-term version 7.24 [has only MD5 and SHA-1](https://manual.mikrotik.com/docs/7.24/cli-reference/snmp/community/): update
+it, or see [a switch that has only SHA-1](#a-switch-that-has-only-sha-1). `/system/resource/print` shows your version.
 
 **Keep the order.** SNMP is off at first, and there is a community `public` that everybody may read. The first line lets
 only the device itself use it, before the last line switches SNMP on. If another program reads with `public`, it stops
@@ -200,7 +201,7 @@ without it, with the names from the table above:
 
 | Setting | Meaning |
 |---|---|
-| `auth` | `sha224`, `sha256`, `sha384` or `sha512`. Without it: `sha256` |
+| `auth` | `sha224`, `sha256`, `sha384` or `sha512`. Without it: `sha256`. `sha1` only for a switch that has [nothing better](#a-switch-that-has-only-sha-1) |
 | `priv` | `aes128` or `aes256`. Without it: `aes128`. AES-256 needs at least SHA-256 |
 | `address` | add the port if it is not 161, as in `192.168.1.2:1161` |
 | `timeout_seconds` | how long the relay waits for one answer. Without it: 10 |
@@ -269,10 +270,38 @@ have it, or the user may not read it. Then look at the read view of the user on 
   `not_offered`, and the review says so at the ports with many devices.
 - neighbors that don't use LLDP. On some switches LLDP is off at first
 
+## A switch that has only SHA-1
+
+**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
+
+First look whether a newer software of the switch has SHA-256. If not, make the user on the switch with SHA-1, often called
+only `sha`, and with AES-128. Then say so in the config, for this one switch:
+
+```json
+{
+  "name": "sw3",
+  "address": "192.168.1.4",
+  "user": "besfort",
+  "auth": "sha1",
+  "auth_credential": "keychain:sw3-auth",
+  "priv_credential": "keychain:sw3-priv"
+}
+```
+
+**How safe is it?** Much safer than SNMPv2c: the answers are signed and encrypted, and no password goes over the network.
+SHA-1 is old, and attacks on it are known. In 2011, the people behind the standards of the internet saw
+[no sign](https://www.rfc-editor.org/rfc/rfc6194.txt) that they reach the way SNMPv3 uses it, and we know of none since. But
+NIST, the office for standards of the USA, wants SHA-1
+[gone by the end of 2030](https://www.nist.gov/news-events/news/2022/12/nist-retires-sha-1-cryptographic-algorithm). So don't
+buy a switch today that has nothing better.
+
+`besfort check`, the status and the review of the switch say each time that it signs in with SHA-1. The relay never takes it
+by itself, and it never takes MD5.
+
 ## Older switches: SNMPv2c
 
 **SNMPv2c protects nothing.** The community, which works like a password, and every answer go over
-the network readable. Use it only if the switch has no SNMPv3, on a network for management that
+the network readable. Use it only if the switch has no SNMPv3 at all, on a network for management that
 nobody else is in, and with a community that can only read. The relay takes it only when you say so
 for this one switch:
 

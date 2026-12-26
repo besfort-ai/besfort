@@ -35,7 +35,7 @@ var known = func() map[string]bool {
 
 // system are the words that Go and the systems use in an error of a connection or a file.
 const system = `
-aes128 aes256 allow_unencrypted_snmp_v2c sha224 sha256 sha384 sha512 snmpv2c snmpv3
+aes128 aes256 allow_unencrypted_snmp_v2c sha1 sha224 sha256 sha384 sha512 snmpv2c snmpv3
 aborted actively attempt attempted authority awaiting bad because being broken canceled certificate closed common connected connect
 connectex connection context cryptobyte current deadline denied dial directory did directory eof error established
 exceeded exist existing expired failed failure file find first forcibly handshake header headers host

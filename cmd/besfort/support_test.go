@@ -146,7 +146,7 @@ func TestSupportWithSwitches(t *testing.T) {
 	text := strings.TrimSuffix(string(b), "]}") + `,{"name":"office","address":"zebra.invalid:1610","user":"zebra-user","auth":"zebra-key","auth_credential":"env:SW_AUTH","priv_credential":"env:SW_PRIV"},
 		{"name":"company","address":"127.0.0.1:1","user":"zebra-user","auth_credential":"env:ZEBRA_A","priv_credential":"env:SW_PRIV"},
 		{"name":"quiet","address":"127.0.0.1:1","user":"zebra-user","auth":"SHA512","auth_credential":"env:SW_AUTH","priv_credential":"env:SW_PRIV"},
-		{"name":"silent","address":"127.0.0.1:1","timeout_seconds":1,"user":"zebra-user","auth_credential":"env:SW_AUTH","priv_credential":"env:SW_PRIV"}]}`
+		{"name":"silent","address":"127.0.0.1:1","timeout_seconds":1,"user":"zebra-user","auth":"sha1","auth_credential":"env:SW_AUTH","priv_credential":"env:SW_PRIV"}]}`
 	if err := os.WriteFile(cfg, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -164,8 +164,9 @@ func TestSupportWithSwitches(t *testing.T) {
 		"Devices, asked now: 7",
 		"device 1: FortiGate, ", "device 2: switch, SNMPv3 with sha256 and aes128, passwords in env and env, time limit 10 s\n    ok after ",
 		"device 3: switch, SNMPv2c without encryption, community in env, time limit 10 s\n    ok after ",
-		"device 4: switch, SNMPv3 with [...] and aes128", "the sign-in must be sha224, sha256, sha384 or sha512",
+		"device 4: switch, SNMPv3 with [...] and aes128", "the sign-in must be sha224, sha256, sha384 or sha512, or sha1 when the device has nothing better",
 		"start the relay from there (setting auth_credential)",
+		"device 7: switch, SNMPv3 with sha1 and aes128, ",
 		"failed, list_power_ports, device 3, 0 ms\n    device device 3: the device did not answer in time",
 	} {
 		if !strings.Contains(got, want) {

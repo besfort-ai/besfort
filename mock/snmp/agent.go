@@ -25,7 +25,7 @@ import (
 // Agent answers over SNMPv2c when it has a community, and over SNMPv3 when it has a user.
 type Agent struct {
 	Community                              string
-	User, Auth, AuthPassword, PrivPassword string // Auth is sha224, sha256, sha384 or sha512
+	User, Auth, AuthPassword, PrivPassword string // Auth is sha1, sha224, sha256, sha384 or sha512
 	Priv                                   string // aes128 or aes256
 	Engine                                 string
 	Quiet                                  bool // says nothing when it can't decrypt a request, as Net-SNMP does

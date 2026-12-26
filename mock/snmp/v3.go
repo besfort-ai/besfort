@@ -9,6 +9,7 @@ import (
 	"crypto/cipher"
 	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha1"
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/binary"
@@ -121,11 +122,11 @@ func (a *Agent) sealV3(id *ber.Packet, level byte, boots, now int64, pdu *ber.Pa
 }
 
 func (a *Agent) hash() func() hash.Hash {
-	return map[string]func() hash.Hash{"sha224": sha256.New224, "sha256": sha256.New, "sha384": sha512.New384, "sha512": sha512.New}[a.Auth]
+	return map[string]func() hash.Hash{"sha1": sha1.New, "sha224": sha256.New224, "sha256": sha256.New, "sha384": sha512.New384, "sha512": sha512.New}[a.Auth]
 }
 
 func (a *Agent) size() int {
-	return map[string]int{"sha224": 16, "sha256": 24, "sha384": 32, "sha512": 48}[a.Auth]
+	return map[string]int{"sha1": 12, "sha224": 16, "sha256": 24, "sha384": 32, "sha512": 48}[a.Auth]
 }
 
 // key follows the steps of RFC 3414, appendix A.2.

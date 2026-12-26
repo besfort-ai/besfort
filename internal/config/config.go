@@ -221,8 +221,8 @@ func timeout(seconds int) time.Duration {
 type Switch struct {
 	Name    string `json:"name"`
 	Address string `json:"address"` // host, or host:port when the port is not 161
-	// For SNMPv3. Auth is sha224, sha256 (the default), sha384 or sha512. Priv is aes128 (the
-	// default) or aes256.
+	// For SNMPv3. Auth is sha224, sha256 (the default), sha384 or sha512, or sha1 for a switch that
+	// has nothing better. Priv is aes128 (the default) or aes256.
 	User           string `json:"user,omitempty"`
 	Auth           string `json:"auth,omitempty"`
 	AuthCredential string `json:"auth_credential,omitempty"`

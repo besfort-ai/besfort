@@ -45,7 +45,7 @@ func TestRealServer(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "test.conf")
 	text := fmt.Sprintf("agentaddress udp:%s\nsysName real\nrocommunity readable 127.0.0.1\n", address)
-	for _, user := range []string{"SHA-224 AES", "SHA-256 AES", "SHA-256 AES-256", "SHA-384 AES-256", "SHA-512 AES-256"} {
+	for _, user := range []string{"SHA AES", "SHA-224 AES", "SHA-256 AES", "SHA-256 AES-256", "SHA-384 AES-256", "SHA-512 AES-256"} {
 		var auth, priv string
 		_, _ = fmt.Sscan(user, &auth, &priv)
 		text += fmt.Sprintf("createUser %s%s %s %q %s %q\nrouser %s%s authpriv\n", auth, priv, auth, first, priv, second, auth, priv)
@@ -91,6 +91,7 @@ func TestRealServer(t *testing.T) {
 	slices.Sort(want)
 	for _, cfg := range []Config{
 		{Community: "readable"},
+		{User: "SHAAES", Auth: "sha1", Priv: "aes128"},
 		{User: "SHA-224AES", Auth: "sha224", Priv: "aes128"},
 		{User: "SHA-256AES", Auth: "sha256", Priv: "aes128"},
 		{User: "SHA-256AES-256", Auth: "sha256", Priv: "aes256"},

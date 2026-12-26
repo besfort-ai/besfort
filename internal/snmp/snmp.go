@@ -35,7 +35,7 @@ var (
 type Config struct {
 	Address string // host[:port]. The usual port is 161
 
-	// For SNMPv3. Auth is sha224, sha256, sha384 or sha512, Priv is aes128 or aes256.
+	// For SNMPv3. Auth is sha224, sha256, sha384 or sha512, or sha1 for a device that has no other. Priv is aes128 or aes256.
 	User, AuthPassword, PrivPassword string
 	Auth, Priv                       string
 
@@ -92,7 +92,7 @@ func NewClient(cfg Config) (*Client, error) {
 	case cfg.User == "" || len(cfg.User) > 32:
 		return nil, errors.New("SNMPv3 needs a user, with at most 32 characters")
 	case !known:
-		return nil, errors.New("the sign-in must be sha224, sha256, sha384 or sha512")
+		return nil, errors.New("the sign-in must be sha224, sha256, sha384 or sha512, or sha1 when the device has nothing better")
 	case size == 0:
 		return nil, errors.New("the encryption must be aes128 or aes256")
 	case d.new().Size() < size:
