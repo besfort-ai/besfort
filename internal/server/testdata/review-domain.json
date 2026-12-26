@@ -1,0 +1,109 @@
+{
+ "device": "office",
+ "domain": "birkholm",
+ "generated_at": "2026-12-20T12:00:00Z",
+ "users_reviewed": 41,
+ "users_enabled": 39,
+ "computers_reviewed": 25,
+ "counts": {
+  "low": 3,
+  "medium": 1
+ },
+ "counts_by_id": {
+  "AD-001": 1,
+  "AD-009": 1,
+  "AD-010": 1,
+  "AD-020": 1
+ },
+ "not_checked": [],
+ "findings": [
+  {
+   "id": "AD-009",
+   "severity": "medium",
+   "object": "group Domain Admins",
+   "title": "Domain Admins has 7 enabled members",
+   "detail": "Also through other groups: user2, user20, user21, user22, user23, user24, user25.",
+   "objects": {
+    "user user2": "fc68cbbabbdf5f0ae5cb68d320d620f7",
+    "user user20": "02f38fc00b0490eae0c0d2aed0f5e112",
+    "user user21": "d51dcdd8d5a028adeb64f32cd598a8f4",
+    "user user22": "4e899c76f96047d42ab0a340d787a563",
+    "user user23": "5bf3bed1d6654f696cac621a6b5e1e6a",
+    "user user24": "2ebd04d289ae6c20ae132a30c2f259ac",
+    "user user25": "95059a0f40717840741d4f1932bba531"
+   }
+  },
+  {
+   "id": "AD-001",
+   "severity": "low",
+   "object": "user user1",
+   "title": "The password of user1 never expires",
+   "detail": "It was last changed on 19 December 2026.",
+   "objects": {
+    "user user1": "f27200d86f11ee3ac8d82466f628cb9a"
+   }
+  },
+  {
+   "id": "AD-010",
+   "severity": "low",
+   "object": "user user14",
+   "title": "The disabled account user14 is still in an admin group",
+   "detail": "It is in Domain Admins, Administrators through Domain Admins.",
+   "objects": {
+    "user user14": "f7f4058ddbefb2ee61900e3d8e7b195a"
+   }
+  },
+  {
+   "id": "AD-020",
+   "severity": "low",
+   "object": "group Project North",
+   "title": "2 groups contain each other",
+   "detail": "Directly or through each other: Project North, Project South.",
+   "objects": {
+    "group Project North": "af02f33556814cac14514410ce27e629",
+    "group Project South": "c81acd0f0b550b435a0a412b470d26ed"
+   }
+  }
+ ],
+ "checks": [
+  {
+   "id": "AD-001",
+   "title": "A password never expires",
+   "reason": "Whoever learns this password can use it for as long as nobody changes it by hand. Service accounts often have it, and their passwords are old and known to many.",
+   "fix": "For a service, use a group managed service account: Windows then changes the password by itself. For a person, turn the option off, or make sure of a second factor and change the password as soon as it may be known.",
+   "docs": "https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/group-managed-service-accounts/group-managed-service-accounts/group-managed-service-accounts-overview"
+  },
+  {
+   "id": "AD-009",
+   "title": "Domain Admins has more than five members",
+   "reason": "Each of them can do everything in the domain. One stolen password is enough.",
+   "fix": "Keep a few accounts that are used for nothing else. Give everybody else only the rights they need, for example for a part of the domain.",
+   "docs": "https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/plan/security-best-practices/appendix-f--securing-domain-admins-groups-in-active-directory"
+  },
+  {
+   "id": "AD-010",
+   "title": "A disabled account is still in an admin group",
+   "reason": "Whoever enables it again, by mistake or on purpose, gets an administrator at once.",
+   "fix": "Take it out of the group.",
+   "docs": "https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/plan/security-best-practices/implementing-least-privilege-administrative-models"
+  },
+  {
+   "id": "AD-020",
+   "title": "Groups contain each other",
+   "reason": "Everybody in one of these groups is in all of them. So nobody sees at a glance who has which rights, and one wrong member counts for all.",
+   "fix": "Decide which group should contain the other, and remove the membership in the other direction.",
+   "docs": "https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/plan/security-best-practices/implementing-least-privilege-administrative-models"
+  }
+ ],
+ "notes": [
+  "Disabled accounts count only when they are still in an admin group (AD-010).",
+  "The relay read the directory only, with the rights of its own account. No finding does not mean that everything is fine.",
+  "Single groups can have password rules of their own. Only admins can read them, so AD-018 and AD-003 look at the rules for the whole domain.",
+  "The last sign-in can be up to 14 days too old in the directory. So an account counts as not used only when the directory says 104 days.",
+  "Who has rights over the domain: the relay looked at Domain Admins, Schema Admins, Enterprise Admins, Group Policy Creator Owners, Administrators, Account Operators, Server Operators, Print Operators, Backup Operators. It doesn't show members of other groups with far-reaching rights, such as DnsAdmins, or rights given to somebody directly. A member from another domain can be a whole group; the relay can't look into it.",
+  "Not found in this domain: Key Admins, Enterprise Key Admins. Groups for a whole forest are in its first domain, and Key Admins came with Windows Server 2016."
+ ],
+ "total": 4,
+ "offset": 0,
+ "more": false
+}

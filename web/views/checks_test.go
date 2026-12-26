@@ -1,16 +1,20 @@
 package views
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/besfort-ai/relay/connectors/activedirectory"
 	"github.com/besfort-ai/relay/connectors/fortigate"
+	"github.com/besfort-ai/relay/connectors/opnsense"
+	"github.com/besfort-ai/relay/connectors/switches"
 )
 
 // The titles are those of the relay, for every check whose findings can be accepted.
 func TestTheTitlesOfTheChecks(t *testing.T) {
 	theirs := map[string]string{}
-	for _, c := range fortigate.Checks.Checks {
+	for _, c := range slices.Concat(fortigate.Checks.Checks, activedirectory.Checks.Checks, opnsense.Checks.Checks, switches.Checks.Checks) {
 		theirs[c.ID] = c.Title
 		if checkTitles[c.ID] != c.Title {
 			t.Errorf("%s is %q here and %q in the relay", c.ID, checkTitles[c.ID], c.Title)

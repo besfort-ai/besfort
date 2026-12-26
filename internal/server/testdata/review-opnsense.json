@@ -1,0 +1,96 @@
+{
+ "device": "edge",
+ "version": "26.7.11p3",
+ "generated_at": "2026-12-26T00:28:40.174556692Z",
+ "rules_reviewed": 3,
+ "rules_on": 2,
+ "counts": {
+  "high": 2,
+  "low": 1,
+  "medium": 1
+ },
+ "counts_by_id": {
+  "OPN-001": 1,
+  "OPN-002": 1,
+  "OPN-005": 1,
+  "OPN-007": 1
+ },
+ "not_checked": [],
+ "findings": [
+  {
+   "id": "OPN-002",
+   "severity": "high",
+   "object": "rule 3 (Help)",
+   "title": "Rule 3 (Help) opens TCP Remote (RDP) to the whole internet",
+   "detail": "Traffic from WAN with source any is allowed to Servers on TCP Remote.",
+   "objects": {
+    "rule 3 (Help)": "4fef8acc270b8def822596e8e14eecb5"
+   }
+  },
+  {
+   "id": "OPN-007",
+   "severity": "high",
+   "object": "port forward 1 (Desk)",
+   "title": "Port forward 1 (Desk) opens TCP 3389 (RDP) to the whole internet",
+   "detail": "Traffic from WAN with source any is allowed to 192.0.2.80 on TCP 3389.",
+   "objects": {
+    "port forward 1 (Desk)": "52a48e4be3b4fb1d45de5bac8d4239b7"
+   }
+  },
+  {
+   "id": "OPN-001",
+   "severity": "medium",
+   "object": "rule 1 (Everything from inside)",
+   "title": "Rule 1 (Everything from inside) allows everything",
+   "detail": "Source any, destination any, every port, from LAN to any. It applies only at the times of Office_hours."
+  },
+  {
+   "id": "OPN-005",
+   "severity": "low",
+   "object": "rule 2 (Old test)",
+   "title": "Disabled rule 2 (Old test)",
+   "detail": "The rule is switched off and matches no traffic.",
+   "objects": {
+    "rule 2 (Old test)": "cbf2e813610363805cf174b02c9c3590"
+   }
+  }
+ ],
+ "checks": [
+  {
+   "id": "OPN-001",
+   "title": "A rule allows everything",
+   "reason": "Every computer behind the interface can reach every other network and the internet on every port, an infected one too.",
+   "fix": "Limit it to the sources, destinations and ports that are really needed.",
+   "docs": "https://docs.opnsense.org/manual/firewall.html"
+  },
+  {
+   "id": "OPN-002",
+   "title": "A rule opens a risky service to the whole internet",
+   "reason": "RDP, SMB, SSH and Telnet are searched for and attacked all the time. One weak password or missing update lets somebody in.",
+   "fix": "Put these services behind a VPN, or restrict the source to known addresses.",
+   "docs": "https://docs.opnsense.org/manual/firewall.html"
+  },
+  {
+   "id": "OPN-005",
+   "title": "A rule is switched off",
+   "reason": "Old rules make the list harder to read, and one click switches them on again.",
+   "fix": "Delete it when nobody needs it any more. Before that, write down what it was for.",
+   "docs": "https://docs.opnsense.org/manual/firewall.html"
+  },
+  {
+   "id": "OPN-007",
+   "title": "A port forward opens a risky service to the whole internet",
+   "reason": "RDP, SMB, SSH and Telnet are searched for and attacked all the time. It needs no rule that somebody made, so whoever reads only the rules doesn't see it.",
+   "fix": "Put these services behind a VPN, or restrict the source to known addresses.",
+   "docs": "https://docs.opnsense.org/manual/nat.html"
+  }
+ ],
+ "notes": [
+  "Rules in the old form that are switched off are missing here, because OPNsense does not send them. One whose schedule was not active when the rules were last loaded can be missing, too. OPNsense does not say when a rule in the old form is only for one VLAN priority.",
+  "Rules in the new form are the saved ones, also with changes that nobody has applied yet. Those in the old form can be as they were when the rules were last loaded.",
+  "The relay only read what OPNsense says about itself. No finding does not mean that everything is fine."
+ ],
+ "total": 4,
+ "offset": 0,
+ "more": false
+}

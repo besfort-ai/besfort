@@ -154,6 +154,7 @@ type Finding struct {
 	Accepted *Accepted   `json:"-"` // it holds for this finding
 	Before   *Accepted   `json:"-"` // it did, but no longer
 	Form     *AcceptForm `json:"-"` // for an admin
+	NoForm   bool        `json:"-"` // for an admin, when others on this page have one
 }
 
 var severities = []string{"high", "medium", "low", "info"}
@@ -354,6 +355,8 @@ templ ReviewPage(p Page, u User, v Review) {
 										}
 										if f.Form != nil {
 											@AcceptFinding(*f.Form)
+										} else if f.NoForm {
+											<p class="mt-3 text-sm text-mute">This one can't be accepted, because the relay could miss a later change here.</p>
 										}
 									}
 									if len(kind) > 1 {

@@ -72,10 +72,6 @@ func (d Device) reviewLabel() string {
 	return "Review this firewall"
 }
 
-// acceptable says whether a finding on this type of device can be accepted. The relay sends what that needs
-// only for a FortiGate.
-func acceptable(kind string) bool { return kind == "FortiGate" }
-
 // kindWords are how people call a kind of device, in the words that the pages use too.
 var kindWords = map[string][]string{
 	"FortiGate":        {"fortigate firewalls", "firewalls"},

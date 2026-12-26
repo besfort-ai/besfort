@@ -96,7 +96,11 @@ func (s *Server) markAccepted(ctx context.Context, u store.User, v *views.Review
 			return // nobody waits for the page any more
 		}
 		f := &v.Findings[i]
-		if f.Accepted != nil || !findings.CanAccept(f.ID, f.Severity, f.Objects) {
+		if f.Accepted != nil {
+			continue
+		}
+		if !findings.CanAccept(f.ID, f.Severity, f.Objects) {
+			f.NoForm = u.Role == store.Admin
 			continue
 		}
 		if a := first(func(a *findings.Accepted) bool { return a.About(f.ID, f.Objects) && !holds[a.ID] }); a != nil {

@@ -94,10 +94,7 @@ func TestDevicePage(t *testing.T) {
 	if strings.Contains(page, "Review this") || strings.Contains(page, "Accepted findings") || strings.Contains(page, ">Address<") {
 		t.Errorf("a device that doesn't answer: %s", page)
 	}
-	shows("a domain", bob, "/devices/device?name=corp", "Review this domain")
-	if _, page := p.get(t, &bob, "/devices/device?name=corp"); strings.Contains(page, "Accepted findings") {
-		t.Errorf("nothing can be accepted for a domain: %s", page)
-	}
+	shows("a domain", bob, "/devices/device?name=corp", "Review this domain", "Accepted findings")
 	page = shows("one without a review", bob, "/devices/device?name=core", ">Can be read<", "What can I ask?</a>")
 	if strings.Contains(page, "Review this") || strings.Contains(page, "Accepted findings") {
 		t.Errorf("a device without a review: %s", page)

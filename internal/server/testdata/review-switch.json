@@ -1,0 +1,92 @@
+{
+ "device": "sw1",
+ "generated_at": "2026-12-26T00:54:55.444565599Z",
+ "ports_reviewed": 5,
+ "ports_up": 3,
+ "ports_state_unknown": 0,
+ "counts": {
+  "medium": 5
+ },
+ "counts_by_id": {
+  "SW-001": 3,
+  "SW-002": 1,
+  "SW-003": 1
+ },
+ "not_checked": [],
+ "findings": [
+  {
+   "id": "SW-001",
+   "severity": "medium",
+   "object": "port 1/1/1",
+   "title": "Broken packets arrived on port 1/1/1",
+   "detail": "Of the packets that arrived on this port, 1.0 percent were broken: 6100 of 606100. The switch counts since it started or somebody reset the counter.",
+   "objects": {
+    "port 1/1/1, in": "dc93d405938689e9003966be454a30d1"
+   }
+  },
+  {
+   "id": "SW-001",
+   "severity": "medium",
+   "object": "port 1/1/1",
+   "title": "Port 1/1/1 could not send all packets",
+   "detail": "Of the packets that were to leave this port, 6.0 percent could not be sent because of errors: 90000 of 1500000. The switch counts since it started or somebody reset the counter.",
+   "objects": {
+    "port 1/1/1, out": "e4fbd8907b0e65c892d226626acb4bcc"
+   }
+  },
+  {
+   "id": "SW-001",
+   "severity": "medium",
+   "object": "port 1/1/3",
+   "title": "Broken packets arrived on port 1/1/3",
+   "detail": "Of the packets that arrived on this port, 1.0 percent were broken: 6100 of 606100. The switch counts since it started or somebody reset the counter."
+  },
+  {
+   "id": "SW-002",
+   "severity": "medium",
+   "object": "port 1/1/2",
+   "title": "Port 1/1/2 runs with half duplex",
+   "detail": "Its speed is 1000 Mbit/s.",
+   "objects": {
+    "port 1/1/2": "b2256ad00cb5ce1198a63f1d44550be9"
+   }
+  },
+  {
+   "id": "SW-003",
+   "severity": "medium",
+   "object": "access of the relay",
+   "title": "The relay reads this switch over SNMPv2c",
+   "detail": "The community and all answers go over the network readable.",
+   "objects": {
+    "access of the relay": "ce257c6bcf99180ad3755df112e6fd7b"
+   }
+  }
+ ],
+ "checks": [
+  {
+   "id": "SW-001",
+   "title": "Many broken packets on a port",
+   "reason": "What is broken is thrown away and has to be sent again. The device behind the port is slow, or its connection stops now and then. Often it is a bad cable, a dirty fiber, a failing port or something that disturbs the cable.",
+   "fix": "Look whether the counter still grows: ask for this port twice, with some minutes in between. If it does, look whether both ends have the same speed and duplex. Then change the cable, then try another port of the switch, then the network card of the device."
+  },
+  {
+   "id": "SW-002",
+   "title": "A port runs with half duplex",
+   "reason": "Then only one side can send at a time. With today's devices this mostly means that the two ends don't agree: one has a fixed speed, and the other looks for the best one. The connection works, but it is slow and loses packets under load.",
+   "fix": "Set both ends to find speed and duplex by themselves. If one end can't do that, set the same speed and full duplex on both."
+  },
+  {
+   "id": "SW-003",
+   "title": "The relay reads this switch without encryption",
+   "reason": "SNMPv2c sends the community, which works like a password, and every answer readable over the network. Whoever reads along can ask the switch the same questions, and change its settings if this community may write.",
+   "fix": "Make an SNMPv3 user with sign-in and encryption for the relay, change the config of the relay, and remove the community from the switch if no other program needs it."
+  }
+ ],
+ "notes": [
+  "These ports went down in the last 7 days by the clock of the switch and still are: 1/1/3. Somebody may have switched off or unplugged a device, or something is broken.",
+  "The relay only read what the switch says about itself. No finding does not mean that everything is fine."
+ ],
+ "total": 5,
+ "offset": 0,
+ "more": false
+}
