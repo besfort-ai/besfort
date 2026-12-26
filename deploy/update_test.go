@@ -132,6 +132,7 @@ func (c *copyOfBesfort) backups(t *testing.T) []string {
 var changing = regexp.MustCompile(`^(docker .*(pg_dump| up | restart | down| stop| rm|prune|run ).*|healthy.*)$`)
 
 func TestUpdate(t *testing.T) {
+	t.Parallel()
 	c := newCopy(t)
 	c.release(t, "Show the devices faster", "a", "1")
 	newest := c.release(t, "Keep \x1b[8mmore records", "migrations/2.sql", "two")
@@ -198,6 +199,7 @@ func TestUpdate(t *testing.T) {
 // An update goes from release to release. A server that is on a newer commit stays there, because its database can be too
 // new for the release.
 func TestUpdateGoesFromReleaseToRelease(t *testing.T) {
+	t.Parallel()
 	c := newCopy(t)
 	stays := func(when, want string) {
 		t.Helper()
@@ -257,6 +259,7 @@ func TestUpdateGoesFromReleaseToRelease(t *testing.T) {
 // The files here can be older than the version that runs, after "git reset" for example. When that one has changed the
 // database, an update to the release would lead back, to a version that does not start with it.
 func TestUpdateNeverLeadsBackOverTheDatabase(t *testing.T) {
+	t.Parallel()
 	for name, older := range map[string]bool{"to the release": false, "to a version before it": true} {
 		t.Run(name, func(t *testing.T) {
 			c := newCopy(t)
@@ -291,6 +294,7 @@ func TestUpdateNeverLeadsBackOverTheDatabase(t *testing.T) {
 
 // The same when the app is down, so that only the database can say it.
 func TestUpdateLooksAtTheDatabaseWhenTheAppIsDown(t *testing.T) {
+	t.Parallel()
 	c := newCopy(t)
 	release := c.release(t, "The first release", "a", "1")
 	newest := c.commit(t, "Another table", "migrations/2.sql", "two")
@@ -310,6 +314,7 @@ func TestUpdateLooksAtTheDatabaseWhenTheAppIsDown(t *testing.T) {
 
 // A clone with only the newest commits can't say which releases are before it.
 func TestUpdateWithoutTheWholeHistory(t *testing.T) {
+	t.Parallel()
 	c := newCopy(t)
 	c.release(t, "The first release", "a", "1")
 	after := c.commit(t, "After it", "a", "2")
@@ -334,6 +339,7 @@ func TestUpdateWithoutTheWholeHistory(t *testing.T) {
 // An older update.sh went to the newest commit of main and stopped there. The one that is here now ends that update, and
 // doesn't lead back to the release.
 func TestUpdateGoesOnToWhatAnOlderScriptBegan(t *testing.T) {
+	t.Parallel()
 	c := newCopy(t)
 	c.release(t, "The release", "a", "1")
 	began := c.commit(t, "After the release", "b", "1")
@@ -349,6 +355,7 @@ func TestUpdateGoesOnToWhatAnOlderScriptBegan(t *testing.T) {
 }
 
 func TestUpdateStops(t *testing.T) {
+	t.Parallel()
 	const old, updated = "old", "new" // which files are there afterwards
 	docker := func(when, does string) map[string]string {
 		return map[string]string{"docker": `case "$*" in ` + when + `) ` + does + `;; esac`}
@@ -384,6 +391,7 @@ func TestUpdateStops(t *testing.T) {
 		"the old one stays":     {more: docker(`"compose up"*`, "exit 0"), want: "not with the new version", files: updated, backup: true},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			c := newCopy(t)
 			newest := c.release(t, "Show the devices faster", "b", "1")
 			if x.change != nil {
@@ -415,6 +423,7 @@ func TestUpdateStops(t *testing.T) {
 
 // A folder that Git can't read, for example a download without Git or one of another account.
 func TestUpdateWithoutGit(t *testing.T) {
+	t.Parallel()
 	c := newCopy(t)
 	if err := os.RemoveAll(filepath.Join(c.dir, ".git")); err != nil {
 		t.Fatal(err)
@@ -448,6 +457,7 @@ const newestAlready = "You have the newest version"
 
 // After a stop, the way back leads to the last version that ran, with a backup that fits it.
 func TestTheWayBackAfterAStop(t *testing.T) {
+	t.Parallel()
 	// The new version changes the database and then does not start.
 	const changes = `case "$*" in "compose up"*) : > "$RUNNING"; echo 2 > "$RUNNING.db"; exit 1;; esac`
 	c := newCopy(t)
@@ -477,6 +487,7 @@ func TestTheWayBackAfterAStop(t *testing.T) {
 
 // The new version runs, but the web server still has its settings from before.
 func TestUpdateRestartsTheWebServerLater(t *testing.T) {
+	t.Parallel()
 	c := newCopy(t)
 	c.release(t, "Show the devices faster", "b", "1")
 	if ok, out, _ := c.update(t, "yes\n", map[string]string{"docker": `[ "$2" != restart ] || exit 1`}); ok || !strings.Contains(out, "the web server did not start again") {
@@ -493,6 +504,7 @@ func TestUpdateRestartsTheWebServerLater(t *testing.T) {
 
 // Somebody brought a newer version here by hand after an update that stopped.
 func TestUpdateForgetsAnOldStop(t *testing.T) {
+	t.Parallel()
 	c := newCopy(t)
 	c.release(t, "Show the devices faster", "b", "1")
 	if ok, out, _ := c.update(t, "yes\n", map[string]string{"docker": `[ "$2" != restart ] || exit 1`}); ok {
@@ -512,6 +524,7 @@ func TestUpdateForgetsAnOldStop(t *testing.T) {
 
 // The database is newer than the app that still answers, so no backup of today fits that app.
 func TestUpdateWithADatabaseThatIsNewer(t *testing.T) {
+	t.Parallel()
 	c := newCopy(t)
 	c.release(t, "Keep more records", "migrations/2.sql", "two")
 	c.write(t, "../running.db", "2")
@@ -521,6 +534,7 @@ func TestUpdateWithADatabaseThatIsNewer(t *testing.T) {
 }
 
 func TestOnlyOneUpdateAtATime(t *testing.T) {
+	t.Parallel()
 	c := newCopy(t)
 	c.release(t, "Show the devices faster", "b", "1")
 	second := filepath.Join(c.dir, "../second")
@@ -534,6 +548,7 @@ func TestOnlyOneUpdateAtATime(t *testing.T) {
 
 // Somebody ran "git pull" and no more.
 func TestUpdateGoesOnAfterAStop(t *testing.T) {
+	t.Parallel()
 	c := newCopy(t)
 	newest := c.release(t, "Show the devices faster", "b", "1")
 	c.git(t, c.dir, "pull", "-q")
@@ -561,6 +576,7 @@ func sick(version string) map[string]string {
 
 // Two updates in a row fail. The first of them runs, but never works, so nobody may be sent back to it.
 func TestTheWayBackAfterTwoFailedUpdates(t *testing.T) {
+	t.Parallel()
 	c := newCopy(t)
 	broken := c.release(t, "A version that never works", "migrations/2.sql", "two")
 	ok, out, _ := c.update(t, "yes\n", sick(broken))
@@ -589,6 +605,7 @@ func TestTheWayBackAfterTwoFailedUpdates(t *testing.T) {
 
 // The new version was slow and got ready later, so the next update starts from it.
 func TestAnUpdateThatWasOnlySlow(t *testing.T) {
+	t.Parallel()
 	c := newCopy(t)
 	slow := c.release(t, "Keep more records", "migrations/2.sql", "two")
 	if ok, out, _ := c.update(t, "yes\n", sick(slow)); ok {
@@ -606,6 +623,7 @@ func TestAnUpdateThatWasOnlySlow(t *testing.T) {
 
 // An update by hand failed, so there is no note, and the files are of a version that never worked.
 func TestUpdateAfterAFailedOneByHand(t *testing.T) {
+	t.Parallel()
 	c := newCopy(t)
 	broken := c.release(t, "A version that never works", "b", "1")
 	c.git(t, c.dir, "pull", "-q")
@@ -624,6 +642,7 @@ func TestUpdateAfterAFailedOneByHand(t *testing.T) {
 
 // What ran before is not known, and a second try must not take the new version for it.
 func TestUpdateNeverLeadsBackToTheNewVersion(t *testing.T) {
+	t.Parallel()
 	c := newCopy(t)
 	c.write(t, "../running", "dev")
 	if ok, out, _ := c.update(t, "yes\n", map[string]string{"docker": `[ "$2" != restart ] || exit 1`}); ok || !strings.Contains(out, "the web server did not start again") {
@@ -636,6 +655,7 @@ func TestUpdateNeverLeadsBackToTheNewVersion(t *testing.T) {
 
 // The new files need a setting, and until ./setup.sh has added it, Docker says nothing about the app.
 func TestUpdateAsksAgainAfterANewSetting(t *testing.T) {
+	t.Parallel()
 	const later = `case "$*" in *"/besfort-server version") grep -q ^setup "$ASKED" || exit 1;; esac`
 	c := newCopy(t)
 	c.release(t, "Show the devices faster", "b", "1")
@@ -665,6 +685,7 @@ func TestUpdateAsksAgainAfterANewSetting(t *testing.T) {
 // The update changed the database and then stopped, and the old version still answers. Only the backup from
 // before the change fits it, not the one of the next try.
 func TestTheOldVersionStillAnswersAfterAChange(t *testing.T) {
+	t.Parallel()
 	c := newCopy(t)
 	c.release(t, "Keep more records", "migrations/2.sql", "two")
 	const changes = `[ "$2" != up ] || { echo 2 > "$RUNNING.db"; exit 1; }`
@@ -679,6 +700,7 @@ func TestTheOldVersionStillAnswersAfterAChange(t *testing.T) {
 }
 
 func TestTheWayBackWithASilentDatabase(t *testing.T) {
+	t.Parallel()
 	const silent = `case "$*" in "compose up"*) : > "$RUNNING.silent"; exit 1;; *goose_db_version*) [ ! -e "$RUNNING.silent" ] || exit 1;; esac`
 	c := newCopy(t)
 	c.release(t, "Show the devices faster", "b", "1")
@@ -698,6 +720,7 @@ func TestTheWayBackWithASilentDatabase(t *testing.T) {
 // A failed update left a change in the database that the next version takes back. So the database had more
 // changes than the newest version has, and the script saw that before it became silent.
 func TestASilentDatabaseThatHadMoreChanges(t *testing.T) {
+	t.Parallel()
 	c := newCopy(t)
 	broken := c.release(t, "Keep more records", "migrations/2.sql", "two")
 	if ok, out, _ := c.update(t, "yes\n", sick(broken)); ok {
@@ -714,6 +737,7 @@ func TestASilentDatabaseThatHadMoreChanges(t *testing.T) {
 
 // The tenth change comes after the ninth.
 func TestUpdateCountsTheChangesOfTheDatabase(t *testing.T) {
+	t.Parallel()
 	c := newCopy(t)
 	nine := c.release(t, "Nine", "migrations/00009_nine.sql", "9")
 	c.git(t, c.dir, "pull", "-q")
@@ -732,6 +756,7 @@ func TestUpdateCountsTheChangesOfTheDatabase(t *testing.T) {
 
 // Only what the person saw gets installed, also when somebody fetches something newer meanwhile.
 func TestUpdateInstallsWhatItShowed(t *testing.T) {
+	t.Parallel()
 	c := newCopy(t)
 	shown := c.release(t, "Show the devices faster", "b", "1")
 	ok, out, _ := c.update(t, "yes\n", map[string]string{"docker": `case "$*" in *pg_dump*) git -C '` + c.github + `' -c user.name=A -c user.email=a@example.com commit -q --allow-empty -m later && git fetch -q origin main 2>/dev/null;; esac`})
@@ -745,6 +770,7 @@ func TestUpdateInstallsWhatItShowed(t *testing.T) {
 
 // setup.sh may add a setting already before the question. Nobody may miss that.
 func TestUpdateSaysThatASettingWasAdded(t *testing.T) {
+	t.Parallel()
 	c := newCopy(t)
 	c.write(t, "deploy/fail-added", "")
 	c.release(t, "Show the devices faster", "b", "1")
@@ -755,6 +781,7 @@ func TestUpdateSaysThatASettingWasAdded(t *testing.T) {
 
 // setup.sh may also take a setting out, and that is said too.
 func TestUpdateSaysThatASettingWasRemoved(t *testing.T) {
+	t.Parallel()
 	c := newCopy(t)
 	c.write(t, "deploy/fail-added", "Removed the empty COMPOSE_FILE.")
 	c.release(t, "Show the devices faster", "b", "1")
@@ -765,6 +792,7 @@ func TestUpdateSaysThatASettingWasRemoved(t *testing.T) {
 
 // Behind another web server, Besfort's own one says whether it is ready. The other one may listen elsewhere.
 func TestUpdateBehindAnotherWebServer(t *testing.T) {
+	t.Parallel()
 	const behind = "COMPOSE_FILE='compose.yaml:compose.behind.yaml'\n"
 	for port, line := range map[string]string{"8080": behind, "8081": "BESFORT_PORT=8081\n" + behind, "8082": "export BESFORT_PORT=8082 # ours\n export COMPOSE_FILE = compose.yaml:compose.behind.yaml # both\n",
 		"8083": "COMPOSE_FILE=other.yaml\nCOMPOSE_FILE: \"compose.yaml:compose.behind.yaml\"\nBESFORT_PORT=\"8083\"\n", "8080 ": "BESFORT_PORT=${WEB_PORT:-8080}\n" + behind, " 8080": "BESFORT_PORT=\n" + behind} {

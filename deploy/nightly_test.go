@@ -73,6 +73,7 @@ func (n *night) files(t *testing.T) (names []string) {
 }
 
 func TestABackupEveryNight(t *testing.T) {
+	t.Parallel()
 	n := newNight(t)
 	n.now = "2027-01-15 00"
 	if ok, out := n.run(t); !ok || out != "" || n.files(t) != nil {
@@ -152,6 +153,7 @@ func TestABackupEveryNight(t *testing.T) {
 }
 
 func TestSetupTurnsOnTheBackupEveryNight(t *testing.T) {
+	t.Parallel()
 	const line = "COMPOSE_PROFILES='backup'\n"
 	is := func(s *server) os.FileMode {
 		info, err := os.Stat(filepath.Join(s.dir, "backups"))
@@ -236,6 +238,7 @@ func TestSetupTurnsOnTheBackupEveryNight(t *testing.T) {
 
 // Compose, setup.sh and healthy.sh read the same line, so all three have to understand it in the same way.
 func TestTheBackupEveryNightIsOnForAll(t *testing.T) {
+	t.Parallel()
 	compose := exec.CommandContext(t.Context(), "docker", "compose", "version").Run() == nil
 	for line, on := range map[string]bool{
 		"COMPOSE_PROFILES='mine, backup'": true, "COMPOSE_PROFILES=' backup '": true, `COMPOSE_PROFILES="mine ,backup"`: true, "COMPOSE_PROFILES='*'": true,
@@ -277,6 +280,7 @@ func TestTheBackupEveryNightIsOnForAll(t *testing.T) {
 
 // Compose itself says what it would start.
 func TestTheBackupSeesOnlyTheDatabase(t *testing.T) {
+	t.Parallel()
 	if exec.CommandContext(t.Context(), "docker", "compose", "version").Run() != nil {
 		t.Skip("needs Docker Compose")
 	}

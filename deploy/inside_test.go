@@ -56,6 +56,7 @@ func (s *server) daysAgo(t *testing.T, days int) {
 
 // Somebody can have a Compose file of their own, in every form that Compose reads.
 func TestSetupInsideKeepsAnOwnComposeFile(t *testing.T) {
+	t.Parallel()
 	s := insideServer(t)
 	if ok, out := s.setup(t, inside(insideName)); !ok {
 		t.Fatal(out)
@@ -83,6 +84,7 @@ func TestSetupInsideKeepsAnOwnComposeFile(t *testing.T) {
 
 // Only the own network reaches the server: by a name and by an IP address, with a certificate that is good for nothing else.
 func TestSetupInsideTheOwnNetwork(t *testing.T) {
+	t.Parallel()
 	for address, others := range map[string][]string{
 		insideName: {insideIP, "other.example.net", "192.168.1.21", "corp.example.com"},
 		insideIP:   {insideName, "other.example.net", "192.168.1.21", "nothing.invalid"},
@@ -168,6 +170,7 @@ func mustDecode(t *testing.T, text []byte) []byte {
 }
 
 func TestSetupAsksWhoCanReachTheServer(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct{ answers, dns, want string }{
 		"no answer":              {"\n" + good, "", `Type "internet" or "network"`},
 		"something else":         {"yes\n" + good, "", `Type "internet" or "network"`},
@@ -180,6 +183,7 @@ func TestSetupAsksWhoCanReachTheServer(t *testing.T) {
 		"a name without DNS":     {inside(insideName), " ", "in the DNS of your own network"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			s := insideServer(t)
 			if c.dns != "" {
 				s.dns = strings.TrimSpace(c.dns)
@@ -221,6 +225,7 @@ func TestSetupAsksWhoCanReachTheServer(t *testing.T) {
 
 // With both files, the web server would not open port 443 and Besfort would not work.
 func TestInsideOrBehind(t *testing.T) {
+	t.Parallel()
 	for _, first := range []string{"behind", "inside"} {
 		s := insideServer(t)
 		s.dns = insideIP + " STREAM x"
@@ -249,6 +254,7 @@ func TestInsideOrBehind(t *testing.T) {
 
 // Whatever goes wrong, no key of an authority stays, and no certificate that is cut.
 func TestACertificateThatCannotBeMade(t *testing.T) {
+	t.Parallel()
 	real, err := exec.LookPath("openssl")
 	if err != nil {
 		t.Skip("needs openssl")
@@ -317,6 +323,7 @@ exec `+real+` "$@"`)
 
 // The next certificate comes in time, and the authority that everybody trusts stays.
 func TestTheNextCertificateComesByItself(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		ago, now int // how old the authority is in days, and which of the five is right then
 		says     string
@@ -359,6 +366,7 @@ func TestTheNextCertificateComesByItself(t *testing.T) {
 
 // After a copy with sudo, the folder can belong to somebody else. It is not empty then, so nothing new gets made.
 func TestACertificateFolderOfSomebodyElse(t *testing.T) {
+	t.Parallel()
 	if os.Getuid() == 0 {
 		t.Skip("root can read every folder")
 	}
@@ -374,6 +382,7 @@ func TestACertificateFolderOfSomebodyElse(t *testing.T) {
 
 // Somebody has a certificate from the authority of the company.
 func TestSetupWithACertificateOfTheCompany(t *testing.T) {
+	t.Parallel()
 	const make = `mkdir -p company certificate; cd company
 		key="-newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes"
 		openssl req -x509 $key -days 900 -subj "/CN=Company Root" -keyout root.key -out root.pem
@@ -421,6 +430,7 @@ func TestSetupWithACertificateOfTheCompany(t *testing.T) {
 
 // Nobody else gets asked for a certificate, and no sign-in code stands in the log.
 func TestTheWebServerOfTheOwnNetwork(t *testing.T) {
+	t.Parallel()
 	text, err := os.ReadFile("Caddyfile.inside")
 	if err != nil {
 		t.Fatal(err)
@@ -434,6 +444,7 @@ func TestTheWebServerOfTheOwnNetwork(t *testing.T) {
 
 // Without the setting, Compose would mount an empty folder and the web server would stop at once.
 func TestComposeForTheOwnNetwork(t *testing.T) {
+	t.Parallel()
 	compose := exec.CommandContext(t.Context(), "docker", "compose", "version")
 	if compose.Run() != nil {
 		t.Skip("needs Docker with Compose")
@@ -471,6 +482,7 @@ func TestComposeForTheOwnNetwork(t *testing.T) {
 
 // In a server only for the own network, healthy.sh asks with the authority of the server and knows both kinds of certificates.
 func TestHealthyInsideTheOwnNetwork(t *testing.T) {
+	t.Parallel()
 	const asks = `case "$*" in *--cacert*) ;; */readyz*) echo "curl: (60) not trusted"; exit;; esac`
 	ends := func(in string) string {
 		return `case "$1" in x509) echo "notAfter=$(LC_ALL=C date -u -d '` + in + `' '+%b %e %T %Y GMT')"; exit;; esac`
