@@ -78,6 +78,11 @@ func title(c AuditCall) templ.Component {
 	return templ.Raw(strings.ReplaceAll(templ.EscapeString(c.Title()), "_", "_<wbr>"))
 }
 
+// about is inShort for a page. An email address goes on in the next line after its @, before a phone cuts a word in it.
+func about(c AuditCall) templ.Component {
+	return templ.Raw(strings.ReplaceAll(templ.EscapeString(c.inShort()), "@", "@<wbr>"))
+}
+
 // Subject is the device, or whom or what a change was made to.
 func (c AuditCall) Subject() string {
 	if c.Change == "" {

@@ -60,6 +60,29 @@ func TestTheFilterIsOpenWhileItFilters(t *testing.T) {
 	}
 }
 
+// On a phone the decision stands below the tool, and only there. A column of its own would cut longer words beside it.
+func TestTheDecisionLeavesRoomForLongWords(t *testing.T) {
+	page := shown(t, Audit(Page{}, User{}, AuditList{Calls: []AuditCall{{Number: 1, Tool: "list", Device: "EXCHANGESERVER01", Why: "No relay"}}}))
+	_, row, _ := strings.Cut(page, `<tr id="call-1"`)
+	parts := strings.Split(row, "<td")
+	if len(parts) != 7 {
+		t.Fatalf("%d cells: %s", len(parts)-1, row)
+	}
+	phone, wide := parts[2], parts[6]
+	if page := shown(t, about(AuditCall{Change: "role_changed", Target: "<i>@example.com", Person: "Ann"})); page != "&lt;i&gt;@<wbr>example.com, by Ann" {
+		t.Errorf("an address: %s", page)
+	}
+	for name, want := range map[string]bool{
+		"the phone": strings.Contains(phone, `<div class="mt-1 sm:hidden"><span`) && strings.Contains(phone, ">Refused</span>") && strings.Contains(phone, ">No relay</span>"),
+		"the wide":  strings.HasPrefix(wide, ` class="hidden px-3 py-3 sm:table-cell`) && strings.Contains(wide, ">Refused</span>") && strings.Contains(wide, ">No relay</span>"),
+		"the title": strings.Contains(page, `<th scope="col" class="hidden w-24 px-3 py-3 font-medium sm:table-cell md:w-28 md:px-4">Decision</th>`),
+	} {
+		if !want {
+			t.Errorf("%s: %s", name, page)
+		}
+	}
+}
+
 // The generated file has to hold both rules of input.css, outside of a layer. In one, the size of the field itself wins.
 func TestStylesForPhones(t *testing.T) {
 	css, err := os.ReadFile("../static/app.css")

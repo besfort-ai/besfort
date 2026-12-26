@@ -115,7 +115,7 @@ templ AcceptedFindings(p Page, u User, device, called, kind string, there, gone,
 						if admin {
 							<form method="post" action={ templ.SafeURL("/devices/findings/" + a.ID + "/open") } class="mt-3">
 								<input type="hidden" name="device" value={ device }/>
-								<button type="submit" class="rounded-xl border border-ink px-4 py-2 font-medium hover:bg-ink hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Take back<span class="sr-only">{ ": " + a.Check + ", " + a.about() }</span></button>
+								<button type="submit" class="rounded-xl border border-ink px-4 py-2 font-medium hover:bg-ink hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">Take back<span class="sr-only">{ ": " + withTitle(a.Check) + ", " + a.about() }</span></button>
 							</form>
 						}
 					</li>

@@ -78,14 +78,17 @@ not happen.
 
 The page "Audit trail" lists the calls and changes of the last 7 days, newest first. Everyone who is signed
 in can read those of their own organization. Filter by calls or changes, person, AI client, device, tool,
-decision and day, or search for a part of a tool or device name. An AI client is found by the
+decision and day, or search for a part of a tool or device name, also of the name that people know. An AI client is found by the
 name it had at the time of the call. Two with the same name are shown together. The filters are in the address of the page, so a link shows the same view.
 Days and times are those of your browser, and a time shows the exact one in UTC when you point at it. Without JavaScript
 they are in UTC, and the page says so. A link with a day names its time zone, so others see the same day.
 
 Below a device stands [the name that people know](setup.md#a-name-people-know), if it has one. It is the name of
-today, not of the time of the call, and not a part of the record. The search doesn't look at it, but the filter for
+today, not of the time of the call, and not a part of the record. The search finds it, and the filter for
 devices shows it.
+
+A record about an accepted finding holds the ID of the check, such as FGT-004, and not its name. The list shows the name of the check
+with it, if Besfort knows it. This name is not a part of the record.
 
 A click on one opens it with everything its record holds, and says whether the chain
 of your organization checks out. That check can be up to a minute old. A long chain is checked in parts: the page says

@@ -220,11 +220,11 @@ func TestAuditRowsSayWhatHappened(t *testing.T) {
 	refused := p.add(t, p.alice, audit.Call{UserID: "id-bob", Client: "other 2", Relay: "office", Device: "fw2", Tool: "show_status", Decision: audit.Denied, Outcome: audit.Failed})
 	failed := p.add(t, p.alice, audit.Call{UserID: "id-ann", User: "Ann", Relay: "office", Tool: "list_devices", Outcome: audit.Failed})
 	_, page := p.get(t, &p.alice, "/audit")
-	// Narrow screens show the device, person and AI client below the tool or the person.
+	// Narrow screens show the decision, device, person and AI client below the tool or the person.
 	for number, want := range map[string][]string{
-		"1": {ok.Time.Format("2 Jan 15:04:05"), "list_policies fw1, Ann, claude-ai 1.0", "fw1", "Ann claude-ai 1.0", "claude-ai 1.0", "Allowed"},
-		"2": {refused.Time.Format("2 Jan 15:04:05"), "show_status fw2, id-bob, other 2", "fw2", "id-bob other 2", "other 2", "Refused"},
-		"3": {failed.Time.Format("2 Jan 15:04:05"), "list_devices –, Ann, –", "–", "Ann –", "–", "Allowed Failed"},
+		"1": {ok.Time.Format("2 Jan 15:04:05"), "list_policies Allowed fw1, Ann, claude-ai 1.0", "fw1", "Ann claude-ai 1.0", "claude-ai 1.0", "Allowed"},
+		"2": {refused.Time.Format("2 Jan 15:04:05"), "show_status Refused fw2, id-bob, other 2", "fw2", "id-bob other 2", "other 2", "Refused"},
+		"3": {failed.Time.Format("2 Jan 15:04:05"), "list_devices Allowed Failed –, Ann, –", "–", "Ann –", "–", "Allowed Failed"},
 	} {
 		if got := cells(page, number); !slices.Equal(got, want) {
 			t.Errorf("row %s = %q, want %q", number, got, want)
@@ -870,9 +870,10 @@ func TestAuditIsFastWithManyRecords(t *testing.T) {
 	p.past(t, p.alice, `INSERT INTO audit_chains (tenant_id) VALUES (current_setting('besfort.tenant_id')::uuid);
 		INSERT INTO audit_records SELECT current_setting('besfort.tenant_id')::uuid, n, now() - (100001 - n) * interval '6 s', 'id-' || n % 60, 'Person ' || n % 60,
 		       'claude-ai 1.0', 'office', 'fw' || n % 40, 'fortigate_tool_' || n % 30, '{"limit":50}', CASE n % 9 WHEN 0 THEN 'denied' ELSE 'allowed' END,
-		       '', 'ok', 12, 2, repeat('b', 64), repeat('a', 64), repeat('a', 64) FROM generate_series(1, 100000) n`)
+		       '', 'ok', 12, 2, repeat('b', 64), repeat('a', 64), repeat('a', 64) FROM generate_series(1, 100000) n;
+		INSERT INTO device_names (tenant_id, device, name, note) SELECT current_setting('besfort.tenant_id')::uuid, 'quiet' || n, 'Known ' || n, '' FROM generate_series(1, 1000) n`)
 	const limit = 300 * time.Millisecond
-	for _, path := range []string{"/audit", "/audit?before=200", "/audit?person=id-7&device=fw7&decision=denied", "/audit?q=nothing-has-this-name", "/audit?day=" + time.Now().UTC().AddDate(0, 0, -5).Format(dayFormat), "/audit/77777"} {
+	for _, path := range []string{"/audit", "/audit?before=200", "/audit?person=id-7&device=fw7&decision=denied", "/audit?q=nothing-has-this-name", "/audit?q=known", "/audit?day=" + time.Now().UTC().AddDate(0, 0, -5).Format(dayFormat), "/audit/77777"} {
 		best := time.Hour
 		for range 5 {
 			start := time.Now()

@@ -728,9 +728,9 @@ func AcceptedFindings(p Page, u User, device, called, kind string, there, gone, 
 							return templ_7745c5c3_Err
 						}
 						var templ_7745c5c3_Var41 string
-						templ_7745c5c3_Var41, templ_7745c5c3_Err = templ.JoinStringErrs(": " + a.Check + ", " + a.about())
+						templ_7745c5c3_Var41, templ_7745c5c3_Err = templ.JoinStringErrs(": " + withTitle(a.Check) + ", " + a.about())
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `accepted.templ`, Line: 118, Col: 272}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `accepted.templ`, Line: 118, Col: 283}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var41))
 						if templ_7745c5c3_Err != nil {
