@@ -530,7 +530,7 @@ func TestClock(t *testing.T) {
 func TestDatesOfTheCertificate(t *testing.T) {
 	const long = "2006-01-02 15:04 UTC"
 	for at, want := range map[time.Time]string{
-		from.Add(-time.Second): "not valid before " + from.UTC().Format(long), from: "", to: "", to.Add(time.Second): "expired on " + to.UTC().Format(long) + ", and the clock of this computer shows " + to.Add(time.Second).UTC().Format(long),
+		from.Add(-time.Second): "not valid before " + from.UTC().Format(long), from: "", to: "", to.Add(time.Second): "expired on " + to.UTC().Format(long) + ", and the clock of the relay's computer shows " + to.Add(time.Second).UTC().Format(long),
 	} {
 		l := start(t, usual)
 		l.now.Store(at.Unix())

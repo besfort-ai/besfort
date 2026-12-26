@@ -245,7 +245,7 @@ func Dial(whole time.Duration) func(ctx context.Context, network, address string
 
 func forConnection(whole time.Duration) time.Duration { return min(10*time.Second, whole/10*9) }
 
-// OutOfDate says in which direction a certificate is out of date, and what the clock of this computer
+// OutOfDate says in which direction a certificate is out of date, and what the clock of the relay's computer
 // shows. It is empty for every other error. now is the time at which the certificate was looked at.
 // above says that it is the certificate of an authority and not the one of the other end.
 func OutOfDate(err error, now time.Time) (text string, above bool) {
@@ -270,7 +270,7 @@ func OutOfDate(err error, now time.Time) (text string, above bool) {
 	if above {
 		text = "is signed by an authority whose own certificate " + text
 	}
-	return text + ", and the clock of this computer shows " + now.Local().Format(minutes), above
+	return text + ", and the clock of the relay's computer shows " + now.Local().Format(minutes), above
 }
 
 // certificateError says why a certificate is refused. It quotes nothing of it but a date:

@@ -619,7 +619,7 @@ func TestErrorsSayWhatToDo(t *testing.T) {
 		},
 		"answer is not FortiOS JSON: not valid JSON; check that the address and the port are those of the FortiGate's admin page": func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("<html>")) },
 		"HTTP 302: the answer leads to another page; check that the address and the port are those of the FortiGate's admin page": status(http.StatusFound),
-		"HTTP 401: token refused; if the FortiGate was just starting, the key can be right: restart the relay once the FortiGate is up; otherwise check on the FortiGate that the API admin is enabled, that this is its newest token, and that its trusted hosts hold the address of the relay, then restart the relay; by itself it tries a refused key at most once more, after 5 minutes, because the FortiGate would block its address": status(http.StatusUnauthorized),
+		"HTTP 401: token refused; check on the FortiGate that the API admin is enabled, that the relay has the newest token of this admin, and that its trusted hosts hold the address of the relay's computer, then restart the relay; if the FortiGate was just starting, the key can be right: then only restart the relay once it is up; by itself the relay tries a refused key at most once more, after 5 minutes, because the FortiGate would block its address": status(http.StatusUnauthorized),
 		"HTTP 403: permission denied; the API admin's profile needs read access to this area, see the table in docs/fortigate-setup.md": status(http.StatusForbidden),
 		"HTTP 503: the FortiGate has a problem of its own; try again in a minute, and check the FortiGate if it happens again":          status(http.StatusServiceUnavailable),
 	} {

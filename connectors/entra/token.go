@@ -30,7 +30,7 @@ const signedFor = 5 * time.Minute
 // none with a certificate that Microsoft can't take.
 func (c *Client) assertion(now time.Time) (string, error) {
 	const minutes = "2006-01-02 15:04 UTC"
-	from, to, clock := c.certificate.NotBefore, c.certificate.NotAfter, "the clock of this computer shows "+now.UTC().Format(minutes)
+	from, to, clock := c.certificate.NotBefore, c.certificate.NotAfter, "the clock of the relay's computer shows "+now.UTC().Format(minutes)
 	if now.Before(from) {
 		return "", fmt.Errorf("the certificate of the relay is not valid before %s, and %s. If the clock is wrong, set it", from.UTC().Format(minutes), clock)
 	}

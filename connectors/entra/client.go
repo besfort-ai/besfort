@@ -417,9 +417,9 @@ func connection(err error, host string) error {
 		if old, _ := devicetls.OutOfDate(certificate, time.Now()); old != "" {
 			return fmt.Errorf("the certificate that came from %s %s. If the clock is wrong, set it", host, old)
 		}
-		return fmt.Errorf("the certificate that came from %s is not Microsoft's, or this computer doesn't trust it. A firewall that looks into encrypted connections can be the reason: let it leave out this address", host)
+		return fmt.Errorf("the certificate that came from %s is not Microsoft's, or the relay's computer doesn't trust it. A firewall that looks into encrypted connections can be the reason: let it leave out this address", host)
 	case errors.As(err, &lookup):
-		return fmt.Errorf("this computer could not find out where %s is; check its name server and its way to the internet", host)
+		return fmt.Errorf("the relay's computer could not find out where %s is; check its name server and its way to the internet", host)
 	case errors.As(err, &slow) && slow.Timeout():
 		return fmt.Errorf("%s did not answer in time; try again, and if it happens again, check the way to the internet", host)
 	}

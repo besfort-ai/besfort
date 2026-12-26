@@ -116,10 +116,10 @@ func TestOutOfDate(t *testing.T) {
 		reason x509.InvalidReason
 		want   string
 	}{
-		{2026, leaf, x509.Expired, "expired on 2025-03-04 05:06, and the clock of this computer shows 2026-03-04 05:06"},
-		{2020, leaf, x509.Expired, "is not valid before 2024-03-04 05:06, and the clock of this computer shows 2020-03-04 05:06"},
-		{2026, above, x509.Expired, "is signed by an authority whose own certificate expired on 2025-03-04 05:06, and the clock of this computer shows 2026-03-04 05:06"},
-		{2024, leaf, x509.Expired, "is signed by an authority whose own certificate is out of date, and the clock of this computer shows 2024-03-04 05:06"}, // as on Windows
+		{2026, leaf, x509.Expired, "expired on 2025-03-04 05:06, and the clock of the relay's computer shows 2026-03-04 05:06"},
+		{2020, leaf, x509.Expired, "is not valid before 2024-03-04 05:06, and the clock of the relay's computer shows 2020-03-04 05:06"},
+		{2026, above, x509.Expired, "is signed by an authority whose own certificate expired on 2025-03-04 05:06, and the clock of the relay's computer shows 2026-03-04 05:06"},
+		{2024, leaf, x509.Expired, "is signed by an authority whose own certificate is out of date, and the clock of the relay's computer shows 2024-03-04 05:06"}, // as on Windows
 		{2026, leaf, x509.NotAuthorizedToSign, ""},
 		{2026, nil, x509.Expired, ""},
 	} {
