@@ -55,6 +55,14 @@ func (w wifiRow) id() string {
 	return w.ID
 }
 
+// page says whether a page comes first where a guest signs in. strangePage is for something first that the relay doesn't know.
+func (w wifiRow) page() bool { return w.Hotspot != nil && w.Hotspot.Type == "CAPTIVE_PORTAL" }
+func (w wifiRow) strangePage() bool {
+	return w.Hotspot != nil && w.Hotspot.Type != "CAPTIVE_PORTAL" && w.Hotspot.Type != "PASSPOINT"
+}
+
+func (w wifiRow) forGuests() bool { return w.Security.Type == "OPEN" || w.page() }
+
 var protections = map[string]string{
 	"OPEN": "none: no password is needed", "WPA2_PERSONAL": "WPA2 with a password", "WPA3_PERSONAL": "WPA3 with a password", "WPA2_WPA3_PERSONAL": "WPA2 or WPA3 with a password",
 	"WPA2_ENTERPRISE": "WPA2 with an account for each person", "WPA3_ENTERPRISE": "WPA3 with an account for each person", "WPA2_WPA3_ENTERPRISE": "WPA2 or WPA3 with an account for each person",

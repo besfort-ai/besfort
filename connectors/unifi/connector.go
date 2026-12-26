@@ -4,6 +4,7 @@
 package unifi
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -114,10 +115,18 @@ type Page[T any] struct {
 	Notes  []string `json:"notes,omitempty"`
 }
 
+var errNegative = &sdk.ArgError{Err: errors.New("offset and limit must not be negative")}
+
+// part says which entries of a list with n of them go out.
+func part(n, offset, limit int) (from, to int) {
+	from = min(offset, n)
+	return from, min(from+min(cmp.Or(limit, 100), 500), n)
+}
+
 // page returns the part of a list that was asked for.
 func page[T any](ctx context.Context, c *Connector, a PageArgs, read func(*session) ([]T, error)) (*Page[T], error) {
 	if a.Offset < 0 || a.Limit < 0 {
-		return nil, &sdk.ArgError{Err: errors.New("offset and limit must not be negative")}
+		return nil, errNegative
 	}
 	cl, err := c.ask(ctx, a.Device)
 	if err != nil {
@@ -130,11 +139,7 @@ func page[T any](ctx context.Context, c *Connector, a PageArgs, read func(*sessi
 	if err != nil {
 		return nil, err
 	}
-	if a.Limit == 0 {
-		a.Limit = 100
-	}
-	from := min(a.Offset, len(all))
-	to := min(from+min(a.Limit, 500), len(all))
+	from, to := part(len(all), a.Offset, a.Limit)
 	return &Page[T]{Device: cl.name, Total: len(all), Offset: a.Offset, Items: all[from:to], More: to < len(all)}, nil
 }
 
@@ -161,5 +166,6 @@ func (c *Connector) Tools() []*sdk.Tool {
 				return page(ctx, c, a, func(cl *session) ([]VLAN, error) { return cl.vlans(ctx, a.Site) })
 			}),
 		c.wifiTool(),
+		c.reviewTool(),
 	}
 }

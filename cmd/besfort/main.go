@@ -1141,19 +1141,25 @@ func (d devices) reviews() (all []*review) {
 			return r, len(r.NotChecked), nil
 		}, &activedirectory.Report{}})
 	}
+	for _, u := range d.unifi.Devices() {
+		all = append(all, &review{u.Name, "review_wifi", "UniFi", func(ctx context.Context) (report, int, error) {
+			r, err := d.unifi.Review(ctx, u.Name)
+			if err != nil {
+				return nil, 0, err
+			}
+			return r, len(r.NotChecked), nil
+		}, &unifi.Report{}})
+	}
 	return all
 }
 
-var errNoReview = errors.New("the config has nothing to review: the review is for a FortiGate, an OPNsense, a switch and an Active Directory")
+var errNoReview = errors.New("the config has nothing to review: the review is for a FortiGate, an OPNsense, a switch, an Active Directory and a UniFi console")
 
 // withoutReview names the devices that have none.
 func (d devices) withoutReview() string {
 	var names []string
 	for _, v := range d.veeam.Devices() {
 		names = append(names, v.Name+" (Veeam)")
-	}
-	for _, u := range d.unifi.Devices() {
-		names = append(names, u.Name+" (UniFi)")
 	}
 	return strings.Join(names, ", ")
 }

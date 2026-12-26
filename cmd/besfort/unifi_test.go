@@ -65,7 +65,7 @@ func TestUniFiOnly(t *testing.T) {
 			t.Errorf("%s: %s", tool, got)
 		}
 	}
-	if _, errOut, code := runCLI(t, "--config", cfg, "review"); code != 1 || !strings.Contains(errOut, "the config has nothing to review") {
+	if out, errOut, code := runCLI(t, "--config", cfg, "review"); code != 0 || !strings.Contains(out, "# UniFi review: home") || !strings.Contains(out, "(UNI-003)") {
 		t.Errorf("review: %d %s", code, errOut)
 	}
 	if n := sim.Changes.Load(); n != 0 {

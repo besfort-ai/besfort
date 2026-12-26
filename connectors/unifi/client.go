@@ -149,6 +149,15 @@ func errCloud(name string) error {
 type session struct {
 	*Client
 	read, entries int
+	whole         bool // the question is about all sites, and nobody can ask it for one
+}
+
+// less says what somebody can do when a console has too much for one answer.
+func (c *session) less() string {
+	if c.whole {
+		return ""
+	}
+	return ". With several sites, ask for one"
 }
 
 // get reads one address. Errors never quote the console.
@@ -175,7 +184,7 @@ func (c *session) get(ctx context.Context, path, query string, into any) error {
 		return c.failed(path, fmt.Errorf("HTTP %d%s", res.StatusCode, hint(res.StatusCode)))
 	}
 	if c.read += len(body); c.read > maxRead {
-		return c.failed(path, fmt.Errorf("%w: all of it is larger than %d MB, %s. With several sites, ask for one", ErrIncomplete, maxRead>>20, devicejson.TheMost))
+		return c.failed(path, fmt.Errorf("%w: all of it is larger than %d MB, %s%s", ErrIncomplete, maxRead>>20, devicejson.TheMost, c.less()))
 	}
 	if c.read > devicejson.Large { // many small parts are a large answer, too
 		if err := sdk.Room(ctx); err != nil {
@@ -272,7 +281,7 @@ func pages[T entry](ctx context.Context, c *session, path string) ([]T, error) {
 		offset = len(all)
 		switch {
 		case total-offset > devicejson.MostEntries-c.entries:
-			return nil, c.failed(path, fmt.Errorf("%w: there are more than %d entries, %s. With several sites, ask for one", ErrIncomplete, devicejson.MostEntries, devicejson.TheMost))
+			return nil, c.failed(path, fmt.Errorf("%w: there are more than %d entries, %s%s", ErrIncomplete, devicejson.MostEntries, devicejson.TheMost, c.less()))
 		case offset == total:
 			return all, nil
 		case len(rows) == 0 || offset > total:

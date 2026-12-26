@@ -69,7 +69,7 @@ const (
 )
 
 // overviews are the tools that say what is wrong with a kind of device. No review looks at the backups or the VPN tunnels.
-var overviews = []string{"review_firewall", "review_directory", "review_switch", "list_backup_runs", "list_backup_storage", "list_vpn_tunnels"}
+var overviews = []string{"review_firewall", "review_directory", "review_switch", "review_wifi", "list_backup_runs", "list_backup_storage", "list_vpn_tunnels"}
 
 // instructions is what an AI client gets to read first. It names only what is there.
 func (ts *Tools) instructions() string {

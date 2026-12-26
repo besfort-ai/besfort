@@ -529,3 +529,76 @@ No finding about these does not mean that they are fine.
 - Whether passwords need different kinds of characters, and whether the limit for wrong ones is much too high. AD-018 finds short passwords, and domains without any limit.
 - The local administrators of each computer, and whether their passwords are the same everywhere.
 - Old ways to sign in and to share files, such as NTLM and SMB 1.
+
+## UniFi
+
+Only tried with a simulated console so far.
+
+### UNI-001: A WiFi without a password
+
+**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
+
+- Severity: medium, low when a page comes first where a guest signs in
+- Example: The WiFi "Shop" has the protection Open, and no page comes first.
+- Why it matters: Everybody near enough can join, also from the street. And what goes through the air isn't encrypted, so others can read along whatever a website or program doesn't encrypt itself.
+- What to do: Give the WiFi a password with WPA2 or WPA3, also the one for guests. A poster on the wall can show it.
+- Where: In UniFi Network, in the settings of the WiFi, at its security.
+- Fine to leave: For a WiFi for guests that should be without a password, when it leads into a network of its own from which nobody gets to the others.
+
+### UNI-002: Guests get into a network that others use too
+
+**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
+
+- Severity: medium, high when the WiFi has no password and no page comes first
+- Example: The WiFi "Guests" leads into the network "Default", where the computers of the office are.
+- Why it matters: Somebody in the same network can talk to the computers, printers and cameras there, and no firewall rule stands between them.
+- What to do: Make a network of its own for guests, with its own VLAN, and choose it in the settings of the WiFi. Then look whether the rules of the gateway keep it away from the other networks.
+- Where: In UniFi Network, first in the settings of the networks, then in those of the WiFi.
+- Fine to leave: When UniFi keeps the guests apart in another way. The relay doesn't see such settings.
+
+### UNI-003: A device is not online
+
+**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
+
+- Severity: medium
+- Example: The access point "AP meeting room" has the state "connection interrupted".
+- Why it matters: UniFi has no connection to it. An access point or a switch can be broken or without power, and whatever hangs on it can be cut off. If it still works, nobody can change its settings, and it gets no updates.
+- What to do: Look whether the device has power and its cable is in. If it does, look at the port of the switch it hangs on, and then start the device again.
+- Where: At the device itself. UniFi Network shows in its list of devices when it was last there.
+- Fine to leave: For a device that is switched off on purpose. One that is gone for good is better removed from UniFi.
+
+### UNI-004: Devices without the newest firmware
+
+**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
+
+- Severity: low
+- Example: For the switch "Switch cellar" with 7.2.120, UniFi offers a newer firmware.
+- Why it matters: A newer firmware often closes security holes. The relay doesn't know what is in this one.
+- What to do: Read what Ubiquiti writes about the new firmware, and update at a quiet time: the device starts again and is away for some minutes. Begin with one device of each model.
+- Where: In UniFi Network, in the list of devices. Its settings can also have a time for updates by themselves.
+- Fine to leave: For some days, when you wait to hear whether others have trouble with the new one.
+
+### UNI-005: A device that UniFi doesn't support
+
+**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
+
+- Severity: medium
+- Example: An old access point is still in the list, and UniFi marks it as not supported.
+- Why it matters: UniFi says so itself. Mostly the device is too old. Then it gets no updates any more, and a hole that somebody finds stays open.
+- What to do: Look on Ubiquiti's pages what this model still gets, and plan a new device.
+- Where: UniFi Network marks it in the list of devices.
+- Fine to leave: For a short time, until the new device is there.
+
+### What the UniFi review does not look at
+
+No finding about these does not mean that they are fine.
+
+- The rules of the gateway, port forwards and VPNs. So the review doesn't know whether a network for guests is really kept apart.
+- How long or how good the password of a WiFi is. The relay never asks for it.
+- What hangs on a cable in a network for guests. The review only sees where the WiFis lead, and which network is the default one.
+- A WiFi that is switched off. For a network that is switched off, the review doesn't say so.
+- Which network the access points are in. UniFi only says that a WiFi leads into the same one.
+- Whether the UniFi Network application and the system of the console are current.
+- Who may sign in to the console.
+- Which firmware is the newest one, and what it repairs. UniFi only says that there is one.
+- Since when a device is away.

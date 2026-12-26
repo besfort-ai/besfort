@@ -72,6 +72,7 @@ Connect your AI client as in the [guide for AI clients](claude-desktop.md). Star
 - "Which access points and switches are offline, and for which is there newer firmware?"
 - "What is connected to the switch in the cellar?"
 - "Which WiFi networks need no password, and into which network do they lead?"
+- "Review my UniFi network. What should worry me?" (**not in v0.4.0**)
 
 What the assistant reads goes to the company that runs its AI model, unless the model runs on your own computer. The list
 of connected clients can hold the names of people, for example of their phones, with the IP address and the hardware address of each device.
@@ -83,7 +84,8 @@ The setting `hide_users_and_public_addresses` is only for a FortiGate and Veeam.
   the list of connected clients, marked with `guest`. For a computer, the relay knows the switch
   or access point, but not the port.
 - A client that is switched off or away is not in the list.
-- With several sites, every answer is for all of them, up to 50. Ask for one site by its name to get only this one.
+- With several sites, every answer is for all of them, up to 50. Ask for one site by its name to get only this one. The review
+  is always for all of them. With more than 50, it looks at the first 50 and says so.
 - UniFi sends long lists in parts. The relay reads all of them, or the answer is an error. If a list changes in the
   meantime, the relay reads it once more. If it changes again, the error says so: ask again.
 - A kind of device, or of protection for a WiFi, that the relay doesn't know is `not known`. Other words that are new go out as UniFi sends them.

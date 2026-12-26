@@ -306,6 +306,12 @@ found" doesn't mean that there is no backup. Space that Veeam doesn't name is "n
 | `list_connected_clients` | `clients`, `devices` | Who and what is connected now, and to which switch or access point? |
 | `list_vlans` | `networks` | Which networks are there, and with which VLAN number? |
 | `list_wifi_networks` | `wifi/broadcasts`, `networks` | Which WiFi networks are on, how are they protected, and where do they lead? |
+| `review_wifi` | `info`, `sites`, `devices`, `wifi/broadcasts`, `networks` | What should worry me? Five [checks](checks.md#unifi): a WiFi without a password, guests in a network that others use too, devices that are not online or not supported, and newer firmware. **Not in v0.4.0** |
+
+**`review_wifi` doesn't read the rules of the gateway.** So it can't say whether a network for guests is really kept apart. It names a
+WiFi for guests, which is one without a password or with a page where a guest signs in, when others are in the same network: another WiFi
+that isn't for guests, the access points themselves, or whatever hangs on the default network. `besfort review --device NAME` prints the
+whole review.
 
 ## All devices in one report
 
