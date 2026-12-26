@@ -320,7 +320,10 @@ func TestCheck(t *testing.T) {
 
 // A question ends after the time for it.
 func TestTimeLimit(t *testing.T) {
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+		panic(http.ErrAbortHandler) // or an empty answer can still arrive while the relay hangs up
+	}))
 	defer srv.Close()
 	pin := sha256.Sum256(srv.Certificate().Raw)
 	d := opnsense.DeviceConfig{Name: "edge", URL: srv.URL, Key: mock.Key, Secret: "right", PinSHA256: hex.EncodeToString(pin[:]), Timeout: 100 * time.Millisecond}

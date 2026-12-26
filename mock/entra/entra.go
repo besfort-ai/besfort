@@ -100,7 +100,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	select {
 	case <-time.After(s.Slow):
 	case <-r.Context().Done():
-		return
+		panic(http.ErrAbortHandler) // or an empty answer can still arrive while the relay hangs up
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

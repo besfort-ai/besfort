@@ -80,6 +80,7 @@ func TestUniFiTimeLimit(t *testing.T) {
 		case <-r.Context().Done():
 		case <-time.After(15 * time.Second):
 		}
+		panic(http.ErrAbortHandler) // or an empty answer can still arrive while the relay hangs up
 	}))
 	defer srv.Close()
 	pin := sha256.Sum256(srv.Certificate().Raw)

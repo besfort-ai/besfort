@@ -481,6 +481,7 @@ func TestServerThatHangs(t *testing.T) {
 			case <-r.Context().Done():
 			case <-time.After(20 * time.Second):
 			}
+			panic(http.ErrAbortHandler) // or an empty answer can still arrive while the relay hangs up
 		})
 		pin := sha256.Sum256(srv.Certificate().Raw)
 		cl, err := veeam.NewClient(veeam.DeviceConfig{Name: "backup", URL: srv.URL, ID: mock.ID, Secret: "made-up", PinSHA256: hex.EncodeToString(pin[:]), Timeout: time.Second})
