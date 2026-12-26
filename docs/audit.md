@@ -83,6 +83,10 @@ name it had at the time of the call. Two with the same name are shown together. 
 Days and times are those of your browser, and a time shows the exact one in UTC when you point at it. Without JavaScript
 they are in UTC, and the page says so. A link with a day names its time zone, so others see the same day.
 
+Below a device stands [the name that people know](setup.md#a-name-people-know), if it has one. It is the name of
+today, not of the time of the call, and not a part of the record. The search doesn't look at it, but the filter for
+devices shows it.
+
 A click on one opens it with everything its record holds, and says whether the chain
 of your organization checks out. That check can be up to a minute old. A long chain is checked in parts: the page says
 how far it is, and goes on while you leave it open. When you open a record in the next ten minutes, only what came since is

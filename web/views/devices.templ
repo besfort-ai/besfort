@@ -27,11 +27,19 @@ type Devices struct {
 // GoneDevice is one that the relay no longer has, with accepted findings from before.
 type GoneDevice struct {
 	Name     string
+	Called   string // by people, mostly empty
 	Accepted int
 }
 
 // GoneName is what people called a device that the relay no longer has.
 type GoneName struct{ Device, Called, About string }
+
+func (d GoneDevice) brackets() string {
+	if d.Called == "" {
+		return ""
+	}
+	return " (" + d.Called + ")"
+}
 
 func (d GoneDevice) number() string {
 	if d.Accepted == 1 {
@@ -108,7 +116,7 @@ templ goneDevices(v Devices) {
 			<p class="mt-2 text-mute">The relay has no device with these names any more. Maybe it was removed, or it has another name now.</p>
 			<ul class="mt-3 space-y-2">
 				for _, d := range v.Gone {
-					<li class="break-words"><a id={ "gone-" + d.Name } href={ templ.SafeURL(acceptedURL(d.Name)) } class="font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">{ d.Name }</a>: { d.number() }</li>
+					<li class="break-words"><a id={ "gone-" + d.Name } href={ templ.SafeURL(acceptedURL(d.Name)) } class="font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-line">{ d.Name }</a>{ d.brackets() }: { d.number() }</li>
 				}
 			</ul>
 			if v.MoreGone {

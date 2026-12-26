@@ -42,6 +42,14 @@ func (s *Server) called(ctx context.Context, tenantID string) map[string]names.N
 	return all
 }
 
+// withCalled is the name of a device on the relay, and in brackets what people call it.
+func withCalled(device string, called map[string]names.Name) string {
+	if name := called[device].Name; name != "" {
+		return device + " (" + name + ")"
+	}
+	return device
+}
+
 func (s *Server) nameDevice(w http.ResponseWriter, r *http.Request) {
 	const ask = "Ask an admin of your organization to name a device."
 	u := s.admin(w, r, ask)
@@ -114,8 +122,7 @@ func namesWithoutDevice(called map[string]names.Name, list []link.Device) (gone 
 }
 
 // calledToo adds to the choices of a filter what people call the devices.
-func (s *Server) calledToo(ctx context.Context, tenantID string, list []views.Option) []views.Option {
-	called := s.called(ctx, tenantID)
+func calledToo(called map[string]names.Name, list []views.Option) []views.Option {
 	for i, o := range list {
 		if name := called[o.Value].Name; name != "" {
 			list[i].Label += " (" + name + ")"

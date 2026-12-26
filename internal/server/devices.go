@@ -41,7 +41,7 @@ func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v.Show(all, r.URL.Query().Get("q"))
 	if v.Connected && v.Told {
-		v.Gone, v.MoreGone = s.goneDevices(r.Context(), u.TenantID, list)
+		v.Gone, v.MoreGone = s.goneDevices(r.Context(), u.TenantID, list, called)
 		v.GoneNames, v.MoreNames = namesWithoutDevice(called, list)
 	}
 	v.State = fmt.Sprintf("%.8x", sha256.Sum256(fmt.Append(nil, v)))

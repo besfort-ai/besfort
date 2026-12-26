@@ -16,6 +16,7 @@ import (
 	"github.com/besfort-ai/relay/pkg/link"
 
 	"github.com/besfort-ai/besfort/internal/findings"
+	"github.com/besfort-ai/besfort/internal/names"
 	"github.com/besfort-ai/besfort/internal/store"
 	"github.com/besfort-ai/besfort/web/views"
 )
@@ -251,7 +252,7 @@ func (s *Server) deviceGone(tenantID, device string) bool {
 }
 
 // goneDevices returns the devices that the relay no longer has, but that still have accepted findings.
-func (s *Server) goneDevices(ctx context.Context, tenantID string, list []link.Device) (gone []views.GoneDevice, more bool) {
+func (s *Server) goneDevices(ctx context.Context, tenantID string, list []link.Device, called map[string]names.Name) (gone []views.GoneDevice, more bool) {
 	const most = 20
 	if s.findings == nil {
 		return nil, false
@@ -266,7 +267,7 @@ func (s *Server) goneDevices(ctx context.Context, tenantID string, list []link.D
 		return nil, false
 	}
 	for _, k := range kept[:min(len(kept), most)] {
-		gone = append(gone, views.GoneDevice{Name: k.Device, Accepted: k.Number})
+		gone = append(gone, views.GoneDevice{Name: k.Device, Called: called[k.Device].Name, Accepted: k.Number})
 	}
 	return gone, len(kept) > most
 }

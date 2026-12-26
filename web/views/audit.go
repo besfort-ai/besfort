@@ -1,6 +1,7 @@
 package views
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -201,7 +202,13 @@ func (c AuditCall) ended() string {
 	return how
 }
 
-// inShort is what the list shows below the title on a phone.
+// named reports whether a record on this page shows what people call its device.
+func (v AuditList) named() bool {
+	return slices.ContainsFunc(v.Calls, func(c AuditCall) bool { return c.Called != "" })
+}
+
+// inShort is what the list shows below the title on a phone. What people call the device has a line of its own, because in
+// this one it could look like the name of a person.
 func (c AuditCall) inShort() string {
 	switch {
 	case c.Change == "":

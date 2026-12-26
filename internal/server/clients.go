@@ -48,9 +48,7 @@ func (s *Server) clientList(w http.ResponseWriter, r *http.Request) {
 func viewConnection(c oauth.Listed, u store.User, called map[string]names.Name) views.Connection {
 	devices := slices.Clone(c.Devices)
 	for i, d := range devices {
-		if name := called[d].Name; name != "" {
-			devices[i] += " (" + name + ")"
-		}
+		devices[i] = withCalled(d, called)
 	}
 	v := views.Connection{ID: c.ID, Name: c.Name, Client: c.ClientName, Host: c.ClientHost, Since: c.Since, LastUsed: c.LastUsed,
 		Devices:   views.MayRead(devices),
