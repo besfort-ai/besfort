@@ -13,8 +13,9 @@ as_compose() {
     sed -E "s/^'([^']*)'.*/\1/; t; s/^\"([^\"]*)\".*/\1/; t; s/ #.*//; s/[[:space:]]+\$//"
 }
 runs() { within 20 docker compose exec -T app /besfort-server version </dev/null 2>/dev/null; }
-# Whether the app that runs is a ready-made image. The version does not say it: it can also be built here.
-loaded() { [[ $(within 20 docker compose ps --format '{{.Image}}' app </dev/null 2>/dev/null) == ghcr.io/besfort-ai/besfort@* ]]; }
+# Whether the app that runs is a ready-made image, with its name of today or the one it had at first.
+# The version does not say it: it can also be built here.
+loaded() { [[ $(within 20 docker compose ps --format '{{.Image}}' app </dev/null 2>/dev/null) =~ ^ghcr\.io/besfort-ai/besfort(-server)?@ ]]; }
 # The number of the last change of the database, as the database says it, and as a version has it.
 database() {
   within 20 docker compose exec -T db psql -U postgres -d besfort -Atc "SELECT max(version_id) FROM goose_db_version" </dev/null 2>/dev/null | grep -xE '[0-9]+'
