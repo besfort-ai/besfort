@@ -298,9 +298,9 @@ type Check struct {
 	Records int64 // intact so far
 	Left    int64 // how many came after them when the last part was read
 	Done    bool  // the end of the chain was reached. Another part then checks what came since
+	Last    int64 // the number of the last record that is intact,
 
 	begun bool
-	seq   int64  // the last record that is intact,
 	hash  string // and its hash
 }
 
@@ -322,7 +322,7 @@ func (l *Log) VerifyPart(ctx context.Context, tenantID string, c *Check) error {
 	return l.readAll(ctx, tenantID, func(tx pgx.Tx) error {
 		from := int64(math.MinInt64) // a forged record can have any number
 		if c.begun {
-			from = c.seq + 1
+			from = c.Last + 1
 		}
 		// One statement sees one moment, so calls and clean-ups that go on meanwhile cannot
 		// look like a break.
@@ -347,7 +347,7 @@ func (l *Log) VerifyPart(ctx context.Context, tenantID string, c *Check) error {
 			return err
 		}
 		defer rows.Close()
-		seq, hash, n := c.seq, c.hash, 0
+		seq, hash, n := c.Last, c.hash, 0
 		var end int64
 		var endHash string
 		begun := c.begun // an organization without a record has no chain yet, and no place to go on from
@@ -390,7 +390,7 @@ func (l *Log) VerifyPart(ctx context.Context, tenantID string, c *Check) error {
 		if done && (seq != end || hash != endHash) {
 			return &BrokenError{seq, "it is not the record the chain ended with"}
 		}
-		*c = Check{Records: c.Records + int64(n), Left: max(end-seq, 0), Done: done, begun: begun, seq: seq, hash: hash}
+		*c = Check{Records: c.Records + int64(n), Left: max(end-seq, 0), Done: done, Last: seq, begun: begun, hash: hash}
 		return nil
 	})
 }

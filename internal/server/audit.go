@@ -225,35 +225,45 @@ func (s *Server) auditRecord(w http.ResponseWriter, r *http.Request) {
 	if u == nil {
 		return
 	}
+	seq, notNumber := strconv.ParseInt(r.PathValue("number"), 10, 64)
 	wantChain := strings.HasSuffix(r.URL.Path, "/chain")
+	onlyChain := wantChain && r.Header.Get("HX-Request") == "true"
+	var rec audit.Record
+	err := notNumber
+	if err == nil {
+		rec, err = s.audit.Get(r.Context(), u.TenantID, seq)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			if onlyChain {
+				s.log.ErrorContext(r.Context(), "checking the audit trail failed", "err", err)
+				s.render(w, r, http.StatusOK, views.ChainResult(views.AuditChain{Failed: true, URL: r.URL.Path}))
+				return
+			}
+			s.auditFailed(w, r, err)
+			return
+		}
+	}
+	if err != nil {
+		if !onlyChain {
+			s.problemWay(w, r, http.StatusNotFound, "Not found", "There is no record with this number in the last 7 days.", views.Way{URL: "/audit", Text: "See the audit trail"})
+			return
+		}
+		seq = 0 // there is no such record, so a made-up number starts no check beside the one a minute
+	}
 	var chain *views.AuditChain
 	if wantChain {
 		ctx, cancel := context.WithTimeout(r.Context(), s.chainLimit)
 		defer cancel()
-		c, err := s.checkChain(ctx, u.TenantID)
+		c, err := s.checkChain(ctx, u.TenantID, seq)
 		if err != nil {
 			s.log.ErrorContext(r.Context(), "checking the audit trail failed", "err", err)
 			c = views.AuditChain{Failed: true}
 		}
 		chain = &c
 		c.URL = r.URL.Path
-		if r.Header.Get("HX-Request") == "true" {
+		if onlyChain {
 			s.render(w, r, http.StatusOK, views.ChainResult(c))
 			return
 		}
-	}
-	seq, err := strconv.ParseInt(r.PathValue("number"), 10, 64)
-	var rec audit.Record
-	if err == nil {
-		rec, err = s.audit.Get(r.Context(), u.TenantID, seq)
-		if err != nil && !errors.Is(err, store.ErrNotFound) {
-			s.auditFailed(w, r, err)
-			return
-		}
-	}
-	if err != nil {
-		s.problemWay(w, r, http.StatusNotFound, "Not found", "There is no record with this number in the last 7 days.", views.Way{URL: "/audit", Text: "See the audit trail"})
-		return
 	}
 	if p, ok := s.userPage(w, r, u, fmt.Sprintf("Record %d", seq), "audit"); ok {
 		c := viewCall(rec)
@@ -273,7 +283,7 @@ func (s *Server) deviceNow(tenantID string, r audit.Record) string {
 		switch {
 		case d.Name != r.Device:
 		case d.Reachable:
-			return "At the moment, the relay can read " + d.Name + ". Asking again may be enough."
+			return "At the moment, the relay can read " + d.Name + ". If it was away before, ask again."
 		case d.Problem != "":
 			return "At the moment, the relay can't read " + d.Name + ": " + d.Problem
 		default:
@@ -283,7 +293,7 @@ func (s *Server) deviceNow(tenantID string, r audit.Record) string {
 	return ""
 }
 
-// chainAge is how long one check of a chain is shown again.
+// chainAge is how long one check of a chain is shown again, counted from its start. For a long chain it counts from its end.
 const chainAge = time.Minute
 
 // longChainAge is how long the check of a long chain counts, before it begins again at the first record. Until then
@@ -295,6 +305,8 @@ const longChainAge = 10 * time.Minute
 type chainCheck struct {
 	mu          sync.Mutex
 	result      views.AuditChain
+	covers      int64     // the last record that is part of the result
+	until       time.Time // how long the result is shown again
 	check       audit.Check
 	began, last time.Time // when it began, and when it last went on
 	long        bool      // it took more than one request
@@ -314,19 +326,25 @@ func (s *Server) forgetChains() {
 	})
 }
 
-// checkChain goes on with the check for s.chainPart, and says how far it is.
-func (s *Server) checkChain(ctx context.Context, tenantID string) (views.AuditChain, error) {
+// checkChain goes on with the check for s.chainPart, and says how far it is. The result covers the record seq: when that one
+// came after the last check, what is new since then is checked first.
+func (s *Server) checkChain(ctx context.Context, tenantID string, seq int64) (views.AuditChain, error) {
 	s.forgetChains()
 	v, _ := s.chains.LoadOrStore(tenantID, &chainCheck{asked: time.Now()})
 	c := v.(*chainCheck)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.asked = time.Now()
-	if time.Since(c.result.Checked) < chainAge {
+	if time.Now().Before(c.until) && (c.result.Broken || seq <= c.covers) {
 		return c.result, nil
 	}
 	left := !c.check.Done && time.Since(c.last) > chainAge
-	old := c.check.Done && (!c.long || time.Since(c.began) > longChainAge)
+	age := chainAge
+	if c.long {
+		age = longChainAge
+	}
+	old := c.check.Done && time.Since(c.began) >= age
+	more := c.check.Done && !old // only what came since is checked, so the page says when the check began
 	if left || old {
 		c.check, c.began, c.long = audit.Check{}, time.Now().UTC(), false
 	}
@@ -334,7 +352,7 @@ func (s *Server) checkChain(ctx context.Context, tenantID string) (views.AuditCh
 		err := s.audit.VerifyPart(ctx, tenantID, &c.check)
 		now := time.Now().UTC()
 		if b := (*audit.BrokenError)(nil); errors.As(err, &b) {
-			c.result = views.AuditChain{Checked: now, Broken: true, BrokenAt: b.Seq, Reason: b.Reason}
+			c.result, c.until = views.AuditChain{Checked: now, Broken: true, BrokenAt: b.Seq, Reason: b.Reason}, now.Add(chainAge)
 			c.check, c.last = audit.Check{}, time.Time{} // the next one looks at everything again
 			return c.result, nil
 		}
@@ -346,8 +364,11 @@ func (s *Server) checkChain(ctx context.Context, tenantID string) (views.AuditCh
 		}
 		c.last = now
 		if c.check.Done {
-			c.result = views.AuditChain{Checked: now, Records: c.check.Records}
+			c.result, c.covers, c.until = views.AuditChain{Checked: now, Records: c.check.Records}, c.check.Last, c.began.Add(chainAge)
 			if c.long {
+				c.until = now.Add(chainAge)
+			}
+			if c.long || more {
 				c.result.Began = c.began
 			}
 			return c.result, nil

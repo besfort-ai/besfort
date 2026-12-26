@@ -7,8 +7,9 @@ import (
 
 // Ask is what the page with the example questions shows.
 type Ask struct {
-	Connected bool // a relay is
-	Told      bool // it said which devices it knows
+	Connected bool   // a relay is
+	Away      string // the name of a relay that was added but has no connection to this server
+	Told      bool   // it said which devices it knows
 	Kinds     []AskKind
 	Tools     []string // the titles of what the relay offers
 }
@@ -40,9 +41,20 @@ func (k AskKind) silence() string {
 templ AskPage(p Page, u User, v Ask) {
 	@layout(p, &u) {
 		<h1 class="font-display text-3xl font-semibold">What can I ask?</h1>
-		<p class="mt-2 max-w-2xl text-sm text-mute">Examples for what your relay can read right now. Copy one into your AI client, or ask in your own words and your own language. No AI client yet? <a href="/clients" class="text-ink underline underline-offset-4">Connect one</a></p>
-		if !v.Connected {
-			@askNothing("No relay is connected", "The examples depend on what a relay can read. They show up here when one is connected. The page \"Relay\" shows its state. If there is no relay yet, an admin can connect one there.", "/relay", "See the relay")
+		<p class="mt-2 max-w-2xl text-sm text-mute">
+			if v.Connected && len(v.Kinds) > 0 {
+				Examples for the devices of your relay. Copy one into your AI client, or ask in your own words and your own language.
+			} else {
+				Examples of what your AI client can find out about your devices.
+			}
+			No AI client yet? <a href="/clients" class="text-ink underline underline-offset-4">Connect one</a>
+		</p>
+		if !v.Connected && v.Away != "" {
+			@askNothing("The relay "+v.Away+" has no connection to Besfort right now", "The examples depend on what the relay can read, so they show up here when it connects. After an update of Besfort this usually takes less than a minute. If it stays away, whoever runs its computer checks that it is on and that the relay runs.", "/relay", "See the relay")
+		} else if !v.Connected && !u.MayConnect {
+			@askNothing("No relay is connected", "The examples depend on what a relay can read. They show up here when one is connected. Ask an admin of your organization to connect one.", "/relay", "See the relay")
+		} else if !v.Connected {
+			@askNothing("No relay is connected", "The examples depend on what a relay can read. They show up here when one is connected.", "/relay", "Go to the relay")
 		} else if len(v.Kinds) == 0 && !v.Told {
 			@askNothing("Waiting for the relay", "It is connected and checks its devices. This takes a few seconds. If nothing changes, whoever runs the relay's computer looks at the relay's log. If the log says nothing about devices, the relay needs an update.", "/questions", "Look again")
 		} else if len(v.Kinds) == 0 {
@@ -95,7 +107,7 @@ templ AskPage(p Page, u User, v Ask) {
 
 templ askNothing(title, text, url, label string) {
 	<section class="mt-6 rounded-2xl border border-line bg-white p-6">
-		<h2 class="font-display text-lg font-semibold">{ title }</h2>
+		<h2 class="font-display text-lg font-semibold break-words">{ title }</h2>
 		<p class="mt-2 mb-4 max-w-2xl text-sm text-mute">{ text }</p>
 		@pageLink(url, label)
 	</section>

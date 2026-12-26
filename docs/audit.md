@@ -91,7 +91,8 @@ A record about an accepted finding holds the ID of the check, such as FGT-004, a
 with it, if Besfort knows it. This name is not a part of the record.
 
 A click on one opens it with everything its record holds, and says whether the chain
-of your organization checks out. That check can be up to a minute old. A long chain is checked in parts: the page says
+of your organization checks out. That check can be up to a minute old, but it always covers the record that you
+opened. A long chain is checked in parts: the page says
 how far it is, and goes on while you leave it open. When you open a record in the next ten minutes, only what came since is
 checked, and the page says when the check began.
 

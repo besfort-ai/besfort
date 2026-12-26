@@ -617,7 +617,7 @@ also says when a software version is not a tested one. When the relay starts aga
 again too. Besfort does not store the list and never gets the credentials or settings of a device.
 
 Not every kind has a review in Besfort. A Veeam backup server and a UniFi console have none, and the page says so in place of
-the button. For a Veeam backup server, the page has a software version only when the relay says one.
+the button. Both need a relay that is newer than v0.3.1. For a Veeam backup server, the page has a software version only when the relay says one.
 
 With more than 10 devices, the page has a search by name, note, kind, address or version. The devices that
 the relay can't read come first, and the others are grouped by kind.

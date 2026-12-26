@@ -28,8 +28,8 @@ func TestWhatSomebodyComesForStandsFirst(t *testing.T) {
 	}{
 		"relay":            {Relay(Page{}, admin, relay), []string{`id="relay-state"`, `action="/relay/pause"`, `action="/relay/code"`, `action="/relay/disconnect"`}},
 		"without a relay":  {Relay(Page{}, admin, RelayStatus{MayChange: true, MayPause: true}), []string{`id="relay-state"`, `action="/relay/code"`, `action="/relay/pause"`}},
-		"an AI client":     {Clients(Page{}, admin, "https://x.example/mcp", true, MostCalls{}, []Connection{{ID: "7", Name: "laptop"}}), []string{`href="#connect"`, `action="/clients/7/remove"`, `id="connect"`, `id="claude-add"`}},
-		"without a client": {Clients(Page{Inside: true}, admin, "https://x.example/mcp", true, MostCalls{}, nil), []string{`id="connect"`, `id="claude-add"`, "Only your own network reaches this server", "No AI client is connected."}},
+		"an AI client":     {Clients(Page{}, admin, "https://x.example/mcp", true, MostCalls{}, RelayNow{}, []Connection{{ID: "7", Name: "laptop"}}), []string{`href="#connect"`, `action="/clients/7/remove"`, `id="connect"`, `id="claude-add"`}},
+		"without a client": {Clients(Page{Inside: true}, admin, "https://x.example/mcp", true, MostCalls{}, RelayNow{}, nil), []string{`id="connect"`, `id="claude-add"`, "Only your own network reaches this server", "No AI client is connected."}},
 		"audit trail":      {Audit(Page{}, admin, AuditList{Calls: []AuditCall{{Number: 1}}}), []string{">Filter</summary>", `name="person"`, ">Filter</button>", "<table"}},
 	} {
 		page, at := shown(t, c.page), -1
@@ -41,7 +41,7 @@ func TestWhatSomebodyComesForStandsFirst(t *testing.T) {
 			at = i
 		}
 	}
-	if page := shown(t, Clients(Page{}, admin, "", true, MostCalls{}, nil)); strings.Contains(page, `href="#connect"`) {
+	if page := shown(t, Clients(Page{}, admin, "", true, MostCalls{}, RelayNow{}, nil)); strings.Contains(page, `href="#connect"`) {
 		t.Error("without an AI client, a link leads to what is right below it")
 	}
 }

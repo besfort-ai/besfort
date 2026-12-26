@@ -25,14 +25,14 @@ func TestDevicePage(t *testing.T) {
 	bob := p.viewer(t)
 	unknown := func(when string, u store.User, path string) {
 		t.Helper()
-		if status, page := p.get(t, &u, path); status != http.StatusNotFound || !strings.Contains(page, "Besfort does not know this device") {
+		if status, page := p.get(t, &u, path); status != http.StatusNotFound || !strings.Contains(page, "Besfort does not know this device") || !strings.Contains(page, ">See the devices</a>") || strings.Contains(page, "Back to the start") {
 			t.Errorf("%s: %d %s", when, status, page)
 		}
 	}
 	cantSay := func(when string, u store.User, name string) {
 		t.Helper()
 		status, page := p.get(t, &u, "/devices/device?name="+url.QueryEscape(name))
-		if status != http.StatusNotFound || !strings.Contains(page, "say whether there is such a device") || strings.Contains(page, "does not know") {
+		if status != http.StatusNotFound || !strings.Contains(page, "say whether there is such a device") || strings.Contains(page, "does not know") || !strings.Contains(page, ">See the relay</a>") || strings.Contains(page, "Back to the start") {
 			t.Errorf("%s: %d %s", when, status, page)
 		}
 	}
@@ -93,9 +93,13 @@ func TestDevicePage(t *testing.T) {
 	if strings.Contains(page, "hides it") || strings.Contains(page, "<b>fw") || strings.Contains(page, "Why it can't be read") || strings.Contains(page, "All calls about") {
 		t.Errorf("a device that answers: %s", page)
 	}
-	page = shows("one that doesn't", bob, "/devices/device?name=silent", ">Can't be read<", "Functional level", "not known", "Why it can't be read:</strong> no &lt;i&gt;answer", "What to do about it", "What can I ask?</a>")
-	if strings.Contains(page, "Review this") || strings.Contains(page, "Accepted findings") || strings.Contains(page, ">Address<") {
+	page = shows("one that doesn't", bob, "/devices/device?name=silent", ">Can't be read<", "Functional level", "not known", "Why it can't be read:</strong> no &lt;i&gt;answer", "Tell an admin.", "What to do about it", "What can I ask?</a>",
+		`href="/devices/findings?device=silent"`) // what was accepted is still there
+	if strings.Contains(page, "Review this") || strings.Contains(page, ">Address<") {
 		t.Errorf("a device that doesn't answer: %s", page)
+	}
+	if page = shows("one that doesn't, for an admin", p.alice, "/devices/device?name=silent", "What to do about it"); strings.Contains(page, "Tell an admin") {
+		t.Errorf("an admin is sent to an admin: %s", page)
 	}
 	shows("a domain", bob, "/devices/device?name=corp", "Review this domain", "Accepted findings")
 	page = shows("one without a review", bob, "/devices/device?name=core", ">Can be read<", "What can I ask?</a>")

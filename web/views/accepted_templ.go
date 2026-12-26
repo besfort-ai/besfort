@@ -756,7 +756,7 @@ func AcceptedFindings(p Page, u User, device, called, kind string, there, gone, 
 				return templ_7745c5c3_Err
 			}
 			if kind != "" {
-				templ_7745c5c3_Err = reviewButton("", device, kind, 0, "Review this device").Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = reviewButton("", device, kind, 0, Device{Type: kind}.reviewLabel()).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

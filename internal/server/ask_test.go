@@ -201,15 +201,16 @@ func TestThePageWithExamples(t *testing.T) {
 		go func() { _ = r.Connect(ctx) }()
 		return cancel
 	}
+	const away = "The relay office has no connection to Besfort right now"
 	stop := connect()
 	shows("Waiting for the relay", "the relay needs an update.")
 	stop()
-	shows("No relay is connected")
+	shows(away)
 	stop = connect()
 	close(told)
 	shows("No devices yet")
 	stop()
-	shows("No relay is connected")
+	shows(away)
 	list = []link.Device{{Name: "fw", Type: "FortiGate", Since: time.Now()}, {Name: "x", Type: "<i>New</i>", Reachable: true, Since: time.Now()}, {Name: "y", Type: "Old", Since: time.Now()}}
 	for _, n := range []string{"b", "c", "d", "e", "f", "g"} {
 		list = append(list, link.Device{Name: n, Type: "FortiGate", Since: time.Now()})

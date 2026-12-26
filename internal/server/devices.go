@@ -36,6 +36,7 @@ func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
 	var all []views.Device
 	for i, d := range list {
 		one := s.viewDevice(u.TenantID, i, d)
+		one.TellAdmin = !v.MayConnect
 		one.Called, one.About = called[d.Name].Name, called[d.Name].Note
 		all = append(all, one)
 	}
@@ -56,7 +57,12 @@ func (s *Server) devicesPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) viewDevice(tenantID string, i int, d link.Device) views.Device {
 	return views.Device{Number: i + 1, Name: d.Name, Type: d.Type, Address: d.Address, Version: d.Version, Reachable: d.Reachable, Since: d.Since.UTC(), Problem: d.Problem, Note: d.Note,
-		Review: d.Reachable && s.ai != nil && s.ai.Offers(tenantID, reviewTool[d.Type])}
+		Review: d.Reachable && s.canReview(tenantID, d.Type)}
+}
+
+// canReview says whether the relay offers a review for a type of device, also while the device doesn't answer.
+func (s *Server) canReview(tenantID, device string) bool {
+	return s.ai != nil && s.ai.Offers(tenantID, reviewTool[device])
 }
 
 // devicePage shows what Besfort knows about one device in one place.
@@ -66,7 +72,7 @@ func (s *Server) devicePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	unknown := func() {
-		s.problem(w, r, http.StatusNotFound, "Besfort does not know this device", "The relay has no device with this name. Maybe it has another name now. The page \"Devices\" has all of them.")
+		s.problemWay(w, r, http.StatusNotFound, "Besfort does not know this device", "The relay has no device with this name. Maybe it has another name now. The page \"Devices\" has all of them.", views.Way{URL: "/devices", Text: "See the devices"})
 	}
 	name := r.URL.Query().Get("name")
 	if !deviceName(name) {
@@ -93,6 +99,7 @@ func (s *Server) devicePage(w http.ResponseWriter, r *http.Request) {
 	mentioned := len(calls) > 0 && name != audit.UnknownDevice && !strings.Contains(name, secret.RemovedByServer)
 	if i := slices.IndexFunc(list, func(d link.Device) bool { return d.Name == name }); i >= 0 {
 		v.Device, v.Known = s.viewDevice(u.TenantID, i, list[i]), true
+		v.TellAdmin, v.Accepted = !v.All, s.canReview(u.TenantID, v.Type)
 	} else if connected && !told.IsZero() {
 		unknown()
 		return
@@ -112,7 +119,7 @@ func (s *Server) devicePage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !v.Known && !mentioned {
-		s.problem(w, r, http.StatusNotFound, "Besfort can't say whether there is such a device", "The relay tells which devices there are, and it is not connected or has just started. The page \"Relay\" says more.")
+		s.problemWay(w, r, http.StatusNotFound, "Besfort can't say whether there is such a device", "The relay tells which devices there are, and it is not connected or has just started. The page \"Relay\" says more.", views.Way{URL: "/relay", Text: "See the relay"})
 		return
 	}
 	const most = 10

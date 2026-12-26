@@ -288,6 +288,7 @@ templ ReviewPage(p Page, u User, v Review) {
 			<section class="mt-6 rounded-2xl border border-red bg-white p-6">
 				<h2 class="font-display text-lg font-semibold">There is no result</h2>
 				<p class="mt-2 text-sm break-words">{ v.Problem }</p>
+				<p class="mt-2 text-sm"><a href="https://github.com/besfort-ai/besfort/blob/main/docs/problems.md#a-device-cannot-be-read" class="underline underline-offset-4">What to do about it</a></p>
 				@reviewButtonWith("", v.Device, v.Type, v.From, "Try again", v.Seen)
 			</section>
 		} else {
@@ -321,8 +322,10 @@ templ ReviewPage(p Page, u User, v Review) {
 			}
 			if title, why := v.nothing(); why != "" && v.Total == 0 {
 				@noFindings(title, why+", so this says nothing about the security of the device. "+v.nothingStep())
+			} else if v.Total == 0 && len(v.NotChecked) > 0 {
+				@noFindings("No findings in what was checked", "This does not mean that everything is fine. The list \"Not checked, or not completely\" above says what is missing.")
 			} else if v.Total == 0 {
-				@noFindings("No findings in what was checked", "This does not mean that everything is fine. The notes above say what the review did not check.")
+				@noFindings("No findings in what was checked", "This does not mean that everything is fine. The review only looks for certain mistakes.")
 			} else {
 				<h2 class="mt-8 font-display text-xl font-semibold">{ plural(v.Total, "finding", "findings") }</h2>
 				<p class="mt-1 text-sm text-mute">{ v.summary() }</p>

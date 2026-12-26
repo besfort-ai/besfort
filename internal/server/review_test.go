@@ -183,7 +183,7 @@ func TestReviewDevice(t *testing.T) {
 
 	// So has a switch. An OPNsense shares the one of the FortiGate.
 	says(`{"device":"sw1","ports_reviewed":5,"ports_up":3,"ports_state_unknown":0,"counts":{},"total":0,"offset":0,"notes":["n"],"findings":[]}`)
-	shows("device=sw1", 200, "Review of sw1", "5 ports (3 up).", "No findings in what was checked", `name="type" value="Switch"`)
+	shows("device=sw1", 200, "Review of sw1", "5 ports (3 up).", "No findings in what was checked", "The review only looks for certain mistakes.", `name="type" value="Switch"`)
 	if rec := p.lastRecord(t, bob); rec.Tool != "review_switch" || rec.Device != "sw1" {
 		t.Errorf("record %+v", rec)
 	}

@@ -39,8 +39,18 @@ func (s *Server) clientList(w http.ResponseWriter, r *http.Request) {
 	for i, c := range list {
 		shown[i] = viewConnection(c, *u, called)
 	}
+	st, err := s.relays.Status(r.Context(), u.TenantID)
+	if err != nil {
+		s.relayFailed(w, r, err)
+		return
+	}
+	var relay views.RelayNow
+	if st.Relay != nil {
+		devices, told, here := s.relays.Devices(u.TenantID)
+		relay = views.RelayNow{Name: st.Relay.Name, Connected: st.Relay.Connected && here, NoDevices: len(devices) == 0 && !told.IsZero()}
+	}
 	if p, ok := s.userPage(w, r, u, "Connected AI clients", "clients"); ok {
-		s.render(w, r, http.StatusOK, views.Clients(p, viewUser(*u), s.oauth.Address(), u.Role == store.Admin, mostCalls, shown))
+		s.render(w, r, http.StatusOK, views.Clients(p, viewUser(*u), s.oauth.Address(), u.Role == store.Admin, mostCalls, relay, shown))
 	}
 }
 
