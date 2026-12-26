@@ -176,11 +176,12 @@ Cursor cannot describe itself in the way Besfort needs. Its makers
   more. The record of a call shows whether the device answered.
 - One person can make 60 calls in a minute, and 8 at the same time, with all their clients
   together. With more than 10 devices it is 6 calls in a minute for each device, and 300 at most. A call over
-  the limit is refused, and the answer says when to try again.
+  the limit is refused, and the answer says when to try again. When 8 run already, up to 16 more wait for their turn,
+  for 10 seconds at most.
 - The relay has a limit of its own for everybody together: 60 calls in a minute. With more than 10 devices it is 6 for
   each device. `calls_per_minute` in its config sets another number, then start the relay again. 600 is the most. Only a sixth of
   them can come at the same moment, so 10 of 60. The relay refuses more, and the answer says to wait a minute.
-- A call may take 60 seconds, and its answer may have 640 KB.
+- A call may take 60 seconds with the wait for its turn, and its answer may have 640 KB.
 - One person can get the list of tools as often as they can make calls, and 60 times more in a minute. All tools together
   may have 256 KB. With more than 64 KB, a list counts more than once.
 - An admin can set lower numbers for one client, on the page "AI clients" with "Limits", for example for one that

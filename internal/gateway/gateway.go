@@ -38,15 +38,17 @@ const (
 	CallsPerDevice = 6
 	MostPerMinute  = 300 // with any number of devices
 	CallsAtOnce    = 8
+	CallsWaiting   = 16 // until one of those that run is done. An AI client often asks more than CallsAtOnce questions in one go
 	ListsToConnect = 60 // lists of tools beside one for each call. Some clients connect again for every call
 )
 
 const (
 	callLimit  = time.Minute
-	maxAnswer  = 640 << 10 // bytes; a relay sends 512 KB and a list of what it removed
-	maxRequest = 128 << 10 // bytes
-	maxTools   = 256 << 10 // bytes of all tools of a relay together, as they are sent. Those of a real one have less than a quarter
-	oneList    = 64 << 10  // bytes. A longer list counts as several
+	patience   = 10 * time.Second // the longest that a call waits for its turn. It counts as a part of callLimit
+	maxAnswer  = 640 << 10        // bytes; a relay sends 512 KB and a list of what it removed
+	maxRequest = 128 << 10        // bytes
+	maxTools   = 256 << 10        // bytes of all tools of a relay together, as they are sent. Those of a real one have less than a quarter
+	oneList    = 64 << 10         // bytes. A longer list counts as several
 )
 
 // Caller is who asks: a person, through the connection of an AI client.
@@ -106,6 +108,8 @@ type Gateway struct {
 type use struct {
 	calls   []time.Time
 	running int
+	waiting int
+	done    chan struct{} // of a person: closed when a call is over, nil when none waits
 }
 
 // New returns a Gateway.
@@ -377,15 +381,9 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 	}
 	// The connection can be gone since the request came in. The call is in the list of running
 	// ones now, so a later removal stops it.
-	access, ok, err := who.connected(ctx, who)
-	switch {
-	case err != nil:
-		g.log.ErrorContext(ctx, "looking for a connection failed", "tenant", who.TenantID, "err", err)
-		return link.Result{}, errors.New("Besfort cannot check whether this access is still allowed: try again in a minute") //nolint:staticcheck // a name
-	case !ok && who.ConnectionID == pageID:
-		return link.Result{}, stoppedBySignOut
-	case !ok:
-		return link.Result{}, stoppedByConnection
+	access, err := g.access(ctx, who)
+	if err != nil {
+		return link.Result{}, err
 	}
 	relay := g.relays.Open(who.TenantID)
 	if relay == nil {
@@ -414,24 +412,28 @@ func (g *Gateway) run(ctx context.Context, who Caller, name string, args json.Ra
 	}
 	rec.Access = tool.Access
 	rec.Args = audit.KnownArgs(tool.InputSchema, args)
-	if only := access.Devices; only != nil {
-		if !relay.Limits {
-			return link.Result{}, errors.New("this AI client may read only some of the devices, and the relay is too old for that: an admin has to update the relay")
-		}
-		if asked, _ := namedDevice(args).(string); asked != "" && !slices.Contains(only, asked) {
-			return link.Result{}, errNotThisDevice
-		}
+	if err := mayAsk(access, relay, args); err != nil {
+		return link.Result{}, err
 	}
 	devices, _ := relay.Devices()
-	leave, err := g.enter(who, access, PerMinute(len(devices)))
+	limited, cancel := context.WithTimeout(ctx, g.limit)
+	defer cancel()
+	leave, waited, err := g.enter(limited, who, access, PerMinute(len(devices)))
 	if err != nil {
 		return link.Result{}, err
 	}
 	defer leave()
+	// Somebody can have chosen other devices meanwhile. New numbers of an admin count from the next call on.
+	if waited {
+		if access, err = g.access(ctx, who); err == nil {
+			err = mayAsk(access, relay, args)
+		}
+		if err != nil {
+			return link.Result{}, err
+		}
+	}
 
 	rec.Decision = audit.Allowed
-	limited, cancel := context.WithTimeout(ctx, g.limit)
-	defer cancel()
 	res, err := relay.Call(limited, link.Call{Tool: name, Args: args, Only: access.Devices, Objects: who.objects,
 		Person: link.Party{ID: who.PersonID, Name: short(who.Person)}, Connection: link.Party{ID: who.ConnectionID, Name: short(who.Connection)}})
 	switch {
@@ -484,6 +486,35 @@ func namedDevice(args json.RawMessage) any {
 	return sent["device"]
 }
 
+// access asks what the connection of a caller allows now.
+func (g *Gateway) access(ctx context.Context, who Caller) (Access, error) {
+	access, ok, err := who.connected(ctx, who)
+	switch {
+	case err != nil:
+		g.log.ErrorContext(ctx, "looking for a connection failed", "tenant", who.TenantID, "err", err)
+		return Access{}, errors.New("Besfort cannot check whether this access is still allowed: try again in a minute") //nolint:staticcheck // a name
+	case !ok && who.ConnectionID == pageID:
+		return Access{}, stoppedBySignOut
+	case !ok:
+		return Access{}, stoppedByConnection
+	}
+	return access, nil
+}
+
+// mayAsk says whether the access is enough for the device that a call names.
+func mayAsk(access Access, relay *relays.Open, args json.RawMessage) error {
+	if access.Devices == nil {
+		return nil
+	}
+	if !relay.Limits {
+		return errors.New("this AI client may read only some of the devices, and the relay is too old for that: an admin has to update the relay")
+	}
+	if asked, _ := namedDevice(args).(string); asked != "" && !slices.Contains(access.Devices, asked) {
+		return errNotThisDevice
+	}
+	return nil
+}
+
 // deviceAsked returns the device that a call names, or "". The AI client writes this text, so
 // anything can stand there. Only a name that the relay knows gets into the record.
 func (g *Gateway) deviceAsked(tenantID string, args json.RawMessage) string {
@@ -513,10 +544,49 @@ func PerMinute(devices int) int {
 	return min(max(CallsPerMinute, CallsPerDevice*devices), MostPerMinute)
 }
 
-// enter counts a call, for the person and for the connection. Call leave when it is over.
-func (g *Gateway) enter(who Caller, access Access, perMinute int) (leave func(), err error) {
+// errBusy is a refusal that only lasts until another call is over.
+type errBusy string
+
+func (e errBusy) Error() string { return string(e) }
+
+// enter counts a call, for the person and for the connection. Call leave when it is over. When only too many
+// calls run at the same time, it waits a little for one of them, and says that it did.
+func (g *Gateway) enter(ctx context.Context, who Caller, access Access, perMinute int) (leave func(), waited bool, err error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	leave, err = g.tryEnter(who, access, perMinute)
+	person := g.use(who.TenantID + who.PersonID)
+	if !errors.As(err, new(errBusy)) || person.waiting >= CallsWaiting {
+		return leave, false, err
+	}
+	person.waiting++
+	defer func() { person.waiting-- }()
+	enough := time.NewTimer(patience)
+	defer enough.Stop()
+	for errors.As(err, new(errBusy)) {
+		if person.done == nil {
+			person.done = make(chan struct{})
+		}
+		done, late := person.done, false
+		g.mu.Unlock()
+		select {
+		case <-done:
+		case <-enough.C:
+			late = true
+		case <-ctx.Done():
+			late = true
+		}
+		g.mu.Lock()
+		if late {
+			return nil, true, err
+		}
+		leave, err = g.tryEnter(who, access, perMinute)
+	}
+	return leave, true, err
+}
+
+// tryEnter is enter without the wait. Call it only under mu.
+func (g *Gateway) tryEnter(who Caller, access Access, perMinute int) (leave func(), err error) {
 	g.forget()
 	person, client := g.use(who.TenantID+who.PersonID), g.use(who.TenantID+who.ConnectionID)
 	// When both are full, the one that takes longer is named, so that the next try goes through.
@@ -527,9 +597,9 @@ func (g *Gateway) enter(who Caller, access Access, perMinute int) (leave func(),
 	case forClient > 0:
 		return nil, fmt.Errorf("too many calls: an admin allows this AI client at most %d in a minute. Try again in %s", access.PerMinute, seconds(forClient))
 	case person.running >= CallsAtOnce:
-		return nil, fmt.Errorf("too many calls: at most %d at the same time for each person. Try again when one of them is done", CallsAtOnce)
+		return nil, errBusy(fmt.Sprintf("too many calls: at most %d at the same time for each person. Try again when one of them is done", CallsAtOnce))
 	case access.AtOnce > 0 && client.running >= access.AtOnce:
-		return nil, fmt.Errorf("too many calls: an admin allows this AI client at most %d at the same time. Try again when one of them is done", access.AtOnce)
+		return nil, errBusy(fmt.Sprintf("too many calls: an admin allows this AI client at most %d at the same time. Try again when one of them is done", access.AtOnce))
 	}
 	for _, u := range []*use{person, client} {
 		u.calls = append(u.calls, time.Now())
@@ -539,6 +609,10 @@ func (g *Gateway) enter(who Caller, access Access, perMinute int) (leave func(),
 		g.mu.Lock()
 		person.running--
 		client.running--
+		if person.done != nil {
+			close(person.done)
+			person.done = nil
+		}
 		g.mu.Unlock()
 	}, nil
 }
@@ -565,7 +639,7 @@ func (g *Gateway) forget() {
 		for len(u.calls) > 0 && u.calls[0].Before(old) {
 			u.calls = u.calls[1:]
 		}
-		if len(u.calls) == 0 && u.running == 0 {
+		if len(u.calls) == 0 && u.running == 0 && u.waiting == 0 {
 			delete(g.uses, id)
 		}
 	}
