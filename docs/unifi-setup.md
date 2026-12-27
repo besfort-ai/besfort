@@ -5,8 +5,8 @@
 The relay reads the UniFi Network application of a console in your own network, from version 10.1 on. It uses the
 [API that Ubiquiti describes](https://developer.ui.com/network/v10.1.84/openapi.json).
 
-**Tried with one real console:** UniFi Network 11.1.65 on a Cloud Key Gen2 Plus with two access points, on 27 December 2026. The rest was
-tested only with a simulated console, made from this description: the review, switches, gateways, clients on a cable, guests, WiFis
+**Tried with one real console:** UniFi Network 11.1.65 on a Cloud Key Gen2 Plus with two access points, on 27 December 2026. The review ran there too, and
+rightly found nothing. The rest was tested only with a simulated console, made from this description: what the review can find, switches, gateways, clients on a cable, guests, WiFis
 without a password or with an account for each person, devices that are off, and several sites. There, compare the first answers with the
 pages of UniFi.
 
@@ -22,11 +22,21 @@ by hand, on Network 11.1.65: UniFi refused it with `HTTP 403`. Ubiquiti doesn't 
 
 An admin who may only view can't make a key, and the page for it offers no rights to choose. This way worked with Network 11.1.65:
 
-1. Make an admin on the console for the relay alone: a local one that belongs only to this console, not a Ubiquiti account that looks after several.
-2. Make this admin a Super Admin for a moment, and sign in as this admin.
+1. Make an admin for the relay alone, in the settings of the console itself and not in those of the Network application. The page is called **Admins & Users**
+   or similar. Take a local one that belongs only to this console, not a Ubiquiti account that looks after several. Give it the role Super Admin until point 5.
+2. Open a private window of your browser and sign in there as this admin. So you stay signed in as yourself in the other one.
 3. In the Network application, look for the page **Integrations** in the settings, and create an API key there. Where the
    page is depends on the version. [Ubiquiti's guide](https://help.ui.com/hc/en-us/articles/30076656117655) shows it.
-4. Copy the key at once. UniFi may show it only this time.
+4. Copy the key at once. UniFi may show it only this time. On Windows and macOS, store it now on the computer of the relay. This needs no config yet.
+   The command asks for the key, on macOS twice, and nothing appears while you paste. On Windows, use the
+   [right terminal](fortigate-setup.md#2-rest-api-admin):
+
+   | System | Command |
+   |---|---|
+   | Windows | `& "C:\Program Files\Besfort\besfort.exe" secret set dpapi:unifi-home` |
+   | macOS | `besfort secret set keychain:unifi-home` |
+
+   On Linux, keep the window open until you enter the key in step 3.
 5. **With your own admin, set this admin back to View Only,** and look whether it says so in the list of admins. Until then the key can change everything.
 
 The key can be gone from the list and still work. To end it for sure, switch the admin of the relay off.
@@ -51,7 +61,8 @@ console has a certificate from your own authority, use `ca_file` instead of `pin
 ## 3. The relay
 
 `besfort init` makes the config file, if there is none yet, and says where it is. On Linux, run it as your normal user, not as root: for root
-it prepares the [service](connect.md). Its example is a FortiGate: if you have none, take the whole `fortigate` part out.
+it prepares the [service](connect.md). Its example is a FortiGate: if you have none, take the whole `fortigate` part out,
+and skip the next steps that `init` prints.
 Several kinds of devices stand side by side between the outer `{ }`, with a comma after each part but the last one.
 
 ```json
@@ -60,18 +71,24 @@ Several kinds of devices stand side by side between the outer `{ }`, with a comm
     {
       "name": "home",
       "url": "https://192.0.2.1",
-      "credential": "dpapi:unifi-home",
-      "pin_sha256": "..."
+      "credential": "dpapi:unifi-home"
     }
   ]
 }
 ```
 
-Store the key on the relay machine, then check:
+The example has no `pin_sha256`. Did you pin the certificate in step 2? Then the line with `credential` gets a comma at its end, and one more line comes below it:
+
+```json
+      "credential": "dpapi:unifi-home",
+      "pin_sha256": "..."
+```
+
+`dpapi:` is for Windows. On macOS, write `"credential": "keychain:unifi-home"`. For Linux, see below.
+
+Then check:
 
 ```sh
-besfort secret set dpapi:unifi-home      # Windows
-besfort secret set keychain:unifi-home   # macOS
 besfort check
 ```
 
@@ -93,6 +110,7 @@ The relay's computer has to reach the console at the port in the address, 443 if
 | `besfort check` says | What to do |
 |---|---|
 | `HTTP 401: the key was refused` | Enter the key once more, all of it. If that doesn't help, look on the console whether it is still there, and make a new one |
+| `HTTP 403` | The admin of the key may not see this. Look at the role of this admin: View Only is enough for the relay |
 | `HTTP 400`, `404`, `302` or the like | Something else answers at this address, or UniFi Network is older than 10.1. Look at the address and the port in `url`, then at the version |
 | `set ca_file or pin_sha256` | Put the fingerprint from step 2 into the config |
 

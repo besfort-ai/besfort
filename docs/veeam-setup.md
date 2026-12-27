@@ -74,8 +74,8 @@ Several kinds of devices stand side by side between the outer `{ }`, with a comm
 | `name` | a name of your choice, in lowercase. No other device in the config may have it |
 | `url` | the address of the REST API, with its port and nothing behind it |
 | `user` | the `clientId` of the application |
-| `credential` | where the secret of the application is kept, never the secret itself |
-| `pin_sha256` or `ca_file` | which certificate is the right one |
+| `credential` | where the secret of the application is kept, never the secret itself: `dpapi:veeam-backup` on Windows, `keychain:veeam-backup` on macOS. For Linux, see below |
+| `pin_sha256` or `ca_file` | which certificate is the right one. Neither of them when the computer of the relay trusts it: then the line with `credential` has no comma at its end |
 | `timeout_seconds` | how long the relay waits for one answer. Without it: 20 |
 | `hide_users_and_public_addresses` | `true` [keeps them in the company](#keep-users-and-public-addresses-in-the-company). Without it: `false` |
 

@@ -167,8 +167,17 @@ func TestReviewBesideTheAccessPoints(t *testing.T) {
 	for want, wifis := range map[int]list{0: {wifi(41, "Hall", "", native, both)}, 1: {wifi(41, "Hall", "WPA3_PERSONAL", native, noKind), wifi(42, "Guests", "WPA3_PERSONAL", into(32), portal)}} {
 		sim, c, _, _ := start(t, nil)
 		sim.Answers["sites"], sim.Answers[office+"wifi/broadcasts"] = sim.Answers["sites"].(list)[:1], wifis
-		if r, _ := reviewed(t, c, `{}`); strings.Count(strings.Join(r.Notes, " "), "Other WiFis lead into the network of the access points") != want {
+		r, _ := reviewed(t, c, `{}`)
+		if strings.Count(strings.Join(r.Notes, " "), "Other WiFis lead into the network of the access points") != want {
 			t.Errorf("want %d: %q", want, r.Notes)
+		}
+		for _, f := range r.Findings { // nobody knows whether the ones in there are guests
+			if f.ID == "UNI-002" && f.Title != "The hotspot Hall is in a network with others" {
+				t.Errorf("the title: %q", f.Title)
+			}
+		}
+		if r.CountsByID["UNI-002"] != 1 {
+			t.Errorf("want one finding: %v", r.CountsByID)
 		}
 	}
 }
@@ -434,6 +443,14 @@ func TestNetworksThatUniFiDoesNotName(t *testing.T) {
 		if len(found) > 0 || !slices.Equal(gaps(r), one.gaps) || slices.Contains(r.Notes, near) != one.note {
 			t.Errorf("%s: %q %q %q", name, found, gaps(r), r.Notes)
 		}
+	}
+	// A hotspot whose kind UniFi doesn't name isn't called one for guests.
+	unnamed, asked, _, _ := start(t, nil)
+	unnamed.Answers["sites"], unnamed.Answers[office+"wifi/broadcasts"] = unnamed.Answers["sites"].(list)[:1], list{office41, wifi(43, "Hall", "WPA3_PERSONAL", into(32), noKind), guests}
+	one, _ := reviewed(t, asked, `{}`)
+	const kind = "UniFi doesn't name the kind of these hotspots, so the review treats each like one for guests: Hall. Other WiFis lead into the network of the access points, and UniFi doesn't say which one that is. If guests sign in at the hotspot, look whether the hotspot leads into the network of the access points, too."
+	if !slices.Contains(one.Notes, kind) || strings.Contains(strings.Join(one.Notes, " "), "WiFis for guests lead into: Hall") {
+		t.Errorf("a hotspot without a kind: %q", one.Notes)
 	}
 	// When the guests themselves are where the access points are, a finding says so, and the note would only say it again.
 	sim, c, _, _ := start(t, nil)

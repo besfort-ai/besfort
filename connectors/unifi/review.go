@@ -162,7 +162,7 @@ type walk struct {
 	labels    map[string]int // how many things have this name in an answer
 	noDevices bool
 
-	passing, unknownState, unknownSupport, unknownProtection, unknownPage, besideNoKind, unknownNetwork, noDefault, nearAccessPoints, onlyWPA2 []string
+	passing, unknownState, unknownSupport, unknownProtection, unknownPage, besideNoKind, unknownNetwork, noDefault, nearAccessPoints, nearNoKind, onlyWPA2 []string
 }
 
 func (w *walk) site(s site) string { return "site " + checks.Name(*s.Name) }
@@ -368,7 +368,11 @@ func (w *walk) wifis(ctx context.Context, s site, all []wifiRow, networks []netw
 			nearby--
 		}
 		if nearby > 0 && slices.ContainsFunc(ids, func(id string) bool { return id != nativeID }) {
-			w.nearAccessPoints = append(w.nearAccessPoints, label)
+			if one.noKind() {
+				w.nearNoKind = append(w.nearNoKind, label)
+			} else {
+				w.nearAccessPoints = append(w.nearAccessPoints, label)
+			}
 		}
 		shared, looked := []string{}, []any{}
 		doubt := !sure || unsure || len(home) != 1 // one more network, or one more WiFi in there, could stay unseen
@@ -401,12 +405,14 @@ func (w *walk) wifis(ctx context.Context, s site, all []wifiRow, networks []netw
 		if n := len(shared) - shownNetworks; n > 0 {
 			shared = append(shared[:shownNetworks:shownNetworks], count(n, "more network"))
 		}
+		title := "Guests in the WiFi " + label + " are in a network with others"
 		detail := "It leads into " + strings.Join(shared, "; and into ") + "."
 		if one.noKind() {
+			title = "The hotspot " + label + " is in a network with others"
 			detail += " This WiFi is a hotspot, and UniFi doesn't name its kind. If only your own people sign in there, that is fine."
 			looked = append(looked, "no kind")
 		}
-		w.found(checkGuests, severity, object, "Guests in the WiFi "+label+" are in a network with others", detail).
+		w.found(checkGuests, severity, object, title, detail).
 			About(object, one.ID, append([]any{string(severity)}, looked...)...).
 			Unclear(doubt)
 	}
@@ -438,6 +444,9 @@ func (w *walk) end() {
 	}
 	if len(w.noDefault) > 0 {
 		w.gap("UniFi doesn't name exactly one default network, and whatever has no other network is there. So the relay can't tell whether these lead into it: "+names(w.noDefault)+".", checkGuests)
+	}
+	if len(w.nearNoKind) > 0 {
+		w.Notes = append(w.Notes, "UniFi doesn't name the kind of these hotspots, so the review treats each like one for guests: "+names(w.nearNoKind)+". Other WiFis lead into the network of the access points, and UniFi doesn't say which one that is. If guests sign in at the hotspot, look whether the hotspot leads into the network of the access points, too.")
 	}
 	if len(w.nearAccessPoints) > 0 {
 		w.Notes = append(w.Notes, "Other WiFis lead into the network of the access points, and UniFi doesn't say which one that is. So look whether it is the one that these WiFis for guests lead into: "+names(w.nearAccessPoints)+".")

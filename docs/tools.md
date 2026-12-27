@@ -331,7 +331,7 @@ Veeam's list of runs doesn't name the job. So runs with the same name count toge
 
 ## UniFi
 
-[Set up the API key](unifi-setup.md) first. The lists were tried with one real console, the review only with a simulated one.
+[Set up the API key](unifi-setup.md) first. The lists were tried with one real console. The review ran there too and had nothing to find, so its findings were only tried with a simulated one.
 
 | Tool | Reads | Answers |
 |---|---|---|
