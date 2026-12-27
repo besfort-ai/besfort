@@ -94,6 +94,7 @@ type (
 		resource
 		Properties struct {
 			State   string          `json:"provisioningState"`
+			GUID    string          `json:"resourceGuid"`
 			Own     *[]securityRule `json:"securityRules"`
 			Default []securityRule  `json:"defaultSecurityRules"`
 			Subnets []resource      `json:"subnets"`
@@ -147,8 +148,10 @@ func (g appGroup) id() string      { return g.known(appGroups) }
 type group struct {
 	Group
 	rules  []*rule
-	idle   bool // it hangs nowhere, so its rules have no effect
-	unsure bool // Azure doesn't say that its last change has succeeded
+	idle   bool   // it hangs nowhere, so its rules have no effect
+	unsure bool   // Azure doesn't say that its last change has succeeded
+	id     string // Azure's own, or empty
+	hangs  string // a hash of all the places, or empty when one has no ID
 }
 
 // Rules lists the rules of all network security groups in the subscriptions that the relay may use.
@@ -245,6 +248,7 @@ func (g securityGroup) read(apps map[string]bool) (out *group, wrong string) {
 	if p.Own == nil || len(p.Default) == 0 { // Microsoft's guide: each group has default rules, and nobody can remove them
 		return nil, "a group comes without its rules"
 	}
+	out.known(p.GUID, p.Subnets, p.Cards)
 	var more [2]int
 	out.Subnets, more[0] = places(p.Subnets)
 	out.Cards, more[1] = places(p.Cards)

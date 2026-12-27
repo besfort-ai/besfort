@@ -37,7 +37,8 @@ type Report struct {
 	Offset     int              `json:"offset"`
 	More       bool             `json:"more"`
 
-	open map[doubt][]string // the rules that nobody can judge, by the reason
+	open  map[doubt][]string // the rules that nobody can judge, by the reason
+	names []string           // of what each finding is about, in the order in which they were found
 }
 
 // ReviewArgs are for one part of the findings.
@@ -68,6 +69,9 @@ func (c *Connector) reviewed(ctx context.Context, a ReviewArgs) (*Report, error)
 	from := min(a.Offset, r.Total)
 	to := from + min(cmp.Or(a.Limit, 100), 200, r.Total-from)
 	r.Findings, r.Offset, r.More = r.Findings[from:to], a.Offset, to < r.Total
+	if fingerprint := sdk.Fingerprint(ctx); fingerprint != nil {
+		r.Findings = checks.WithObjects(ctx, r.Device, r.Findings, fingerprint)
+	}
 	return r, nil
 }
 
@@ -136,6 +140,13 @@ func (c *Connector) Review(ctx context.Context, device string) (*Report, error) 
 		}
 	}
 	r.doubts()
+	same := map[string]int{}
+	for _, name := range r.names {
+		same[name]++
+	}
+	for i, name := range r.names {
+		r.Findings[i].Unclear(same[name] > 1) // two with one name, and a server would keep only the last
+	}
 	if len(idle) > 0 {
 		r.Notes = append(r.Notes, "Not looked at, because Microsoft names no subnet and no network card for them, so their rules have no effect: "+some(idle)+".")
 	}
@@ -189,10 +200,10 @@ func (r *Report) look(ctx context.Context, g *group) error {
 		// shut are the rules, by their labels, for which an earlier one keeps the whole internet out. Often a rule is only for the
 		// inside like that: the one before it stops the service tag Internet, and it allows everybody.
 		shut := map[string]bool{}
-		var unsure []bool // in the order of common
+		var own []*rule // in the order of common
 		for _, one := range g.rules {
 			if one.Direction == direction {
-				unsure = append(unsure, one.unsure)
+				own = append(own, one)
 			}
 		}
 		for i := range common {
@@ -201,7 +212,7 @@ func (r *Report) look(ctx context.Context, g *group) error {
 			}
 			if direction == "Inbound" && common[i].Allows != rules.No && !g.unsure {
 				for k := range common[:i] { // one that may not be in force keeps nobody out
-					if common[k].Stops && !unsure[k] && rules.Hides(onlyOutside(&common[k]), onlyOutside(&common[i])) == rules.Yes {
+					if common[k].Stops && !own[k].unsure && rules.Hides(onlyOutside(&common[k]), onlyOutside(&common[i])) == rules.Yes {
 						shut[common[i].Label] = true
 						break
 					}
@@ -214,7 +225,12 @@ func (r *Report) look(ctx context.Context, g *group) error {
 			}
 			f.Object += of
 			f.Detail += " The rule belongs to " + g.label() + "."
-			r.Findings = append(r.Findings, f.Finding)
+			var earlier *rule
+			if f.HiddenBy > 0 {
+				earlier = own[f.HiddenBy-1]
+			}
+			g.about(&f.Finding, own[f.Place], earlier)
+			r.Findings, r.names = append(r.Findings, f.Finding), append(r.names, f.ID+" "+checks.ObjectName(g.accepted(own[f.Place])))
 		}
 		doubt := func(c *checks.Check, reason string, labels ...string) {
 			for _, label := range labels {
@@ -223,8 +239,8 @@ func (r *Report) look(ctx context.Context, g *group) error {
 				}
 			}
 		}
-		for i, may := range unsure {
-			if may {
+		for i, one := range own {
+			if one.unsure {
 				for _, c := range used {
 					r.doubt(c, "Azure doesn't say that the last change of the rule has succeeded. So it may not be in force like this, and what the review says about it and the rules behind it can be wrong.", word+" "+common[i].Label+of)
 				}

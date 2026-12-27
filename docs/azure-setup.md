@@ -110,6 +110,9 @@ says [how to change the key](entra-setup.md#7-a-new-key), and what to do when so
 - **Two groups:** the subnet and the network card can both have one. Then both have to allow the traffic. The answer says where each group hangs.
 - **Public addresses:** what uses each of them, and which groups stand in front. For a load balancer or a gateway, the relay doesn't know what gets in.
 - **The review:** [three checks](checks.md#microsoft-azure), for each group by itself. What the relay can't judge stands in the report with the reason.
+  A finding that somebody accepted opens again when the rule lets other traffic through, or when its group hangs at other subnets or network cards. The relay
+  doesn't see when another machine comes into one of these subnets or into an application security group,
+  or when an earlier rule is gone that kept a part of the traffic out.
 - **Service tags** such as `Internet` or `Storage` are lists that Microsoft keeps. The relay doesn't read what is in them.
 - What the relay can't read as a whole is an error or named as missing, and not a shorter list.
 
