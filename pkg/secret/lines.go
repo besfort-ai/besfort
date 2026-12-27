@@ -392,8 +392,10 @@ var (
 	// The program and its arguments can stand apart: in two fields, or with other lines of a list between them.
 	// Another program with an option "-u" between them means that the arguments are its own.
 	curlName = regexp.MustCompile(`(?i)\bcurl\b`)
-	// Its name in an address, such as hub.docker.com, is no program.
-	otherProgram = regexp.MustCompile(`(?i)\b(?:docker|podman|ps|sudo)(?:\.exe)?(?:$|[^\pL\pN_.]|\.(?:\s|$))`)
+	// It stands by itself, so not in the name of a server, a user or an image, such as docker-ci:password or docker:password.
+	otherProgram = regexp.MustCompile("(?i)(?:^|[\\s\"'`(\\[{,;|&=>/\\\\*])(?:docker(?:-compose)?|podman|ps|sudo)(?:\\.exe)?(?:$|[\\s\"'`)\\]},;|&<\\\\!?*>=]|[.:](?:\\s|$))")
+	// A word at the end of an address is none, either.
+	webAddress = regexp.MustCompile(`://[^\s"'<>;|]+`)
 	// Each argument in a line of its own, as in YAML.
 	curlItems = regexp.MustCompile(`\n[ \t]*-[ \t]+["']?(?:-` + letters + `|` + long + `)["']?[ \t]*\r?\n[ \t]*-[ \t]+` + signIn)
 	// Where a field with all arguments begins. A field that begins with a word is about another program.
@@ -440,7 +442,13 @@ func curlUser(text string) (found [][2]int) {
 	look(curl, curlSignIn, curlQuoted, curlTogether, curlBehind)
 	look(curlList, curlQuoted, curlTogether)
 
-	names, others := curlName.FindAllStringIndex(text, -1), otherProgram.FindAllStringIndex(text, -1)
+	names, others, addresses := curlName.FindAllStringIndex(text, -1), otherProgram.FindAllStringIndex(text, -1), webAddress.FindAllStringIndex(text, -1)
+	others = slices.DeleteFunc(others, func(p []int) bool { // both are in order, so each address is looked at once
+		for len(addresses) > 0 && addresses[0][1] <= p[0] {
+			addresses = addresses[1:]
+		}
+		return len(addresses) > 0 && addresses[0][0] < p[0]
+	})
 	before := func(places [][]int, at int) int { // where the last one before a place ends, or -1
 		i, _ := slices.BinarySearchFunc(places, at, func(p []int, at int) int { return cmp.Compare(p[1], at) })
 		if i == 0 {

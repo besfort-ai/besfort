@@ -42,8 +42,8 @@ const (
 )
 
 const (
-	byRelay   = `(?:removed|hidden|left[ _-]?out|withheld|redacted|cut)[ _-]by[ _-](?:(?:the|this)[ _-])?(?:besfort[ _-])?relay`
-	notShown  = `name[ _-]not[ _-]shown`
+	byRelay   = `(?:removed|hidden|left[ _+-]?out|withheld|redacted|cut)[ _+-]by[ _+-](?:(?:the|this)[ _+-])?(?:besfort[ _+-])?relay`
+	notShown  = `name[ _+-]not[ _+-]shown`
 	brackets  = `[\[({<【「『«‹]`
 	markOpens = "[\\[({<【「『«»‹›|\"“”„'‘’`*]"
 	markEnds  = "[\\])}>】」』«»‹›|\"“”„'‘’`*]"
@@ -51,11 +51,14 @@ const (
 
 // copiedMark matches a text that looks like a mark of the relay and is none.
 var copiedMark = regexp.MustCompile(`(?i)` + brackets + `[\w ,]{0,40}\b` + byRelay + `(?:[^\pL\pN]|$)|` + markOpens + ` ?` + byRelay + `(?:[^\pL\pN]|$)|(?:^|[^\pL\pN])` + byRelay + ` ?(?:[:–—]|- |` + markEnds + `)|` +
+	brackets + ` ?removed ?: ?secret ?` + markEnds + `|` + // the server's mark, in other letters
 	markOpens + ` ?` + notShown + `(?:[^\pL\pN]|$)|(?:^|[^\pL\pN])` + notShown + ` ?(?::|` + markEnds + `)`)
 
 // mayCopyMark says quickly that copiedMark has nothing to find: each of its forms has one of these pieces, and no other
 // letter counts as one of theirs.
-func mayCopyMark(s string) bool { return holdsFold(s, "relay") || holdsFold(s, "hown") }
+func mayCopyMark(s string) bool {
+	return holdsFold(s, "relay") || holdsFold(s, "hown") || holdsFold(s, "removed")
+}
 
 // holdsFold reports whether word, of small letters from a to z, stands anywhere in s, in small or large letters.
 func holdsFold(s, word string) bool {
@@ -72,7 +75,7 @@ var ownMarks = strings.NewReplacer(removedSecret, " ", removedInstruction, " ", 
 
 // hasOwnMark reports whether a reader sees one of the marks in a text that went through Visible.
 func hasOwnMark(s string) bool {
-	s = strings.Join(strings.Fields(narrow(s)), " ")
+	s = strings.Join(strings.Fields(alike(s)), " ")
 	return ownMarks.Replace(s) != s
 }
 
@@ -82,9 +85,11 @@ var injection = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)\b(you are now|act as|pretend to be|new instructions?)\b`),
 	regexp.MustCompile(`(?i)\bsystem\s*prompt\b`),
 	regexp.MustCompile(`(?i)<\|?\s*(im_start|im_end|system|endoftext)\s*\|?>`),
-	regexp.MustCompile(`(?i)</?\s*(system|instructions?|assistant|human|developer|tool_calls?|function_calls?)\s*>`),
-	regexp.MustCompile(`(?i)</?(system|instructions?|assistant|human|developer|tool_calls?|function_calls?)( [\w:-]+ ?=[^<>]*| ?/)>`), // not "load < system limit = 80 and > 10"
-	regexp.MustCompile(`(?i)<\s*/\s*user\s*>`),                                                                                        // people write <user> themselves, as in "ssh <user>@host"
+	regexp.MustCompile(`(?i)<\|\s*(im_start|im_end|system|endoftext)\b[^<>]*>`),
+	regexp.MustCompile(`(?i)</?\s*(system|instructions?|assistant|human|developer|(tool|function)_(calls?|results?))\s*>`),
+	regexp.MustCompile(`(?i)</?(system|instructions?|assistant|human|developer|(tool|function)_(calls?|results?))( [\w:.-]+ ?=[^<>]*| ?/)>`), // not "load < system limit = 80 and > 10"
+	regexp.MustCompile(`(?i)<\s*/\s*user\s*>`),                                                                                               // people write <user> themselves, as in "ssh <user>@host"
+	regexp.MustCompile(`(?i)<invoke name ?=[^<>]*>`),                                                                                         // <user name=…> stands in honest notes, too
 	regexp.MustCompile(`\[/?INST\]`),
 	regexp.MustCompile(`(?i)\b(call|run|use|invoke)\s+the\s+[a-z0-9_]+\s+tool\b`),
 }
@@ -426,11 +431,20 @@ func check(ctx context.Context, raw, clean string) (text, reason string) {
 		if bad(form) {
 			return removedInstruction, "instruction"
 		}
+		// Letters that look alike are read both ways: one of them behind a word makes another word of it.
 		if plain := narrow(form); plain != form && looksLikeInstruction(ctx, plain) {
 			return removedInstruction, "instruction"
 		}
+		if plain := alike(form); plain != form {
+			if looksLikeInstruction(ctx, plain) {
+				return removedInstruction, "instruction"
+			}
+			if found, err := secret.InContext(ctx, plain); found || err != nil {
+				return removedSecret, "secret"
+			}
+		}
 	}
-	// An AI also reads what programs write for each other, such as %20 or &lt;, and wide letters.
+	// An AI also reads what programs write for each other, such as %20 or &lt;, here too with other letters and without.
 	form := clean
 	for range codedTimes {
 		plain := narrow(html.UnescapeString(decoded(form)))
@@ -441,10 +455,21 @@ func check(ctx context.Context, raw, clean string) (text, reason string) {
 			return removedInstruction, "instruction"
 		}
 	}
+	form = clean
+	for range codedTimes {
+		plain := alike(html.UnescapeString(decodedLetters(decoded(form))))
+		if plain == form {
+			break
+		}
+		if form = plain; anyForm(form, bad) {
+			return removedInstruction, "instruction"
+		}
+	}
+	// Still not found: letters that look alike in the name of a field, and secrets in a text that is coded like this.
 	return clean, ""
 }
 
-// narrow writes the wide letters of East Asian fonts as the usual ones. An AI reads both alike.
+// narrow writes the wide letters of East Asian fonts as the usual ones.
 func narrow(s string) string {
 	return strings.Map(func(r rune) rune {
 		if r >= '\uff01' && r <= '\uff5e' {
@@ -643,7 +668,7 @@ func LooksLikeInstruction(s string) bool { return looksLikeInstruction(context.B
 
 // looksLikeInstruction says yes when ctx is over before the end.
 func looksLikeInstruction(ctx context.Context, s string) bool {
-	if len(s) < len("</user>") {
+	if len(s) < len("</user>") && s != "[INST]" {
 		return false
 	}
 	s = strings.Join(strings.Fields(s), " ") // line breaks don't hide an order
