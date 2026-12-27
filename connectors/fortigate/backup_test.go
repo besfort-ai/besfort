@@ -489,6 +489,10 @@ func TestAdminAccessOnEveryAddress(t *testing.T) {
 		"the first left out":    {`"allowaccess":null,"ipv6":{"ip6-allowaccess":"ssh"}`, "", ": over IPv6: ssh", fortigate.Medium, "allowaccess of interface port1"},
 		"second left out":       {`"secondary-IP":"enable","secondaryip":null`, "", "", "", "secondaryip of interface port1"},
 		"access left out there": {`"secondary-IP":"enable","secondaryip":[{"id":1,"ip":"192.0.2.2 255.255.255.0"},{"allowaccess":"ssh"}]`, "", ": on a second address: ssh", fortigate.Medium, "secondaryip of interface port1"},
+		"all but for admins":    {`"allowaccess":"ping fgfm capwap radius-acct probe-response fabric ftm speed-test"`, "set allowaccess ping fgfm capwap radius-acct probe-response fabric ftm speed-test\n", "", "", ""},
+		"a new word":            {`"allowaccess":"https new-way"`, "set allowaccess https new-way\n", ": https", fortigate.Medium, "doesn't know one of the words"},
+		"a new word, IPv6":      {`"ipv6":{"ip6-allowaccess":"new-way"}`, "config ipv6\nset ip6-allowaccess new-way\nend\n", "", "", "doesn't know one of the words"},
+		"a new word, second":    {strings.Replace(second, "ssh http", "ssh new-way", 1), "", ": on a second address: ssh", fortigate.Medium, "doesn't know one of the words"},
 		"unreadable":            {`"allowaccess":"https","ipv6":{"ip6-allowaccess":"` + strings.Repeat("ssh ", 300) + `"}`, "", ": https", fortigate.Medium, "Not judged: interface port1"},
 	} {
 		conn, m := lab(t, time.Now())

@@ -135,7 +135,8 @@ func TestStoppedVPN(t *testing.T) {
 	// ask about has no name.
 	sim, c, _, _ := start(t, 0, nil)
 	sim.Answers["openvpn/service/search_sessions"] = []any{map[string]any{"id": "7", "type": "server", "description": "", "status": "failed"},
-		map[string]any{"id": "8_x", "type": "server", "description": "Six", "status": "ok", "is_client": true, "common_name": "kim", "virtual_address": "", "virtual_ipv6_address": "fd00::6"}}
+		map[string]any{"id": "8_x", "type": "server", "description": "Six", "status": "ok", "is_client": true, "common_name": "kim", "virtual_address": "", "virtual_ipv6_address": "fd00::6",
+			"real_address": "198.51.100.78:1194", "connected_since": "2026-12-24 08:00:00", "bytes_received": "1", "bytes_sent": "2"}}
 	if got, err := call(t, c, "list_vpn_tunnels", `{}`); err != nil || !strings.Contains(got, `{"name":"OpenVPN 7","kind":"openvpn","status":"down"`) || !strings.Contains(got, `{"name":"Six","kind":"openvpn","status":"up"`) {
 		t.Errorf("without a name: %v %s", err, got)
 	}

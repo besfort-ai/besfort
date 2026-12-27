@@ -350,6 +350,7 @@ func TestMissingField(t *testing.T) {
 		{"get_device_status", fortigate.PathSystemStatus, map[string]any{}, `"not_sent":["hostname","model","version","build"]`},
 		{"list_vpn_tunnels", fortigate.PathVPNIPsec, list(map[string]any{"name": "x", "proxyid": list(map[string]string{"status": "up"}, map[string]any{"status": nil})}), `"status":"unknown"`},
 		{"list_vpn_tunnels", fortigate.PathVPNIPsec, list(map[string]any{"name": "x", "proxyid": list(map[string]string{"status": "up"})}), `"outgoing_bytes","p2name"]`},
+		{"list_vpn_tunnels", fortigate.PathVPNIPsec, list(map[string]any{"name": "x", "proxyid": list(map[string]string{"p2name": "a", "status": "up"}, map[string]string{"p2name": "b", "status": "active"})}), `"status":"unknown"`},
 		{"list_vpn_tunnels", fortigate.PathVPNIPsec, list(map[string]any{"name": "x", "proxyid": []any{}}), `"not_sent":["rgwy","incoming_bytes","outgoing_bytes"]`},
 		{"list_firewall_rules", fortigate.PathPolicies, list(map[string]any{"policyid": 1, "srcaddr": list(map[string]string{"name": "all"}, map[string]string{})}), `"not_sent":["srcaddr"`},
 		{"list_address_objects", fortigate.PathAddrGroups, group(map[string]any{"exclude": "enable", "exclude-member": named("b", "c")}), `"members":["a","b","c"],"excluded_members":["b","c"]}`},

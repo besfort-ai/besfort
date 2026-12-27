@@ -191,12 +191,17 @@ func (p Policy) limited() bool {
 	})
 }
 
+// knownLogging is false when the FortiGate didn't send how the policy logs, or with a word that the relay doesn't know.
+func (p Policy) knownLogging() bool {
+	return slices.Contains([]string{"all", "utm", "disable"}, p.Logging)
+}
+
 // logs says whether the policy logs the traffic that it allows, and if not, why.
 func (p Policy) logs() (answer, string) {
 	switch {
 	case p.Logging == "disable":
 		return no, "Allowed traffic leaves no log entry, so it cannot be investigated later."
-	case p.Logging == "" || p.Logging == "utm" && (p.ProfileGroup != "" || !p.inspected() && p.profilesUnsent()):
+	case !p.knownLogging() || p.Logging == "utm" && (p.ProfileGroup != "" || !p.inspected() && p.profilesUnsent()):
 		return cantTell, ""
 	case p.Logging == "utm" && !p.inspected(): // "Security events" logs nothing then
 		return no, "It logs security events only, and those come from security profiles, but " + p.noProfile() + ". So allowed traffic leaves no log entry."

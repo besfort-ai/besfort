@@ -6,6 +6,7 @@ package opnsense
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -114,6 +115,41 @@ type row struct {
 
 	Packets *int64 `json:"packets"`
 	Bytes   *int64 `json:"bytes"`
+
+	younger     []string // fields that aren't there and that only a newer OPNsense sends
+	noInterface bool     // the field isn't there, which is another thing than an empty one
+}
+
+// lacks looks for what limits a rule. All of this is there from OPNsense 26.7 on, the first version that the relay
+// reads, and the rules in the old form always have their part of it (list_non_mvc_rules.php). What the switch in rules
+// asks for has a text of its own. For the other settings of the old form nobody can tell a new name from one that was
+// never set.
+func (r *row) lacks(has sent) string {
+	always := []string{"ipprotocol", "protocol", "source_port", "destination_port", "description"}
+	if !bool(r.Legacy) {
+		always = append(always, "interface", "interfacenot", "source_not", "destination_not", "gateway", "divert-to", "sched", "log", "icmptype", "icmp6type",
+			"tag", "tagged", "tos", "tcpflags1", "tcpflags2", "tcpflags_any", "prio", "statetype", "state-policy", "overload", "allowopts", "replyto", "disablereplyto",
+			"max", "max-src-states", "max-src-nodes", "max-src-conn", "max-src-conn-rate", "max-src-conn-rates")
+		for _, two := range [][2]string{{"received-on", "received-on-not"}, {"max-pkt-rate-number", "max-pkt-rate-seconds"}} {
+			if has.empty(two[0]) == "" || has.empty(two[1]) == "" {
+				always = append(always, two[:]...)
+			} else {
+				r.younger = append(r.younger, two[0])
+			}
+		}
+	} else if group, err := r.group(); err == nil && group >= 200000 && group < 500000 { // somebody made it
+		if group >= 300000 { // a floating one can be for all interfaces
+			always = append(always, "interface")
+		}
+		if r.SourceNet != "" {
+			always = append(always, "source_not")
+		}
+		if r.DestinationNet != "" {
+			always = append(always, "destination_not")
+		}
+	}
+	r.noInterface = has.empty("interface") != ""
+	return has.empty(always...)
 }
 
 // gone is the group in which OPNsense puts rules whose interface doesn't exist any more.
@@ -126,8 +162,14 @@ func (c *Client) rules(ctx context.Context) ([]Rule, error) {
 		return nil, err
 	}
 	all := make([]Rule, len(rows))
-	own := false
+	own, quick, interfaces, floating := false, false, false, false
+	var younger []string
 	for i, r := range rows {
+		if r.Legacy {
+			quick, interfaces = quick || r.Quick != nil, interfaces || !r.noInterface
+			floating = floating || r.noInterface && !r.own()
+		}
+		younger = append(younger, r.younger...)
 		if r.Action == "" && bool(r.Legacy) {
 			r.Action = "pass" // the rule for a port forward says nothing, and the firewall takes that for pass
 		}
@@ -146,6 +188,8 @@ func (c *Client) rules(ctx context.Context) ([]Rule, error) {
 			missing = "its place in the order"
 		case r.SourceNet == "" && !bool(r.Automatic) || r.DestinationNet == "" && !bool(r.Automatic):
 			missing = "where it is for"
+		case ipVersion(r.IPProtocol) == "":
+			missing = "for which version of IP it is"
 		}
 		if missing != "" {
 			return nil, c.failed(rulesPath, fmt.Errorf("%w: rule %d does not say %s", ErrIncomplete, i+1, missing))
@@ -155,7 +199,28 @@ func (c *Client) rules(ctx context.Context) ([]Rule, error) {
 	if !own { // there is always one, and the rules in the old form come from the same place
 		return nil, c.failed(rulesPath, fmt.Errorf("%w: the rules that OPNsense makes itself are missing, and so are those in the old form. That also happens when the firewall is switched off in its settings", ErrIncomplete))
 	}
+	// Its last rule, which blocks the rest, always says that it doesn't decide at once. And without the field in any rule,
+	// nobody knows whether a floating one is for all interfaces.
+	if !quick || floating && !interfaces {
+		return nil, c.failed(rulesPath, fmt.Errorf("%w: no rule in the old form says whether it decides at once, or none says its interface", ErrIncomplete))
+	}
+	if err := c.shouldSend(ctx, rulesPath, younger); err != nil {
+		return nil, err
+	}
 	return all, nil
+}
+
+// ipVersion is empty for a word that the relay doesn't know. The old form has the words for people.
+func ipVersion(t text) string {
+	switch strings.ToLower(string(t)) {
+	case "", "inet46", "any", "ipv4+ipv6":
+		return "4 and 6"
+	case "inet", "ipv4":
+		return "4"
+	case "inet6", "ipv6":
+		return "6"
+	}
+	return ""
 }
 
 // but reports whether these are left out. OPNsense pays no attention to "not" in front of any.
@@ -168,7 +233,7 @@ func (r *row) rule(place int) Rule {
 		Automatic:  r.own(), OldForm: bool(r.Legacy) && !r.own(),
 		Action: word(r.Action, "pass", "block", "reject"), Quick: r.quick(),
 		Interfaces: split(r.InterfaceNames), AllBut: bool(r.InterfaceNot),
-		Direction: word(r.Direction, "in", "out", "any"), IPVersion: "4 and 6", Protocol: orAny(r.Protocol),
+		Direction: word(r.Direction, "in", "out", "any"), IPVersion: ipVersion(r.IPProtocol), Protocol: orAny(r.Protocol),
 		Sources: orAnywhere(r.SourceNet), SourcePort: string(r.SourcePort),
 		Destinations: orAnywhere(r.DestinationNet), DestinationPort: string(r.DestinationPort),
 		Gateway: string(r.Gateway), DivertTo: string(r.DivertTo), Schedule: string(r.Schedule), Log: bool(r.Log), Packets: r.Packets, Bytes: r.Bytes,
@@ -178,12 +243,6 @@ func (r *row) rule(place int) Rule {
 		out.Interfaces = split(r.Interface) // the old form has the names there
 	} else {
 		out.ids = split(r.Interface)
-	}
-	switch strings.ToLower(string(r.IPProtocol)) { // the old form has the word for people
-	case "inet", "ipv4":
-		out.IPVersion = "4"
-	case "inet6", "ipv6":
-		out.IPVersion = "6"
 	}
 	out.OtherLimits, out.midway, out.marks = r.limits(), r.midway(), r.Tag != ""
 	out.receivedOn, out.rest = split(cmp.Or(r.ReceivedOnName, r.ReceivedOn)), r.rest()
@@ -278,7 +337,8 @@ func (r *row) quick() bool {
 	if r.Quick != nil {
 		return bool(*r.Quick)
 	}
-	return r.Floating == nil
+	group, _ := r.group()
+	return r.Floating == nil && (group < 200000 || group >= 300000) // the floating ones have a place of their own
 }
 
 // word is one of the words that OPNsense has for something. The old form begins some with a capital.
@@ -327,6 +387,9 @@ func entries(t text, signs string) []string {
 type set bool
 
 func (s *set) UnmarshalJSON(b []byte) error {
+	if string(b) != "[]" && (b[0] == '[' || b[0] == '{') {
+		return errors.New("neither yes nor no")
+	}
 	*s = set(!slices.Contains([]string{"", "0", "false", "null", "[]"}, strings.Trim(string(b), `"`)))
 	return nil
 }

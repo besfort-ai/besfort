@@ -899,15 +899,15 @@ func TestDecideWithAGateway(t *testing.T) {
 // Many port forwards can lead to the same large alias. The relay looks into it once.
 func TestDecideWithManyPortForwards(t *testing.T) {
 	var all []any
-	for i := range 6_000 {
+	for i := range 3_000 {
 		all = append(all, mock.Forward(i+1, fields{"destination.port": "443", "destination.network": "any", "ipprotocol": "", "target": "Large"}))
 	}
 	sim, c := deciding(t, "0", []fields{{"description": "a", "ipprotocol": "inet46"}}, all...)
 	var content []string
-	for i := range 30_000 {
+	for i := range 60_000 {
 		content = append(content, fmt.Sprintf("10.%d.%d.%d", i>>16, i>>8&255, i&255))
 	}
-	sim.Answers[aliasesAt] = append(sim.Answers[aliasesAt].([]any), fields{"name": "Large", "type": "host", "enabled": "1", "content": strings.Join(content, "\n"), "current_items": "30000"})
+	sim.Answers[aliasesAt] = append(sim.Answers[aliasesAt].([]any), fields{"name": "Large", "type": "host", "enabled": "1", "content": strings.Join(content, "\n"), "current_items": "60000"})
 	began := time.Now()
 	d, err := decide(t, c, `{"source_ip":"2001:db8:20::9","destination_ip":"2001:db8:99::1","port":443,"from_interface":"WAN","to_interface":"WAN"}`)
 	if err != nil || d.Forward != nil || time.Since(began) > 10*time.Second {

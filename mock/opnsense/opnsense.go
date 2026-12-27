@@ -26,6 +26,7 @@ type Server struct {
 	secret  string
 	Answers map[string]any // by address below /api/. A test may change them.
 	Refused map[string]int // status instead of an answer, as when a right is missing
+	Exact   bool           // send the answers as they are, also when a field is missing that every OPNsense sends
 	Changes atomic.Int64   // requests that would have changed something
 }
 
@@ -66,6 +67,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		say(http.StatusNotFound, "Endpoint not found")
 	default:
 		if rows, ok := answer.(list); ok {
+			if !s.Exact {
+				rows = whole(path, rows)
+			}
 			answer = cut(rows)
 			if path == "firewall/filter/search_rule" && r.URL.Query().Get("show_all") == "" {
 				answer = cut(withoutCounters(rows))
@@ -73,6 +77,58 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = json.NewEncoder(w).Encode(answer)
 	}
+}
+
+// always are the fields that every entry of a list has, with the value of one that has nothing to say.
+var always = map[string]object{
+	"interfaces/overview/interfaces_info": {"identifier": "", "description": "Unassigned Interface", "status": "down"},
+	"ipsec/sessions/search_phase1":        {"name": "", "phase1desc": nil, "connected": false, "install-time": nil, "remote-addrs": "", "bytes-in": 0, "bytes-out": 0},
+	"wireguard/service/show":              {"name": "", "ifname": "", "status": "up", "peer-status": "offline", "latest-handshake-epoch": nil, "endpoint": "(none)", "transfer-rx": 0, "transfer-tx": 0},
+}
+
+// assigned are those that an interface with a name in OPNsense has as well.
+var assigned = object{"enabled": true, "addr4": "", "addr6": "", "link_type": "none", "link_typev6": "none"}
+
+// whole adds what a test left out and OPNsense always sends.
+func whole(path string, rows list) list {
+	out, routes, quick, first := list{}, false, false, object(nil)
+	for _, r := range rows {
+		row, ok := r.(object)
+		if !ok {
+			return rows
+		}
+		one := maps.Clone(always[path])
+		if path == "firewall/filter/search_rule" {
+			if one = Rule(0, "400000", nil); row["legacy"] == true {
+				one = Own(0, "400000", false, nil)
+			}
+			if row["legacy"] == true {
+				quick = quick || row["quick"] != nil
+			}
+			for _, k := range []string{"uuid", "enabled", "action", "quick", "direction", "sort_order", "source_net", "destination_net", "is_automatic"} {
+				delete(one, k) // what a rule does is for the test to say
+			}
+		}
+		if one == nil {
+			return rows
+		}
+		routes = routes || row["routes"] != nil
+		if id := row["identifier"]; id != nil && id != "" {
+			maps.Copy(one, assigned)
+		}
+		maps.Copy(one, row)
+		if order, _ := one["sort_order"].(string); first == nil && one["legacy"] == true && order < "200000" {
+			first = one
+		}
+		out = append(out, one)
+	}
+	if first != nil && !quick {
+		first["quick"] = true // one of its own rules always says it, and these mean yes without the word
+	}
+	if path == "interfaces/overview/interfaces_info" && !routes && len(out) > 0 {
+		out[0].(object)["routes"] = list{"127.0.0.1"} // a real one has lo0 in the list
+	}
+	return out
 }
 
 // cut is a list the way OPNsense sends one: at most 9,999 entries, and the number of all.

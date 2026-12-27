@@ -95,6 +95,9 @@ func (r *Report) alsoGap(reason string, c *checks.Check) {
 // forAdmins are the services for admins that should not be open to the internet.
 var forAdmins = []string{"http", "https", "snmp", "ssh", "telnet"}
 
+// knownAccess has the other words for access to an interface as well. A new one could be another way for admins.
+var knownAccess = append([]string{"capwap", "fabric", "fgfm", "ftm", "ping", "probe-response", "radius-acct", "speed-test"}, forAdmins...)
+
 // ReviewPage is a part of a report. Findings holds only this page. Everything else is about the whole report, but when
 // somebody asked for one check, only the counts are.
 type ReviewPage struct {
@@ -388,6 +391,7 @@ func review(ctx context.Context, in ReviewInput) (*Report, error) {
 	lacks, limited := look.Lacks, look.Limited
 	var otherAction []string               // policies that neither allow nor block
 	var serverOnly, unread []string        // policies whose encrypted traffic is not decrypted, and those where the profile isn't read
+	var newWord []string                   // policies whose logging has a word that the relay doesn't know
 	groups := map[*checks.Check][]string{} // policies with a profile group, which the relay doesn't look into
 	carries := map[bool]map[string]answer{true: {}, false: {}}
 	var unclearIn, unknownIn []string // policies to a server, when nobody can tell whether from the internet, or on which ports
@@ -412,6 +416,8 @@ func review(ctx context.Context, in ReviewInput) (*Report, error) {
 		}
 		if _, unclear := slices.BinarySearch(look.Unclear[noLogging], i); !unclear || p.Logging == "" {
 			// It is clear, or the logging itself is missing.
+		} else if !p.knownLogging() {
+			newWord = append(newWord, label)
 		} else if p.ProfileGroup != "" {
 			groups[noLogging] = append(groups[noLogging], label+" with "+checks.Name(p.ProfileGroup))
 		} else {
@@ -509,6 +515,7 @@ func review(ctx context.Context, in ReviewInput) (*Report, error) {
 		}
 	}
 	var seemOutside, membersOutside []string // interfaces that look like a line to the internet, but have another role
+	var newAccess []string                   // interfaces whose admin access has a word that the relay doesn't know
 	var accessUnread []string                // interfaces whose admin access the relay could not split into names
 	for i, ifc := range in.Interfaces {
 		label, unsent := checks.Name(ifc.Name), ""
@@ -548,6 +555,9 @@ func review(ctx context.Context, in ReviewInput) (*Report, error) {
 		var second []string
 		for _, a := range ifc.SecondAddresses {
 			second = append(second, a.AdminAccess...)
+		}
+		if !ifc.accessUnread && slices.ContainsFunc(slices.Concat(ifc.AdminAccess, ifc.AdminAccess6, second), func(a string) bool { return !slices.Contains(knownAccess, a) }) {
+			newAccess = append(newAccess, label)
 		}
 		const overIPv6 = "over IPv6: "
 		var bad []string
@@ -780,6 +790,12 @@ func review(ctx context.Context, in ReviewInput) (*Report, error) {
 	}
 	if all := append(seemOutside, membersOutside...); all != nil { // for this check the SD-WAN zone doesn't count
 		r.alsoGap("Not judged: "+these("interface", all)+ask, adminFromInternet)
+	}
+	if len(newWord) > 0 {
+		r.alsoGap("Not judged: whether anything is logged in "+these("policy", newWord)+". The FortiGate gives the logging there with a word that the relay doesn't know. Look at it on the FortiGate.", noLogging)
+	}
+	if len(newAccess) > 0 {
+		r.alsoGap("Not judged: a part of the admin access of "+these("interface", newAccess)+". The relay doesn't know one of the words there. Look at it on the FortiGate.", adminFromInternet)
 	}
 	if len(accessUnread) > 0 {
 		r.alsoGap("Not judged: "+these("interface", accessUnread)+". The list of admin access there is too long to read, or doesn't look like one. Look at it on the FortiGate.", adminFromInternet)

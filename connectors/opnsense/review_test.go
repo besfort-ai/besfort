@@ -27,7 +27,7 @@ const (
 )
 
 // ownRule is one that OPNsense made itself. There is always one in the list. It is off, so it decides nothing.
-var ownRule = mock.Rule(9999, "500000", object{"is_automatic": true, "enabled": "0"})
+var ownRule = mock.Own(9999, "500000", true, object{"enabled": "0", "quick": false})
 
 // review returns the report and its findings as "ID severity object".
 func review(t *testing.T, c *opnsense.Connector, args string) (r opnsense.Report, found []string) {

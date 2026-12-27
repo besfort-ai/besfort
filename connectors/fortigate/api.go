@@ -897,8 +897,9 @@ func (c *Client) VPNTunnels(ctx context.Context) ([]Tunnel, error) {
 	for _, e := range raw {
 		r := e.raw
 		t := Tunnel{NotSent: e.notSent("name", "rgwy", "incoming_bytes", "outgoing_bytes", "proxyid"), Name: r.Name, RemoteGateway: r.RGwy, BytesIn: r.InBytes.n, BytesOut: r.OutBytes.n, Status: "down"}
-		up := 0
+		up, strange := 0, false
 		for _, p := range r.ProxyID {
+			strange = strange || p.raw.Status != "up" && p.raw.Status != "down"
 			t.Selectors = append(t.Selectors, TunnelSelector{Name: p.raw.P2Name, Status: p.raw.Status})
 			for _, f := range p.notSent("p2name", "status") {
 				if !slices.Contains(t.NotSent, f) {
@@ -910,7 +911,7 @@ func (c *Client) VPNTunnels(ctx context.Context) ([]Tunnel, error) {
 			}
 		}
 		switch {
-		case slices.Contains(t.NotSent, "proxyid") || slices.Contains(t.NotSent, "status"):
+		case slices.Contains(t.NotSent, "proxyid") || strange:
 			t.Status = "unknown"
 		case up > 0 && up == len(r.ProxyID):
 			t.Status = "up"

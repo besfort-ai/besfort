@@ -286,7 +286,9 @@ func forward(e entry[vip], six bool) NATRule {
 
 	// Without port forwarding every port goes to the same port inside, and FortiOS sends these fields
 	// although they mean nothing.
-	unsent(e.notSent("portforward"))
+	if v.PortForward != "enable" && v.PortForward != "disable" { // missing, or a word that nobody knows
+		unsent([]string{"portforward"})
+	}
 	if v.PortForward != "enable" {
 		return r
 	}

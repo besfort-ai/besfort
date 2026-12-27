@@ -78,6 +78,16 @@ type natRow struct {
 	Tag             text  `json:"tag"`
 }
 
+// lacks looks for what limits a port forward. OPNsense sends all of this from 26.7.4 on, and leaves out the last
+// two in its own ones.
+func (r *natRow) lacks(has sent) string {
+	always := []string{"nordr", "interface", "ipprotocol", "protocol", "source.not", "source.port", "destination.not", "destination.port", "local-port", "natreflection", "descr"}
+	if !bool(r.Automatic) {
+		always = append(always, "tag", "tagged")
+	}
+	return has.empty(always...)
+}
+
 // forwards reads all port forwards, also those that OPNsense makes itself.
 func (c *Client) forwards(ctx context.Context) ([]NATRule, error) {
 	rows, err := list[natRow](ctx, c, forwardsPath)
@@ -103,6 +113,8 @@ func (c *Client) forwards(ctx context.Context) ([]NATRule, error) {
 			missing = "whether it lets traffic in"
 		case r.Order == "":
 			missing = "its place in the order"
+		case ipVersion(r.IPProtocol) == "":
+			missing = "for which version of IP it is"
 		}
 		if missing != "" {
 			return nil, c.failed(forwardsPath, fmt.Errorf("%w: port forward %d does not say %s. %s", ErrIncomplete, i+1, missing, sinceVersion))
@@ -126,13 +138,8 @@ func (r *natRow) rule(place int) NATRule {
 		out.ids = split(r.Interface)
 	}
 	out.NotSources, out.NotOutside = but(r.SourceNot, out.Sources), but(r.DestinationNot, out.Outside)
-	switch r.IPProtocol {
-	case "inet":
-		out.IPVersion = "4"
-	case "inet6":
-		out.IPVersion = "6"
-	case "inet46":
-		out.IPVersion = "4 and 6"
+	if r.IPProtocol != "" {
+		out.IPVersion = ipVersion(r.IPProtocol)
 	}
 	if slices.Contains([]string{"tcp", "udp", "tcp/udp"}, strings.ToLower(string(r.Protocol))) {
 		// For other protocols the firewall pays no attention to them.

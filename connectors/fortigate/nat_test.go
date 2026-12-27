@@ -107,6 +107,7 @@ func TestOneForward(t *testing.T) {
 		"no switches":      {vip, `{"status":null,"nat44":null,"nat46":null}`, `"outside":["203.0.113.10"],"inside":["10.0.0.1"],"not_sent":["status","nat44","nat46"]}`},
 		"no IPv6 switches": {vip6, `{"nat66":null,"nat64":null}`, `"inside":["2001:db8:1::1"],"not_sent":["nat66","nat64"]}`},
 		"no ports sent":    {vip, `{"portforward":"enable","protocol":null,"extport":null,"mappedport":null}`, `"inside":["10.0.0.1"],"not_sent":["protocol","extport","mappedport"]}`},
+		"a new word":       {vip, `{"portforward":"sometimes","extport":"443"}`, `"inside":["10.0.0.1"],"not_sent":["portforward"]}`},
 		"no name inside":   {vip, `{"type":"fqdn","mapped-addr":null}`, `"not_sent":["mapped-addr"]}`},
 		"no limits sent":   {vip, `{"src-filter":null,"service":null,"srcintf-filter":null}`, `"inside":["10.0.0.1"],"not_sent":["src-filter","service","srcintf-filter"]}`},
 		"limits unnamed":   {vip, `{"src-filter":[{}],"service":[{}],"srcintf-filter":[{}],"extaddr":[{}]}`, `"inside":["10.0.0.1"],"not_sent":["src-filter","service","srcintf-filter","extaddr"]}`},

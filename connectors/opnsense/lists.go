@@ -65,10 +65,16 @@ func (c *Client) aliases(ctx context.Context) ([]Alias, error) {
 		a.all = content
 		a.Content = append(a.Content, shownEntries(r.Type, content)...)
 		a.More = len(content) - len(a.Content)
+		if a.silent {
+			a.Content = []string{notSaid}
+		}
 		all = append(all, a)
 	}
 	return all, nil
 }
+
+// notSaid stands in place of the content, so that nobody takes the alias for an empty one.
+const notSaid = "(not known: OPNsense did not say what is in it)"
 
 // shownEntries is what the answer has of an alias. It looks at all entries, also at those after the last one
 // that is shown: with one that is neither harmless nor a clean web address, no web address in this alias
@@ -196,6 +202,11 @@ type connection struct {
 	Out         *int64 `json:"bytes-out"`
 }
 
+// lacks: only the values can be null, for a connection that isn't up.
+func (*connection) lacks(has sent) string {
+	return has.without("name", "phase1desc", "connected", "install-time", "remote-addrs", "bytes-in", "bytes-out")
+}
+
 func (r *connection) tunnel() Tunnel {
 	t := Tunnel{Name: string(r.Description), Kind: "ipsec", Status: "down", Remote: string(r.Remote), Received: r.In, Sent: r.Out}
 	if t.Name == "" {
@@ -219,21 +230,44 @@ func (c *Client) ipsec(ctx context.Context) ([]Tunnel, error) {
 	return all, err
 }
 
+// session is a server or a client of OpenVPN, or somebody who is connected to a server.
+type session struct {
+	ID          text   `json:"id"`
+	Type        string `json:"type"`
+	Description text   `json:"description"`
+	Status      text   `json:"status"`
+	Inside      text   `json:"virtual_address"`
+	Inside6     text   `json:"virtual_ipv6_address"`
+	IsClient    flag   `json:"is_client"`
+	CommonName  text   `json:"common_name"`
+	Remote      text   `json:"real_address"`
+	Since       text   `json:"connected_since"`
+	In          text   `json:"bytes_received"`
+	Out         text   `json:"bytes_sent"`
+}
+
+// lacks: OPNsense gives all entries the same fields and writes null where one has no value. A field that no entry
+// has a value for is missing in all of them: without anybody connected there is no is_client, and when nothing
+// runs, there is no status.
+func (r *session) lacks(has sent) string {
+	always := []string{"id", "type", "description"}
+	for name := range has {
+		if !slices.Contains([]string{"id", "type", "description", "service_id"}, name) {
+			always = append(always, "status")
+			break
+		}
+	}
+	if has.empty("common_name") == "" || has.empty("is_client") == "" {
+		always = append(always, "is_client", "common_name", "virtual_address", "real_address", "connected_since", "bytes_received", "bytes_sent")
+	}
+	return has.without(always...)
+}
+
+// onTheWay are OpenVPN's words for a client that isn't connected.
+var onTheWay = []text{"initial", "connecting", "wait", "auth", "get_config", "assign_ip", "add_routes", "reconnecting", "exiting", "resolve", "tcp_connect", "auth_pending"}
+
 func (c *Client) openvpn(ctx context.Context) ([]Tunnel, error) {
-	rows, err := list[struct {
-		ID          text   `json:"id"`
-		Type        string `json:"type"`
-		Description text   `json:"description"`
-		Status      text   `json:"status"`
-		Inside      text   `json:"virtual_address"`
-		Inside6     text   `json:"virtual_ipv6_address"`
-		IsClient    flag   `json:"is_client"`
-		CommonName  text   `json:"common_name"`
-		Remote      text   `json:"real_address"`
-		Since       text   `json:"connected_since"`
-		In          text   `json:"bytes_received"`
-		Out         text   `json:"bytes_sent"`
-	}](ctx, c, openvpnPath)
+	rows, err := list[session](ctx, c, openvpnPath)
 	var all []Tunnel
 	for _, r := range rows {
 		t := Tunnel{Name: string(r.Description), Kind: "openvpn", Remote: string(r.Remote), Received: number(r.In), Sent: number(r.Out)}
@@ -252,26 +286,43 @@ func (c *Client) openvpn(ctx context.Context) ([]Tunnel, error) {
 			t.Status = "up"
 		case r.Status == "" || r.Status == "failed":
 			t.Status, t.Detail = "down", "It is switched on, but doesn't run."
-		default:
+		case slices.Contains(onTheWay, r.Status):
 			t.Status, t.Detail = "down", "State: "+string(r.Status)
+		default:
+			t.Status, t.Detail = "unknown", "State: "+string(r.Status)
 		}
 		all = append(all, t)
 	}
 	return all, err
 }
 
+// peer is one of WireGuard, or an instance that has them.
+type peer struct {
+	Type     string `json:"type"`
+	Name     text   `json:"name"`
+	Instance text   `json:"ifname"`
+	State    text   `json:"status"`      // of an instance
+	Status   text   `json:"peer-status"` // of a peer
+	Remote   text   `json:"endpoint"`
+	Last     text   `json:"latest-handshake-epoch"`
+	In       text   `json:"transfer-rx"`
+	Out      text   `json:"transfer-tx"`
+}
+
+// lacks: the time of the last contact is null when there was none.
+func (r *peer) lacks(has sent) string {
+	always := []string{"type", "name", "ifname"}
+	switch r.Type {
+	case "peer":
+		always = append(always, "peer-status", "latest-handshake-epoch", "endpoint", "transfer-rx", "transfer-tx")
+	case "interface":
+		always = append(always, "status")
+	}
+	return has.without(always...)
+}
+
 func (c *Client) wireguard(ctx context.Context) ([]Tunnel, error) {
-	rows, err := list[struct {
-		Type     string `json:"type"`
-		Name     text   `json:"name"`
-		Instance text   `json:"ifname"`
-		State    text   `json:"status"`      // of an instance
-		Status   text   `json:"peer-status"` // of a peer
-		Remote   text   `json:"endpoint"`
-		Last     text   `json:"latest-handshake-epoch"`
-		In       text   `json:"transfer-rx"`
-		Out      text   `json:"transfer-tx"`
-	}](ctx, c, wireguardPath)
+	rows, err := list[peer](ctx, c, wireguardPath)
 	var all []Tunnel
 	peers := map[text]bool{} // instances with a peer in the answer
 	for _, r := range rows {
@@ -280,8 +331,14 @@ func (c *Client) wireguard(ctx context.Context) ([]Tunnel, error) {
 	for _, r := range rows {
 		if r.Type != "peer" {
 			switch t := (Tunnel{Name: string(r.Instance), Kind: "wireguard"}); {
+			case r.Type != "interface":
+				t.Name, t.Status, t.Detail = strings.TrimPrefix(t.Name+" / "+string(r.Name), " / "), "unknown", "OPNsense lists it as "+r.Type+", and the relay doesn't know that."
+				all = append(all, t)
 			case r.State == "down":
 				t.Status, t.Detail = "down", "This instance is switched on, but its interface is down."
+				all = append(all, t)
+			case r.State != "up":
+				t.Status, t.Detail = "unknown", "State of this instance: "+string(r.State)
 				all = append(all, t)
 			case !peers[r.Instance]:
 				t.Status, t.Detail = "waiting", "This instance runs, and has no peer."
@@ -298,8 +355,10 @@ func (c *Client) wireguard(ctx context.Context) ([]Tunnel, error) {
 			t.Status = "up"
 		case "stale":
 			t.Status, t.Detail = "quiet", "Last contact "+string(r.Last)+". WireGuard only connects when there is traffic."
-		default:
+		case "offline":
 			t.Status, t.Detail = "down", "No contact since the service was started."
+		default:
+			t.Status, t.Detail = "unknown", "State: "+string(r.Status)
 		}
 		all = append(all, t)
 	}

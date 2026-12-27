@@ -203,8 +203,8 @@ func hint(status int, right string) string {
 // list reads a whole list. OPNsense cuts one after 9,999 entries and only its total says so.
 func list[T any](ctx context.Context, c *Client, path string) ([]T, error) {
 	var answer struct {
-		Total *int `json:"total"`
-		Rows  *[]T `json:"rows"`
+		Total *int        `json:"total"`
+		Rows  *[]entry[T] `json:"rows"`
 	}
 	if err := c.get(ctx, path, &answer); err != nil {
 		return nil, err
@@ -215,7 +215,63 @@ func list[T any](ctx context.Context, c *Client, path string) ([]T, error) {
 	case *answer.Total != len(*answer.Rows):
 		return nil, c.failed(path, fmt.Errorf("%w: %d of %d entries", ErrIncomplete, len(*answer.Rows), *answer.Total))
 	}
-	return *answer.Rows, nil
+	rows := make([]T, len(*answer.Rows))
+	for i, r := range *answer.Rows {
+		if r.missing != "" {
+			return nil, c.failed(path, fmt.Errorf("%w: entry %d comes without %q, so this OPNsense writes the list in another way than the relay knows", ErrIncomplete, i+1, r.missing))
+		}
+		rows[i] = r.row
+	}
+	return rows, nil
+}
+
+// entry is one of a list, and the first field that OPNsense always sends and that isn't there.
+type entry[T any] struct {
+	row     T
+	missing string
+}
+
+// sent are the fields that an entry came with.
+type sent map[string]json.RawMessage
+
+// lacking is an entry that knows which fields OPNsense always sends. Without this, a field with a new name after an
+// update would read like an empty one: a rule for one port would be a rule for all of them.
+type lacking interface{ lacks(sent) string }
+
+func (e *entry[T]) UnmarshalJSON(b []byte) error {
+	if err := json.Unmarshal(b, &e.row); err != nil {
+		return err
+	}
+	row, ok := any(&e.row).(lacking)
+	if !ok {
+		return nil
+	}
+	var has sent
+	if err := json.Unmarshal(b, &has); err != nil {
+		return err
+	}
+	e.missing = row.lacks(has)
+	return nil
+}
+
+// without is the first of these fields that isn't there.
+func (s sent) without(names ...string) string {
+	for _, name := range names {
+		if _, there := s[name]; !there {
+			return name
+		}
+	}
+	return ""
+}
+
+// empty is the first of these fields that isn't there or is null.
+func (s sent) empty(names ...string) string {
+	for _, name := range names {
+		if v, there := s[name]; !there || string(v) == "null" {
+			return name
+		}
+	}
+	return ""
 }
 
 // flag is yes or no. OPNsense writes it as "1" and "0", and in some lists as true, false or nothing.

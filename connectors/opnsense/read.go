@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/besfort-ai/relay/internal/devicetls"
@@ -26,6 +27,7 @@ type Status struct {
 	Note        string `json:"note,omitempty"`
 	devicetls.Certificate
 	Gateways []Gateway `json:"gateways"` // nil when they could not be read
+	release  [3]int    // the version in numbers
 }
 
 // Gateway is one way out.
@@ -63,6 +65,8 @@ func (c *Client) version(ctx context.Context) (*Status, error) {
 	st := &Status{Device: c.name, Name: answer.Name, Version: m[1], Certificate: shown.Certificate(time.Now(), c.pinned)}
 	year, _ := strconv.Atoi(m[2])
 	part, _ := strconv.Atoi(m[3])
+	patch, _ := strconv.Atoi(strings.TrimPrefix(m[4], "."))
+	st.release = [3]int{year, part, patch}
 	switch {
 	case year < 26 || year == 26 && part < 7:
 		return nil, fmt.Errorf("OPNsense %s: this is version %s: %w", c.name, st.Version, ErrTooOld)
@@ -72,19 +76,51 @@ func (c *Client) version(ctx context.Context) (*Status, error) {
 	return st, nil
 }
 
+// since is the first version that sends a field.
+var since = map[string][3]int{"received-on": {26, 7, 3}, "max-pkt-rate-number": {26, 7, 2}, "link_typev6": {26, 7, 2}}
+
+// shouldSend reads the version only when one of these fields is missing, and says which one it should have sent.
+func (c *Client) shouldSend(ctx context.Context, path string, missing []string) error {
+	if len(missing) == 0 {
+		return nil
+	}
+	st, err := c.version(ctx)
+	if err != nil {
+		return err
+	}
+	for _, field := range missing {
+		if first := since[field]; slices.Compare(st.release[:], first[:]) >= 0 {
+			return c.failed(path, fmt.Errorf("%w: it comes without %q, so this OPNsense writes the list in another way than the relay knows", ErrIncomplete, field))
+		}
+	}
+	return nil
+}
+
+// gateway is a way to other networks, as OPNsense lists it. It writes "~" for what it doesn't know.
+type gateway struct{ Name, Address, Status, Loss, Delay string }
+
+func (*gateway) lacks(has sent) string {
+	return has.empty("name", "address", "status", "loss", "delay")
+}
+
 func (c *Client) status(ctx context.Context) (*Status, error) {
 	st, err := c.version(ctx)
 	if err != nil {
 		return nil, err
 	}
 	var answer struct {
-		Items *[]struct {
-			Name, Address, Status, Loss, Delay string
-		} `json:"items"`
+		Items *[]entry[gateway] `json:"items"`
 	}
 	err = c.get(ctx, gatewaysPath, &answer)
 	if err == nil && answer.Items == nil {
 		err = c.failed(gatewaysPath, fmt.Errorf("%w: it has no list", ErrIncomplete))
+	}
+	if err == nil {
+		for i, g := range *answer.Items {
+			if g.missing != "" && err == nil {
+				err = c.failed(gatewaysPath, fmt.Errorf("%w: gateway %d comes without %q", ErrIncomplete, i+1, g.missing))
+			}
+		}
 	}
 	if err != nil { // the version is still an answer
 		st.Note = "The gateways could not be read: " + err.Error() + "."
@@ -93,7 +129,8 @@ func (c *Client) status(ctx context.Context) (*Status, error) {
 	if st.Gateways = []Gateway{}; len(*answer.Items) == 0 {
 		st.Note = "OPNsense sent no gateway. It does so when there is none, and also when it can't read them."
 	}
-	for _, g := range *answer.Items {
+	for _, e := range *answer.Items {
+		g := e.row
 		out := Gateway{Name: g.Name, Address: known(g.Address), Status: g.Status, Loss: known(g.Loss), Delay: known(g.Delay)}
 		switch {
 		case g.Status == "none" && out.Loss == "": // OPNsense calls it online as well
@@ -153,35 +190,57 @@ func own(link text) bool {
 
 func none(link text) bool { return link == "" || link == "none" }
 
+type ownAddresses []struct {
+	Address text `json:"ipaddr"`
+	Bits    text `json:"subnetbits"` // only for one that is not assigned. Otherwise the address has them
+}
+
+// device is an interface, as OPNsense lists it.
+type device struct {
+	Identifier  string       `json:"identifier"`
+	Description string       `json:"description"`
+	Device      string       `json:"device"`
+	Enabled     *flag        `json:"enabled"`
+	Status      string       `json:"status"`
+	Address     text         `json:"addr4"`
+	Address6    text         `json:"addr6"`
+	All4        ownAddresses `json:"ipv4"`
+	All6        ownAddresses `json:"ipv6"`
+	VLAN        text         `json:"vlan_tag"`
+	Gateways    []string     `json:"gateways"`
+	Routes      []string     `json:"routes"`
+	Link        text         `json:"link_type"`
+	Link6       text         `json:"link_typev6"`
+	Members     members      `json:"members"`
+	younger     []string     // fields that aren't there and that only a newer OPNsense sends
+}
+
+// lacks: gateways, routes, the VLAN and the lists of addresses only come with an interface that has some.
+func (r *device) lacks(has sent) string {
+	always := []string{"identifier", "description", "status"}
+	if r.Identifier != "" {
+		always = append(always, "enabled", "addr4", "addr6", "link_type")
+		if has.empty("link_typev6") != "" {
+			r.younger = []string{"link_typev6"}
+		}
+	}
+	return has.empty(always...)
+}
+
 // networks reads the interfaces. The answer also holds every setting of an interface, which can be a
 // secret for the internet line. Only the fields named here are taken out of it.
 func (c *Client) networks(ctx context.Context) ([]Network, error) {
-	type addresses []struct {
-		Address text `json:"ipaddr"`
-		Bits    text `json:"subnetbits"` // only for one that is not assigned. Otherwise the address has them
-	}
-	rows, err := list[struct {
-		Identifier  string    `json:"identifier"`
-		Description string    `json:"description"`
-		Device      string    `json:"device"`
-		Enabled     *flag     `json:"enabled"`
-		Status      string    `json:"status"`
-		Address     text      `json:"addr4"`
-		Address6    text      `json:"addr6"`
-		All4        addresses `json:"ipv4"`
-		All6        addresses `json:"ipv6"`
-		VLAN        text      `json:"vlan_tag"`
-		Gateways    []string  `json:"gateways"`
-		Routes      []string  `json:"routes"`
-		Link        text      `json:"link_type"`
-		Link6       text      `json:"link_typev6"`
-		Members     members   `json:"members"`
-	}](ctx, c, networksPath)
+	rows, err := list[device](ctx, c, networksPath)
 	if err != nil {
 		return nil, err
 	}
-	all := []Network{}
+	// Every network of its own is a route, so without any, OPNsense couldn't read them or calls them something else.
+	if len(rows) > 0 && !slices.ContainsFunc(rows, func(r device) bool { return len(r.Routes) > 0 }) {
+		return nil, c.failed(networksPath, fmt.Errorf("%w: no interface has a route, so nothing says which one leads to the internet", ErrIncomplete))
+	}
+	all, younger := []Network{}, []string(nil)
 	for _, r := range rows {
+		younger = append(younger, r.younger...)
 		if r.Device == "" {
 			return nil, c.failed(networksPath, fmt.Errorf("%w: an entry has no device", ErrIncomplete))
 		}
@@ -196,11 +255,14 @@ func (c *Client) networks(ctx context.Context) ([]Network, error) {
 			n.vpn = vpnNamed(encID)
 		}
 		for _, a := range slices.Concat(r.All4, r.All6) {
+			if a.Address == "" {
+				return nil, c.failed(networksPath, fmt.Errorf("%w: an address of %s comes without %q", ErrIncomplete, r.Device, "ipaddr"))
+			}
 			one := string(a.Address)
 			if a.Bits != "" {
 				one += "/" + string(a.Bits)
 			}
-			if one != "" && one != n.Address && one != n.Address6 {
+			if one != n.Address && one != n.Address6 {
 				n.Others = append(n.Others, one)
 			}
 		}
@@ -209,6 +271,9 @@ func (c *Client) networks(ctx context.Context) ([]Network, error) {
 			n.outside = true
 		}
 		all = append(all, n)
+	}
+	if err := c.shouldSend(ctx, networksPath, younger); err != nil {
+		return nil, err
 	}
 	for i := range all { // https://man.freebsd.org/cgi/man.cgi?query=if_bridge (27 December 2026) says which rules count there
 		all[i].inBridge = slices.ContainsFunc(all, func(n Network) bool { return slices.Contains(n.members, all[i].Device) })
