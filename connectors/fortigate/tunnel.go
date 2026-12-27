@@ -340,7 +340,7 @@ func (c *Client) ExplainTunnel(ctx context.Context, a TunnelArgs) (*TunnelReport
 	case r.Status == "unknown":
 		step("connection", notKnown, "The FortiGate does not say how the connection is.")
 	case nothingBack:
-		step("connection", stepProblem, "The tunnel is up and this side sends, but nothing has come back.")
+		step("connection", notKnown, "The tunnel is up and this side sends, but nothing has come in, as far as the FortiGate counts. It does not say since when, so that is normal for a new tunnel, and also when only this side has something to send. Otherwise something is wrong.")
 	case up > 0 && down == 0:
 		step("connection", stepFine, "The tunnel is up for all networks that the FortiGate lists for it.")
 	case up > 0:
@@ -451,7 +451,7 @@ func next(r *TunnelReport, dialUp, connected bool, noRule string, up, down int, 
 	case noRule != "" && up == 0 && !connected:
 		return "Look at the rules for this tunnel first: those that name it are switched off or deny, so nothing gets through." + routes
 	case nothingBack:
-		return "Ask the other side whether its rules let the answers back into the tunnel, and whether it has a route to the networks here."
+		return "Ask again in some minutes. If still nothing has come in, and something should: ask the other side whether its rules let the answers back into the tunnel, and whether it has a route to the networks here."
 	case up > 0 && down > 0:
 		return traffic + "Only some networks are down, so look at those in networks with the status down: their addresses, the encryption and PFS of phase 2." + compare
 	case up > 0 || connected:

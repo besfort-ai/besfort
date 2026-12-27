@@ -46,6 +46,7 @@ func TestConnector(t *testing.T) {
 		Args: map[string][]string{
 			"find_deciding_rule": {`{"source_ip":"192.0.2.20","destination_ip":"203.0.113.99","port":443}`},
 			"find_object_uses":   {`{"name":"Web_servers"}`},
+			"explain_vpn_tunnel": {`{"tunnel":"Branch"}`},
 		},
 	})
 }
@@ -369,7 +370,7 @@ func TestVersionInEveryTool(t *testing.T) {
 		sim, c, _, _ := start(t, 0, nil)
 		sim.Answers["diagnostics/system/system_information"] = map[string]any{"name": "fw", "versions": []any{"OPNsense " + v + "-amd64"}}
 		for _, tool := range c.Tools() {
-			args := map[string]string{"find_deciding_rule": `{"source_ip":"192.0.2.20","destination_ip":"203.0.113.99","port":443}`, "find_object_uses": `{"name":"Web_servers"}`}[tool.Name]
+			args := map[string]string{"find_deciding_rule": `{"source_ip":"192.0.2.20","destination_ip":"203.0.113.99","port":443}`, "find_object_uses": `{"name":"Web_servers"}`, "explain_vpn_tunnel": `{"tunnel":"Branch"}`}[tool.Name]
 			if args == "" {
 				args = `{}`
 			}

@@ -178,29 +178,43 @@ func (c *Client) tunnels(ctx context.Context) ([]Tunnel, []string, error) {
 	return all, notes, nil
 }
 
+// connection is one IPsec connection, as OPNsense lists it.
+type connection struct {
+	Name        text   `json:"name"`
+	Description text   `json:"phase1desc"`
+	Loaded      *flag  `json:"routed"` // false when only the connection is left, and its settings are gone
+	Connected   flag   `json:"connected"`
+	Version     text   `json:"version"`
+	Own         text   `json:"local-addrs"`
+	Remote      text   `json:"remote-addrs"`
+	OwnID       text   `json:"local-id"`
+	RemoteID    text   `json:"remote-id"`
+	OwnProof    text   `json:"local-class"`
+	RemoteProof text   `json:"remote-class"`
+	Installed   text   `json:"install-time"`
+	In          *int64 `json:"bytes-in"`
+	Out         *int64 `json:"bytes-out"`
+}
+
+func (r *connection) tunnel() Tunnel {
+	t := Tunnel{Name: string(r.Description), Kind: "ipsec", Status: "down", Remote: string(r.Remote), Received: r.In, Sent: r.Out}
+	if t.Name == "" {
+		t.Name = string(r.Name)
+	}
+	switch {
+	case r.Installed != "": // OPNsense doesn't call it connected when it comes from a file of an administrator
+		t.Status = "up"
+	case bool(r.Connected): // also when the other end doesn't exist
+		t.Detail = "OPNsense tries to connect, but no tunnel for traffic is there."
+	}
+	return t
+}
+
 func (c *Client) ipsec(ctx context.Context) ([]Tunnel, error) {
-	rows, err := list[struct {
-		Name        text   `json:"name"`
-		Description text   `json:"phase1desc"`
-		Connected   flag   `json:"connected"`
-		Remote      text   `json:"remote-addrs"`
-		Installed   text   `json:"install-time"`
-		In          *int64 `json:"bytes-in"`
-		Out         *int64 `json:"bytes-out"`
-	}](ctx, c, ipsecPath)
+	rows, err := list[connection](ctx, c, ipsecPath)
 	var all []Tunnel
-	for _, r := range rows {
-		t := Tunnel{Name: string(r.Description), Kind: "ipsec", Status: "down", Remote: string(r.Remote), Received: r.In, Sent: r.Out}
-		if t.Name == "" {
-			t.Name = string(r.Name)
-		}
-		switch {
-		case r.Installed != "": // OPNsense doesn't call it connected when it comes from a file of an administrator
-			t.Status = "up"
-		case bool(r.Connected): // also when the other end doesn't exist
-			t.Detail = "OPNsense tries to connect, but no tunnel for traffic is there."
-		}
-		all = append(all, t)
+	for i := range rows {
+		all = append(all, rows[i].tunnel())
 	}
 	return all, err
 }

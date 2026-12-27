@@ -21,10 +21,10 @@ func lists() map[string]any {
 			alias("Off", "network", "", object{"enabled": "0", "current_items": ""}),
 		},
 		"ipsec/sessions/search_phase1": list{
-			object{"name": "11111111-1111-4111-8111-111111111111", "phase1desc": "Branch", "connected": true, "remote-addrs": "203.0.113.50", "install-time": "3100", "bytes-in": 5000, "bytes-out": 7000, "packets-in": 10, "packets-out": 11, "routed": true},
-			object{"name": "22222222-2222-4222-8222-222222222222", "phase1desc": "Nobody there", "connected": true, "remote-addrs": "203.0.113.51", "install-time": nil, "bytes-in": 0, "bytes-out": 0, "packets-in": 0, "packets-out": 0, "routed": true},
-			object{"name": "from-a-file", "phase1desc": nil, "connected": false, "remote-addrs": "203.0.113.53", "install-time": "3100", "bytes-in": 5000, "bytes-out": 0, "routed": true},
-			object{"name": "con3", "phase1desc": nil, "connected": false, "remote-addrs": "203.0.113.52", "install-time": nil, "bytes-in": 0, "bytes-out": 0, "routed": true},
+			object{"name": "11111111-1111-4111-8111-111111111111", "phase1desc": "Branch", "connected": true, "remote-addrs": "203.0.113.50", "local-addrs": "203.0.113.2", "version": "IKEv2", "local-id": "203.0.113.2", "remote-id": "203.0.113.50", "local-class": "pre-shared key", "remote-class": "pre-shared key", "install-time": "3100", "bytes-in": 5000, "bytes-out": 7000, "packets-in": 10, "packets-out": 11, "routed": true},
+			object{"name": "22222222-2222-4222-8222-222222222222", "phase1desc": "Nobody there", "connected": true, "remote-addrs": "203.0.113.51", "local-addrs": "203.0.113.2", "version": "IKEv2", "local-id": "203.0.113.2", "remote-id": "203.0.113.51", "local-class": "pre-shared key", "remote-class": "pre-shared key", "install-time": nil, "bytes-in": 0, "bytes-out": 0, "packets-in": 0, "packets-out": 0, "routed": true},
+			object{"name": "from-a-file", "phase1desc": nil, "connected": false, "remote-addrs": "203.0.113.53", "local-addrs": "%any", "version": "IKEv1/2", "local-id": "203.0.113.2", "remote-id": "203.0.113.53", "local-class": "pre-shared key", "remote-class": "pre-shared key", "install-time": "3100", "bytes-in": 5000, "bytes-out": 0, "routed": true},
+			object{"name": "con3", "phase1desc": nil, "connected": false, "remote-addrs": "203.0.113.52", "local-addrs": "203.0.113.2", "version": "IKEv1", "local-id": "203.0.113.2", "remote-id": "203.0.113.52", "local-class": "pre-shared key", "remote-class": "pre-shared key", "install-time": nil, "bytes-in": 0, "bytes-out": 0, "routed": true},
 		},
 		"openvpn/service/search_sessions": list{
 			object{"id": "1_198.51.100.77:1194", "type": "server", "description": "Home office", "status": "ok", "is_client": true, "common_name": "pat", "virtual_address": "10.8.0.6", "virtual_ipv6_address": "", "real_address": "198.51.100.77:1194", "connected_since": "2026-12-24 08:00:00", "bytes_received": "1200", "bytes_sent": "3400"},

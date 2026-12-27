@@ -258,6 +258,12 @@ number, these checks have no answer. A description that may hold a password is n
 | `find_object_uses` | version, aliases, rules and port forwards | Which rules, port forwards and other aliases use this alias? **Not in v0.4.0** |
 | `review_firewall` | version, rules, port forwards, aliases and interfaces | Which rules and port forwards are too open, and which rules never apply or do nothing? Seven [checks](checks.md). With `check`: only one of them, such as `OPN-004`. |
 | `list_vpn_tunnels` | `ipsec/sessions/search_phase1`, `openvpn/service/search_sessions`, `wireguard/service/show` | Which VPN connections work? |
+| `explain_vpn_tunnel` | `ipsec/sessions/search_phase1`, the interfaces and the rules | Why is this IPsec connection down, or why does nothing come through? **Not in v0.4.0** |
+
+**`explain_vpn_tunnel` sees one side of an IPsec connection.** It looks whether IPsec runs with its settings, whether the firewall has the address that it goes out from,
+whether a rule lets in what comes out of IPsec, and whether a tunnel for traffic is there. OPNsense tells an API key that only reads neither the networks nor the encryption of a connection.
+So the answer has the addresses, the ids and the IKE version to compare with the other side, and says where the rest stands in OPNsense. It reads no log and no routes.
+The rules count for all IPsec connections together.
 
 **`find_deciding_rule` reads the rules, not the traffic.** First it looks whether a port forward gives the traffic another
 destination. Then it goes through the rules as OPNsense does: the first one with "quick" that fits decides, and when there is none,

@@ -309,5 +309,15 @@ func (c *Connector) Tools() []*sdk.Tool {
 			sdk.Read, func(ctx context.Context, a PageArgs) (any, error) {
 				return page(ctx, c, a, func(cl *Client) ([]Tunnel, []string, error) { return cl.tunnels(ctx) })
 			}),
+		sdk.MustTool("explain_vpn_tunnel", "Explain a VPN tunnel",
+			forOPNsense+"Why is this IPsec connection down, or why does nothing come through? It looks at one connection step by step: its settings, the address it goes out from, the rules for what comes out of it, and the connection. result of each step is fine, problem or not known. "+
+				"It sees only this side, no log and no routes, and never the key. OPNsense doesn't tell it the networks and the encryption. So it often can't name one reason for sure: say so, and do what next says. settings_to_compare is what somebody has to compare with the other side.",
+			sdk.Read, func(ctx context.Context, a TunnelArgs) (any, error) {
+				cl, err := c.client(ctx, a.Device)
+				if err != nil {
+					return nil, err
+				}
+				return cl.ExplainTunnel(ctx, a)
+			}),
 	}
 }

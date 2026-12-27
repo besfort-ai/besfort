@@ -88,7 +88,7 @@ func TestExplainTunnel(t *testing.T) {
 		"up":                              {runs: []object{runs("vpn", 5, 5, pair("a", "up"))}, want: "up, " + good + "fine", next: "The VPN itself stands."},
 		"down":                            {runs: []object{runs("vpn", 0, 0, pair("a", "down"))}, want: "down, " + good + "not known", next: "First send something"},
 		"partly":                          {second: []object{p2("a", nil), p2("b", nil)}, runs: []object{runs("vpn", 5, 5, pair("a", "up"), pair("b", "down"))}, want: "partly up, " + good + "not known", next: "First send something through the tunnel, such as a ping to a computer on the other side, and ask again: a FortiGate usually builds it up only then. Only some networks"},
-		"nothing back":                    {runs: []object{runs("vpn", 0, 9, pair("a", "up"))}, want: "up, " + good + "problem", next: "Ask the other side whether its rules"},
+		"nothing back":                    {runs: []object{runs("vpn", 0, 9, pair("a", "up"))}, want: "up, " + good + "not known", next: "Ask again in some minutes."},
 		"nothing at all":                  {runs: []object{runs("vpn", 0, 0, pair("a", "up"))}, want: "up, " + good + "fine", next: "The VPN itself stands."},
 		"not said":                        {runs: []object{{"name": "vpn", "rgwy": "192.0.2.50", "proxyid": []object{{"p2name": "a"}}}}, want: "unknown, " + good + "not known", next: "The relay can't say more."},
 		"does not run":                    {want: "unknown, " + good + "not known", next: "The relay can't say more."},
