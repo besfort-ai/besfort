@@ -289,7 +289,7 @@ func TestReviewOfCopies(t *testing.T) {
 }
 
 // Nobody knows whether one of two jobs always fails, so the review can't call it fine.
-const sometimes = "VEE-004: Veeam's list of runs doesn't name the job. These failed on several days, while others with the same name went well. So either they fail only sometimes, or two jobs or two machines have this name, and one of them always fails: mail."
+const sometimes = "VEE-004: Veeam's list of runs doesn't name the job. These failed on several days, while others with the same name went well or had only a warning. So either they fail only sometimes, or two jobs or two machines have this name, and one of them always fails: mail."
 
 func TestReviewOfRuns(t *testing.T) {
 	run := func(result string, days int, fields mock.Object) mock.Object {
@@ -303,6 +303,8 @@ func TestReviewOfRuns(t *testing.T) {
 	bare := func(result string, days int) mock.Object {
 		return run(result, days, mock.Object{"creationTime": theirTime.Add(-time.Duration(days) * 24 * time.Hour).Format("2006-01-02T15:04:05")})
 	}
+	computer := mock.Object{"sessionType": "AgentManagement", "objectType": "Directory"}
+	const warned = "VEE-004: These failed on several days, and since then none went well without a warning. A run with a warning can have left out the machine, so look at its message in Veeam: mail."
 	const unknown = "VEE-004: Veeam gives a result or a time that the relay doesn't know for runs of these: mail."
 	for name, tt := range map[string]struct {
 		runs   []mock.Object
@@ -322,7 +324,11 @@ func TestReviewOfRuns(t *testing.T) {
 		"once":                         {[]mock.Object{run("Failed", 1, nil)}, "", ""},
 		"three times in one night":     {[]mock.Object{hours("Failed", 9), hours("Failed", 8), hours("Failed", 7)}, "", ""},
 		"a good one after them":        {[]mock.Object{run("Failed", 3, nil), run("Failed", 2, nil), run("Success", 1, nil)}, "", ""},
-		"a warning after them":         {[]mock.Object{run("Failed", 3, nil), run("Failed", 2, nil), run("Warning", 1, nil)}, "", ""},
+		"a warning after them":         {[]mock.Object{run("Failed", 3, nil), run("Failed", 2, nil), run("Warning", 1, nil)}, "", warned},
+		"a success after the warning":  {[]mock.Object{run("Failed", 4, nil), run("Failed", 3, nil), run("Warning", 2, nil), run("Success", 1, nil)}, "", ""},
+		"a warning after the success":  {[]mock.Object{run("Failed", 4, nil), run("Failed", 3, nil), run("Success", 2, nil), run("Warning", 1, nil)}, "", ""},
+		"warnings in between":          {[]mock.Object{run("Failed", 4, nil), run("Warning", 3, nil), run("Failed", 2, nil), run("Warning", 1, nil)}, "", sometimes},
+		"a computer":                   {[]mock.Object{run("Failed", 2, computer), run("Failed", 1, computer)}, "Failed: 2 times, first on 23 Dec 2026 and last on 24 Dec 2026. In the last 14 days, no other one ended well.", ""},
 		"copies of logs fail":          {[]mock.Object{run("Success", 3, nil), run("Failed", 2, mock.Object{"sessionType": "SqlLogBackup"}), run("Failed", 1, mock.Object{"sessionType": "SqlLogBackup"})}, "", ""},
 		"somebody stopped them":        {[]mock.Object{run("Failed", 3, mock.Object{"result": mock.Object{"result": "Failed", "isCanceled": true}}), run("Failed", 2, nil)}, "", ""},
 		"a new word":                   {[]mock.Object{run("Failed", 3, nil), run("Purple", 2, nil), run("Failed", 1, nil)}, "", unknown},
@@ -355,6 +361,15 @@ func TestReviewOfRuns(t *testing.T) {
 }
 
 // Veeam's list of runs doesn't say which job a run belongs to, and has many kinds of them. What the review can't judge is in the notes.
+func TestReviewNamesJobsWithAWarning(t *testing.T) {
+	sim, c := allFine(t, nil)
+	sim.Jobs = []mock.Object{mock.Job(1, "Laptops", "Warning", nil), mock.Job(2, "Servers", "Success", nil)}
+	r, found := reviewed(t, c, `{}`)
+	if want := "Jobs whose last run had a warning. It can mean that a machine was left out, so look at the message in Veeam: Laptops."; len(found) > 0 || !slices.Contains(r.Notes, want) {
+		t.Errorf("%q %q", found, r.Notes)
+	}
+}
+
 func TestReviewNamesOtherRuns(t *testing.T) {
 	run := func(n int, name, result string, days int, fields mock.Object) mock.Object {
 		all := mock.Object{"creationTime": ago(days)}
@@ -383,7 +398,7 @@ func TestReviewNamesOtherRuns(t *testing.T) {
 		t.Errorf("%q %q", found, gaps(r))
 	}
 	for _, want := range []string{
-		"Backups that failed on several days, and since then each one went well: repaired.", "Backups that were canceled, and none went well since: stopped.",
+		"Backups that failed on several days, and since then at least one went well: repaired.", "Backups that were canceled, and none went well since: stopped.",
 		"Backups that began more than a day ago and aren't over: long, waits long, over a day.", "parts of a machine: 2. Failed among them: 1. The review doesn't judge them.",
 	} {
 		if !slices.ContainsFunc(r.Notes, func(n string) bool { return strings.Contains(n, want) }) {

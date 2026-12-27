@@ -161,7 +161,7 @@ func (c *Client) reviewJobs(ctx context.Context, _ *clock, r *Report) error {
 	if r.Jobs = len(all); r.Jobs == 0 {
 		r.gap("The server names no job. Maybe the application of the relay may not see it.", checkDisabled)
 	}
-	var unclear, failed, unsaid, running, never []string
+	var unclear, failed, warned, unsaid, running, never []string
 	for _, j := range all {
 		name := label(j.Name)
 		switch j.status() {
@@ -173,6 +173,8 @@ func (c *Client) reviewJobs(ctx context.Context, _ *clock, r *Report) error {
 		switch j.lastResult() {
 		case "Failed":
 			failed = append(failed, name)
+		case "Warning":
+			warned = append(warned, name)
 		case notKnown:
 			if j.status() != notKnown { // named already
 				unsaid = append(unsaid, name)
@@ -197,7 +199,7 @@ func (c *Client) reviewJobs(ctx context.Context, _ *clock, r *Report) error {
 		what  string
 		names []string
 	}{
-		{"Jobs whose last run failed", failed}, {"Jobs that run now, so nobody knows yet how it ends", running},
+		{"Jobs whose last run failed", failed}, {"Jobs whose last run had a warning. It can mean that a machine was left out, so look at the message in Veeam", warned}, {"Jobs that run now, so nobody knows yet how it ends", running},
 	} {
 		if len(one.names) > 0 {
 			r.Notes = append(r.Notes, one.what+": "+some(one.names)+".")
@@ -283,7 +285,7 @@ func (c *Client) reviewRuns(ctx context.Context, k *clock, r *Report) error {
 	if len(order) == 0 {
 		r.gap(fmt.Sprintf("Veeam names no backup of a whole machine or share that began in the last %d days.", mostDays), checkFails)
 	}
-	var unclear, sometimes, repaired, stopped, long []string
+	var unclear, sometimes, repaired, warned, stopped, long []string
 	for _, key := range order {
 		name := cmp.Or(checks.Name(strings.TrimSpace(byName[key][0].Name)), "a machine without a name")
 		h := historyOf(byName[key], k.now())
@@ -305,6 +307,8 @@ func (c *Client) reviewRuns(ctx context.Context, k *clock, r *Report) error {
 			}
 		case h.failed.again() && h.firstGood.Before(h.failed.last):
 			sometimes = append(sometimes, name)
+		case h.failed.again() && !h.success.After(h.failed.last):
+			warned = append(warned, name)
 		case h.failed.again():
 			repaired = append(repaired, name)
 		case h.canceled:
@@ -315,9 +319,10 @@ func (c *Client) reviewRuns(ctx context.Context, k *clock, r *Report) error {
 		}
 	}
 	r.unclear(unclear, "Veeam gives a result or a time that the relay doesn't know for runs of these", checkFails)
-	r.unclear(sometimes, "Veeam's list of runs doesn't name the job. These failed on several days, while others with the same name went well. So either they fail only sometimes, or two jobs or two machines have this name, and one of them always fails", checkFails)
+	r.unclear(sometimes, "Veeam's list of runs doesn't name the job. These failed on several days, while others with the same name went well or had only a warning. So either they fail only sometimes, or two jobs or two machines have this name, and one of them always fails", checkFails)
+	r.unclear(warned, "These failed on several days, and since then none went well without a warning. A run with a warning can have left out the machine, so look at its message in Veeam", checkFails)
 	if len(repaired) > 0 {
-		r.Notes = append(r.Notes, "Backups that failed on several days, and since then each one went well: "+some(repaired)+".")
+		r.Notes = append(r.Notes, "Backups that failed on several days, and since then at least one went well: "+some(repaired)+".")
 	}
 	if len(stopped) > 0 {
 		r.Notes = append(r.Notes, "Backups that were canceled, and none went well since: "+some(stopped)+".")
@@ -354,10 +359,11 @@ type history struct {
 	good    time.Time // the last one that didn't fail
 	// The first one of these. When a backup failed after it, too, two jobs can have this name, and one of them always fails.
 	firstGood time.Time
-	streak    failures // since then
-	failed    failures // all of them
-	canceled  bool     // since the last good one
-	long      bool     // one goes on for more than a day
+	streak    failures  // since then
+	failed    failures  // all of them
+	canceled  bool      // since the last good one
+	success   time.Time // the last one without a warning
+	long      bool      // one goes on for more than a day
 }
 
 func historyOf(runs []task, now time.Time) (h history) {
@@ -380,6 +386,9 @@ func historyOf(runs []task, now time.Time) (h history) {
 		if result := t.result(); result == "Success" || result == "Warning" {
 			if at[i].After(h.good) {
 				h.good = at[i]
+			}
+			if result == "Success" && at[i].After(h.success) {
+				h.success = at[i]
 			}
 			if h.firstGood.IsZero() || at[i].Before(h.firstGood) {
 				h.firstGood = at[i]

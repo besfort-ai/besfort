@@ -108,7 +108,7 @@ func TestJobs(t *testing.T) {
 func TestDisabledAfterARun(t *testing.T) {
 	sim, c := atHalfPastEight(t, nil)
 	next := mock.Object{"status": "Stopped", "nextRun": "2026-12-25T22:00:00+01:00"}
-	for policy, want := range map[any]string{"<Disabled>": "Disabled", "25.12.2026 22:00": "Stopped", nil: "Stopped", "After [<Disabled>]": "Stopped"} {
+	for policy, want := range map[any]string{"<Disabled>": "Disabled", "25.12.2026 22:00": "Stopped", nil: "Stopped", "After [<Disabled>]": "Stopped", "<Not scheduled>": "Stopped"} {
 		next["nextRunPolicy"] = policy
 		sim.Jobs = []mock.Object{mock.Job(1, "Old copy", "Success", next)}
 		a := ask(t, c, "list_backup_jobs", `{}`)
@@ -118,6 +118,16 @@ func TestDisabledAfterARun(t *testing.T) {
 		r, _ := reviewed(t, c, `{}`)
 		if n := r.CountsByID["VEE-005"]; (n == 1) != (want == "Disabled") {
 			t.Errorf("%v: VEE-005 %d times", policy, n)
+		}
+	}
+}
+
+func TestDisabledWithAnotherStatus(t *testing.T) {
+	sim, c := atHalfPastEight(t, nil)
+	for status, want := range map[string]string{"Inactive": "Disabled", "Idle": "Disabled", "Enabled": "Disabled", "Running": "Running", "Stopping": "Stopping", "Resting": "not known"} {
+		sim.Jobs = []mock.Object{mock.Job(1, "Old copy", "Success", mock.Object{"status": status, "nextRunPolicy": "<Disabled>"})}
+		if j := ask(t, c, "list_backup_jobs", `{}`).Items[0]; j.Status != want {
+			t.Errorf("%s: %+v", status, j)
 		}
 	}
 }
@@ -252,12 +262,13 @@ func TestRunsOfAnotherKind(t *testing.T) {
 	sim, c := atHalfPastEight(t, nil)
 	sim.Runs = nil
 	mine := []string{"BackupJob", "AgentBackup", "AgentOperationBackupNow", "AgentOperationActiveFull", "EndpointBackup", "PlatformBackupJob"}
-	other := []any{"BackupCopyJob", "SqlLogBackup", "DeleteBackup", "BackupHealthCheck", "Retention", "CopyBackup", "PerVmCopyBackup", "backupjob", "ArchiveBackup", "Something new", "", nil}
+	other := []any{"BackupCopyJob", "SqlLogBackup", "DeleteBackup", "BackupHealthCheck", "Retention", "CopyBackup", "PerVmCopyBackup", "backupjob", "ArchiveBackup", "Something new", "AgentManagement", "", nil}
 	for i, kind := range mine {
 		sim.Runs = append(sim.Runs, mock.Run(i, "mail", "Success", mock.Object{"sessionType": kind}))
 	}
 	sim.Runs = append(sim.Runs, mock.Run(99, "mail", "Success", mock.Object{"objectType": "Directory"})) // so it is for a whole share
-	mine = append(mine, "BackupJob")
+	sim.Runs = append(sim.Runs, mock.Run(98, "laptop", "Success", mock.Object{"sessionType": "AgentManagement", "objectType": "Directory"}))
+	mine = append(mine, "BackupJob", "AgentManagement")
 	for i, part := range []string{"Database", "Something new"} {
 		sim.Runs = append(sim.Runs, mock.Run(150+i, "ledger", "Success", mock.Object{"objectType": part}))
 	}

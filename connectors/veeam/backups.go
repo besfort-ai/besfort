@@ -91,8 +91,9 @@ func (j jobState) lastResult() string {
 }
 
 // status is Disabled also for a job that ran before somebody disabled it. Veeam then still says Stopped, and names a next run.
+// The other words are treated in the same way. One that runs right now keeps its own.
 func (j jobState) status() string {
-	if j.Status == "Stopped" && j.NextPolicy == "<Disabled>" {
+	if j.NextPolicy == "<Disabled>" && slices.Contains([]string{"Stopped", "Inactive", "Idle", "Enabled"}, j.Status) {
 		return "Disabled"
 	}
 	switch j.Status {
@@ -210,7 +211,11 @@ func (t task) id() string { return t.ID }
 var backups = []string{"BackupJob", "AgentBackup", "AgentOperationBackupNow", "AgentOperationActiveFull", "EndpointBackup", "PlatformBackupJob"}
 
 // A run with an object type is about a database or another part of a machine. Only Directory is also there for a whole share.
+// The run of a job for computers has the kind AgentManagement. Only with Directory is that surely the backup of a whole computer.
 func (t task) other() bool {
+	if t.Session == "AgentManagement" {
+		return t.Part != "Directory"
+	}
 	return t.Part != "" && t.Part != "Directory" || !slices.Contains(backups, t.Session)
 }
 
