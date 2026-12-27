@@ -235,8 +235,14 @@ func TestWholeSubscriptions(t *testing.T) {
 			t.Errorf("%s: %+v", what, p.Subscriptions)
 		}
 	}
-	// Another try can help here, so there is no answer that lacks the rules of one subscription.
+	// With a role for a part only, the rules may be a part only, and the answer has to say so.
 	l := start(t)
+	l.Assignments[mock.ID(1)] = []entra.Object{mock.Assignment(1, 1, mock.Reader, "scope", "/subscriptions/"+mock.ID(1)+"/resourceGroups/x")}
+	if p, text, err := l.rulesOf(`{}`); err != nil || !p.Subscriptions[0].Read || !strings.Contains(p.Subscriptions[0].Note, "only for a part of this subscription") || !strings.Contains(text, "only for a part of this subscription") {
+		t.Errorf("%v, %s", err, text)
+	}
+	// Another try can help here, so there is no answer that lacks the rules of one subscription.
+	l = start(t)
 	for code, want := range map[int]string{429: "HTTP 429", 503: "HTTP 503"} {
 		l.Refused[mock.ID(1)+"/applicationSecurityGroups"] = code
 		if _, text, err := l.rulesOf(`{}`); err == nil || !strings.Contains(text, want) || strings.Contains(text, "ade up") {
