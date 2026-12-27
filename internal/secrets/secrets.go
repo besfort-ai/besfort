@@ -177,6 +177,9 @@ func (r *Resolver) Resolve(ctx context.Context, ref string) (string, error) {
 	}
 	v = strings.TrimRight(v, "\r\n")
 	if v == "" {
+		if backend == "env" {
+			return "", fmt.Errorf("credential in %s: the variable is empty: enter the key once more in this terminal", backend)
+		}
 		return "", fmt.Errorf("credential in %s: the secret is empty: store the key once more", backend)
 	}
 	guard.Own(v) // so it never gets into an answer, an error or the audit file

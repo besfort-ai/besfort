@@ -121,7 +121,7 @@ func TestNothingUnderAName(t *testing.T) {
 	for ref, want := range map[string]string{
 		"env:Hn3kd93mzp05tbx4Lw8rcj26vfgyQQ":  "there is no secret under this name. The variable is only there in the terminal where you set it",
 		"file:Hn3kd93mzp05tbx4Lw8rcj26vfgyQQ": "there is no secret under this name: put the key into a file",
-		"env:EMPTY":                           "the secret is empty: store the key once more",
+		"env:EMPTY":                           "the variable is empty: enter the key once more in this terminal",
 	} {
 		_, err := r.Resolve(t.Context(), ref)
 		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "Hn3kd") {

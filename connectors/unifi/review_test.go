@@ -76,7 +76,7 @@ func TestReview(t *testing.T) {
 	}
 	text := r.Markdown()
 	for _, want := range []string{"# UniFi review: home\n\nUniFi Network 10.1.84. Generated ", " Sites: 2. Devices: 4. WiFi networks that are on: 3.\n", "The device AP meeting room (site Office) is not online (UNI-003)\n\nUniFi gives its state as \"connection interrupted\". Model: U6 Pro.",
-		"The WiFi Guests (site Office) has no password (UNI-001)\n\nA page comes first where a guest signs in.", "Newer firmware for 1 device in site Office (UNI-004)\n\nUniFi offers a newer one for: Switch cellar with 7.2.120.",
+		"The WiFi Guests (site Office) has no password (UNI-001)\n\nA page comes first where a guest signs in.", "Newer firmware for 1 device in site Office (UNI-004)\n\nUniFi offers newer firmware for: Switch cellar (now 7.2.120).",
 		"- Protected with WPA2 only: Shop (site Shop).", "No finding does not mean that everything is fine."} {
 		if !strings.Contains(text, want) {
 			t.Errorf("%q is missing in\n%s", want, text)
@@ -117,6 +117,8 @@ func TestReviewOfWiFis(t *testing.T) {
 			[]string{"UNI-002 high WiFi Shop", "UNI-001 medium WiFi Shop"}, nil, "It leads into the network Cameras (VLAN 30), with WiFi Office."},
 		"a page first, with others": {list{wifi(41, "Office", "WPA2_ENTERPRISE", into(33), nil), wifi(42, "Guests", "WPA2_WPA3_PERSONAL", into(33), portal)},
 			[]string{"UNI-002 medium WiFi Guests"}, nil, "It leads into the network Cameras (VLAN 30), with WiFi Office."},
+		"with a WiFi in the default network": {list{wifi(42, "Guests", "WPA3_PERSONAL", into(31), portal), wifi(43, "Office", "WPA3_PERSONAL", into(31), nil)}, []string{"UNI-002 medium WiFi Guests"}, nil,
+			"It leads into the network Default (VLAN 1), with WiFi Office, and whatever has no other network, because it is the default one."},
 		"in the default network": {list{wifi(42, "Guests", "WPA3_PERSONAL", into(31), portal)}, []string{"UNI-002 medium WiFi Guests"}, nil, "It leads into the network Default (VLAN 1), with whatever has no other network, because it is the default one."},
 		"in the network of the access point": {list{wifi(41, "Office", "WPA3_PERSONAL", native, nil), wifi(42, "Guests", "OPEN", native, portal)}, []string{"UNI-002 medium WiFi Guests", "UNI-001 low WiFi Guests"}, nil,
 			"It leads into the network of the access point itself, with the access point, WiFi Office."},
@@ -182,7 +184,7 @@ func TestReviewOfDevices(t *testing.T) {
 	}
 	sim.Answers[office+"devices"] = all
 	r, _ = reviewed(t, c, `{}`)
-	if r.CountsByID["UNI-004"] != 1 || r.Findings[1].Title != "Newer firmware for 45 devices" || !strings.HasSuffix(r.Findings[1].Detail, "AP 19 with 6.7.17 and 25 more.") || len(r.Findings[1].Objects) != 45 {
+	if r.CountsByID["UNI-004"] != 1 || r.Findings[1].Title != "Newer firmware for 45 devices" || !strings.HasSuffix(r.Findings[1].Detail, "AP 19 (now 6.7.17) and 25 more.") || len(r.Findings[1].Objects) != 45 {
 		t.Errorf("%+v", r.Findings)
 	}
 	sim.Answers[office+"devices"] = list{}
@@ -441,7 +443,7 @@ func TestNetworksThatUniFiDoesNotName(t *testing.T) {
 		t.Errorf("one more WiFi in the eighth network: %q and %q", was, guestsIn(more))
 	}
 	i := slices.IndexFunc(r.Findings, func(f checks.Finding) bool { return f.ID == "UNI-002" })
-	if i < 0 || strings.Count(r.Findings[i].Detail, "with WiFi Office") != 4 || !strings.HasSuffix(r.Findings[i].Detail, "Net 4 (VLAN 5), with WiFi Office; and into 4 more networks.") {
+	if i < 0 || strings.Count(r.Findings[i].Detail, "with WiFi Office") != 5 || !strings.HasSuffix(r.Findings[i].Detail, "Net 4 (VLAN 5), with WiFi Office; and into 4 more networks.") {
 		t.Errorf("%+v", r.Findings)
 	}
 	if want := "Protected with WPA2 only: Office, Guests. That is fine with a long password. UniFi can offer WPA2 and WPA3 at the same time."; !slices.Contains(r.Notes, want) {

@@ -65,7 +65,8 @@ Example:
 	"review": `besfort review [--all] [--device NAME] [--json]
 besfort review --backup FILE [--json]
 
-Looks for common mistakes in a FortiGate, an OPNsense, a switch or an Active Directory, and says how to repair them. It changes nothing.
+Looks for common mistakes in a FortiGate, an OPNsense, a UniFi console, a switch, an Active Directory or a Veeam backup
+server, and says how to repair them. It changes nothing.
 
   --device NAME  the name in the config. Needed when the config has several of them
   --all          every device in the config that has a review, in one report with a short list at the top

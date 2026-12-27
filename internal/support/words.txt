@@ -126,6 +126,7 @@ bracket
 bridge
 broke
 broken
+browser
 built
 built-in
 busy
@@ -958,6 +959,7 @@ top
 traffic
 tries
 true
+trust
 trusted
 trusts
 try
@@ -1040,6 +1042,7 @@ whole
 whom
 whose
 why
+wifi
 window
 windows
 with

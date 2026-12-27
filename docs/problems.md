@@ -27,7 +27,7 @@ again: each try with a wrong password counts.
 |---|---|---|
 | `credential must begin with keychain:, dpapi:, systemd:, env:, file:, openbao: or infisical:` | The key itself is in the config, or a name without its beginning | The config only says where the key is. [Store the key](fortigate-setup.md#2-rest-api-admin) and take it out of the file. If the file was shared, make a new key |
 | `credential in env: there is no secret under this name` | This terminal doesn't have the key. It is only in the one where you typed it | Enter it again in this terminal |
-| `credential in env: the secret is empty` | Nothing was pasted before you pressed Enter | Enter the key again |
+| `credential in env: the variable is empty`, in v0.4.0 `the secret is empty` | Nothing was pasted before you pressed Enter | Enter the key again |
 | The same two with `keychain:`, `file:` or `systemd:` | The key was not stored under the name in the config, or stored for another user | Compare the names. [Store the key](fortigate-setup.md#2-rest-api-admin) as the user who runs the relay |
 | `this place for keys is not on this system`, in v0.1.0 `secret backend not available` | `keychain:` is for macOS, `dpapi:` for Windows, `systemd:` for Linux | Use the one for your system |
 | `CREDENTIALS_DIRECTORY is not set` | On Linux, only a service can read a key stored with `systemd:` | [Let systemd start the check](connect.md#linux). Do you only want to try the relay? Then do [step 4 of the start](start.md#4-tell-the-relay-about-your-fortigate) as your normal user, not as root |

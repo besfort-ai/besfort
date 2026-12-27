@@ -216,13 +216,13 @@ func (w *walk) devices(s site, all []deviceRow) {
 	// One finding for each site, because a site with sixty access points has one update to do and not sixty.
 	var texts []string
 	for _, d := range old {
-		texts = append(texts, cmp.Or(checks.Name(*d.Name), "without a name")+" with "+cmp.Or(checks.Name(d.Firmware), "a firmware that UniFi doesn't name"))
+		texts = append(texts, cmp.Or(checks.Name(*d.Name), "without a name")+" (now "+cmp.Or(checks.Name(d.Firmware), "a firmware that UniFi doesn't name")+")")
 	}
 	object, where := "devices", ""
 	if w.many {
 		object, where = "devices of "+w.site(s), " in "+w.site(s)
 	}
-	f := w.found(checkFirmware, checkFirmware.Severity, object, fmt.Sprintf("Newer firmware for %s%s", count(len(old), "device"), where), "UniFi offers a newer one for: "+names(texts)+".")
+	f := w.found(checkFirmware, checkFirmware.Severity, object, fmt.Sprintf("Newer firmware for %s%s", count(len(old), "device"), where), "UniFi offers newer firmware for: "+names(texts)+".")
 	for _, d := range old {
 		f.About("device "+w.at(s, *d.Name), d.ID, d.Firmware)
 	}
@@ -305,14 +305,17 @@ func (w *walk) wifis(ctx context.Context, s site, all []wifiRow, networks []netw
 			return err
 		}
 		with := p.others
-		switch {
-		case id == nativeID:
+		if id == nativeID {
 			with = append([]string{"the access point"}, with...)
-		case slices.Contains(home, id):
-			with = append([]string{"whatever has no other network, because it is the default one"}, with...)
 		}
 		if len(with) > 0 {
 			p.with = names(with)
+		}
+		if id != nativeID && slices.Contains(home, id) {
+			if p.with != "" {
+				p.with += ", and "
+			}
+			p.with += "whatever has no other network, because it is the default one"
 		}
 		slices.Sort(p.ids)
 		p.print = fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(p.ids, "\n"))))
@@ -336,7 +339,7 @@ func (w *walk) wifis(ctx context.Context, s site, all []wifiRow, networks []netw
 		case one.Security.Type == "OPEN" && one.strangePage():
 			w.found(checkOpen, checkOpen.Severity, object, "The WiFi "+label+" has no password", "UniFi names something that comes first, and the relay doesn't know what it is.").Unclear(true)
 		case one.Security.Type == "OPEN":
-			w.found(checkOpen, checkOpen.Severity, object, "The WiFi "+label+" has no password", "No page comes first either, so everybody near enough can join.").About(object, one.ID, "open")
+			w.found(checkOpen, checkOpen.Severity, object, "The WiFi "+label+" has no password", "There is no page where a guest signs in either, so everybody near enough can join.").About(object, one.ID, "open")
 		case one.Security.Type == "WPA2_PERSONAL":
 			w.onlyWPA2 = append(w.onlyWPA2, label)
 		}

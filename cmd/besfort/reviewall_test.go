@@ -69,6 +69,22 @@ func TestReviewAll(t *testing.T) {
 		t.Errorf("audit lines: %q", got)
 	}
 
+	// A device with nothing serious must not look as if there were nothing to do.
+	all := []*review{{device: "calm", kind: "Switch"}, {device: "bad", kind: "Switch"}, {device: "fine", kind: "Switch"}}
+	done := make([]allReviewed, 3)
+	done[0].short.Counts = map[checks.Severity]int{checks.Medium: 3}
+	done[1].short.Counts = map[checks.Severity]int{checks.High: 1, checks.Medium: 9}
+	done[1].short.Findings = []checks.Finding{{ID: "SW-001", Severity: checks.High, Title: "Open"}}
+	done[2].short.Counts = map[checks.Severity]int{checks.Low: 2}
+	for n, want := range map[int]string{
+		1: "In what was checked, nothing is high. Look at the findings that are medium: calm: 3.\n",
+		3: "- **bad:** Open (SW-001)\n\nIn what was checked, other devices have nothing high, but findings that are medium. Look at these next: calm: 3.\n",
+	} {
+		if page := pageOfAll(all[:n], done[:n]); !strings.Contains(page, want) {
+			t.Errorf("%q isn't in:\n%s", want, page)
+		}
+	}
+
 	// The numbers at the top are those of the report, and each serious finding of it stands there.
 	alone, _, _ := runCLI(t, "--config", cfg, "review", "--device", "lab", "--json")
 	var rep struct {

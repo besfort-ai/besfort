@@ -63,8 +63,8 @@ Set up:
   check                check the config and connect to every device
 
 Use:
-  review               look for common mistakes in a firewall, a switch or
-                       an Active Directory
+  review               look for common mistakes in your firewalls, switches, WiFi,
+                       domain and backups
   compare OLD NEW      say what is different between two backup files of a FortiGate
   mcp                  the connection for an AI client on this computer, which starts it
   extension            the same for the extension of Claude Desktop
@@ -283,7 +283,7 @@ func cmdFingerprint(ctx context.Context, args []string, stdout io.Writer) error 
 	if err != nil {
 		return shownError(err)
 	}
-	where := "On a FortiGate: System > Certificates."
+	where := "On a FortiGate: System > Certificates. On others, the browser shows it for the page of the device. Look from a computer that you trust."
 	if strings.HasPrefix(strings.ToLower(args[0]), "ldaps:") {
 		where = "Step 2 of the guide for Active Directory has the commands for a domain controller. The thumbprint that Windows shows is another, shorter value."
 	}

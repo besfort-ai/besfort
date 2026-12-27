@@ -90,6 +90,7 @@ func reviewAll(ctx context.Context, log *audit.Log, d devices, stdout io.Writer)
 func pageOfAll(all []*review, done []allReviewed) string {
 	var failed []string
 	var table strings.Builder
+	var calm []string                  // the devices with nothing serious, and how many findings of the next kind they have
 	high := make([][]string, len(all)) // for each device, one line for each serious finding
 	for i, r := range all {
 		one, name := &done[i], checks.InMarkdown(r.device)
@@ -113,6 +114,9 @@ func pageOfAll(all []*review, done []allReviewed) string {
 			}
 			high[i] = append(high[i], fmt.Sprintf("%s (%s)\n", line, f.ID))
 		}
+		if medium := one.short.Counts[checks.Medium]; high[i] == nil && medium > 0 {
+			calm = append(calm, fmt.Sprintf("%s: %d", name, medium))
+		}
 	}
 
 	var b strings.Builder
@@ -126,7 +130,12 @@ func pageOfAll(all []*review, done []allReviewed) string {
 		if more > 0 {
 			fmt.Fprintf(&b, "- And %d more, in the reports below.\n", more)
 		}
+		if calm != nil {
+			b.WriteString("\nIn what was checked, other devices have nothing high, but findings that are medium. Look at these next: " + strings.Join(calm, ", ") + ".\n")
+		}
 		b.WriteString("\n")
+	} else if calm != nil {
+		b.WriteString("In what was checked, nothing is high. Look at the findings that are medium: " + strings.Join(calm, ", ") + ".\n\n")
 	}
 	for i := range done {
 		if done[i].err == nil {

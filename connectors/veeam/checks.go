@@ -45,7 +45,7 @@ var (
 		Leave:   "For a machine that is switched off or gone for good, when you keep its last copy on purpose, and for a job that runs once a month on purpose."}
 	checkFails = &checks.Check{ID: "VEE-004", Title: "The backup of a machine fails again and again", Severity: checks.Medium,
 		Reason:  "One failed night can happen. When it goes on, the newest copy gets older each day.",
-		Fix:     "Read what the job says about it, and repair that. Often it is a password that changed, a full disk, or a machine that has another name now.",
+		Fix:     "Read what Veeam says about it in the history of the job, and repair that. Often it is a password that changed, a full disk, or a machine that has another name now.",
 		Example: "The backup of \"ledger\" failed 3 times, first on 22 Dec and last on 24 Dec, and no other one ended well.",
 		Repair:  "In the Veeam console, in the history of the job. Your AI client can also ask for the runs, with their messages.",
 		Leave:   "For a machine that is switched off or gone for good. Better take it out of the job, so that a real failure stands out. An accepted finding opens again after a good run in between, but only for 14 days: then the relay doesn't see that run any more."}
