@@ -206,6 +206,12 @@ func TestEntraCheckNamesAllMistakes(t *testing.T) {
 	wantLines(t, out, "office: FAILED: entra office: the credential must begin with", "office: FAILED: entra office: the directory ID and the application ID must be",
 		"office: FAILED: entra office: the certificate of the relay is not there")
 
+	// An address in the place of the file is not repeated.
+	path = configWith(t, strings.Replace("{"+fmt.Sprintf(part, "env:NOT_THERE")+"}", "none.cer", "https://abc:zebra@192.0.2.1", 1))
+	if out, errOut, _ := runCLI(t, "--config", path, "check"); strings.Contains(out+errOut, "zebra") || strings.Count(out, "office: FAILED: entra office: ") != 2 {
+		t.Errorf("%s%s", out, errOut)
+	}
+
 	// Empty settings are named once, by the config itself, and nothing else is made up about them.
 	path = configWith(t, `{"entra":[{"name":"office"}]}`)
 	out, errOut, code := runCLI(t, "--config", path, "check")

@@ -64,12 +64,24 @@ func Config(pin, caFile string) (*tls.Config, error) {
 	return c, nil
 }
 
-// shownFile is a blank and the path when it ends like the file of a certificate, and nothing otherwise.
+// shownFile is a blank and the path when it looks like the file of a certificate, and nothing otherwise.
 func shownFile(path string) string {
-	if slices.Contains([]string{".pem", ".crt", ".cer", ".der"}, strings.ToLower(filepath.Ext(path))) {
+	// An address is no path. The config has made ":/" of its "://" already.
+	address := strings.Contains(path, "@") || strings.LastIndex(path, ":") > 1 // the one of C:\ is at 1
+	if !address && slices.Contains([]string{".pem", ".crt", ".cer", ".der"}, strings.ToLower(filepath.Ext(path))) {
 		return " " + path
 	}
 	return ""
+}
+
+// shownHost is a host that the network doesn't know, and other when that is hardly one: its last part is a long word.
+func shownHost(name, other string) string {
+	last := strings.TrimSuffix(name, ".")
+	last = last[strings.LastIndex(last, ".")+1:]
+	if len(last) > 15 { // a name of Windows has at most 15, and hardly any domain ends in more
+		return other
+	}
+	return name
 }
 
 var errUnread = errors.New("the relay can't read this file")
@@ -79,14 +91,22 @@ func unread(caFile string, err error) error {
 	if errors.Is(err, secrets.ErrForeign) {
 		return fmt.Errorf("ca_file%s: %w, so the relay does not use it. That also goes for a file that your own account can change, because the service doesn't know you. Check what is in it. Then, in a terminal opened with \"Run as administrator\", copy it into %%ProgramData%%\\Besfort\\relay under a new name, and put the new path into ca_file", shownFile(caFile), secrets.ErrForeign)
 	}
-	if shownFile(caFile) == "" {
-		var system syscall.Errno
-		if !errors.As(err, &system) {
-			return fmt.Errorf("read ca_file: %w", errUnread)
-		}
-		err = system
+	return fmt.Errorf("read ca_file: %w", CertificateFile(caFile, err))
+}
+
+// CertificateFile is err, which came from reading the file of a certificate. The path is in it only when it looks like one.
+func CertificateFile(path string, err error) error {
+	if err == nil || shownFile(path) != "" {
+		return err
 	}
-	return fmt.Errorf("read ca_file: %w", err)
+	if errors.Is(err, secrets.ErrForeign) {
+		return secrets.ErrForeign
+	}
+	var system syscall.Errno
+	if errors.As(err, &system) {
+		return system
+	}
+	return errUnread
 }
 
 // pinError says that the device showed another certificate than the pinned one.
@@ -189,9 +209,9 @@ func Error(err error, known ...error) error {
 	}
 	if errors.As(err, &lookup) {
 		if lookup.IsNotFound {
-			return helped{fmt.Sprintf("the name %s is not known in the relay's network; check the address, or use the IP address", lookup.Name), lookup}
+			return helped{fmt.Sprintf("the name %s is not known in the relay's network; check the address, or use the IP address", shownHost(lookup.Name, "in the address")), lookup}
 		}
-		return helped{fmt.Sprintf("the name server of the relay's computer could not say where %s is; check that name server, or use the IP address", lookup.Name), lookup}
+		return helped{fmt.Sprintf("the name server of the relay's computer could not say where %s is; check that name server, or use the IP address", shownHost(lookup.Name, "this name")), lookup}
 	}
 	if errors.As(err, &network) {
 		if network.Op == "dial" && network.Addr == nil {
@@ -239,9 +259,9 @@ func ErrorLDAPS(err error) error {
 		return context.Canceled
 	// The IP address would not help with a name, because the certificate is made for the name.
 	case errors.As(err, &lookup) && lookup.IsNotFound:
-		return helped{fmt.Sprintf("the name %s is not known in the relay's network; check it, and that this computer asks a name server that knows the domain", lookup.Name), lookup}
+		return helped{fmt.Sprintf("the name %s is not known in the relay's network; check it, and that this computer asks a name server that knows the domain", shownHost(lookup.Name, "in the address")), lookup}
 	case lookup != nil:
-		return helped{fmt.Sprintf("the name server of the relay's computer could not say where %s is; check that name server", lookup.Name), lookup}
+		return helped{fmt.Sprintf("the name server of the relay's computer could not say where %s is; check that name server", shownHost(lookup.Name, "this name")), lookup}
 	case errors.Is(err, io.EOF), errors.As(err, &network) && (network.Op == "read" || network.Op == "write") && !network.Timeout():
 		return helped{"the connection broke off before it was encrypted. Check the port in url first: LDAPS uses 636. If it is right, the domain controller probably has no certificate for LDAPS yet: the guide for Active Directory says more, in step 2", err}
 	}

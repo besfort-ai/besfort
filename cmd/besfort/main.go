@@ -670,6 +670,7 @@ var toMicrosoft func(*http.Transport)
 func tenant(d config.Entra, find func(ref string, c *x509.Certificate) (crypto.Signer, error)) (entra.DeviceConfig, error) {
 	device := entra.DeviceConfig{Name: d.Name, DirectoryID: d.DirectoryID, ApplicationID: d.ApplicationID, Hide: d.HideUsersAndPublicAddresses, Lead: toMicrosoft}
 	b, err := secrets.ReadFile(d.CertificateFile)
+	err = devicetls.CertificateFile(d.CertificateFile, err)
 	if errors.Is(err, os.ErrNotExist) {
 		return device, fmt.Errorf("the certificate of the relay is not there: %w. besfort entra-key has written it together with the key. If the file is lost, make both anew under another name", err)
 	}

@@ -177,8 +177,8 @@ besfort check
 `check` says `ok` with the model and firmware. If not, it says what to look at.
 [More about errors](fortigate-setup.md#4-check)
 
-**Not in v0.4.0:** when the config has mistakes, `check` says so, and the lines below that name them all, with the device and the
-setting. That release can say "valid" and name one after the other.
+**Not in v0.4.0:** when the config has mistakes, `check` names them all, with the device and the setting. That release can say
+"valid" and name one after the other.
 
 ## 6. See what to fix
 
