@@ -167,8 +167,8 @@ func (cfg DeviceConfig) address() (*url.URL, error) {
 	if u.Scheme != "https" {
 		return nil, fmt.Errorf("FortiGate %s: url must start with https://", cfg.Name)
 	}
-	if u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
-		return nil, fmt.Errorf("FortiGate %s: url must be just https://host[:port], without anything behind it such as /login", cfg.Name)
+	if !devicetls.Usable(u) || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
+		return nil, fmt.Errorf("FortiGate %s: url must be just https://host[:port], without anything behind it such as /login, and with a port from 1 to 65535 when there is one", cfg.Name)
 	}
 	return &url.URL{Scheme: u.Scheme, Host: u.Host}, nil
 }

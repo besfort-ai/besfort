@@ -113,7 +113,7 @@ func NewClient(cfg DeviceConfig) (*Client, error) {
 	case cfg.Name == "":
 		return nil, fmt.Errorf("%s: a domain needs a name", product)
 	case host == "":
-		return fail("url must be just ldaps://host[:port]; LDAP without encryption is not possible")
+		return fail("url must be just ldaps://host[:port], with a port from 1 to 65535; LDAP without encryption is not possible")
 	case cfg.User == "" || cfg.Password == "":
 		return fail("user or password is missing") // a domain controller lets a sign-in without a password through as a guest
 	}
@@ -142,7 +142,7 @@ func Unusable(cfg DeviceConfig, why error) *Client {
 // than ldaps://host[:port]. Both are empty for everything else.
 func (cfg DeviceConfig) address() (name, host string) {
 	u, err := url.Parse(cfg.URL)
-	if err != nil || u.Scheme != "ldaps" || u.Hostname() == "" || u.User != nil || strings.Trim(u.Path, "/") != "" || strings.ContainsAny(cfg.URL, "?#") {
+	if err != nil || u.Scheme != "ldaps" || !devicetls.Usable(u) || u.User != nil || strings.Trim(u.Path, "/") != "" || strings.ContainsAny(cfg.URL, "?#") {
 		return "", ""
 	}
 	return u.Hostname(), net.JoinHostPort(u.Hostname(), cmp.Or(u.Port(), "636"))

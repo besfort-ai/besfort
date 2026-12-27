@@ -92,11 +92,11 @@ func NewClient(cfg Config) (*Client, error) {
 	case cfg.User == "" || len(cfg.User) > 32:
 		return nil, errors.New("SNMPv3 needs a user, with at most 32 characters")
 	case !known:
-		return nil, errors.New("the sign-in must be sha224, sha256, sha384 or sha512, or sha1 when the device has nothing better")
+		return nil, errors.New("the sign-in must be sha224, sha256, sha384 or sha512, or sha1 when the device has nothing better (setting auth)")
 	case size == 0:
-		return nil, errors.New("the encryption must be aes128 or aes256")
+		return nil, errors.New("the encryption must be aes128 or aes256 (setting priv)")
 	case d.new().Size() < size:
-		return nil, errors.New("aes256 needs sha256, sha384 or sha512 for the sign-in")
+		return nil, errors.New("aes256 needs sha256, sha384 or sha512 for the sign-in (setting auth)")
 	case len(cfg.AuthPassword) < minPassword || len(cfg.PrivPassword) < minPassword:
 		return nil, fmt.Errorf("SNMPv3 needs two passwords with at least %d characters", minPassword)
 	}

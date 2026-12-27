@@ -109,7 +109,7 @@ func NewClient(cfg DeviceConfig) (*Client, error) {
 	}
 	host := devicetls.Host(cfg.URL)
 	if host == "" {
-		return nil, fmt.Errorf("OPNsense %s: url must be just https://host or https://host:port", cfg.Name)
+		return nil, fmt.Errorf("OPNsense %s: url must be just https://host or https://host:port, with a port from 1 to 65535", cfg.Name)
 	}
 	for what, part := range map[string]string{"user must be the key of the API key": cfg.Key, "the stored credential must be the secret of the API key": cfg.Secret} {
 		if part == "" || strings.ContainsFunc(part, func(r rune) bool { return r <= ' ' || r > '~' || r == ':' || r == '=' }) {

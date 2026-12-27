@@ -600,7 +600,9 @@ func TestErrorsSayWhatToDo(t *testing.T) {
 	plain := httptest.NewServer(http.NotFoundHandler())
 	defer plain.Close()
 	fails("no HTTPS", newClient(t, strings.Replace(plain.URL, "http:", "https:", 1), pin, token), "there is no HTTPS at this address; check the port")
-	fails("no such port", newClient(t, "https://127.0.0.1:70000", pin, token), "address in the settings can't be used", "check the address and the port")
+	if _, err := fortigate.NewClient(fortigate.DeviceConfig{Name: "lab", URL: "https://127.0.0.1:70000", Token: token}); err == nil || !strings.Contains(err.Error(), "with a port from 1 to 65535") {
+		t.Errorf("no such port: %v", err)
+	}
 	strict := httptest.NewUnstartedServer(http.NotFoundHandler())
 	strict.Config.ErrorLog = log.New(io.Discard, "", 0)
 	strict.TLS = &tls.Config{ClientAuth: tls.RequireAnyClientCert}

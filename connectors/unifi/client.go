@@ -93,7 +93,7 @@ func NewClient(cfg DeviceConfig) (*Client, error) {
 	}
 	host := devicetls.Host(cfg.URL)
 	if host == "" {
-		return nil, fmt.Errorf("UniFi %s: url must be just https://host or https://host:port", cfg.Name)
+		return nil, fmt.Errorf("UniFi %s: url must be just https://host or https://host:port, with a port from 1 to 65535", cfg.Name)
 	}
 	if strings.ContainsFunc(host, func(r rune) bool { return r > '~' }) { // some of these letters mean a plain one, and the name another computer
 		return nil, fmt.Errorf("UniFi %s: url has letters that aren't in an address. Write such a name in the form that begins with xn--", cfg.Name)

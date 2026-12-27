@@ -73,14 +73,14 @@ var (
 	nameInPathRE = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]*$`)
 )
 
-func (o OpenBao) validate() error {
-	errs := []error{keyServer("openbao", "OpenBao", "token or secret id", o.URL, o.Credential, o.PinSHA256, o.CAFile)}
+func (o OpenBao) mistakes() []error {
+	errs := keyServer("openbao", "OpenBao", "token or secret id", o.URL, o.Credential, o.PinSHA256, o.CAFile)
 	for name, path := range map[string]string{"mount": o.Mount, "folder": o.Folder, "namespace": o.Namespace} {
 		if path != "" && !pathRE.MatchString(path) {
 			errs = append(errs, fmt.Errorf("openbao: %s may hold only letters, digits, dot, dash and underscore, with a slash between two names", name))
 		}
 	}
-	return errors.Join(errs...)
+	return errs
 }
 
 // Infisical says how the relay reads keys from the customer's own Infisical.
@@ -98,8 +98,8 @@ type Infisical struct {
 	CAFile     string `json:"ca_file,omitempty"`
 }
 
-func (v Infisical) validate() error {
-	errs := []error{keyServer("infisical", "Infisical", "client secret", v.URL, v.Credential, v.PinSHA256, v.CAFile)}
+func (v Infisical) mistakes() []error {
+	errs := keyServer("infisical", "Infisical", "client secret", v.URL, v.Credential, v.PinSHA256, v.CAFile)
 	for name, value := range map[string]string{"project_id": v.ProjectID, "environment": v.Environment, "client_id": v.ClientID} {
 		if !nameInPathRE.MatchString(value) {
 			errs = append(errs, fmt.Errorf("infisical: %s is missing, or holds something else than letters, digits, dot, dash and underscore", name))
@@ -108,11 +108,11 @@ func (v Infisical) validate() error {
 	if path := strings.Trim(v.Path, "/"); path != "" && !pathRE.MatchString(path) {
 		errs = append(errs, errors.New("infisical: path may hold only letters, digits, dot, dash and underscore, with a slash between two names"))
 	}
-	return errors.Join(errs...)
+	return errs
 }
 
 // keyServer checks what the parts for the servers with keys have in common.
-func keyServer(part, name, own, address, credential, pin, caFile string) error {
+func keyServer(part, name, own, address, credential, pin, caFile string) []error {
 	var errs []error
 	u, err := url.Parse(address)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
@@ -131,7 +131,7 @@ func keyServer(part, name, own, address, credential, pin, caFile string) error {
 	if pin != "" && caFile != "" {
 		errs = append(errs, fmt.Errorf("%s: set pin_sha256 or ca_file, not both", part))
 	}
-	return errors.Join(errs...)
+	return errs
 }
 
 // onServer names the server a credential is on, or nothing when it is on this computer.
@@ -244,7 +244,7 @@ func (s Switch) Timeout() time.Duration {
 	return time.Duration(s.TimeoutSeconds) * time.Second
 }
 
-func (s Switch) validate() error {
+func (s Switch) mistakes() []error {
 	var errs []error
 	if s.Address == "" {
 		errs = append(errs, errors.New("address is missing"))
@@ -268,7 +268,7 @@ func (s Switch) validate() error {
 			}
 		}
 	}
-	return errors.Join(errs...)
+	return errs
 }
 
 var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
@@ -298,6 +298,18 @@ func hasControl(path string) bool {
 // Load reads and checks a config file. Unknown fields are an error, so a
 // mistyped option or a pasted token is caught.
 func Load(path string) (*Config, error) {
+	c, err := Read(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.Validate(); err != nil {
+		return nil, fmt.Errorf("config %s: %w", path, err)
+	}
+	return c, nil
+}
+
+// Read is Load without the look at the values, for somebody who does that too.
+func Read(path string) (*Config, error) {
 	b, err := secrets.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("config: %w", err)
@@ -357,9 +369,6 @@ func Load(path string) (*Config, error) {
 	if c.Infisical != nil && c.Infisical.CAFile != "" && !filepath.IsAbs(c.Infisical.CAFile) {
 		c.Infisical.CAFile = filepath.Join(filepath.Dir(path), c.Infisical.CAFile)
 	}
-	if err := c.Validate(); err != nil {
-		return nil, fmt.Errorf("config %s: %w", path, err)
-	}
 	return &c, nil
 }
 
@@ -368,11 +377,22 @@ func which(kind, name string, i int) string {
 	if nameRE.MatchString(name) {
 		return fmt.Sprintf("%s %q", kind, name)
 	}
-	return fmt.Sprintf("%s number %d", kind, i+1)
+	return kind + " " + Shown(name, i)
+}
+
+// Shown is the name of a device for a message, or its number when it doesn't have the form of a name.
+func Shown(name string, i int) string {
+	if nameRE.MatchString(name) {
+		return name
+	}
+	return fmt.Sprintf("number %d", i+1)
 }
 
 // Validate checks the values.
-func (c *Config) Validate() error {
+func (c *Config) Validate() error { return errors.Join(c.Mistakes()...) }
+
+// Mistakes are the errors of Validate, one by one.
+func (c *Config) Mistakes() []error {
 	var errs []error
 	if c.MaxResultKB < 0 || c.MaxResultKB > 4096 {
 		errs = append(errs, errors.New("max_result_kb must be between 1 and 4096"))
@@ -381,10 +401,10 @@ func (c *Config) Validate() error {
 		errs = append(errs, errors.New("calls_per_minute must be between 1 and 600"))
 	}
 	if c.OpenBao != nil {
-		errs = append(errs, c.OpenBao.validate())
+		errs = append(errs, c.OpenBao.mistakes()...)
 	}
 	if c.Infisical != nil {
-		errs = append(errs, c.Infisical.validate())
+		errs = append(errs, c.Infisical.mistakes()...)
 		if c.OpenBao != nil && c.OpenBao.Credential != "" && strings.EqualFold(c.OpenBao.Credential, c.Infisical.Credential) {
 			errs = append(errs, errors.New("openbao and infisical have the same credential, so each would get the secret that opens the other: give each its own"))
 		}
@@ -431,11 +451,13 @@ func (c *Config) Validate() error {
 	for i, s := range c.Switches {
 		where := which("switch", s.Name, i)
 		checkName(where, s.Name)
-		all := []error{s.validate()}
+		all := s.mistakes()
 		for _, ref := range []string{s.AuthCredential, s.PrivCredential, s.CommunityCredential} {
-			all = append(all, c.forDevice(ref))
+			if err := c.forDevice(ref); err != nil {
+				all = append(all, err)
+			}
 		}
-		if err := errors.Join(all...); err != nil { // Join leaves out what is nil
+		for _, err := range all {
 			errs = append(errs, fmt.Errorf("%s: %w", where, err))
 		}
 	}
@@ -456,7 +478,7 @@ func (c *Config) Validate() error {
 		}
 		// The relay stops after a wrong password, but it counts for each entry.
 		if user := strings.ToLower(a.User); user != "" && users[user] {
-			errs = append(errs, fmt.Errorf("%s: the account %q is used twice; one entry for each domain is enough, and with two of them a wrong password could lock the account", where, a.User))
+			errs = append(errs, fmt.Errorf("%s: another entry has the same user; one entry for each domain is enough, and with two of them a wrong password could lock the account", where))
 		} else {
 			users[user] = true
 		}
@@ -472,7 +494,7 @@ func (c *Config) Validate() error {
 	for i, u := range c.UniFi {
 		check(which("unifi", u.Name, i), "https://192.0.2.1", u.Name, u.URL, u.Credential, u.PinSHA256, u.CAFile)
 	}
-	return errors.Join(errs...)
+	return errs
 }
 
 // forDevice refuses a credential that must not go to a device, or that nobody can find.

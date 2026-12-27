@@ -18,6 +18,7 @@ import (
 	"log"
 	"log/slog"
 	"math"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -385,36 +386,46 @@ func (d devices) all() []sdk.Connector {
 
 // loadDevices reads the config and builds the connectors.
 func loadDevices(ctx context.Context, cfgPath string) (*config.Config, devices, error) {
-	cfg, res, err := loadConfig(cfgPath)
+	cfg, err := config.Load(cfgPath)
 	if err != nil {
 		return nil, devices{}, err
+	}
+	all, err := setUp(ctx, cfgPath, cfg)
+	return cfg, all, err
+}
+
+// setUp builds the connectors for a config that has been read.
+func setUp(ctx context.Context, cfgPath string, cfg *config.Config) (devices, error) {
+	res, err := storesFor(cfgPath, cfg)
+	if err != nil {
+		return devices{}, err
 	}
 	var broken []notSetUp
 	firewalls, err := loadFortiGates(ctx, cfg, res, &broken)
 	if err != nil {
-		return nil, devices{}, err
+		return devices{}, err
 	}
 	sw, err := loadSwitches(ctx, cfg, res, &broken)
 	if err != nil {
-		return nil, devices{}, err
+		return devices{}, err
 	}
 	domains, err := loadDomains(ctx, cfg, res, &broken)
 	if err != nil {
-		return nil, devices{}, err
+		return devices{}, err
 	}
 	others, err := loadOPNsense(ctx, cfg, res, &broken)
 	if err != nil {
-		return nil, devices{}, err
+		return devices{}, err
 	}
 	backups, err := loadVeeam(ctx, cfg, res, &broken)
 	if err != nil {
-		return nil, devices{}, err
+		return devices{}, err
 	}
 	consoles, err := loadUniFi(ctx, cfg, res, &broken)
 	if err != nil {
-		return nil, devices{}, err
+		return devices{}, err
 	}
-	return cfg, devices{firewalls, sw, domains, others, backups, consoles, broken}, nil
+	return devices{firewalls, sw, domains, others, backups, consoles, broken}, nil
 }
 
 // notSetUp is a device that the relay can't ask, for example because its password is missing. The
@@ -626,97 +637,127 @@ func console(d config.UniFi, key string) unifi.DeviceConfig {
 	return unifi.DeviceConfig{Name: d.Name, URL: d.URL, Key: key, CAFile: d.CAFile, PinSHA256: d.PinSHA256, Timeout: d.Timeout()}
 }
 
-// loadConfig reads the config, and says where the keys of its devices are.
-func loadConfig(cfgPath string) (*config.Config, *secrets.Resolver, error) {
-	cfg, err := config.Load(cfgPath)
-	if err != nil {
-		return nil, nil, err
-	}
+// storesFor says where the keys of the devices are.
+func storesFor(cfgPath string, cfg *config.Config) (*secrets.Resolver, error) {
 	res, err := openbao.Add(openStores(), cfg)
 	if err == nil {
 		res, err = infisical.Add(res, cfg)
 	}
 	if err != nil {
-		return nil, nil, fmt.Errorf("config %s: %w", cfgPath, err)
+		return nil, fmt.Errorf("config %s: %w", cfgPath, err)
 	}
-	return cfg, res, nil
+	return res, nil
 }
 
 // checkConfig finds the mistakes in the config for which nobody has to look for a key or ask a
 // device. The audit file is not among them: who may write it depends on who starts the relay.
 func checkConfig(cfgPath string) error {
-	cfg, res, err := loadConfig(cfgPath)
+	cfg, err := config.Read(cfgPath)
 	if err != nil {
 		return err
 	}
-	noKey := func(ref string) (string, error) { return "nobody-has-looked-for-the-key", res.Check(ref) }
-	for _, d := range cfg.FortiGate {
-		key, err := noKey(d.Credential)
-		if err != nil {
-			return fmt.Errorf("config %s: FortiGate %s: %w", cfgPath, d.Name, err)
-		}
-		if _, err := fortigate.NewClient(firewall(d, key)); err != nil {
-			return fmt.Errorf("config %s: %w", cfgPath, err)
-		}
-	}
-	for _, d := range cfg.Switches {
-		access, err := switchAccess(d, noKey)
-		if err != nil {
-			return fmt.Errorf("config %s: switch %s: %w", cfgPath, d.Name, err)
-		}
-		if _, err := switches.NewClient(switches.DeviceConfig{Name: d.Name, SNMP: access}); err != nil {
-			return fmt.Errorf("config %s: %w", cfgPath, err)
-		}
-	}
-	for _, d := range cfg.ActiveDirectory {
-		password, err := noKey(d.Credential)
-		if err != nil {
-			return fmt.Errorf("config %s: Active Directory %s: %w", cfgPath, d.Name, err)
-		}
-		if _, err := activedirectory.NewClient(domain(d, password)); err != nil {
-			return fmt.Errorf("config %s: %w", cfgPath, err)
-		}
-	}
-	for _, d := range cfg.OPNsense {
-		secret, err := noKey(d.Credential)
-		if err != nil {
-			return fmt.Errorf("config %s: OPNsense %s: %w", cfgPath, d.Name, err)
-		}
-		if _, err := opnsense.NewClient(opnSense(d, secret)); err != nil {
-			return fmt.Errorf("config %s: %w", cfgPath, err)
-		}
-	}
-	for _, d := range cfg.Veeam {
-		secret, err := noKey(d.Credential)
-		if err != nil {
-			return fmt.Errorf("config %s: Veeam %s: %w", cfgPath, d.Name, err)
-		}
-		if _, err := veeam.NewClient(backupServer(d, secret)); err != nil {
-			return fmt.Errorf("config %s: %w", cfgPath, err)
-		}
-	}
-	for _, d := range cfg.UniFi {
-		key, err := noKey(d.Credential)
-		if err != nil {
-			return fmt.Errorf("config %s: UniFi %s: %w", cfgPath, d.Name, err)
-		}
-		if _, err := unifi.NewClient(console(d, key)); err != nil {
-			return fmt.Errorf("config %s: %w", cfgPath, err)
-		}
-	}
-	var signIn []string
-	if cfg.OpenBao != nil {
-		signIn = append(signIn, cfg.OpenBao.Credential)
-	}
-	if cfg.Infisical != nil {
-		signIn = append(signIn, cfg.Infisical.Credential)
-	}
-	for _, ref := range signIn {
-		if err := res.Check(ref); err != nil {
-			return fmt.Errorf("config %s: the server with the keys: %w", cfgPath, err)
-		}
+	return mistakes(cfg).all(cfgPath)
+}
+
+// faults is what is wrong in a config.
+type faults struct {
+	relay   []error   // with one of these, the relay doesn't start
+	servers []error   // about the servers with the keys. The relay starts, and only a device with a key there doesn't work
+	devices [][]error // a list for each device, in the order of besfort check. The other devices work
+}
+
+func (f faults) list() []error { return slices.Concat(f.relay, f.servers, slices.Concat(f.devices...)) }
+
+func (f faults) all(cfgPath string) error {
+	if err := errors.Join(f.list()...); err != nil {
+		return fmt.Errorf("config %s: %w", cfgPath, err)
 	}
 	return nil
+}
+
+// mistakes finds what checkConfig names.
+func mistakes(cfg *config.Config) (wrong faults) {
+	const noKey, address, https = "nobody-has-looked-for-the-key", "192.0.2.1", "https://192.0.2.1"
+	res := openStores().With("openbao", nil).With("infisical", nil) // Validate says when the config has no part for them
+	find := func(ref string) (string, error) {
+		if ref == "" {
+			return noKey, nil // Validate says that it is missing, as with all that is empty
+		}
+		return noKey, res.Check(ref)
+	}
+	wrong.relay = cfg.Mistakes()
+	server := func(part, address, credential, pin, caFile string) {
+		if _, err := devicetls.Config(pin, caFile); err != nil {
+			wrong.relay = append(wrong.relay, fmt.Errorf("%s: %w", part, err))
+		}
+		if u, err := url.Parse(address); err == nil && u.Host != "" && !devicetls.Usable(u) { // Validate says the rest
+			wrong.servers = append(wrong.servers, fmt.Errorf("%s: url needs a name or an IP address, and a port from 1 to 65535 when there is one", part))
+		}
+		if _, err := find(credential); err != nil {
+			wrong.servers = append(wrong.servers, fmt.Errorf("%s: the server with the keys: %w", part, err))
+		}
+	}
+	if s := cfg.OpenBao; s != nil {
+		server("openbao", s.URL, s.Credential, s.PinSHA256, s.CAFile)
+	}
+	if s := cfg.Infisical; s != nil {
+		server("infisical", s.URL, s.Credential, s.PinSHA256, s.CAFile)
+	}
+	// device keeps what a connector says about one. A connector names only the first mistake, so each step puts
+	// something right in the place of one setting, and the connector looks again.
+	device := func(kind, name string, credential error, look func() error, steps ...func()) {
+		var found []error
+		if credential != nil {
+			found = append(found, fmt.Errorf("%s %s: %w", kind, name, credential))
+		}
+		for _, step := range append([]func(){func() {}}, steps...) {
+			step()
+			if err := look(); err != nil && !says(found, err) {
+				found = append(found, err)
+			}
+		}
+		wrong.devices = append(wrong.devices, found)
+	}
+	overTLS := func(kind string, i int, name, url, user *string, credential, right string, look func() error) {
+		_, err := find(credential)
+		*name, *url, *user = config.Shown(*name, i), cmp.Or(*url, right), cmp.Or(*user, noKey)
+		device(kind, *name, err, look, func() { *url = right }, func() { *user = noKey })
+	}
+	made := func(_ any, err error) error { return err }
+	for i, d := range cfg.FortiGate {
+		overTLS("FortiGate", i, &d.Name, &d.URL, new(string), d.Credential, https, func() error { return made(fortigate.NewClient(firewall(d, noKey))) })
+	}
+	for i, d := range cfg.Switches {
+		d.Name = config.Shown(d.Name, i)
+		access, err := switchAccess(d, find)
+		access.User, access.AuthPassword, access.PrivPassword, access.Community = cmp.Or(d.User, noKey), noKey, noKey, ""
+		if d.AllowUnencrypted { // then only the address can be wrong
+			access.User, access.Auth, access.Priv = noKey, "sha256", "aes128"
+		}
+		if d.Address == "" || strings.Contains(d.Address, "/") {
+			access.Address = address // Validate says it
+		}
+		look := func() error { return made(switches.NewClient(switches.DeviceConfig{Name: d.Name, SNMP: access})) }
+		device("switch", d.Name, err, look, func() { access.Address = address }, func() { access.User = noKey }, func() { access.Auth = "sha256" })
+	}
+	for i, d := range cfg.ActiveDirectory {
+		overTLS("Active Directory", i, &d.Name, &d.URL, &d.User, d.Credential, "ldaps://"+address, func() error { return made(activedirectory.NewClient(domain(d, noKey))) })
+	}
+	for i, d := range cfg.OPNsense {
+		overTLS("OPNsense", i, &d.Name, &d.URL, &d.User, d.Credential, https, func() error { return made(opnsense.NewClient(opnSense(d, noKey))) })
+	}
+	for i, d := range cfg.Veeam {
+		overTLS("Veeam", i, &d.Name, &d.URL, &d.User, d.Credential, https, func() error { return made(veeam.NewClient(backupServer(d, noKey))) })
+	}
+	for i, d := range cfg.UniFi {
+		overTLS("UniFi", i, &d.Name, &d.URL, new(string), d.Credential, https, func() error { return made(unifi.NewClient(console(d, noKey))) })
+	}
+	return wrong
+}
+
+// says reports whether one of the errors in found has the text of err in it.
+func says(found []error, err error) bool {
+	return slices.ContainsFunc(found, func(f error) bool { return strings.Contains(f.Error(), err.Error()) })
 }
 
 // serviceState is the folder that systemd makes for the service at its first start.
@@ -841,11 +882,26 @@ func checkUniFi(ctx context.Context, conn *unifi.Connector, name string) checked
 
 func cmdCheck(ctx context.Context, cfgPath string, stdout io.Writer) error {
 	fmt.Fprintf(stdout, "besfort %s\n", shownVersion(version))
-	cfg, conn, err := loadDevices(ctx, cfgPath)
+	cfg, err := config.Read(cfgPath)
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "Config %s is valid. Audit file: %s\n", cfgPath, cfg.AuditFile)
+	wrong := mistakes(cfg)
+	if len(wrong.relay) > 0 {
+		return wrong.all(cfgPath)
+	}
+	conn, err := setUp(ctx, cfgPath, cfg)
+	if err != nil {
+		return err
+	}
+	state := "is valid"
+	if len(wrong.list()) > 0 {
+		state = "has mistakes"
+	}
+	fmt.Fprintf(stdout, "Config %s %s. Audit file: %s\n", cfgPath, state, cfg.AuditFile)
+	for _, err := range wrong.servers {
+		fmt.Fprintf(stdout, "  %v\n", shownError(err))
+	}
 	unwritable := audit.Writable(cfg.AuditFile)
 	if errors.Is(unwritable, audit.ErrNoFolder) && madeBySystemd(cfg.AuditFile) {
 		fmt.Fprintf(stdout, "  The folder %s is not there yet. systemd makes it when the service starts for the first time.\n", serviceState)
@@ -893,10 +949,18 @@ func cmdCheck(ctx context.Context, cfgPath string, stdout io.Writer) error {
 	next := askAll(questions)
 	var failed []string
 	report := func(name, key string) {
-		a := next()
+		a, found := next(), wrong.devices[0]
+		wrong.devices = wrong.devices[1:]
 		if a.err != nil {
+			if why := reason(a.err); !says(found, why) { // such as a key that is not there
+				found = slices.DeleteFunc(found, func(f error) bool { return says([]error{why}, cmp.Or(errors.Unwrap(f), f)) })
+				found = append(found, why)
+			}
 			failed = append(failed, shown(name))
-			fmt.Fprintf(stdout, "  %s: FAILED: %v\n%s", shown(name), shownError(reason(a.err)), key)
+			for _, err := range found {
+				fmt.Fprintf(stdout, "  %s: FAILED: %v\n", shown(name), shownError(err))
+			}
+			fmt.Fprint(stdout, key)
 			return
 		}
 		fmt.Fprintf(stdout, "  %s: ok, %s\n", shown(name), a.what)

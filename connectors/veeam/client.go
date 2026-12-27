@@ -163,7 +163,7 @@ func NewClient(cfg DeviceConfig) (*Client, error) {
 	}
 	host := devicetls.Host(cfg.URL)
 	if host == "" {
-		return nil, fmt.Errorf("%s %s: url must be just https://host:port, and the port is 9419 when nobody changed it", product, cfg.Name)
+		return nil, fmt.Errorf("%s %s: url must be just https://host:port, and the port is 9419 when nobody changed it, or another one from 1 to 65535", product, cfg.Name)
 	}
 	for what, part := range map[string]string{"user must be the ID of the application": cfg.ID, "the stored credential must be the secret of the application": cfg.Secret} {
 		if part == "" || strings.ContainsFunc(part, func(r rune) bool { return r <= ' ' || r > '~' }) {

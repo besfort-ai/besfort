@@ -17,7 +17,10 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/besfort-ai/relay/internal/secrets"
@@ -49,11 +52,8 @@ func Config(pin, caFile string) (*tls.Config, error) {
 	}
 	if caFile != "" {
 		pemFile, err := secrets.ReadTrusted(caFile)
-		if errors.Is(err, secrets.ErrForeign) {
-			return nil, fmt.Errorf("ca_file %s: %w, so the relay does not use it. That also goes for a file that your own account can change, because the service doesn't know you. Check what is in it. Then, in a terminal opened with \"Run as administrator\", copy it into %%ProgramData%%\\Besfort\\relay under a new name, and put the new path into ca_file", caFile, secrets.ErrForeign)
-		}
 		if err != nil {
-			return nil, fmt.Errorf("read ca_file: %w", err)
+			return nil, unread(caFile, err)
 		}
 		pool := x509.NewCertPool()
 		if !pool.AppendCertsFromPEM(pemFile) {
@@ -62,6 +62,31 @@ func Config(pin, caFile string) (*tls.Config, error) {
 		c.RootCAs = pool
 	}
 	return c, nil
+}
+
+// shownFile is a blank and the path when it ends like the file of a certificate, and nothing otherwise.
+func shownFile(path string) string {
+	if slices.Contains([]string{".pem", ".crt", ".cer", ".der"}, strings.ToLower(filepath.Ext(path))) {
+		return " " + path
+	}
+	return ""
+}
+
+var errUnread = errors.New("the relay can't read this file")
+
+// unread says why a ca_file can't be read, in the words of the system. It names the path only when shownFile does.
+func unread(caFile string, err error) error {
+	if errors.Is(err, secrets.ErrForeign) {
+		return fmt.Errorf("ca_file%s: %w, so the relay does not use it. That also goes for a file that your own account can change, because the service doesn't know you. Check what is in it. Then, in a terminal opened with \"Run as administrator\", copy it into %%ProgramData%%\\Besfort\\relay under a new name, and put the new path into ca_file", shownFile(caFile), secrets.ErrForeign)
+	}
+	if shownFile(caFile) == "" {
+		var system syscall.Errno
+		if !errors.As(err, &system) {
+			return fmt.Errorf("read ca_file: %w", errUnread)
+		}
+		err = system
+	}
+	return fmt.Errorf("read ca_file: %w", err)
 }
 
 // pinError says that the device showed another certificate than the pinned one.

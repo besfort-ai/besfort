@@ -50,7 +50,9 @@ again: each try with a wrong password counts.
 | `not signed by an authority this relay trusts`, and the config has neither `pin_sha256` nor `ca_file` | Mostly the FortiGate made its certificate itself. But somebody else can answer too, for example a company proxy | [Compare the certificate with the one on the FortiGate](fortigate-setup.md#3-certificate). Only when both are the same, add its fingerprint |
 | The same message, and the config has a `ca_file` | The certificate doesn't come from your authority. The FortiGate has another one now, or somebody else answers | Find out which certificate answers there, and why. Don't change to a fingerprint because of this message |
 | `answer is not FortiOS JSON` or `the answer leads to another page` | Something else answers there, often the page for VPN users | Use the port of the admin page |
-| `url must be just https://host[:port]` | Something stands behind the address in the config, for example `/login` | Take it away. `https://192.0.2.1:8443` is enough |
+| `url must start with https://`, or `the url can't be read` | The address in the config has `http://` or nothing in front of it | Write `https://192.0.2.1`, with the address of your FortiGate |
+| `pin_sha256 must be the fingerprint of the certificate` | The text of the example still stands in the config, or a part of the fingerprint is missing | Put in [what `besfort fingerprint` shows](start.md#4-tell-the-relay-about-your-fortigate) behind `SHA-256:` |
+| `url must be just https://host[:port]` | Something stands behind the address in the config, for example `/login`. Or, not in v0.4.0: the address has no name or IP address in it, or its port isn't between 1 and 65535 | `https://192.0.2.1:8443` is enough |
 | `does not know this VDOM` | `vdom` in the config is misspelled | Compare it with the FortiGate, also capital and small letters |
 
 ## The domain controller doesn't answer
@@ -59,7 +61,7 @@ Most of the table above goes for a domain, too, but a browser can't open `ldaps:
 
 | What you see | Why | What to do |
 |---|---|---|
-| `url must be just ldaps://host[:port]` | `url` has `ldap://`, nothing in front of the name, or something behind it | Write `ldaps://dc1.example.lan` |
+| `url must be just ldaps://host[:port]` | `url` has `ldap://`, nothing in front of the name, or something behind it. Or, not in v0.4.0: its port isn't between 1 and 65535 | Write `ldaps://dc1.example.lan` |
 | `certificate does not match the pinned SHA-256` | The certificate was renewed, or something else answers at this address | Compare the new fingerprint with the server, as in [step 2 of the guide](active-directory-setup.md#2-the-certificate). Only when it is the same, change `pin_sha256` |
 | `the device's certificate is not signed by an authority this relay trusts` | `ca_file` is missing in the config, or the file is not from the authority that made the certificate, or something else answers at this address | Look for the right authority in [step 2](active-directory-setup.md#2-the-certificate) |
 | `the connection broke off before it was encrypted` | The port in `url` is not the one for LDAPS, or the domain controller has no certificate for LDAPS yet | Use port 636, or leave the port out. If it is right, see [step 2 of the guide](active-directory-setup.md#2-the-certificate) |
@@ -184,6 +186,8 @@ the last hash that `verify` shows on another computer. Then somebody can't cut o
 | `the proxy did not reach the server either` | The proxy works, but the server is off, or the proxy doesn't know its address | Look whether the server runs. Then ask the people who run the proxy whether it can find the address |
 | `the proxy does not let the relay through`, `does not pass WebSocket connections` | The proxy blocks the address or this kind of connection | Ask the people who run the proxy to allow WebSocket connections to the address of the server |
 | `something on the way cut the connection`, again and again after the same time | A proxy or firewall ends long connections | Ask for an exception for the address of the server |
+| `on Linux only root can keep the relay's key`. In v0.4.0 `the place for the relay's key cannot be read` with `permission denied` | You ran `besfort connect` as a normal user | Run it as root, for example with `sudo`. The code is still good, as long as its time isn't over. Root has [a config of its own](connect.md#1-connect) |
+| `If the relay was set up as root`. In v0.4.0 only `server.json: permission denied` | The relay was set up as root, and you ran the command as a normal user | Run it as root, for example with `sudo` |
 | `this code is wrong, was used already or has expired` | A code works once and only for a few minutes | Get a new one on the page "Relay" |
 | `this relay is not known to the server` | Somebody removed it there, or connected another computer. The server has one relay for each organization, and the new one takes the place | First find out whether another computer is connected now. Connecting this one again ends the other one. Then `besfort disconnect`, and connect it with a new code |
 | `another relay connected with the same key` | `besfort run` was started twice, for example by hand next to the service, or the computer was copied | Stop one of the two. Only one computer can be connected. A new code for a second one ends the first |

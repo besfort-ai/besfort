@@ -99,12 +99,13 @@ an issue before you start.
 Go back to the main folder of the repository first.
 
 1. **The settings,** in `internal/config/config.go`: an entry for your device, its time limit, the place of its
-   `ca_file` in `Load`, and its rules in `Validate`. The example knows only the fingerprint of a certificate. For a
+   `ca_file` in `Read`, and its rules in `Mistakes`. The example knows only the fingerprint of a certificate. For a
    `ca_file`, give `New` one argument more and pass it on to `devicetls.Config`. The credential is a reference such as `env:ACME_TOKEN`, never the
    secret itself. A name belongs to one device of whatever kind, so compare it with those of the other kinds, too.
 2. **The program,** in `cmd/besfort`: `loadDevices` reads the settings and builds the connectors. `cmdMCP` in
    `main.go` and the function that calls it in `connect.go` pass yours on to `mcpserver`. `cmdCheck` asks each device whether it
-   answers, and counts the devices.
+   answers, and counts the devices. `mistakes` finds wrong settings before that, so your device needs a place there too, in the
+   order of `cmdCheck`.
 3. **Tests for both:** a right and a wrong entry in `internal/config/config_test.go`, and `besfort check` with your
    simulated device in `cmd/besfort`, like `TestCheckReviewVerify`. Without them, nobody notices when the program
    doesn't know your device.

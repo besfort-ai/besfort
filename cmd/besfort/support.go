@@ -78,19 +78,38 @@ func supportReport(ctx context.Context, cfgPath string, now time.Time) string {
 	say("System:   %s/%s %s", runtime.GOOS, runtime.GOARCH, systemVersion())
 	say("User:     %s", person())
 
-	cfg, res, err := loadConfig(cfgPath)
+	var wrong faults
+	var res *secrets.Resolver
 	var name map[string]string
+	cfg, err := config.Read(cfgPath)
 	if err == nil {
+		wrong = mistakes(cfg)
+	}
+	broken := err != nil || len(wrong.relay) > 0
+	if !broken {
+		res, err = storesFor(cfgPath, cfg)
+		broken = err != nil
+	}
+	if !broken {
 		name = deviceNames(&clean, cfg)
 	}
 	settings(&clean, cfgPath) // after the names, which say more
+	what, all := "There is a mistake in the config", wrong.list()
+	if broken {
+		what = "The config: FAILED"
+	}
 	if err != nil {
-		say("\nThe config: FAILED: %s", clean.Clean(err.Error()))
+		all = append(all, err)
+	}
+	if len(all) > 0 {
+		say("")
+	}
+	for _, err := range all { // each by itself: what looks like a secret takes the whole text around it along
+		say("%s: %s", what, clean.Clean(err.Error()))
+	}
+	if broken {
 		say("Without it the relay knows no devices, no server and no record of calls.")
 		return out.String()
-	}
-	if err := checkConfig(cfgPath); err != nil {
-		say("\nThere is a mistake in the config: %s", clean.Clean(err.Error()))
 	}
 
 	list := deviceList(cfg, res)

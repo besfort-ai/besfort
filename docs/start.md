@@ -6,6 +6,9 @@ and a computer that reaches its admin page. For a [switch](switch-setup.md), an 
 [UniFi console](unifi-setup.md) and a [Veeam backup server](veeam-setup.md). To try one on Linux in
 a terminal, run `besfort init` as your normal user, not as root: for root it prepares a service instead.
 
+**No device at hand?** [Try it without one](https://github.com/besfort-ai/besfort/blob/main/docs/try.md): a simulated firewall, this
+relay and a server, all on your own computer with Docker.
+
 **One FortiGate, and you want to ask in Claude Desktop** on a Mac or on Windows? Then there is a shorter way,
 [the extension](claude-desktop-extension.md). It needs no config file and no program to install. Nobody has tried it in Claude Desktop
 yet. Choose before step 3, because both ways need the key, and the FortiGate shows it once.
@@ -172,6 +175,9 @@ besfort check
 
 `check` says `ok` with the model and firmware. If not, it says what to look at.
 [More about errors](fortigate-setup.md#4-check)
+
+**Not in v0.4.0:** when the config has mistakes, `check` says so, and the lines below that name them all, with the device and the
+setting. That release can say "valid" and name one after the other.
 
 ## 6. See what to fix
 

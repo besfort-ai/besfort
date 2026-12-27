@@ -36,8 +36,19 @@ import (
 // openStores is where the relay keeps its secrets. Tests replace it.
 var openStores = secrets.NewResolver
 
+// readConnection reads server.json. Tests replace it.
+var readConnection = secrets.ReadFile
+
 // serviceOnly has a text when the person who asks can't see the relay's service. Tests replace it.
 var serviceOnly = secrets.ServiceOnly
+
+// ordinaryUser says whether somebody else than root runs this program. Tests replace it.
+var ordinaryUser = func() bool { return os.Getuid() != 0 }
+
+// onlyRoot reports whether err is there because only root may look into the place for keys on Linux.
+func onlyRoot(backend string, err error) bool {
+	return backend == "systemd" && ordinaryUser() && errors.Is(err, os.ErrPermission)
+}
 
 // errStay means that starting again does not help: somebody has to do something first.
 // A service that sees its exit code does not start again.
@@ -64,12 +75,9 @@ func connectionPath(cfgPath string) string {
 }
 
 func loadConnection(cfgPath string) (c connection, err error) {
-	b, err := secrets.ReadFile(connectionPath(cfgPath))
+	b, err := readConnection(connectionPath(cfgPath))
 	if errors.Is(err, os.ErrNotExist) {
-		if note := secrets.ServiceOnly(); note != "" {
-			return c, fmt.Errorf("%w. %s", errNotConnected, note)
-		}
-		return c, errNotConnected
+		return c, notConnected(cfgPath)
 	}
 	if err != nil {
 		return c, err
@@ -78,6 +86,25 @@ func loadConnection(cfgPath string) (c connection, err error) {
 		return c, fmt.Errorf("%s: %w", connectionPath(cfgPath), err)
 	}
 	return c, nil
+}
+
+// notConnected is errNotConnected for the person who asks, who can't see every relay on this computer.
+func notConnected(cfgPath string) error {
+	if note := secrets.ServiceOnly(); note != "" {
+		return fmt.Errorf("%w. %s", errNotConnected, note)
+	}
+	if runtime.GOOS != "windows" && ordinaryUser() && cfgPath == config.DefaultPath() {
+		return fmt.Errorf("%w. A relay that was set up as root shows only for root", errNotConnected)
+	}
+	return errNotConnected
+}
+
+// asRoot adds what to do when somebody else than root may not look into the folder of the config.
+func asRoot(err error) error {
+	if runtime.GOOS != "windows" && ordinaryUser() && errors.Is(err, os.ErrPermission) {
+		return fmt.Errorf("%w. If the relay was set up as root, run this command as root too, for example with sudo", err)
+	}
+	return err
 }
 
 // authority reads the certificates of a PEM file. The relay keeps them itself, because whoever can
@@ -182,7 +209,7 @@ func cmdConnect(ctx context.Context, cfgPath string, args []string, stdout, stde
 	if old, err := loadConnection(cfgPath); err == nil {
 		return fmt.Errorf("this relay is already connected to %s: run besfort disconnect first", old.Server)
 	} else if !errors.Is(err, errNotConnected) {
-		return err
+		return fmt.Errorf("the code was not used: %w", asRoot(err))
 	}
 	// The code works once. So find out before whether besfort run could start with this config. The
 	// keys of the devices stay out of it: on Linux only the service can read them.
@@ -216,7 +243,9 @@ func cmdConnect(ctx context.Context, cfgPath string, args []string, stdout, stde
 	}
 	// A name that is taken belongs to a relay with another config, or to a device.
 	key := secrets.RelayKey
-	if taken, err := store.Has(ctx, key); err != nil {
+	if taken, err := store.Has(ctx, key); onlyRoot(backend, err) {
+		return errors.New("the code was not used, because on Linux only root can keep the relay's key. Run this command as root, for example with sudo. The code is still good, as long as its time isn't over. In a container, use the option --key-in-file instead")
+	} else if err != nil {
 		return fmt.Errorf("the code was not used, because the place for the relay's key cannot be read: %w", err)
 	} else if taken {
 		key += "-" + strings.ToLower(rand.Text())
@@ -228,7 +257,7 @@ func cmdConnect(ctx context.Context, cfgPath string, args []string, stdout, stde
 	}
 	probe := connectionPath(cfgPath) + ".new"
 	if err := errors.Join(replaceFile(probe, c), os.Remove(probe), store.Set(ctx, key, "empty"), store.Delete(ctx, key)); err != nil {
-		if backend == "systemd" && os.Getuid() != 0 {
+		if backend == "systemd" && ordinaryUser() {
 			err = fmt.Errorf("%w. In a container, use the option --key-in-file", err)
 		}
 		return fmt.Errorf("the code was not used, because this computer cannot keep the connection: %w", err)
@@ -258,7 +287,7 @@ func cmdConnect(ctx context.Context, cfgPath string, args []string, stdout, stde
 func cmdDisconnect(ctx context.Context, cfgPath string, stdout io.Writer) error {
 	c, err := loadConnection(cfgPath)
 	if err != nil {
-		return err
+		return asRoot(err)
 	}
 	backend, key, err := secrets.Parse(c.Key)
 	if err != nil {
@@ -271,7 +300,9 @@ func cmdDisconnect(ctx context.Context, cfgPath string, stdout io.Writer) error 
 		about = "Its key is kept in " + backend + ", which this system doesn't have, so it is on another computer. The relay there keeps working. Disconnect it there, and remove it on the server, only if you no longer need it."
 	} else {
 		there, err := store.Has(ctx, key)
-		if err := store.Delete(ctx, key); err != nil {
+		if err := store.Delete(ctx, key); onlyRoot(backend, err) {
+			return errors.New("this relay is still connected, because on Linux only root can delete its key. Run this command as root, for example with sudo")
+		} else if err != nil {
 			return fmt.Errorf("the relay's key is still there: %w", err)
 		}
 		switch {
