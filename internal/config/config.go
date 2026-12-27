@@ -266,7 +266,7 @@ func (s Switch) Timeout() time.Duration {
 func (s Switch) mistakes() []error {
 	var errs []error
 	if s.Address == "" {
-		errs = append(errs, errors.New("address is missing"))
+		errs = append(errs, errors.New("address is missing: the name or the IP address of the switch, for example 192.0.2.10"))
 	}
 	if strings.Contains(s.Address, "/") {
 		errs = append(errs, errors.New("address must be only the name or the IP address, such as 192.168.1.2, and the port when it is not 161"))
@@ -276,14 +276,18 @@ func (s Switch) mistakes() []error {
 	case s.AllowUnencrypted && v3:
 		errs = append(errs, errors.New("allow_unencrypted_snmp_v2c is for a switch without SNMPv3: remove it, or remove user, auth, auth_credential, priv and priv_credential"))
 	case s.AllowUnencrypted && s.CommunityCredential == "":
-		errs = append(errs, errors.New("community_credential is missing"))
+		errs = append(errs, errors.New("community_credential is missing: it says where the community is kept, for example keychain:sw1-community"))
 	case s.AllowUnencrypted:
 	case s.CommunityCredential != "":
 		errs = append(errs, errors.New("a community is for SNMPv2c, which sends it and every answer unencrypted: use SNMPv3 with user, auth_credential and priv_credential, or set allow_unencrypted_snmp_v2c to true"))
 	default:
-		for _, f := range []struct{ name, value string }{{"user", s.User}, {"auth_credential", s.AuthCredential}, {"priv_credential", s.PrivCredential}} {
+		for _, f := range []struct{ name, value, what string }{
+			{"user", s.User, "the SNMPv3 user that you made on the switch for the relay"},
+			{"auth_credential", s.AuthCredential, "it says where the password for the sign-in is kept, for example keychain:sw1-auth"},
+			{"priv_credential", s.PrivCredential, "it says where the password for the encryption is kept, for example keychain:sw1-priv"},
+		} {
 			if f.value == "" {
-				errs = append(errs, fmt.Errorf("%s is missing", f.name))
+				errs = append(errs, fmt.Errorf("%s is missing: %s", f.name, f.what))
 			}
 		}
 	}
@@ -327,11 +331,25 @@ func Load(path string) (*Config, error) {
 	return c, nil
 }
 
+// whatToDo says how somebody gets to a config that can be read.
+func whatToDo(path string, err error) string {
+	if info, e := os.Stat(path); e == nil && info.IsDir() {
+		return `: this is a folder. Name the file in it, for example "besfort --config FOLDER/config.json check"`
+	}
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return `: "besfort init" makes one. If yours is in another place, name it: besfort --config FILE check`
+	case errors.Is(err, os.ErrPermission):
+		return ": this user may not read it. Run a command as the user who made the file, such as root or an administrator. For a service, give its user the right to read the file"
+	}
+	return ""
+}
+
 // Read is Load without the look at the values, for somebody who does that too.
 func Read(path string) (*Config, error) {
 	b, err := secrets.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("config: %w", err)
+		return nil, fmt.Errorf("config: %w%s", err, whatToDo(path, err))
 	}
 	var c Config
 	if err := decode(b, &c); err != nil {
@@ -491,16 +509,16 @@ func (c *Config) Mistakes() []error {
 			errs = append(errs, fmt.Errorf("%s: %w", where, err))
 		}
 	}
-	withUser := func(where, example string, a ActiveDirectory) {
+	withUser := func(where, example, user string, a ActiveDirectory) {
 		check(where, example, a.Name, a.URL, a.Credential, a.PinSHA256, a.CAFile)
 		if a.User == "" {
-			errs = append(errs, fmt.Errorf("%s: user is missing", where))
+			errs = append(errs, fmt.Errorf("%s: user is missing: %s", where, user))
 		}
 	}
 	users := map[string]bool{}
 	for i, a := range c.ActiveDirectory {
 		where := which("active_directory", a.Name, i)
-		withUser(where, "ldaps://dc1.example.lan", a)
+		withUser(where, "ldaps://dc1.example.lan", "the account of the relay, for example besfort@example.lan", a)
 		if hasControl(a.User) {
 			errs = append(errs, fmt.Errorf(`%s: user: \ has to stand twice, as in "OFFICE\\besfort"`, where))
 		} else if a.User != "" && !strings.ContainsAny(a.User, `@\=`) { // the third one is a whole name such as CN=besfort,DC=example,DC=lan
@@ -514,11 +532,11 @@ func (c *Config) Mistakes() []error {
 		}
 	}
 	for i, o := range c.OPNsense {
-		withUser(which("opnsense", o.Name, i), "https://192.0.2.1", ActiveDirectory(o))
+		withUser(which("opnsense", o.Name, i), "https://192.0.2.1", "the key from the file of the API key, without key= in front", ActiveDirectory(o))
 	}
 	for i, v := range c.Veeam {
 		where := which("veeam", v.Name, i)
-		withUser(where, "https://192.0.2.1:9419", v.ActiveDirectory)
+		withUser(where, "https://192.0.2.1:9419", "the clientId of the application that you made in Veeam", v.ActiveDirectory)
 		hides(where, v.Name, v.HideUsersAndPublicAddresses)
 	}
 	for i, u := range c.UniFi {

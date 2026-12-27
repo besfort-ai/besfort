@@ -1140,6 +1140,7 @@ years
 yet
 you
 your
+yours
 yourself
 yyyy-mm-dd
 z

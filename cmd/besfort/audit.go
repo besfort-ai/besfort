@@ -29,7 +29,12 @@ func cmdAudit(cfgPath string, args []string, stdout io.Writer) error {
 			return err
 		}
 		n, last, err := audit.VerifyFile(path)
-		if err != nil {
+		switch {
+		case errors.Is(err, audit.ErrChanged) && len(args) == 1:
+			return fmt.Errorf("%s: %w. The relay doesn't start with this file. %s", path, err, audit.PutAside)
+		case errors.Is(err, os.ErrPermission):
+			return fmt.Errorf("%w. Run this as the user of the relay, or as root or an administrator", err)
+		case err != nil:
 			return fmt.Errorf("%s: %w", path, err)
 		}
 		fmt.Fprintf(stdout, "%s: %d events, chain intact. Last hash %s\n", path, n, last)

@@ -39,7 +39,7 @@ func cmdSupport(ctx context.Context, cfgPath string, stdout io.Writer) error {
 	now := time.Now()
 	f, err := newSupportFile(now)
 	if err != nil {
-		return fmt.Errorf("the file belongs into the folder where you are, and it can't be made there: %w", err)
+		return fmt.Errorf("the file belongs into the folder where you are, and it can't be made there: %w. Go to a folder where you may write, such as your own, and run it again", err)
 	}
 	report := supportReport(ctx, cfgPath, now)
 	if ctx.Err() != nil { // the devices that it didn't reach any more would look broken

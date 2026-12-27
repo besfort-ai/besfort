@@ -1068,7 +1068,7 @@ func cmdCheck(ctx context.Context, cfgPath string, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "  The audit file: FAILED: %v\n", shownError(unwritable))
 	}
 	if cfg.Devices() == 0 {
-		fmt.Fprintln(stdout, "  No device is configured yet, so the relay offers no tools.")
+		fmt.Fprintln(stdout, "  No device is configured yet, so the relay offers no tools. Write one into the config, as the guide of the device shows, then run besfort check again.")
 	}
 	res := openStores()
 	// age is the line for what the relay signs in with, as pairs of name and credential. The oldest of them counts.
@@ -1268,11 +1268,14 @@ func (chosen *review) reviewed(ctx context.Context, log *audit.Log) (found []byt
 	return checked.JSON, gaps, nil
 }
 
-var errNoFile = errors.New("it is no ordinary file")
+var errNoFile = errors.New("it is no ordinary file, but for example a folder")
 
 // openRegular opens a file that the person named.
 func openRegular(path string) (*os.File, error) {
 	st, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("there is no file %s: write the whole path when it is in another folder", path)
+	}
 	if err != nil {
 		return nil, err
 	}

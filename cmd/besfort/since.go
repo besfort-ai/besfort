@@ -102,6 +102,9 @@ func idsOf(all []*checks.Check) (ids []string) {
 	return ids
 }
 
+// makeNew is for a file that nobody can compare with.
+const makeNew = ". Make one for the next time: besfort review --all --json > FILE"
+
 // readReports reads an older report. The person named the file, so nothing of its content stands in an error.
 func readReports(path string) (*allReports, error) {
 	file, err := openRegular(path)
@@ -116,17 +119,17 @@ func readReports(path string) (*allReports, error) {
 	var old allReports
 	switch err := json.Unmarshal(asUTF8(b), &old); {
 	case len(b) > mostOfReports:
-		return nil, errors.New("the older report is too large")
+		return nil, errors.New("the older report is too large" + makeNew)
 	case err != nil || old.Format < 1 || old.GeneratedAt.IsZero():
 		return nil, errors.New(`the file for --since is no report from "besfort review --all --json", or not a whole one`)
 	case old.Format > reportsFormat:
-		return nil, errors.New("the older report comes from a newer relay, and this one can't read it")
+		return nil, errors.New("the older report comes from a newer relay, and this one can't read it: update this relay")
 	}
 	seen := map[[2]string]bool{}
 	for i := range old.Devices {
 		d := &old.Devices[i]
 		if seen[[2]string{d.Device, d.Kind}] {
-			return nil, errors.New("the older report is damaged: a device is in it twice")
+			return nil, errors.New("the older report is damaged: a device is in it twice" + makeNew)
 		}
 		seen[[2]string{d.Device, d.Kind}] = true
 		if d.Error != "" {
@@ -140,7 +143,7 @@ func readReports(path string) (*allReports, error) {
 		// Without its findings or gaps, too much of today would look new.
 		if err := json.Unmarshal(d.Report, &has); err != nil || has.Findings == nil || has.NotChecked == nil || len(d.Checks) == 0 ||
 			slices.ContainsFunc(*has.Findings, func(f checks.Finding) bool { return f.ID == "" }) {
-			return nil, errors.New("the older report is damaged: a device in it has no list of findings, checks or gaps")
+			return nil, errors.New("the older report is damaged: a device in it has no list of findings, checks or gaps" + makeNew)
 		}
 		d.findings, d.gaps, d.notes, d.self = *has.Findings, gapsOf(*has.NotChecked), has.Notes, has.name()
 	}

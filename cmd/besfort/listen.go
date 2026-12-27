@@ -93,7 +93,7 @@ func listenAt(ctx context.Context, path string) (net.Listener, error) {
 		c, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "unix", path)
 		if err == nil {
 			_ = c.Close()
-			return nil, fmt.Errorf("another relay listens at %s already", path)
+			return nil, fmt.Errorf("another relay listens at %s already: stop it first, or give another path", path)
 		}
 		if !nobodyListens(err) {
 			return nil, err

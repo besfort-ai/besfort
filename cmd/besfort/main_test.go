@@ -330,7 +330,7 @@ func TestCompareFiles(t *testing.T) {
 	}{
 		{[]string{before, after}, 0, "- **Rule 1:** changed\n  - nat: disable (before: enable)\n"},
 		{[]string{after, after}, 0, "The relay found no difference in the settings.\n"},
-		{[]string{before, dir}, 3, "the second file can't be compared: it is no ordinary file. There is no comparison"},
+		{[]string{before, dir}, 3, "the second file can't be compared: it is no ordinary file, but for example a folder. There is no comparison"},
 		{[]string{filepath.Join(dir, "gone"), after}, 3, "the first file can't be compared: "},
 		{[]string{before}, 1, "compare takes the names of two backup files, the older one first"},
 		{[]string{before, after, after}, 1, "compare takes the names of two backup files"},

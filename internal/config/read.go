@@ -53,7 +53,7 @@ func badForm(text []byte, at int64) (int64, string) {
 	depth, kind, count := standing(text)
 	switch {
 	case len(bytes.TrimSpace(text)) == 0:
-		return 0, "the file is empty"
+		return 0, `the file is empty: delete it, then "besfort init" makes a new one`
 	case bytes.HasPrefix(text, []byte("\xff\xfe")), bytes.HasPrefix(text, []byte("\xfe\xff")), bytes.IndexByte(text, 0) >= 0:
 		return 0, `the file is saved in another encoding: save it as "UTF-8"`
 	case at >= int64(len(text)):

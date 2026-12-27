@@ -156,7 +156,7 @@ func hint(backend string, err error) string {
 	case "env":
 		return ". The variable is only there in the terminal where you set it: set it here, or start the relay from there"
 	case "file":
-		return ": put the key into a file with this name"
+		return ": put the key into a file with this name in " + FileFolder()
 	case "keychain":
 		return `: store the key with "besfort secret set" and the credential from the config`
 	case "systemd":

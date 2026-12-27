@@ -94,11 +94,16 @@ func open(path string, flag int) (*os.File, error) {
 	if errors.Is(err, secrets.ErrForeign) {
 		return nil, fmt.Errorf("audit: the relay does not write to %s: %w. In a terminal opened with \"Run as administrator\", rename the file and keep it, because it is a record. The relay then starts a new one", path, err)
 	}
+	if info, e := os.Stat(path); err != nil && e == nil && info.IsDir() {
+		return nil, fmt.Errorf("audit: %w. This is a folder. Name the file in it with audit_file in the config, mostly audit.jsonl", err)
+	}
 	if err != nil {
-		return nil, fmt.Errorf("audit: %w", err)
+		return nil, fmt.Errorf("audit: %w. %s", err, mayWrite)
 	}
 	return f, nil
 }
+
+const mayWrite = "The relay answers nothing that it can't write down. Give this user the right to write there, or name another file with audit_file in the config"
 
 // ErrNoFolder means that the folder of the audit file is not there and this user cannot make it.
 var ErrNoFolder = errors.New("audit: the folder of the audit file is not there, and this user cannot make it")
@@ -197,6 +202,17 @@ func withoutName(err error) error {
 // A broken chain is an error: the relay does not append to a file it cannot trust.
 func Open(path string) (*Log, error) { return OpenContext(context.Background(), path) }
 
+// ErrChanged means that the lines don't fit together: somebody changed the record, or it isn't one.
+var ErrChanged = errors.New("the record was changed")
+
+// changed is an error about a line, which says enough by itself.
+type changed struct{ error }
+
+func (changed) Is(target error) bool { return target == ErrChanged }
+
+// PutAside says what to do with a record that was changed.
+const PutAside = "Stop every relay on this computer and move the file to another folder. Keep it, because it is a record. The relay then starts a new one"
+
 // OpenContext is Open, and ends with the error of ctx when that ends. A long file takes some seconds.
 func OpenContext(ctx context.Context, path string) (*Log, error) {
 	l, err := read(ctx, path)
@@ -206,7 +222,7 @@ func OpenContext(ctx context.Context, path string) (*Log, error) {
 	if err := l.join(ctx); ctx.Err() != nil {
 		return nil, errors.Join(ctx.Err(), l.f.Close())
 	} else if err != nil {
-		return nil, errors.Join(fmt.Errorf("audit: %s: %w. Stop every relay on this computer and move the file to another folder. Keep it, because it is a record. The relay then starts a new one", path, err), l.f.Close())
+		return nil, errors.Join(fmt.Errorf("audit: %s: %w. %s", path, err, PutAside), l.f.Close())
 	}
 	return l, nil
 }
@@ -230,7 +246,7 @@ func (l *Log) join(ctx context.Context) error {
 // with a long file, and other relays go on writing meanwhile.
 func read(ctx context.Context, path string) (*Log, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, fmt.Errorf("audit: %w", err)
+		return nil, fmt.Errorf("audit: %w. %s", err, mayWrite)
 	}
 	f, err := open(path, os.O_CREATE)
 	if err != nil {
@@ -549,7 +565,7 @@ func verify(r io.Reader, n int64, prev string, see func(Event)) (int64, string, 
 		}
 		if !more && len(waiting) == 0 { // a short file, or the few lines that others wrote since the last call
 			if err := follow(checkLines(part)); err != nil {
-				return n, prev, err
+				return n, prev, changed{err}
 			}
 			break
 		}
@@ -560,7 +576,7 @@ func verify(r io.Reader, n int64, prev string, see func(Event)) (int64, string, 
 		// A line can have 4 MB. With many of them, fewer parts wait, or a computer with many processors needs a lot of memory.
 		for len(waiting) > 0 && (!more || len(waiting) > runtime.GOMAXPROCS(0) || held > 16<<20) {
 			if err := follow(<-waiting[0].done); err != nil {
-				return n, prev, err
+				return n, prev, changed{err}
 			}
 			held -= waiting[0].size
 			waiting = waiting[1:]

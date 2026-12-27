@@ -171,8 +171,15 @@ func TestOneNameForTwoKinds(t *testing.T) {
 }
 
 func TestUserOfADomain(t *testing.T) {
-	if _, err := Load(write(t, `{"active_directory":[{"name":"a","url":"ldaps://dc1","credential":"env:X"}]}`)); err == nil || !strings.HasSuffix(err.Error(), "user is missing") {
-		t.Errorf("no user: %v", err)
+	for kind, want := range map[string]string{
+		"active_directory": `,"url":"ldaps://dc1" user is missing: the account of the relay, for example besfort@example.lan`,
+		"opnsense":         `,"url":"https://1" user is missing: the key from the file of the API key, without key= in front`,
+		"veeam":            `,"url":"https://1" user is missing: the clientId of the application that you made in Veeam`,
+	} {
+		url, want, _ := strings.Cut(want, " ")
+		if _, err := Load(write(t, `{"`+kind+`":[{"name":"a"`+url+`,"credential":"env:X"}]}`)); err == nil || !strings.HasSuffix(err.Error(), want) {
+			t.Errorf("%s, no user: %v", kind, err)
+		}
 	}
 	for _, user := range []string{"besfort@example.lan", `EXAMPLE\\besfort`, "CN=besfort,DC=example,DC=lan"} {
 		if _, err := Load(write(t, `{"active_directory":[{"name":"a","url":"ldaps://dc1","credential":"env:X","user":"`+user+`"}]}`)); err != nil {
