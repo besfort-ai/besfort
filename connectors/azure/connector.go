@@ -1,0 +1,193 @@
+// Copyright 2026 The Besfort Relay Authors
+// SPDX-License-Identifier: MIT
+
+package azure
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/besfort-ai/relay/internal/microsoft"
+	"github.com/besfort-ai/relay/pkg/sdk"
+)
+
+const (
+	// mostSubscriptions is for how many the relay looks at the roles in one call. Each of them takes two questions or more, and
+	// from 250 in a short time on, Microsoft can refuse them.
+	mostSubscriptions = 100
+	mostRoles         = 5000 // in one subscription
+	// warnBefore is how long before its end the relay warns about the certificate.
+	warnBefore = 30 * 24 * time.Hour
+	notKnown   = "not known"
+)
+
+// Connector holds the configured apps and offers their tools.
+type Connector struct{ clients []*Client }
+
+// New builds a connector for the given apps.
+func New(clients ...*Client) (*Connector, error) {
+	seen := map[string]bool{}
+	for _, c := range clients {
+		if seen[c.name] {
+			return nil, fmt.Errorf("azure: device name %q used twice", c.name)
+		}
+		seen[c.name] = true
+	}
+	return &Connector{clients}, nil
+}
+
+// Name implements sdk.Connector.
+func (c *Connector) Name() string { return "azure" }
+
+// client is the one a call is for. The record of the call then names it.
+func (c *Connector) client(ctx context.Context, name string) (*Client, error) {
+	var names []string
+	for _, cl := range c.clients {
+		if cl.name == name || name == "" && len(c.clients) == 1 {
+			sdk.Asks(ctx, cl.name)
+			return cl, cl.Why()
+		}
+		names = append(names, cl.name)
+	}
+	return nil, fmt.Errorf("pass device, one of the configured Azure devices: %s", strings.Join(names, ", "))
+}
+
+// Devices implements [sdk.DeviceLister]. The address is the ID of the directory, because the hosts are the same for all.
+func (c *Connector) Devices() []sdk.Device {
+	var out []sdk.Device
+	for _, cl := range c.clients {
+		out = append(out, sdk.Device{Name: cl.name, Type: "Microsoft Azure", Address: cl.Directory(), Hide: cl.hide, Check: func(ctx context.Context) (string, error) {
+			if cl.Why() != nil {
+				return "", cl.Why()
+			}
+			_, err := cl.SignedIn(ctx, nil)
+			return "", err
+		}, Note: func(string) string { return cl.Seen().note() }})
+	}
+	return out
+}
+
+// DeviceArg is the argument every tool has.
+type DeviceArg struct {
+	Device string `json:"device,omitempty" jsonschema:"Name of the device, as list_devices gives it. Leave out when there is only one."`
+}
+
+// Status is what the relay knows from the sign-in, the list of subscriptions and the roles of its app.
+type Status struct {
+	Device string `json:"device"`
+	// RightsNote says what the relay can't see of the rights of its app.
+	RightsNote      string         `json:"rights_note"`
+	SignedInAt      string         `json:"signed_in_at"`
+	CertificateEnds string         `json:"certificate_ends"`
+	Subscriptions   []Subscription `json:"subscriptions"`
+	Notes           []string       `json:"notes,omitempty"`
+}
+
+// Subscription is one that the app of the relay can see.
+type Subscription struct {
+	ID    string `json:"id"`
+	Name  string `json:"name,omitempty"`
+	State string `json:"state"`
+	// Used is whether the relay may use the subscription, and Reason why not.
+	Used   bool   `json:"relay_may_use"`
+	Reason string `json:"reason,omitempty"`
+	Note   string `json:"note,omitempty"`
+}
+
+// subscription is one as Microsoft sends it.
+type subscription struct {
+	ID     string `json:"subscriptionId"`
+	Name   string `json:"displayName"`
+	State  string `json:"state"`
+	Tenant string `json:"tenantId"`
+}
+
+// id is empty for something that isn't an ID, because it gets into an address.
+func (s subscription) id() string { return idRE.FindString(s.ID) }
+
+var states = []string{"Enabled", "Warned", "PastDue", "Disabled", "Deleted"}
+
+// Status signs in, and looks at the subscriptions and at what the app of the relay may do in each of them.
+func (c *Connector) Status(ctx context.Context, device string) (*Status, error) {
+	cl, err := c.client(ctx, device)
+	if err != nil {
+		return nil, err
+	}
+	q := &question{c: cl}
+	all, token, err := list[subscription](ctx, q, subscriptionsPath, url.Values{versionField: {subscriptionsVersion}}, mostSubscriptions)
+	if err != nil {
+		return nil, err
+	}
+	out := &Status{Device: cl.name, RightsNote: token.note(), CertificateEnds: cl.CertificateEnds().UTC().Format("2006-01-02"), Subscriptions: []Subscription{}}
+	for _, one := range all {
+		s := Subscription{ID: strings.ToLower(one.ID), Name: one.Name, State: notKnown}
+		if slices.Contains(states, one.State) {
+			s.State = one.State
+		}
+		if s.Reason, s.Note, err = q.mayUse(ctx, token.app, one); err != nil {
+			return nil, err
+		}
+		s.Used = s.Reason == ""
+		out.Subscriptions = append(out.Subscriptions, s)
+	}
+	slices.SortFunc(out.Subscriptions, func(a, b Subscription) int { return strings.Compare(a.ID, b.ID) })
+	if len(all) == 0 {
+		out.Notes = append(out.Notes, "Microsoft lists no subscription for the app of the relay. That doesn't prove that there is none. The app needs the role Reader in each subscription that the relay should see.")
+	}
+	session, err := cl.SignedIn(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	out.SignedInAt = session.At.UTC().Format(time.RFC3339)
+	if left := cl.CertificateEnds().Sub(cl.Now()); left <= warnBefore {
+		out.Notes = append(out.Notes, fmt.Sprintf("The certificate of the relay ends on %s, in %d days. After that the relay can't sign in, so it needs a new one before.", out.CertificateEnds, max(0, int(left/(24*time.Hour)))))
+	}
+	if wrong := session.WrongClock(); wrong != "" {
+		out.Notes = append(out.Notes, wrong+". With a larger difference, Microsoft can refuse the sign-in.")
+	}
+	return out, nil
+}
+
+// mayUse says why the relay doesn't use a subscription, or nothing when it does. An error is one that says nothing about
+// this subscription, for example when Microsoft is busy. Another try can help then.
+func (q *question) mayUse(ctx context.Context, app string, s subscription) (reason, note string, err error) {
+	switch {
+	case app == "":
+		return "The relay doesn't know which object ID its app has, so it can't ask for the roles of the app. See rights_note.", "", nil
+	case !strings.EqualFold(s.Tenant, q.c.Directory()):
+		// Azure Lighthouse shows subscriptions of others, and Microsoft's list leaves out the roles for them.
+		return "Microsoft doesn't say that the subscription belongs to the directory of this device. In another directory, the relay can't see all roles of its app.", "", nil
+	}
+	all, err := q.roles(ctx, app, strings.ToLower(s.ID))
+	switch {
+	case err == nil:
+		reason, note = judge(all)
+		return reason, note, nil
+	case ctx.Err() != nil || q.read > maxList || !refused(err) && !errors.Is(err, microsoft.ErrIncomplete):
+		return "", "", err
+	}
+	return "The relay couldn't read the whole list of the roles that its app has there, so it doesn't know whether the app may do more than read. " + err.Error(), "", nil
+}
+
+// refused reports whether Microsoft refuses a list, and another try doesn't help.
+func refused(err error) bool {
+	var no microsoft.SaysNo
+	return errors.As(err, &no) && no.Status >= 400 && no.Status < 500 && no.Status != http.StatusUnauthorized && no.Status != http.StatusRequestTimeout && no.Status != http.StatusTooManyRequests
+}
+
+// Tools implements sdk.Connector. Every tool here is read-only.
+func (c *Connector) Tools() []*sdk.Tool {
+	return []*sdk.Tool{
+		sdk.MustTool("get_device_status", "Device status",
+			"Works for Microsoft Azure. Which subscriptions the app of the relay can see, whether the relay may use each of them, and when the certificate of the relay ends. "+
+				"The relay uses a subscription only when all roles that it finds for its app there can only read. When relay_may_use is false, reason says why. rights_note says what the relay can't see of the rights of its app. "+
+				"state is Microsoft's word for the subscription, such as Enabled or Disabled. Microsoft may leave out subscriptions in which the app has no role. signed_in_at is the time of the last sign-in. Nothing here says whether Azure or something in a subscription works.",
+			sdk.Read, func(ctx context.Context, a DeviceArg) (any, error) { return c.Status(ctx, a.Device) }),
+	}
+}
