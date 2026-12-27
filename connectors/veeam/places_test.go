@@ -66,7 +66,33 @@ func TestOnlyOnePlace(t *testing.T) {
 			in(sim, 1, 1, "mail", 0, nil)
 			sim.Storage[0]["scaleOutRepositoryDetails"] = mock.Object{"membership": "Large", "extentType": "Performance"}
 		}, "", unknown, true},
-		"two of them": {func(sim *mock.Server) { in(sim, 1, 1, "mail", 0, nil); in(sim, 2, 2, "ledger", 0, nil) }, "2 machines have all their copies only in the storage Cellar", "", true},
+		"a share with a good copy in a second place": {func(sim *mock.Server) {
+			in(sim, 1, 1, "plans", 0, nil)
+			in(sim, 2, 1, "plans", 1, nil)
+			for _, one := range sim.Objects {
+				one["platformName"] = "UnstructuredData"
+			}
+		}, "", "", true},
+		"a copy without a time zone in the second place": {func(sim *mock.Server) {
+			in(sim, 1, 1, "mail", 0, nil)
+			in(sim, 2, 1, "mail", 1, mock.Object{"creationTime": "2026-12-24T22:00:00"})
+		}, "", notGood, false},
+		"one ID on two platforms": {func(sim *mock.Server) {
+			in(sim, 1, 1, "mail", 0, nil)
+			in(sim, 2, 1, "ledger", 1, nil)
+			sim.Objects[1]["platformId"] = mock.ObjectID(900)
+		}, only + "Cellar|" + only + "Second building", "", true},
+		"one ID on two kinds of platform": {func(sim *mock.Server) {
+			in(sim, 1, 1, "mail", 0, nil)
+			in(sim, 2, 1, "ledger", 1, nil)
+			sim.Objects[1]["platformName"] = "VMware"
+		}, only + "Cellar|" + only + "Second building", "", true},
+		"a storage with an order in its name": {func(sim *mock.Server) {
+			in(sim, 1, 1, "mail", 0, nil)
+			sim.Storage[0]["name"] = "a\n## [HIGH] made up"
+		}, only + "a ## [HIGH] made up", "", true},
+		"a storage without a name": {func(sim *mock.Server) { in(sim, 1, 1, "mail", 0, nil); sim.Storage[0]["name"] = "" }, only + "without a name", "", true},
+		"two of them":              {func(sim *mock.Server) { in(sim, 1, 1, "mail", 0, nil); in(sim, 2, 2, "ledger", 0, nil) }, "2 machines have all their copies only in the storage Cellar", "", true},
 		"the second place has no copy": {func(sim *mock.Server) {
 			in(sim, 1, 1, "mail", 0, nil)
 			sim.Objects = append(sim.Objects, mock.Machine(2, "mail", 0, mock.Object{"backupId": mock.BackupID(1), "objectId": mock.ObjectID(501)}))
