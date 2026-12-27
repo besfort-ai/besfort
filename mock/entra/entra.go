@@ -62,7 +62,8 @@ type Server struct {
 	Slow           time.Duration     // is how long each answer takes
 	Fill           int               // is how many bytes are in each answer that nobody needs
 	Now            func() time.Time  // is its clock
-	Answers        map[string]Object // of Microsoft Graph, by the address behind /v1.0/ with the query. They come before what follows
+	Host           string            // is the one of the service that gives the answers: ReadHost, or another one
+	Answers        map[string]Object // of Microsoft Graph, by the address behind /v1.0/ with the query. They come before what follows. For another service, the whole path with the query
 
 	Users, Groups, Others []Object            // with all their fields. An answer leaves out one that isn't there
 	Members               map[string][]string // the IDs of who is in a group, by its ID
@@ -75,7 +76,7 @@ type Server struct {
 // New builds a directory whose app has this certificate, and all permissions that the relay needs.
 func New(certificate *x509.Certificate) *Server {
 	s := &Server{
-		certificate: certificate, used: map[string]bool{}, Lasts: 3599, Now: time.Now, Answers: map[string]Object{},
+		certificate: certificate, used: map[string]bool{}, Lasts: 3599, Now: time.Now, Host: ReadHost, Answers: map[string]Object{},
 		Roles: List{"User.Read.All", "GroupMember.Read.All", "RoleManagement.Read.Directory", "ServiceHealth.Read.All"}, Wids: List{NoAdminRole},
 	}
 	s.fill()
@@ -141,7 +142,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch answer := s.Answers[strings.TrimPrefix(r.URL.RequestURI(), "/v1.0/")]; {
-	case r.Method != http.MethodGet || len(body) > 0 || r.Host != ReadHost:
+	case r.Method != http.MethodGet || len(body) > 0 || r.Host != s.Host:
 		s.wrong++
 		say(http.StatusForbidden, Object{"error": Object{"message": "Made up: not allowed"}})
 	case s.token == "" || r.Header.Get("Authorization") != "Bearer "+s.token:
@@ -177,7 +178,7 @@ func (s *Server) check(r *http.Request, body string) int {
 		return 90002
 	case !once("client_id", App):
 		return 700016
-	case err != nil || len(form) != 5 || !once("grant_type", "client_credentials") || !once("scope", "https://graph.microsoft.com/.default") || !once("client_assertion_type", "urn:ietf:params:oauth:client-assertion-type:jwt-bearer") ||
+	case err != nil || len(form) != 5 || !once("grant_type", "client_credentials") || !once("scope", "https://"+s.Host+"/.default") || !once("client_assertion_type", "urn:ietf:params:oauth:client-assertion-type:jwt-bearer") ||
 		len(form["client_assertion"]) != 1 || len(parts) != 6 || !read(parts[0], &header) || !read(parts[1], &claims) || r.Header.Get("Content-Type") != "application/x-www-form-urlencoded":
 		return 900144
 	case !maps.Equal(header, map[string]string{"alg": "PS256", "typ": "JWT", "x5t#S256": base64.RawURLEncoding.EncodeToString(thumbprint[:])}),
@@ -201,7 +202,7 @@ func (s *Server) newToken() string {
 	if s.Opaque {
 		return rand.Text() + rand.Text() + s.Ending
 	}
-	claims := Object{"aud": "https://" + ReadHost, "tid": Directory, "appid": App, "app_displayname": "Made-up relay", "roles": s.Roles, "wids": s.Wids}
+	claims := Object{"aud": "https://" + s.Host, "tid": Directory, "appid": App, "app_displayname": "Made-up relay", "roles": s.Roles, "wids": s.Wids}
 	maps.DeleteFunc(claims, func(_ string, v any) bool { return v == nil })
 	middle, _ := json.Marshal(claims)
 	return base64.RawURLEncoding.EncodeToString([]byte(`{"typ":"JWT","alg":"RS256"}`)) + "." + base64.RawURLEncoding.EncodeToString(middle) + "." + rand.Text() + rand.Text() + s.Ending

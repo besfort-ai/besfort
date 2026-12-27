@@ -1,9 +1,9 @@
 // Copyright 2026 The Besfort Relay Authors
 // SPDX-License-Identifier: MIT
 
-// Package entra signs in to a directory of Microsoft Entra ID with a certificate and reads it through Microsoft Graph.
+// Package microsoft signs in to a directory of Microsoft Entra ID with a certificate and reads one service of Microsoft there.
 // The relay only reads: one request to sign in, everything else is GET.
-package entra
+package microsoft
 
 import (
 	"cmp"
@@ -29,14 +29,11 @@ import (
 	"github.com/besfort-ai/relay/internal/devicejson"
 	"github.com/besfort-ai/relay/internal/devicetls"
 	"github.com/besfort-ai/relay/internal/guard"
-	"github.com/besfort-ai/relay/pkg/sdk"
 )
 
 const (
-	// The two hosts of Microsoft's global cloud. They stand only here, and no setting changes them.
+	// signInHost is the one of Microsoft's global cloud. It stands only here, and no setting changes it.
 	signInHost = "login.microsoftonline.com"
-	readHost   = "graph.microsoft.com"
-	base       = "/v1.0/"
 
 	maxAnswer = 1 << 20          // the most the relay reads from the sign-in
 	maxForm   = 16 << 10         // the same for its own form, which is about 1 KB
@@ -52,51 +49,72 @@ const (
 	shortestKey = 2048            // bits
 )
 
-// address is one the relay may read: its path behind /v1.0/, and all that may stand behind the ? there. Both forms
-// describe the whole text, from ^ to $. eventual: it needs the header of that name, see eventualHeader.
-type address struct {
-	path, query *regexp.Regexp
-	eventual    bool
+// GUID is the form of an ID in Microsoft's portal.
+const GUID = `[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}`
+
+// MaxQuery is how many bytes may stand behind the ? of an address.
+const MaxQuery = 5 << 10
+
+// Address is one the relay may read: its path behind the Base of the service, and all that may stand behind the ? there.
+// Both forms describe the whole text, also without ^ and $.
+type Address struct {
+	Path, Query *regexp.Regexp
+	// Header is one more header that the address needs, in the form of http.CanonicalHeaderKey, and Value what stands in
+	// it. No other address goes out with it.
+	Header, Value string
 }
 
-// readable are the only addresses the relay reads: the users, the groups, who is in one group itself, the admin roles,
-// who has one, and who may switch one on.
-var readable = []address{
-	{regexp.MustCompile(`^users$`), regexp.MustCompile(`^%24select=id%2CdisplayName%2CuserPrincipalName%2CaccountEnabled%2CuserType%2CcreatedDateTime%2ClastPasswordChangeDateTime%2ConPremisesSyncEnabled%2CexternalUserState` + nextPage + `&%24top=999$`), false},
-	{regexp.MustCompile(`^groups$`), regexp.MustCompile(`^%24select=id%2CdisplayName%2Cdescription%2CgroupTypes%2CsecurityEnabled%2CmailEnabled%2CisAssignableToRole%2Cvisibility%2ConPremisesSyncEnabled` + nextPage + `&%24top=999$`), false},
-	{regexp.MustCompile(`^groups/` + guid + `/members$`), regexp.MustCompile(`^%24count=true&%24select=id%2CdisplayName%2CuserPrincipalName%2CaccountEnabled%2CuserType` + nextPage + `&%24top=999$`), true},
-	{regexp.MustCompile(`^roleManagement/directory/roleDefinitions$`), regexp.MustCompile(`^(?:` + place + `)?$`), false},
-	{regexp.MustCompile(`^roleManagement/directory/(?:roleAssignments|roleEligibilityScheduleInstances)$`), regexp.MustCompile(`^%24expand=principal` + nextPage + `$`), false},
+func (a Address) is(path, query string) bool {
+	return a.Path.MatchString(path) && a.Query.MatchString(query)
 }
 
-const (
-	guid = `[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}`
-	// place is where the next page of a list begins. It is a text from Microsoft, see pageRE.
-	place    = `%24skiptoken=(?:[0-9A-Za-z._~-]|%2[1789ABCF]|%3[ABD])+`
-	nextPage = `(?:&` + place + `)?`
-	maxQuery = 5 << 10 // bytes behind the ?
+// Service is one API of Microsoft that the relay reads. All of it is fixed in the code, and nothing comes from a config.
+// R is what the service knows about the rights of the relay's app.
+type Service[R any] struct {
+	Kind     string    // is in front of each error, such as entra
+	Host     string    // gets the token, and nobody else does
+	Base     string    // is in front of each path, from / to /
+	Readable []Address // are the only addresses the relay reads
+	// Rights looks into each new token. With an error, the relay doesn't use the token.
+	Rights func(ctx context.Context, token string) (R, error)
+	// Forbidden is what stands behind "HTTP 403" when Microsoft refuses this path.
+	Forbidden func(path string) string
+}
 
-	// Microsoft's guide says that the list of members takes a query only with this header and $count, also for each next
-	// page. The answer can then be some moments behind a change.
-	eventualHeader, eventual = "Consistencylevel", "eventual"
-)
+// whole returns the service with forms that nothing can stand in front of or behind, however they are written. The error
+// is for whoever writes a new service.
+func (s Service[R]) whole() (Service[R], error) {
+	if s.Host == "" || strings.ContainsAny(s.Host, "/?#@") || !strings.HasPrefix(s.Base, "/") || !strings.HasSuffix(s.Base, "/") || s.Rights == nil || s.Forbidden == nil {
+		return s, fmt.Errorf("%s: the service needs a host, a base from / to /, Rights and Forbidden", s.Kind)
+	}
+	s.Readable = slices.Clone(s.Readable)
+	for i := range s.Readable {
+		a := &s.Readable[i]
+		if a.Path == nil || a.Query == nil {
+			return s, fmt.Errorf("%s: an address of the service needs a form for its path and one for its query", s.Kind)
+		}
+		a.Path, a.Query = regexp.MustCompile(`\A(?:`+a.Path.String()+`)\z`), regexp.MustCompile(`\A(?:`+a.Query.String()+`)\z`)
+	}
+	return s, nil
+}
+
+func (s Service[R]) scope() string { return "https://" + s.Host + "/.default" }
 
 // The fields of the sign-in besides the ID of the app and the signed text.
 const (
 	formType      = "application/x-www-form-urlencoded"
 	jsonType      = "application/json"
 	grantType     = "client_credentials"
-	scope         = "https://" + readHost + "/.default"
 	assertionType = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
 )
 
 var (
 	// ErrNotReadOnly means that something else than the sign-in or reading was about to be sent to Microsoft.
-	ErrNotReadOnly = errors.New("entra: only the sign-in and reading a fixed list of addresses are allowed (read-only connector)")
+	ErrNotReadOnly = errors.New("only the sign-in and reading a fixed list of addresses are allowed (read-only connector)")
 	// ErrIncomplete means that Microsoft sent less than a whole answer.
 	ErrIncomplete = errors.New("the answer is not complete")
 
-	guidRE      = regexp.MustCompile(`^` + guid + `$`)
+	guidRE      = regexp.MustCompile(`^` + GUID + `$`)
 	assertionRE = regexp.MustCompile(`^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$`)
 	// tokenRE is the form of a bearer token, by RFC 6750. It needs so many letters and digits that the guard looks for it.
 	tokenRE = regexp.MustCompile(`^([._~+/-]*[A-Za-z0-9]){16}[A-Za-z0-9._~+/-]*=*$`)
@@ -104,9 +122,10 @@ var (
 
 // gate refuses every request that is not on the list, before anything is sent.
 type gate struct {
-	signIn, app string // the path of the sign-in, and the ID of the app
-	reads       []address
-	next        http.RoundTripper
+	signIn, app       string // the path of the sign-in, and the ID of the app
+	host, base, scope string // of the service
+	reads             []Address
+	next              http.RoundTripper
 }
 
 func (g gate) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -132,15 +151,15 @@ func (g gate) RoundTrip(r *http.Request) (*http.Response, error) {
 		r.Body, _ = r.GetBody()
 		r.ContentLength = int64(len(body))
 		return g.next.RoundTrip(r)
-	case r.Method == http.MethodGet && u.Host == readHost && r.Body == nil && len(r.Header["Authorization"]) == 1 &&
+	case r.Method == http.MethodGet && u.Host == g.host && r.Body == nil && len(r.Header["Authorization"]) == 1 &&
 		strings.HasPrefix(r.Header["Authorization"][0], "Bearer "):
-		path, ok := strings.CutPrefix(u.Path, base)
-		if ok && len(u.RawQuery) <= maxQuery && slices.ContainsFunc(g.reads, func(a address) bool {
+		path, ok := strings.CutPrefix(u.Path, g.base)
+		if ok && len(u.RawQuery) <= MaxQuery && slices.ContainsFunc(g.reads, func(a Address) bool {
 			headers := len(r.Header) == 2
-			if a.eventual {
-				headers = len(r.Header) == 3 && fixed(r.Header, eventualHeader, eventual)
+			if a.Header != "" {
+				headers = len(r.Header) == 3 && fixed(r.Header, a.Header, a.Value)
 			}
-			return headers && a.path.MatchString(path) && a.query.MatchString(u.RawQuery)
+			return headers && a.is(path, u.RawQuery)
 		}) {
 			return g.next.RoundTrip(r)
 		}
@@ -152,7 +171,7 @@ func (g gate) RoundTrip(r *http.Request) (*http.Response, error) {
 func (g gate) form(body string) bool {
 	f, err := url.ParseQuery(body)
 	return err == nil && len(body) <= maxForm && len(f) == 5 && f.Encode() == body && // written in another way, it could mean something else there
-		fixed(f, "grant_type", grantType) && fixed(f, "client_id", g.app) && fixed(f, "scope", scope) && fixed(f, "client_assertion_type", assertionType) &&
+		fixed(f, "grant_type", grantType) && fixed(f, "client_id", g.app) && fixed(f, "scope", g.scope) && fixed(f, "client_assertion_type", assertionType) &&
 		len(f["client_assertion"]) == 1 && assertionRE.MatchString(f["client_assertion"][0])
 }
 
@@ -161,8 +180,8 @@ func fixed(all map[string][]string, name, value string) bool {
 	return slices.Equal(all[name], []string{value})
 }
 
-// DeviceConfig describes one directory.
-type DeviceConfig struct {
+// Config describes one directory.
+type Config struct {
 	Name string
 	// DirectoryID and ApplicationID are the two IDs that Microsoft's portal shows for the app of the relay.
 	DirectoryID, ApplicationID string
@@ -170,69 +189,96 @@ type DeviceConfig struct {
 	Key         crypto.Signer
 	Certificate *x509.Certificate
 	Timeout     time.Duration
-	// Hide keeps users, e-mail addresses and public IP addresses in the relay.
-	Hide bool
 	// Lead is only for tests: it leads the connection to a simulation. What the relay may send stays the same.
 	Lead func(*http.Transport)
+	// Now is only for tests, too: it is the clock. Without it, the client takes the one of this computer.
+	Now func() time.Time
 }
 
-func (cfg DeviceConfig) hide() *sdk.Hide {
-	if cfg.Hide {
-		// A description of a group can name anybody.
-		return &sdk.Hide{Users: []string{"display_name", "sign_in_name"}, Comments: []string{"description"}}
-	}
-	return nil
-}
-
-// Client talks to Microsoft about one directory.
-type Client struct {
+// Client reads one service of Microsoft for one directory. It has a session of its own.
+type Client[R any] struct {
+	service              Service[R]
 	name, directory, app string
 	key                  crypto.Signer
 	certificate          *x509.Certificate
-	hide                 *sdk.Hide // nil when everything may leave the relay
 	http                 *http.Client
 	unusable             error // why nothing can be asked
 	now                  func() time.Time
-	seen                 atomic.Pointer[rights] // of the last token
+	seen                 atomic.Pointer[R] // the rights of the last token
 
 	turn    chan struct{} // whoever holds it may use what follows
-	session *session
+	session *Session[R]
 	failure error // how the last sign-in went wrong. Who asks before retry gets it, too
 	retry   time.Time
 	refused int // sign-ins that Microsoft has refused, one after the other
 }
 
-// session is what a sign-in gave. Nobody changes it. The token is only here in memory, never in a file, a log or an answer.
-type session struct {
-	token    string
-	at, ends time.Time
-	rights   *rights
-	off      time.Duration // see reply
+// Session is what a sign-in gave. Nobody changes it. The token is only here in memory, never in a file, a log or an answer.
+type Session[R any] struct {
+	At     time.Time // when the relay signed in
+	Rights R         // as the service read them in the token
+	token  string
+	ends   time.Time
+	off    time.Duration // see reply
+}
+
+// String keeps the token out of a text that somebody makes of the whole session by mistake.
+func (s *Session[R]) String() string { return "a session" }
+
+// WrongClock says how wrong the clock of the relay's computer is. It is empty when the difference is small.
+func (s *Session[R]) WrongClock() string {
+	if s.off == 0 {
+		return ""
+	}
+	return wrongClock(s.off)
 }
 
 // Unusable is a directory that can't be asked, for example because its key is missing. It stays in the list of
 // devices, and every question to it ends with this error.
-func Unusable(cfg DeviceConfig, why error) *Client {
-	return &Client{name: cfg.Name, directory: strings.ToLower(guidRE.FindString(cfg.DirectoryID)), hide: cfg.hide(), unusable: why}
+func Unusable[R any](service Service[R], cfg Config, why error) *Client[R] {
+	return &Client[R]{service: service, name: cfg.Name, directory: strings.ToLower(guidRE.FindString(cfg.DirectoryID)), unusable: why}
+}
+
+// Directory is the ID of the directory. It is empty when the config has none.
+func (c *Client[R]) Directory() string { return c.directory }
+
+// Why says why the directory can't be asked. It is nil when it can be.
+func (c *Client[R]) Why() error { return c.unusable }
+
+// Now is the time on the clock of the client.
+func (c *Client[R]) Now() time.Time { return c.now() }
+
+// Seen are the rights that the last token gave, or nothing before the first one.
+func (c *Client[R]) Seen() (last R) {
+	if seen := c.seen.Load(); seen != nil {
+		last = *seen
+	}
+	return last
 }
 
 // CheckIDs says when an ID doesn't have the form of one.
-func (c DeviceConfig) CheckIDs() error {
+func (s Service[R]) CheckIDs(c Config) error {
 	if guidRE.MatchString(c.DirectoryID) && guidRE.MatchString(c.ApplicationID) {
 		return nil
 	}
-	return fmt.Errorf("entra %s: the directory ID and the application ID must be the ones that Microsoft's portal shows, 32 digits and letters from a to f with four dashes. A name such as office.example doesn't work", c.Name)
+	return fmt.Errorf("%s %s: the directory ID and the application ID must be the ones that Microsoft's portal shows, 32 digits and letters from a to f with four dashes. A name such as office.example doesn't work", s.Kind, c.Name)
 }
 
 // NewClient checks the config and builds a client. It does not contact Microsoft.
-func NewClient(cfg DeviceConfig) (*Client, error) {
-	if cfg.Name == "" {
-		return nil, errors.New("entra: device needs a name")
-	}
-	if err := cfg.CheckIDs(); err != nil {
+func NewClient[R any](service Service[R], cfg Config) (*Client[R], error) {
+	service, err := service.whole()
+	if err != nil {
 		return nil, err
 	}
-	wrong := func(text string) (*Client, error) { return nil, fmt.Errorf("entra %s: %s", cfg.Name, text) }
+	if cfg.Name == "" {
+		return nil, fmt.Errorf("%s: device needs a name", service.Kind)
+	}
+	if err := service.CheckIDs(cfg); err != nil {
+		return nil, err
+	}
+	wrong := func(text string) (*Client[R], error) {
+		return nil, fmt.Errorf("%s %s: %s", service.Kind, cfg.Name, text)
+	}
 	if key, ok := cfg.Key.(*rsa.PrivateKey); cfg.Key == nil || ok && key == nil || cfg.Certificate == nil {
 		return wrong("it needs a key and its certificate")
 	}
@@ -248,9 +294,12 @@ func NewClient(cfg DeviceConfig) (*Client, error) {
 		return wrong(err.Error())
 	}
 	cfg.Timeout = cmp.Or(cfg.Timeout, 20*time.Second)
-	c := &Client{
-		name: cfg.Name, directory: strings.ToLower(cfg.DirectoryID), app: strings.ToLower(cfg.ApplicationID),
-		key: cfg.Key, certificate: cfg.Certificate, hide: cfg.hide(), now: time.Now, turn: make(chan struct{}, 1),
+	c := &Client[R]{
+		service: service, name: cfg.Name, directory: strings.ToLower(cfg.DirectoryID), app: strings.ToLower(cfg.ApplicationID),
+		key: cfg.Key, certificate: cfg.Certificate, now: time.Now, turn: make(chan struct{}, 1),
+	}
+	if cfg.Now != nil {
+		c.now = cfg.Now
 	}
 	way := &http.Transport{
 		Proxy:               nil, // the token goes to Microsoft and to nobody else
@@ -266,31 +315,38 @@ func NewClient(cfg DeviceConfig) (*Client, error) {
 	}
 	c.http = &http.Client{
 		Timeout:       cfg.Timeout,
-		Transport:     gate{signIn: c.signInPath(), app: c.app, reads: readable, next: way},
+		Transport:     gate{signIn: c.signInPath(), app: c.app, host: service.Host, base: service.Base, scope: service.scope(), reads: service.Readable, next: way},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	return c, nil
 }
 
-func (c *Client) signInPath() string { return "/" + c.directory + "/oauth2/v2.0/token" }
+// Transport is the way of every request of this client. The gate stands in front, so it refuses all that is not on the
+// list, and it adds no token.
+func (c *Client[R]) Transport() http.RoundTripper { return c.http.Transport }
+
+func (c *Client[R]) signInPath() string { return "/" + c.directory + "/oauth2/v2.0/token" }
 
 // CertificateEnds is when Microsoft no longer takes the certificate of the relay. It is zero when there is none.
-func (c *Client) CertificateEnds() time.Time {
+func (c *Client[R]) CertificateEnds() time.Time {
 	if c.certificate == nil {
 		return time.Time{}
 	}
 	return c.certificate.NotAfter
 }
 
-// signedIn returns a session. It signs in when there is none, when it has ended, or when Microsoft no longer takes the
+// SignedIn returns a session. It signs in when there is none, when it has ended, or when Microsoft no longer takes the
 // token of old. Many calls at once wait for one sign-in, and share its error.
-func (c *Client) signedIn(ctx context.Context, old *session) (*session, error) {
+func (c *Client[R]) SignedIn(ctx context.Context, old *Session[R]) (*Session[R], error) {
+	if c.unusable != nil {
+		return nil, c.unusable
+	}
 	asked := c.now()
 	select {
 	case c.turn <- struct{}{}:
 		defer func() { <-c.turn }()
 	case <-ctx.Done():
-		return nil, c.failed("sign-in", connection(ctx.Err(), signInHost))
+		return nil, c.Failed("sign-in", c.connection(ctx.Err(), signInHost))
 	}
 	if c.session != nil && c.session != old && c.now().Before(c.session.ends) {
 		return c.session, nil
@@ -301,7 +357,7 @@ func (c *Client) signedIn(ctx context.Context, old *session) (*session, error) {
 	c.session, c.failure = nil, nil
 	s, again, err := c.signIn(ctx)
 	if err != nil {
-		err = c.failed("sign-in", err)
+		err = c.Failed("sign-in", err)
 		if ctx.Err() == nil || again.after > 0 { // or only this call was stopped
 			c.failure, c.retry = err, c.now().Add(again.after)
 		}
@@ -320,14 +376,18 @@ type again struct {
 	once  bool // Microsoft refused it. The key can't change while the relay runs, and many tries can look like an attack
 }
 
-func (c *Client) signIn(ctx context.Context) (s *session, next again, err error) {
+// owner is under what the guard keeps the tokens of this client. Another service can have a directory of the same name, and
+// the guard knows only the last two tokens of each owner.
+func (c *Client[R]) owner() string { return c.service.Kind + " " + c.name }
+
+func (c *Client[R]) signIn(ctx context.Context) (s *Session[R], next again, err error) {
 	began := c.now()
 	signed, err := c.assertion(began)
 	if err != nil {
 		return nil, next, err
 	}
-	guard.OwnToken(c.name+" sign-in", signed) // for five minutes, somebody could sign in with it
-	form := url.Values{"grant_type": {grantType}, "client_id": {c.app}, "scope": {scope}, "client_assertion_type": {assertionType}, "client_assertion": {signed}}
+	guard.OwnToken(c.owner()+" sign-in", signed) // for five minutes, somebody could sign in with it
+	form := url.Values{"grant_type": {grantType}, "client_id": {c.app}, "scope": {c.service.scope()}, "client_assertion_type": {assertionType}, "client_assertion": {signed}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+signInHost+c.signInPath(), strings.NewReader(form.Encode()))
 	if err != nil {
 		return nil, next, err
@@ -353,36 +413,38 @@ func (c *Client) signIn(ctx context.Context) (s *session, next again, err error)
 	case !tokenRE.MatchString(answer.Token) || !strings.EqualFold(answer.Type, "Bearer") || answer.Lasts <= 0:
 		return nil, next, fmt.Errorf("%w: it has no token", ErrIncomplete)
 	}
-	guard.OwnToken(c.name+" token", answer.Token) // so that it never gets into an answer, an error or the audit file
+	guard.OwnToken(c.owner()+" token", answer.Token) // so that it never gets into an answer, an error or the audit file
 	c.refused = 0
-	may, err := readRights(ctx, answer.Token)
+	may, err := c.service.Rights(ctx, answer.Token)
 	if err == nil && len(answer.Token) > maxLength {
 		err = fmt.Errorf("the token is longer than %d KB. An app that has only the permissions the relay needs gets a shorter one", maxLength>>10)
 	}
 	if err != nil { // Microsoft didn't refuse anything, so the relay may look again and again whether somebody repaired it
 		return nil, again{after: pause}, err
 	}
-	c.seen.Store(may)
+	c.seen.Store(&may)
 	lasts := time.Duration(min(answer.Lasts, int(longest/time.Second))) * time.Second
-	return &session{token: answer.Token, at: began, ends: began.Add(lasts - min(spare, lasts/2)), rights: may, off: res.off}, next, nil
+	return &Session[R]{At: began, Rights: may, token: answer.Token, ends: began.Add(lasts - min(spare, lasts/2)), off: res.off}, next, nil
 }
 
-// get reads one address of Microsoft Graph and returns how large the answer was, and with which session it came. Errors
+// Get reads one address of the service and returns how large the answer was, and with which session it came. Errors
 // never quote Microsoft.
-func (c *Client) get(ctx context.Context, path string, query url.Values, most int, into any) (int, *session, error) {
-	var s *session
+func (c *Client[R]) Get(ctx context.Context, path string, query url.Values, most int, into any) (int, *Session[R], error) {
+	var s *Session[R]
 	for again := false; ; again = true {
 		var err error
-		if s, err = c.signedIn(ctx, s); err != nil {
+		if s, err = c.SignedIn(ctx, s); err != nil {
 			return 0, nil, err
 		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, (&url.URL{Scheme: "https", Host: readHost, Path: base + path, RawQuery: query.Encode()}).String(), nil)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, (&url.URL{Scheme: "https", Host: c.service.Host, Path: c.service.Base + path, RawQuery: query.Encode()}).String(), nil)
 		if err != nil {
 			return 0, nil, err
 		}
 		req.Header.Set("Authorization", "Bearer "+s.token)
-		if query.Has(countField) {
-			req.Header.Set(eventualHeader, eventual)
+		for _, a := range c.service.Readable {
+			if a.Header != "" && a.is(path, req.URL.RawQuery) {
+				req.Header.Set(a.Header, a.Value)
+			}
 		}
 		res, err := c.send(req, most, into)
 		switch {
@@ -392,46 +454,21 @@ func (c *Client) get(ctx context.Context, path string, query url.Values, most in
 		case res.status == http.StatusUnauthorized && !again: // Microsoft can end a token before its time
 			continue
 		case res.status == http.StatusForbidden:
-			err = saysNo{res.status, hint(res, c.now()) + needs(path)}
+			err = SaysNo{res.status, fmt.Sprintf("HTTP %d", res.status) + c.service.Forbidden(path)}
 		default:
-			err = saysNo{res.status, hint(res, c.now())}
+			err = SaysNo{res.status, hint(res, c.now())}
 		}
-		return 0, nil, c.failed("GET "+base+path, err)
+		return 0, nil, c.Failed("GET "+c.service.Base+path, err)
 	}
 }
 
-// saysNo is an answer of Microsoft Graph that isn't 200.
-type saysNo struct {
-	status int
+// SaysNo is an answer of the service that isn't 200.
+type SaysNo struct {
+	Status int
 	text   string
 }
 
-func (e saysNo) Error() string { return e.text }
-
-// refused is the code with which Microsoft refuses a list, and 0 for every other error. Another try can help against
-// those, so they are never such an answer.
-func refused(err error) int {
-	var no saysNo
-	if errors.As(err, &no) && no.status >= 400 && no.status < 500 && no.status != http.StatusUnauthorized && no.status != http.StatusRequestTimeout && no.status != http.StatusTooManyRequests {
-		return no.status
-	}
-	return 0
-}
-
-// needs says which permission is behind the answer to an address.
-func needs(path string) string {
-	switch {
-	case path == usersPath:
-		return ". The users need the permission User.Read.All"
-	case path == groupsPath:
-		return ". The groups need the permission GroupMember.Read.All"
-	case strings.HasPrefix(path, groupsPath+"/"):
-		return ". The members of a group need the permission GroupMember.Read.All. Maybe Microsoft also says no when a group hides its members"
-	case strings.HasPrefix(path, rolesPath):
-		return ". The admin roles need the permission RoleManagement.Read.Directory"
-	}
-	return ""
-}
+func (e SaysNo) Error() string { return e.text }
 
 // reply is what the relay needs of an answer besides its content.
 type reply struct {
@@ -442,11 +479,11 @@ type reply struct {
 }
 
 // send sends one request and reads the answer, but not more than most bytes. The status is 0 when there is none.
-func (c *Client) send(req *http.Request, most int, into any) (reply, error) {
+func (c *Client[R]) send(req *http.Request, most int, into any) (reply, error) {
 	req.Header.Set("Accept", jsonType)
-	res, err := c.http.Do(req)
+	res, err := c.http.Do(req) //nolint:gosec // the gate refuses every address that is not on the list
 	if err != nil {
-		return reply{}, connection(err, req.URL.Host)
+		return reply{}, c.connection(err, req.URL.Host)
 	}
 	defer res.Body.Close()
 	r := reply{status: res.StatusCode}
@@ -466,7 +503,7 @@ func (c *Client) send(req *http.Request, most int, into any) (reply, error) {
 		}
 		return r, nil
 	case err != nil:
-		return r, fmt.Errorf("%w: %w", ErrIncomplete, connection(err, req.URL.Host))
+		return r, fmt.Errorf("%w: %w", ErrIncomplete, c.connection(err, req.URL.Host))
 	case len(body) > most:
 		return r, fmt.Errorf("%w: it is larger than %d MB, %s", ErrIncomplete, most>>20, devicejson.TheMost)
 	}
@@ -480,12 +517,13 @@ func (c *Client) send(req *http.Request, most int, into any) (reply, error) {
 	return r, nil
 }
 
-func (c *Client) failed(what string, err error) error {
-	return fmt.Errorf("entra %s: %s: %w", c.name, what, err)
+// Failed puts in front of an error where it comes from: the service, the directory and what the relay wanted there.
+func (c *Client[R]) Failed(what string, err error) error {
+	return fmt.Errorf("%s %s: %s: %w", c.service.Kind, c.name, what, err)
 }
 
 // connection says why there is no answer. The texts of the other devices speak of settings that this one doesn't have.
-func connection(err error, host string) error {
+func (c *Client[R]) connection(err error, host string) error {
 	var certificate *tls.CertificateVerificationError
 	var lookup *net.DNSError
 	var slow net.Error
@@ -493,7 +531,7 @@ func connection(err error, host string) error {
 	case errors.Is(err, context.Canceled): // somebody stopped it, and nothing is wrong
 		return context.Canceled
 	case errors.Is(err, ErrNotReadOnly):
-		return ErrNotReadOnly
+		return fmt.Errorf("%s: %w", c.service.Kind, ErrNotReadOnly)
 	case errors.As(err, &certificate):
 		if old, _ := devicetls.OutOfDate(certificate, time.Now()); old != "" {
 			return fmt.Errorf("the certificate that came from %s %s. If the clock is wrong, set it", host, old)
@@ -557,7 +595,7 @@ func refusal(ctx context.Context, r reply, now time.Time) (string, again) {
 	return fmt.Sprintf("HTTP %d%s: the sign-in was refused; check the directory ID, the application ID and the certificate of the app%s", r.status, unknown, startAgain), again{pause, true}
 }
 
-// hint says what to do about an answer that isn't 200.
+// hint says what to do about an answer that isn't 200. For HTTP 403, the service does.
 func hint(r reply, now time.Time) string {
 	text := fmt.Sprintf("HTTP %d", r.status)
 	switch {
@@ -567,8 +605,6 @@ func hint(r reply, now time.Time) string {
 		return text + ": Microsoft is busy; try again in a few minutes"
 	case r.status == http.StatusUnauthorized:
 		return text + ": Microsoft no longer takes the token of the sign-in, although it had just given it. Look at the app of the relay in Microsoft's portal"
-	case r.status == http.StatusForbidden:
-		return text + ": the app of the relay lacks a permission for this, or the directory lacks the license. An administrator has to give consent to a new permission, and it counts from the next sign-in on, which is about an hour away at the most, or when the relay starts again"
 	case r.status >= 300 && r.status < 400:
 		return text + ": the answer sends the relay to another address, and it never goes there. Something between the relay and Microsoft can be the reason, such as a page to sign in to the network"
 	case r.status >= 500:

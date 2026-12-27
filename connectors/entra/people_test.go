@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/connectors/entra"
 	"github.com/besfort-ai/relay/internal/guard"
+	"github.com/besfort-ai/relay/internal/microsoft"
 	mock "github.com/besfort-ai/relay/mock/entra"
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
@@ -123,14 +123,14 @@ func TestAddressesOfTheLists(t *testing.T) {
 	// Only the list of members goes out with one more header, and never without it.
 	for path, query := range lists {
 		for _, header = range []string{"", "eventual", "session"} {
-			if err := send("GET", readAt+path+"?"+query); errors.Is(err, entra.ErrNotReadOnly) != (header != map[bool]string{true: "eventual"}[path == members]) {
+			if err := send("GET", readAt+path+"?"+query); errors.Is(err, microsoft.ErrNotReadOnly) != (header != map[bool]string{true: "eventual"}[path == members]) {
 				t.Errorf("%s with the header %q: %v", path, header, err)
 			}
 		}
 	}
 	for _, wrong := range []http.Header{{"Accept": {"application/json"}, "Authorization": {"Bearer made-up"}, "Consistencylevel": {"eventual"}, "Prefer": {"x"}}, {"Accept": {"application/json"}, "Authorization": {"Bearer made-up"}, "Consistencylevel": {"eventual", "eventual"}}} {
 		req := must(http.NewRequest("GET", readAt+members+"?"+membersQuery, nil))
-		if req.Header = wrong; !errors.Is(l.cl.SendForTest(req), entra.ErrNotReadOnly) {
+		if req.Header = wrong; !errors.Is(l.cl.SendForTest(req), microsoft.ErrNotReadOnly) {
 			t.Errorf("%v goes out", wrong)
 		}
 	}
@@ -143,7 +143,7 @@ func TestAddressesOfTheLists(t *testing.T) {
 			path + "?" + next(query, ""), path + "?" + next(query, "a b"), path + "?" + next(query, "a+b"), path + "?" + next(query, "a%20b"), path + "?" + next(query, "a%26x%3D1%0A"), path + "?" + next(query, "a%22"), path + "?" + next(query, "a/b"), path + "?" + next(query, "a&%24skiptoken=b"),
 			path + "?" + next(query, strings.Repeat("a", 5<<10)), path + "?" + next(query, "a") + "&%24filter=x", strings.ToUpper(path) + "?" + query,
 		} {
-			if err := send("GET", readAt+wrong); !errors.Is(err, entra.ErrNotReadOnly) {
+			if err := send("GET", readAt+wrong); !errors.Is(err, microsoft.ErrNotReadOnly) {
 				t.Errorf("%s: %v", wrong, err)
 			}
 		}
@@ -152,13 +152,13 @@ func TestAddressesOfTheLists(t *testing.T) {
 				t.Errorf("%s with the query of %s: %v", other, path, err)
 			}
 		}
-		if err := send("POST", readAt+path+"?"+query); !errors.Is(err, entra.ErrNotReadOnly) {
+		if err := send("POST", readAt+path+"?"+query); !errors.Is(err, microsoft.ErrNotReadOnly) {
 			t.Errorf("POST %s: %v", path, err)
 		}
 	}
 	header = "eventual"
 	for _, id := range []string{"", "x", mock.ID(1) + "%2F..", mock.ID(1)[1:], mock.ID(1) + "/transitiveMembers/" + mock.ID(1), "../users/" + mock.ID(1), "anna@example.com"} {
-		if err := send("GET", readAt+"groups/"+id+"/members?"+membersQuery); !errors.Is(err, entra.ErrNotReadOnly) {
+		if err := send("GET", readAt+"groups/"+id+"/members?"+membersQuery); !errors.Is(err, microsoft.ErrNotReadOnly) {
 			t.Errorf("group %q: %v", id, err)
 		}
 	}

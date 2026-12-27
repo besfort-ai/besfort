@@ -16,6 +16,7 @@ import (
 
 	"github.com/besfort-ai/relay/internal/devicejson"
 	"github.com/besfort-ai/relay/internal/guard"
+	"github.com/besfort-ai/relay/internal/microsoft"
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
 
@@ -53,7 +54,7 @@ type question struct {
 func (q *question) about() About { return About{q.c.name, strings.Join(q.notes, " ")} }
 
 func (q *question) incomplete(path, format string, args ...any) error {
-	return q.c.failed("GET "+base+path, fmt.Errorf("%w: "+format, append([]any{ErrIncomplete}, args...)...))
+	return q.c.Failed("GET "+base+path, fmt.Errorf("%w: "+format, append([]any{microsoft.ErrIncomplete}, args...)...))
 }
 
 // list reads a whole list, page by page, and sorts it by ID. What it can't read as a whole is an error, never a shorter list.
@@ -73,11 +74,11 @@ func listWith[T interface{ id() string }](ctx context.Context, q *question, path
 			Value *[]T    `json:"value"`
 			Next  *string `json:"@odata.nextLink"`
 		}
-		size, s, err := q.c.get(ctx, path, query, maxList, &answer)
+		size, s, err := q.c.Get(ctx, path, query, maxList, &answer)
 		if err != nil {
 			return nil, err
 		}
-		if note := s.rights.note(); note != "" && !slices.Contains(q.notes, note) {
+		if note := s.Rights.note(); note != "" && !slices.Contains(q.notes, note) {
 			q.notes = append(q.notes, note)
 		}
 		if answer.Value == nil {
@@ -88,7 +89,7 @@ func listWith[T interface{ id() string }](ctx context.Context, q *question, path
 		}
 		if q.read > devicejson.Large { // many small pages are a large answer, too
 			if err := sdk.Room(ctx); err != nil {
-				return nil, q.c.failed("GET "+base+path, fmt.Errorf("%w: %w", devicejson.ErrBusy, err))
+				return nil, q.c.Failed("GET "+base+path, fmt.Errorf("%w: %w", devicejson.ErrBusy, err))
 			}
 		}
 		for _, one := range *answer.Value {
@@ -140,7 +141,7 @@ func nextToken(link, path string, query url.Values) (string, bool) {
 	if !fields.Has(countField) { // the guide doesn't say whether it stands there again, and the relay sends it anyway
 		delete(want, countField)
 	}
-	return token, len(want.Encode()) <= maxQuery-len("%24count=true&") && fields.Encode() == want.Encode()
+	return token, len(want.Encode()) <= microsoft.MaxQuery-len("%24count=true&") && fields.Encode() == want.Encode()
 }
 
 // PageArgs are the arguments every list has.

@@ -48,8 +48,8 @@ func TestConnector(t *testing.T) {
 				Connect: func(d connectortest.Device) (sdk.Connector, error) {
 					cfg := usual
 					cfg.Name, cfg.Timeout = d.Name, d.Timeout
-					cl := connect(cfg, strings.TrimPrefix(d.URL, "https://"), d.PinSHA256)
-					return entra.New(cl)
+					cfg.Lead = at(strings.TrimPrefix(d.URL, "https://"), d.PinSHA256)
+					return entra.New(must(entra.NewClient(cfg)))
 				},
 				SignIn: connectortest.SignIn{Path: "/" + mock.Directory + "/oauth2/v2.0/token", Matches: form.MatchString},
 				ReadPaths: []string{"/v1.0/users", "/v1.0/groups", "/v1.0/groups/" + mock.ID(102) + "/members", "/v1.0/groups/" + mock.ID(103) + "/members", "/v1.0/groups/" + mock.ID(104) + "/members",
@@ -190,7 +190,7 @@ func TestOddTokens(t *testing.T) {
 		`"permissions":["Mail.ReadWrite"],` + wids: {note: noName, has: "If nobody has given it one yet"},
 		roles + roles + wids:                       {note: unread, has: `"User.Read.All":"not known"`}, roles + wids + "," + wids: {note: unread}, roles + `"aud":"x","aud":"x",` + wids: {note: unread}, roles + `"\u0072oles":[],` + wids: {note: unread},
 		`"roles":["Mail.ReadWrite"],` + roles + wids: {tooMany: "the permissions Mail.ReadWrite."}, roles + `"roles":["Mail.ReadWrite"],` + wids: {tooMany: "the permissions Mail.ReadWrite."}, `"wids":["` + admin + `"],` + roles + wids: {tooMany: "the admin roles with the IDs " + admin},
-		`"Roles":["User.Read.All"],` + wids: {note: unread, has: `"User.Read.All":"not known"`}, roles + `"Scp":"Mail.Send",` + wids: {tooMany: "the permissions Mail.Send."}, roles + `"WIDS":[]`: {note: unread}, roles + `"x":{"roles":["A.B"],"roles":1},"Aud":1,` + wids: {has: `"User.Read.All":"yes"`},
+		`"Roles":["User.Read.All"],` + wids: {note: unread, has: `"User.Read.All":"not known"`}, roles + `"Scp":"Mail.Send",` + wids: {tooMany: "the permissions Mail.Send."}, roles + `"WIDS":[]`: {note: unread}, roles + `"SCP":"",` + wids: {note: unread}, roles + `"x":{"roles":["A.B"],"roles":1},"Aud":1,` + wids: {has: `"User.Read.All":"yes"`},
 	} {
 		l := start(t, usual)
 		l.Opaque, l.Ending = true, "."+base64.RawURLEncoding.EncodeToString([]byte("{"+claims+"}"))+".made-up"
@@ -241,5 +241,45 @@ func TestSeveralDirectories(t *testing.T) {
 	}
 	if _, err := entra.New(first.cl, first.cl); err == nil {
 		t.Error("one name twice")
+	}
+}
+
+// What a person sees of an error of the sign-in's package, from the first word to the last.
+func TestWholeErrors(t *testing.T) {
+	const lacks = "entra office: GET /v1.0/roleManagement/directory/roleDefinitions: HTTP 403: the app of the relay lacks a permission for this, or the directory lacks the license. An administrator has to give consent to a new permission, and it counts from the next sign-in on, which is about an hour away at the most, or when the relay starts again. The admin roles need the permission RoleManagement.Read.Directory"
+	l := start(t, usual)
+	l.Roles = nil
+	for path, want := range map[string]string{"nothing": "entra office: GET /v1.0/nothing: entra: only the sign-in and reading a fixed list of addresses are allowed (read-only connector)", "roleManagement/directory/roleDefinitions": lacks} {
+		if _, _, err := l.cl.Get(t.Context(), path, nil, 1<<20, &struct{}{}); err == nil || err.Error() != want {
+			t.Errorf("%v\nwant %s", err, want)
+		}
+	}
+	for want, change := range map[string]func(*entra.DeviceConfig){
+		"entra: device needs a name":                       func(d *entra.DeviceConfig) { d.Name = "" },
+		"entra office: it needs a key and its certificate": func(d *entra.DeviceConfig) { d.Key = nil },
+	} {
+		cfg := usual
+		change(&cfg)
+		if _, err := entra.NewClient(cfg); err == nil || err.Error() != want {
+			t.Errorf("%v\nwant %s", err, want)
+		}
+	}
+}
+
+// The time limit of the config reaches the sign-in.
+func TestTimeoutOfTheConfig(t *testing.T) {
+	cfg := usual
+	cfg.Timeout = 100 * time.Millisecond
+	l := start(t, cfg)
+	l.Slow = 5 * time.Second
+	l.fails("slow", l.signIn(), "sign-in: login.microsoftonline.com did not answer in time")
+}
+
+// Only an answer that stays the same when somebody asks again counts as a no.
+func TestWhatIsANo(t *testing.T) {
+	for status, want := range map[int]int{400: 400, 403: 403, 404: 404, 401: 0, 408: 0, 429: 0, 302: 0, 500: 0, 503: 0} {
+		if got := entra.RefusedForTest(status); got != want {
+			t.Errorf("HTTP %d: %d, want %d", status, got, want)
+		}
 	}
 }

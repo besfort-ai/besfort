@@ -1,7 +1,7 @@
 // Copyright 2026 The Besfort Relay Authors
 // SPDX-License-Identifier: MIT
 
-package entra_test
+package microsoft_test
 
 import (
 	"bytes"
@@ -27,6 +27,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -34,9 +35,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/connectors/entra"
 	"github.com/besfort-ai/relay/internal/devicetls"
 	"github.com/besfort-ai/relay/internal/guard"
+	"github.com/besfort-ai/relay/internal/microsoft"
 	mock "github.com/besfort-ai/relay/mock/entra"
 )
 
@@ -64,11 +65,24 @@ var (
 	from  = time.Now().Add(-time.Hour).Truncate(time.Second)
 	to    = from.AddDate(1, 0, 0)
 	right = must(mock.Certificate(key, from, to))
-	usual = entra.DeviceConfig{Name: "office", DirectoryID: mock.Directory, ApplicationID: strings.ToUpper(mock.App), Key: key, Certificate: right}
+	usual = microsoft.Config{Name: "office", DirectoryID: mock.Directory, ApplicationID: strings.ToUpper(mock.App), Key: key, Certificate: right}
 )
 
-func connect(cfg entra.DeviceConfig, address, pin string) *entra.Client {
-	cl := must(entra.NewClient(cfg))
+// graph is a service like Microsoft Graph, with nothing but one list. It takes a token with any rights, and knows only which they are.
+var graph = microsoft.Service[string]{
+	Kind: "entra", Host: mock.ReadHost, Base: "/v1.0/",
+	Readable:  []microsoft.Address{{Path: regexp.MustCompile(`^people$`), Query: regexp.MustCompile(`^(%24top=[0-9]{1,3})?$`)}},
+	Rights:    func(ctx context.Context, token string) (string, error) { return rolesIn(ctx, token), nil },
+	Forbidden: func(path string) string { return ": the app of the relay may not read " + path },
+}
+
+func rolesIn(ctx context.Context, token string) string {
+	claims, _ := microsoft.Claims(ctx, token, "roles")
+	return fmt.Sprintf("%s", claims["roles"])
+}
+
+func connect(service microsoft.Service[string], cfg microsoft.Config, address, pin string) *microsoft.Client[string] {
+	cl := must(microsoft.NewClient(service, cfg))
 	cl.SwapForTest(address, must(devicetls.Config(pin, "")))
 	return cl
 }
@@ -77,7 +91,7 @@ func connect(cfg entra.DeviceConfig, address, pin string) *entra.Client {
 type lab struct {
 	*mock.Server
 	t     *testing.T
-	cl    *entra.Client
+	cl    *microsoft.Client[string]
 	asked atomic.Int32
 	now   atomic.Int64
 	sent  atomic.Value // the last signed text
@@ -85,9 +99,12 @@ type lab struct {
 	spoil func(http.ResponseWriter, *http.Request) bool
 }
 
-func start(t *testing.T, cfg entra.DeviceConfig) *lab {
+func start(t *testing.T, cfg microsoft.Config) *lab { t.Helper(); return startAs(t, graph, cfg) }
+
+func startAs(t *testing.T, service microsoft.Service[string], cfg microsoft.Config) *lab {
 	t.Helper()
 	l := &lab{Server: mock.New(cfg.Certificate), t: t}
+	l.Host = service.Host
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		l.asked.Add(1)
 		body, _ := io.ReadAll(r.Body)
@@ -103,14 +120,11 @@ func start(t *testing.T, cfg entra.DeviceConfig) *lab {
 	srv.StartTLS()
 	t.Cleanup(srv.Close)
 	pin := sha256.Sum256(srv.Certificate().Raw)
-	l.cl = connect(cfg, srv.Listener.Addr().String(), hex.EncodeToString(pin[:]))
+	l.cl = connect(service, cfg, srv.Listener.Addr().String(), hex.EncodeToString(pin[:]))
 	l.now.Store(time.Now().Unix())
 	l.Now = func() time.Time { return time.Unix(l.now.Load(), 0) }
 	l.cl.SetNowForTest(l.Now)
 	l.Answers["people"] = mock.Object{"value": mock.List{}}
-	if n := l.cl.AllowForTest(`^people$`, `^(%24top=[0-9]{1,3})?$`); n != 5 {
-		t.Errorf("the relay may read %d addresses. Each of them needs a test for the gate, as in TestAddressesOfTheLists", n)
-	}
 	return l
 }
 
@@ -170,7 +184,7 @@ func TestOnlyTheSignInAndGET(t *testing.T) {
 	}
 	refused := func(what, method, address, body string, change func(*http.Request)) {
 		t.Helper()
-		if err := send(method, address, body, change); !errors.Is(err, entra.ErrNotReadOnly) {
+		if err := send(method, address, body, change); !errors.Is(err, microsoft.ErrNotReadOnly) {
 			t.Errorf("%s: %s %s %.80q: %v", what, method, address, body, err)
 		}
 	}
@@ -250,7 +264,7 @@ func TestOnlyTheSignInAndGET(t *testing.T) {
 // The connection is as strict as for any address on the internet, and a certificate that isn't Microsoft's gets nothing.
 func TestCertificateOfMicrosoft(t *testing.T) {
 	l := start(t, usual)
-	cl := must(entra.NewClient(usual))
+	cl := must(microsoft.NewClient(graph, usual))
 	err := cl.SignInForTest(t.Context()) // without a simulation, and without a name server
 	l.fails("no name server", err, "could not find out where login.microsoftonline.com is")
 	if _, check := cl.WaysForTest(); check.InsecureSkipVerify || check.RootCAs != nil || check.VerifyConnection != nil || check.ServerName != "" || check.MinVersion < tls.VersionTLS12 {
@@ -429,7 +443,7 @@ func TestErrors(t *testing.T) {
 		{200, `{"token_type":"Bearer","access_token":"quoted-made-up-made-up"}`, "it has no token", true}, {200, `{"token_type":"pop","expires_in":3599,"access_token":"quoted-made-up-made-up"}`, "it has no token", true},
 		{200, token + `"` + long[:9000] + `"}`, "the token is longer than 8 KB", false}, {200, token + `"` + long + `"}`, "larger than 1 MB, the most the relay reads", true},
 		{200, `{"x":[` + strings.Repeat("1,", 60_000) + `1]}`, "more than 50000 entries, the most the relay reads", true},
-		{403, `/quoted`, "HTTP 403: the app of the relay lacks a permission for this, or the directory lacks the license", true}, {502, `/quoted`, "HTTP 502: Microsoft has a problem of its own", true}, {404, `/quoted`, "HTTP 404", true},
+		{403, `/quoted`, "GET /v1.0/people: HTTP 403: the app of the relay may not read people", true}, {502, `/quoted`, "HTTP 502: Microsoft has a problem of its own", true}, {404, `/quoted`, "HTTP 404", true}, {206, `/{}`, "HTTP 206", true}, {201, `/{}`, "HTTP 201", true},
 		{200, `/"` + long + `"`, "larger than 1 MB, the most the relay reads", true}, {200, `/<html>quoted`, "not in the form Microsoft uses", true},
 	} {
 		l := start(t, usual)
@@ -624,17 +638,17 @@ func TestConfig(t *testing.T) {
 	small, other := must(rsa.GenerateKey(rand.Reader, 1024)), must(rsa.GenerateKey(rand.Reader, 2048))
 	curve := must(ecdsa.GenerateKey(elliptic.P256(), rand.Reader))
 	of := func(k crypto.Signer) *x509.Certificate { return must(mock.Certificate(k, from, to)) }
-	for want, changes := range map[string][]func(*entra.DeviceConfig){
-		"": {func(*entra.DeviceConfig) {}, func(d *entra.DeviceConfig) { d.Key = otherKey{key} }}, "needs a name": {func(d *entra.DeviceConfig) { d.Name = "" }},
-		"the directory ID and the application ID must be": {func(d *entra.DeviceConfig) { d.DirectoryID = "se-cret.example" }, func(d *entra.DeviceConfig) { d.DirectoryID += "/x" }, func(d *entra.DeviceConfig) { d.DirectoryID = "" }, func(d *entra.DeviceConfig) { d.DirectoryID += "\n" }, func(d *entra.DeviceConfig) { d.ApplicationID = "se-cret" }, func(d *entra.DeviceConfig) { d.ApplicationID = "x" + mock.App }},
-		"needs a key and its certificate":                 {func(d *entra.DeviceConfig) { d.Key = nil }, func(d *entra.DeviceConfig) { d.Key = (*rsa.PrivateKey)(nil) }, func(d *entra.DeviceConfig) { d.Certificate = nil }},
-		"an RSA key with at least 2048 bits":              {func(d *entra.DeviceConfig) { d.Key, d.Certificate = small, of(small) }, func(d *entra.DeviceConfig) { d.Key, d.Certificate = curve, of(curve) }},
-		"doesn't belong to the key":                       {func(d *entra.DeviceConfig) { d.Key = other }, func(d *entra.DeviceConfig) { d.Certificate = of(curve) }},
+	for want, changes := range map[string][]func(*microsoft.Config){
+		"": {func(*microsoft.Config) {}, func(d *microsoft.Config) { d.Key = otherKey{key} }}, "needs a name": {func(d *microsoft.Config) { d.Name = "" }},
+		"the directory ID and the application ID must be": {func(d *microsoft.Config) { d.DirectoryID = "se-cret.example" }, func(d *microsoft.Config) { d.DirectoryID += "/x" }, func(d *microsoft.Config) { d.DirectoryID = "" }, func(d *microsoft.Config) { d.DirectoryID += "\n" }, func(d *microsoft.Config) { d.ApplicationID = "se-cret" }, func(d *microsoft.Config) { d.ApplicationID = "x" + mock.App }},
+		"needs a key and its certificate":                 {func(d *microsoft.Config) { d.Key = nil }, func(d *microsoft.Config) { d.Key = (*rsa.PrivateKey)(nil) }, func(d *microsoft.Config) { d.Certificate = nil }},
+		"an RSA key with at least 2048 bits":              {func(d *microsoft.Config) { d.Key, d.Certificate = small, of(small) }, func(d *microsoft.Config) { d.Key, d.Certificate = curve, of(curve) }},
+		"doesn't belong to the key":                       {func(d *microsoft.Config) { d.Key = other }, func(d *microsoft.Config) { d.Certificate = of(curve) }},
 	} {
 		for i, change := range changes {
 			d := usual
 			change(&d)
-			if _, err := entra.NewClient(d); (err == nil) != (want == "") || err != nil && (!strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "se-cret")) {
+			if _, err := microsoft.NewClient(graph, d); (err == nil) != (want == "") || err != nil && (!strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "se-cret")) {
 				t.Errorf("%s, %d: %v", want, i, err)
 			}
 		}

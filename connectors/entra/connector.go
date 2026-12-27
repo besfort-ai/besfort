@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/besfort-ai/relay/internal/microsoft"
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
 
@@ -37,7 +38,7 @@ func (c *Connector) client(ctx context.Context, name string) (*Client, error) {
 	for _, cl := range c.clients {
 		if cl.name == name || name == "" && len(c.clients) == 1 {
 			sdk.Asks(ctx, cl.name)
-			return cl, cl.unusable
+			return cl, cl.Why()
 		}
 		names = append(names, cl.name)
 	}
@@ -57,13 +58,13 @@ func (c *Connector) Status(ctx context.Context, device string) (*Status, error) 
 func (c *Connector) Devices() []sdk.Device {
 	var out []sdk.Device
 	for _, cl := range c.clients {
-		out = append(out, sdk.Device{Name: cl.name, Type: "Microsoft Entra ID", Address: cl.directory, Hide: cl.hide, Check: func(ctx context.Context) (string, error) {
-			if cl.unusable != nil {
-				return "", cl.unusable
+		out = append(out, sdk.Device{Name: cl.name, Type: "Microsoft Entra ID", Address: cl.Directory(), Hide: cl.hide, Check: func(ctx context.Context) (string, error) {
+			if cl.Why() != nil {
+				return "", cl.Why()
 			}
-			_, err := cl.signedIn(ctx, nil)
+			_, err := cl.SignedIn(ctx, nil)
 			return "", err
-		}, Note: func(string) string { return cl.seen.Load().note() }})
+		}, Note: func(string) string { return cl.Seen().note() }})
 	}
 	return out
 }
@@ -80,7 +81,7 @@ type About struct {
 	RightsNote string `json:"rights_note,omitempty"`
 }
 
-func (c *Client) about(s *session) About { return About{c.name, s.rights.note()} }
+func (c *Client) about(s *microsoft.Session[*rights]) About { return About{c.name, s.Rights.note()} }
 
 // Status is what the relay knows from the sign-in.
 type Status struct {
@@ -98,29 +99,29 @@ type Status struct {
 const warnBefore = 30 * 24 * time.Hour
 
 func (c *Client) status(ctx context.Context) (*Status, error) {
-	s, err := c.signedIn(ctx, nil)
+	s, err := c.SignedIn(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
-	out := &Status{About: c.about(s), SignedInAt: s.at.UTC().Format(time.RFC3339), Permissions: map[string]string{}, AdminRoles: s.rights.admins, CertificateEnds: c.CertificateEnds().UTC().Format("2006-01-02")}
+	out := &Status{About: c.about(s), SignedInAt: s.At.UTC().Format(time.RFC3339), Permissions: map[string]string{}, AdminRoles: s.Rights.admins, CertificateEnds: c.CertificateEnds().UTC().Format("2006-01-02")}
 	for _, name := range needed {
 		switch {
-		case slices.Contains(s.rights.has, name):
+		case slices.Contains(s.Rights.has, name):
 			out.Permissions[name] = "yes"
-		case s.rights.unread && !s.rights.none:
+		case s.Rights.unread && !s.Rights.none:
 			out.Permissions[name] = "not known"
 		default:
 			out.Permissions[name] = "missing"
 		}
 	}
-	if s.rights.none {
+	if s.Rights.none {
 		out.Notes = append(out.Notes, "Microsoft's token names no permission for the app of the relay. If nobody has given it one yet, that is all right: to sign in, the relay needs none. For users it needs User.Read.All, for groups GroupMember.Read.All, for the members of a group both, and for the admin roles RoleManagement.Read.Directory. An administrator can add one in Microsoft's portal, as an application permission, and has to give consent to it.")
 	}
-	if left := c.CertificateEnds().Sub(c.now()); left <= warnBefore {
+	if left := c.CertificateEnds().Sub(c.Now()); left <= warnBefore {
 		out.Notes = append(out.Notes, fmt.Sprintf("The certificate of the relay ends on %s, in %d days. After that the relay can't sign in, so it needs a new one before.", out.CertificateEnds, max(0, int(left/(24*time.Hour)))))
 	}
-	if s.off != 0 {
-		out.Notes = append(out.Notes, wrongClock(s.off)+". With a larger difference, Microsoft can refuse the sign-in.")
+	if wrong := s.WrongClock(); wrong != "" {
+		out.Notes = append(out.Notes, wrong+". With a larger difference, Microsoft can refuse the sign-in.")
 	}
 	return out, nil
 }

@@ -17,6 +17,7 @@ import (
 
 	"github.com/besfort-ai/relay/connectors/entra"
 	"github.com/besfort-ai/relay/internal/guard"
+	"github.com/besfort-ai/relay/internal/microsoft"
 	mock "github.com/besfort-ai/relay/mock/entra"
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
@@ -94,12 +95,12 @@ func TestAddressesOfTheAdmins(t *testing.T) {
 		if err := send("GET", address); err != nil {
 			t.Errorf("%s: %v", address, err)
 		}
-		if err := send("POST", address); !errors.Is(err, entra.ErrNotReadOnly) {
+		if err := send("POST", address); !errors.Is(err, microsoft.ErrNotReadOnly) {
 			t.Errorf("POST %s: %v", address, err)
 		}
 		// Microsoft's guide names this header only for lists of members and other objects, and says that it doesn't go with $expand.
 		for _, header = range []string{"eventual", "session"} {
-			if err := send("GET", address); !errors.Is(err, entra.ErrNotReadOnly) {
+			if err := send("GET", address); !errors.Is(err, microsoft.ErrNotReadOnly) {
 				t.Errorf("%s with the header %q: %v", address, header, err)
 			}
 		}
@@ -111,7 +112,7 @@ func TestAddressesOfTheAdmins(t *testing.T) {
 		rolesAt + "roleDefinitions?%24filter=x", given, given + "?", given + "?%24expand=principal%2CroleDefinition", given + "?%24filter=x&" + expand, given + "?" + expand + "&%24top=999", given + "?" + expand + "&", given + "?" + expand + "&%24skiptoken=a&%24skiptoken=b", given + "/x?" + expand,
 		possible, possible + "?%24expand=roleDefinition", rolesAt + "roleDefinitions?%24count=true", given + "?%24count=true&" + expand, possible + "?%24count=true&" + expand, rolesAt + "roleAssignmentScheduleRequests?" + expand, rolesAt + "roleEligibilityScheduleRequests?" + expand, "roleManagement/entitlementManagement/roleAssignments?" + expand, "x" + given + "?" + expand, "x" + rolesAt + "roleDefinitions", "rolemanagement/directory/roleAssignments?" + expand,
 	} {
-		if err := send("GET", address); !errors.Is(err, entra.ErrNotReadOnly) {
+		if err := send("GET", address); !errors.Is(err, microsoft.ErrNotReadOnly) {
 			t.Errorf("%s: %v", address, err)
 		}
 	}
