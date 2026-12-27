@@ -48,7 +48,7 @@ const (
 const (
 	jobsQuery   = "limit=200&orderAsc=true&orderColumn=Name&skip=400"
 	runsQuery   = "createdAfterFilter=2026-12-23T08%3A30%3A15%2B01%3A00&limit=200&orderAsc=true&orderColumn=CreationTime&skip=0&typeFilter=Backup"
-	copiesQuery = "backupObjectIdFilter=00000000-0000-4000-8000-000000004001&isCorruptedFilter=false&isIncompleteFilter=false&limit=1&orderAsc=false&orderColumn=CreationTime&skip=0"
+	copiesQuery = "backupIdFilter=00000000-0000-4000-8000-000000005000&backupObjectIdFilter=00000000-0000-4000-8000-000000004001&isCorruptedFilter=false&isIncompleteFilter=false&limit=1&orderAsc=false&orderColumn=CreationTime&skip=0"
 )
 
 func TestConnector(t *testing.T) {
@@ -65,7 +65,7 @@ func TestConnector(t *testing.T) {
 		},
 		SignIn:    connectortest.SignIn{Path: signIn, Body: body},
 		ReadPaths: []string{clock, jobs, runs, objects, backups, copies, repositories},
-		Query:     []string{"limit", "skip", "orderColumn", "orderAsc", "typeFilter", "createdAfterFilter", "backupObjectIdFilter", "isCorruptedFilter", "isIncompleteFilter"},
+		Query:     []string{"limit", "skip", "orderColumn", "orderAsc", "typeFilter", "createdAfterFilter", "backupIdFilter", "backupObjectIdFilter", "isCorruptedFilter", "isIncompleteFilter"},
 		Args:      map[string][]string{"find_machines_without_backup": {`{"names":["mail"]}`}},
 	})
 }

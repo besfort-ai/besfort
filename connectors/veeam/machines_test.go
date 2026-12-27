@@ -94,6 +94,26 @@ func TestMachines(t *testing.T) {
 	}
 }
 
+// A machine has one ID in all backups that hold it. Each entry is about the copies of its own backup.
+func TestOneMachineInTwoBackups(t *testing.T) {
+	sim, c := atHalfPastEight(t, nil)
+	sim.Objects = []mock.Object{mock.Machine(1, "mail", 1, nil), mock.Machine(1, "mail", 1, mock.Object{"backupId": mock.BackupID(1)})}
+	sim.Copies = map[string][]mock.Object{mock.ObjectID(1): {mock.Copy(1, "2026-12-20T22:00:00+01:00", nil), mock.Copy(1, "2026-12-24T22:00:00+01:00", mock.Object{"backupId": mock.BackupID(1), "malwareStatus": "Infected"})}}
+	f := find(t.Context(), t, c, `{}`)
+	if len(f.Items) != 2 || f.States["good copy"] != 1 || f.States["copy with a malware mark"] != 1 {
+		t.Fatalf("%+v", f)
+	}
+	for _, m := range f.Items {
+		if day := map[string]string{"good copy": "2026-12-20", "copy with a malware mark": "2026-12-24"}[m.State]; !strings.HasPrefix(m.Newest, day) {
+			t.Errorf("%+v", m)
+		}
+	}
+	sim.Objects = append(sim.Objects, mock.Machine(1, "mail", 1, nil)) // the same entry once more
+	if _, err := call(t.Context(), c, machines, `{}`); err == nil || !strings.Contains(err.Error(), "stands in it twice") {
+		t.Error(err)
+	}
+}
+
 func TestStateOfAMachine(t *testing.T) {
 	sim, c := atHalfPastEight(t, nil)
 	const at, broken, snapshot = "2026-12-24T22:00:00+01:00", "copy that Veeam calls corrupted or incomplete", "snapshot or the like, not a backup"
@@ -103,37 +123,38 @@ func TestStateOfAMachine(t *testing.T) {
 		copies  []mock.Object
 		want    string
 	}{
-		"clean":                 {nil, []mock.Object{mock.Copy(1, at, nil)}, "good copy"},
-		"suspicious":            {nil, []mock.Object{mock.Copy(1, at, mock.Object{"malwareStatus": "Suspicious"})}, "copy with a malware mark"},
-		"infected":              {nil, []mock.Object{mock.Copy(1, at, mock.Object{"malwareStatus": "Infected"})}, "copy with a malware mark"},
-		"informative":           {nil, []mock.Object{mock.Copy(1, at, mock.Object{"malwareStatus": "Informative"})}, "copy with a malware mark"},
-		"an unknown mark":       {nil, []mock.Object{mock.Copy(1, at, mock.Object{"malwareStatus": "Great"})}, "not known"},
-		"no mark":               {nil, []mock.Object{mock.Copy(1, at, mock.Object{"malwareStatus": nil})}, "not known"},
-		"an older one is clean": {nil, []mock.Object{mock.Copy(1, "2026-12-23T22:00:00+01:00", nil), mock.Copy(1, at, mock.Object{"malwareStatus": "Infected"})}, "copy with a malware mark"},
-		"only corrupted":        {nil, []mock.Object{mock.Copy(1, at, mock.Object{mock.Corrupted: true})}, "no good copy"},
-		"only incomplete":       {nil, []mock.Object{mock.Copy(1, at, mock.Object{mock.Incomplete: true})}, "no good copy"},
-		"a number is missing":   {mock.Object{"restorePointsCount": nil}, nil, "no good copy"},
-		"none":                  {mock.Object{"restorePointsCount": 0}, nil, "no copy"},
-		"a share":               {files, []mock.Object{mock.Copy(1, at, nil)}, "copy, not checked for corruption"},
-		"a marked share":        {files, []mock.Object{mock.Copy(1, at, mock.Object{"malwareStatus": "Infected"})}, "copy with a malware mark"},
-		"a share without one":   {files, nil, "not known"},
-		"called corrupted":      {nil, []mock.Object{mock.Copy(1, at, mock.Object{"isCorrupted": true})}, broken},
-		"called incomplete":     {nil, []mock.Object{mock.Copy(1, at, mock.Object{"isIncomplete": true})}, broken},
-		"called fine":           {nil, []mock.Object{mock.Copy(1, at, mock.Object{"isCorrupted": false, "isIncomplete": false})}, "good copy"},
-		"a corrupted share":     {files, []mock.Object{mock.Copy(1, at, mock.Object{"isCorrupted": true})}, broken},
-		"both":                  {nil, []mock.Object{mock.Copy(1, at, mock.Object{"isCorrupted": true, "malwareStatus": "Infected"})}, broken},
-		"a full one":            {nil, []mock.Object{mock.Copy(1, at, mock.Object{"type": "Full"})}, "good copy"},
-		"one backwards":         {nil, []mock.Object{mock.Copy(1, at, mock.Object{"type": "Rollback"})}, "good copy"},
-		"a snapshot":            {nil, []mock.Object{mock.Copy(1, at, mock.Object{"type": "Snapshot"})}, snapshot},
-		"a snapshot of a share": {files, []mock.Object{mock.Copy(1, at, mock.Object{"type": "Snapshot"})}, snapshot},
-		"one that runs along":   {nil, []mock.Object{mock.Copy(1, at, mock.Object{"type": "Cdp"})}, snapshot},
-		"a type of its own":     {nil, []mock.Object{mock.Copy(1, at, mock.Object{"type": "Different"})}, "not known"},
-		"no type":               {nil, []mock.Object{mock.Copy(1, at, mock.Object{"type": nil})}, "not known"},
-		"no platform":           {mock.Object{"platformName": nil}, []mock.Object{mock.Copy(1, at, nil)}, "copy, not checked for corruption"},
-		"no platform, no copy":  {mock.Object{"platformName": nil}, nil, "not known"},
-		"no kind":               {mock.Object{"type": nil}, []mock.Object{mock.Copy(1, at, nil)}, "good copy"},
-		"another backup":        {nil, []mock.Object{mock.Copy(1, at, mock.Object{"backupId": "x"})}, "not complete"},
-		"an odd ID":             {mock.Object{"id": "../jobs"}, nil, "not complete"},
+		"clean":                   {nil, []mock.Object{mock.Copy(1, at, nil)}, "good copy"},
+		"suspicious":              {nil, []mock.Object{mock.Copy(1, at, mock.Object{"malwareStatus": "Suspicious"})}, "copy with a malware mark"},
+		"infected":                {nil, []mock.Object{mock.Copy(1, at, mock.Object{"malwareStatus": "Infected"})}, "copy with a malware mark"},
+		"informative":             {nil, []mock.Object{mock.Copy(1, at, mock.Object{"malwareStatus": "Informative"})}, "copy with a malware mark"},
+		"an unknown mark":         {nil, []mock.Object{mock.Copy(1, at, mock.Object{"malwareStatus": "Great"})}, "not known"},
+		"no mark":                 {nil, []mock.Object{mock.Copy(1, at, mock.Object{"malwareStatus": nil})}, "not known"},
+		"an older one is clean":   {nil, []mock.Object{mock.Copy(1, "2026-12-23T22:00:00+01:00", nil), mock.Copy(1, at, mock.Object{"malwareStatus": "Infected"})}, "copy with a malware mark"},
+		"only corrupted":          {nil, []mock.Object{mock.Copy(1, at, mock.Object{mock.Corrupted: true})}, "no good copy"},
+		"only incomplete":         {nil, []mock.Object{mock.Copy(1, at, mock.Object{mock.Incomplete: true})}, "no good copy"},
+		"a number is missing":     {mock.Object{"restorePointsCount": nil}, nil, "no good copy"},
+		"none":                    {mock.Object{"restorePointsCount": 0}, nil, "no copy"},
+		"a share":                 {files, []mock.Object{mock.Copy(1, at, nil)}, "copy, not checked for corruption"},
+		"a marked share":          {files, []mock.Object{mock.Copy(1, at, mock.Object{"malwareStatus": "Infected"})}, "copy with a malware mark"},
+		"a share without one":     {files, nil, "not known"},
+		"called corrupted":        {nil, []mock.Object{mock.Copy(1, at, mock.Object{"isCorrupted": true})}, broken},
+		"called incomplete":       {nil, []mock.Object{mock.Copy(1, at, mock.Object{"isIncomplete": true})}, broken},
+		"called fine":             {nil, []mock.Object{mock.Copy(1, at, mock.Object{"isCorrupted": false, "isIncomplete": false})}, "good copy"},
+		"a corrupted share":       {files, []mock.Object{mock.Copy(1, at, mock.Object{"isCorrupted": true})}, broken},
+		"both":                    {nil, []mock.Object{mock.Copy(1, at, mock.Object{"isCorrupted": true, "malwareStatus": "Infected"})}, broken},
+		"a full one":              {nil, []mock.Object{mock.Copy(1, at, mock.Object{"type": "Full"})}, "good copy"},
+		"one backwards":           {nil, []mock.Object{mock.Copy(1, at, mock.Object{"type": "Rollback"})}, "good copy"},
+		"a snapshot":              {nil, []mock.Object{mock.Copy(1, at, mock.Object{"type": "Snapshot"})}, snapshot},
+		"a snapshot of a share":   {files, []mock.Object{mock.Copy(1, at, mock.Object{"type": "Snapshot"})}, snapshot},
+		"one that runs along":     {nil, []mock.Object{mock.Copy(1, at, mock.Object{"type": "Cdp"})}, snapshot},
+		"a type of its own":       {nil, []mock.Object{mock.Copy(1, at, mock.Object{"type": "Different"})}, "not known"},
+		"no type":                 {nil, []mock.Object{mock.Copy(1, at, mock.Object{"type": nil})}, "not known"},
+		"no platform":             {mock.Object{"platformName": nil}, []mock.Object{mock.Copy(1, at, nil)}, "copy, not checked for corruption"},
+		"no platform, no copy":    {mock.Object{"platformName": nil}, nil, "not known"},
+		"no kind":                 {mock.Object{"type": nil}, []mock.Object{mock.Copy(1, at, nil)}, "good copy"},
+		"another backup":          {nil, []mock.Object{mock.Copy(1, at, mock.Object{"backupId": "x", mock.Elsewhere: true})}, "not complete"},
+		"an odd ID of the backup": {mock.Object{"backupId": "../jobs"}, nil, "not complete"},
+		"an odd ID":               {mock.Object{"id": "../jobs"}, nil, "not complete"},
 	} {
 		one(sim, x.machine, x.copies...)
 		f := find(t.Context(), t, c, `{}`)

@@ -104,6 +104,24 @@ func TestJobs(t *testing.T) {
 	}
 }
 
+// Somebody disabled a job after it had run. Its status is still Stopped, and it still has a next run.
+func TestDisabledAfterARun(t *testing.T) {
+	sim, c := atHalfPastEight(t, nil)
+	next := mock.Object{"status": "Stopped", "nextRun": "2026-12-25T22:00:00+01:00"}
+	for policy, want := range map[any]string{"<Disabled>": "Disabled", "25.12.2026 22:00": "Stopped", nil: "Stopped", "After [<Disabled>]": "Stopped"} {
+		next["nextRunPolicy"] = policy
+		sim.Jobs = []mock.Object{mock.Job(1, "Old copy", "Success", next)}
+		a := ask(t, c, "list_backup_jobs", `{}`)
+		if j := a.Items[0]; j.Status != want || (j.NextRun == "") != (want == "Disabled") || j.LastRun == "" || strings.Contains(a.notes(), "Disabled jobs, which don't run by themselves: 1.") != (want == "Disabled") {
+			t.Errorf("%v: %+v", policy, a)
+		}
+		r, _ := reviewed(t, c, `{}`)
+		if n := r.CountsByID["VEE-005"]; (n == 1) != (want == "Disabled") {
+			t.Errorf("%v: VEE-005 %d times", policy, n)
+		}
+	}
+}
+
 func TestResultOfAJob(t *testing.T) {
 	sim, c := atHalfPastEight(t, nil)
 	for _, one := range []struct{ status, last, wantStatus, want string }{
@@ -238,7 +256,9 @@ func TestRunsOfAnotherKind(t *testing.T) {
 	for i, kind := range mine {
 		sim.Runs = append(sim.Runs, mock.Run(i, "mail", "Success", mock.Object{"sessionType": kind}))
 	}
-	for i, part := range []string{"Directory", "Database"} {
+	sim.Runs = append(sim.Runs, mock.Run(99, "mail", "Success", mock.Object{"objectType": "Directory"})) // so it is for a whole share
+	mine = append(mine, "BackupJob")
+	for i, part := range []string{"Database", "Something new"} {
 		sim.Runs = append(sim.Runs, mock.Run(150+i, "ledger", "Success", mock.Object{"objectType": part}))
 	}
 	for i, kind := range other {

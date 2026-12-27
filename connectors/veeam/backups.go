@@ -65,6 +65,7 @@ type jobState struct {
 	LastResult string `json:"lastResult"`
 	LastRun    string `json:"lastRun"`
 	NextRun    string `json:"nextRun"`
+	NextPolicy string `json:"nextRunPolicy"` // when it runs next, in words
 	Storage    string `json:"repositoryName"`
 	Objects    *int   `json:"objectsCount"`
 	After      *struct {
@@ -89,7 +90,11 @@ func (j jobState) lastResult() string {
 	return j.LastResult
 }
 
+// status is Disabled also for a job that ran before somebody disabled it. Veeam then still says Stopped, and names a next run.
 func (j jobState) status() string {
+	if j.Status == "Stopped" && j.NextPolicy == "<Disabled>" {
+		return "Disabled"
+	}
 	switch j.Status {
 	case "Running", "Inactive", "Disabled", "Enabled", "Stopping", "Stopped", "Starting", "Idle":
 		return j.Status
@@ -126,7 +131,9 @@ func (c *Client) jobs(ctx context.Context, offset, limit int) (*Jobs, error) {
 	for _, j := range shown {
 		job := Job{Name: j.Name, Kind: cmp.Or(j.Type, notKnown), Status: j.status(), LastResult: j.lastResult(), Objects: j.Objects, Storage: j.Storage}
 		job.LastRun, job.LastSent = k.when(j.LastRun, true)
-		job.NextRun, job.NextSent = k.when(j.NextRun, false)
+		if job.Status != "Disabled" { // Veeam still names the time at which it would run
+			job.NextRun, job.NextSent = k.when(j.NextRun, false)
+		}
 		if j.After != nil {
 			job.After = j.After.Name
 		}
@@ -202,8 +209,10 @@ func (t task) id() string { return t.ID }
 // and clean-ups, and its guide explains none of them. A Success of those says nothing about the backup.
 var backups = []string{"BackupJob", "AgentBackup", "AgentOperationBackupNow", "AgentOperationActiveFull", "EndpointBackup", "PlatformBackupJob"}
 
-// A run with an object type is about a folder, a database or another part of a machine.
-func (t task) other() bool { return t.Part != "" || !slices.Contains(backups, t.Session) }
+// A run with an object type is about a database or another part of a machine. Only Directory is also there for a whole share.
+func (t task) other() bool {
+	return t.Part != "" && t.Part != "Directory" || !slices.Contains(backups, t.Session)
+}
 
 // The results of a run that are not Veeam's own words.
 const (

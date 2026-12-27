@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -60,7 +61,7 @@ func New(secret string) *Server {
 			Job(2, "Accounting", "Failed", Object{"objectsCount": 1, "lastRun": "2026-12-25T01:00:04.5+01:00"}),
 			Job(3, "Shared folders", "Warning", Object{"type": "FileBackup", "workload": "File"}),
 			Job(4, "Second building", "None", Object{"type": "BackupCopy", "status": "Running", "lastRun": "2026-12-25T08:01:00+01:00", "runAfterJob": Object{"jobName": "Office servers", "jobId": id(1)}, "nextRun": nil}),
-			Job(5, "Old intranet", "None", Object{"status": "Disabled", "lastRun": "0001-01-01T00:00:00", "nextRun": nil}),
+			Job(5, "Old intranet", "None", Object{"status": "Disabled", "nextRunPolicy": "<Disabled>", "lastRun": "0001-01-01T00:00:00", "nextRun": nil}),
 		},
 		Runs: []Object{
 			Run(1, "mail", "Success", Object{"creationTime": "2026-12-20T22:00:10+01:00", "endTime": "2026-12-20T22:09:10+01:00"}),
@@ -97,12 +98,15 @@ func New(secret string) *Server {
 const (
 	Corrupted  = "-corrupted"
 	Incomplete = "-incomplete"
+	// Elsewhere marks a copy that comes although the question was for another backup.
+	Elsewhere = "-elsewhere"
 )
 
 // ObjectID is the ID of a machine.
 func ObjectID(n int) string { return id(4000 + n) }
 
-// Machine is an entry of the list of machines. All of them are in the same backup. fields replace the usual ones.
+// Machine is an entry of the list of machines. All of them are in the same backup. fields replace the usual ones. A machine
+// in two backups is there twice with the same ID, and a computer with an agent or a share has no objectId.
 func Machine(n int, name string, copies int, fields Object) Object {
 	return with(fields, Object{
 		"id": ObjectID(n), "name": name, "type": "VM", "platformName": "HyperV", "platformId": id(0), "backupId": id(5000), "objectId": id(6000 + n),
@@ -280,12 +284,16 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		found := []Object{}
 		for _, one := range slices.Backward(s.Copies[q.Get("backupObjectIdFilter")]) {
+			if backup := q.Get("backupIdFilter"); backup != "" && one[Elsewhere] != true && !strings.EqualFold(fmt.Sprint(one["backupId"]), backup) {
+				continue
+			}
 			if q.Get("isCorruptedFilter") == "false" && one[Corrupted] == true || q.Get("isIncompleteFilter") == "false" && one[Incomplete] == true {
 				continue
 			}
 			sent := maps.Clone(one)
 			delete(sent, Corrupted)
 			delete(sent, Incomplete)
+			delete(sent, Elsewhere)
 			found = append(found, sent)
 		}
 		say(http.StatusOK, page(found, q))

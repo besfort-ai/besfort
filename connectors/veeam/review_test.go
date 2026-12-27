@@ -187,7 +187,7 @@ func TestReviewOfCopies(t *testing.T) {
 		"corrupted in the answer":         {nil, one(ago(1), mock.Object{"isCorrupted": true}), []string{"VEE-002 medium backup of mail"}, nil},
 		"a snapshot":                      {nil, one(ago(1), mock.Object{"type": "Snapshot"}), []string{"VEE-002 medium backup of mail"}, nil},
 		"a new mark":                      {nil, one(ago(1), mock.Object{"malwareStatus": "Purple"}), nil, refused},
-		"another backup":                  {nil, one(ago(1), mock.Object{"backupId": mock.ObjectID(9)}), nil, refused},
+		"another backup":                  {nil, one(ago(1), mock.Object{"backupId": mock.ObjectID(9), mock.Elsewhere: true}), nil, refused},
 		"no zone":                         {nil, one("2026-12-01T01:00:00", nil), nil, []string{"VEE-003: Nobody can say how old the newest copy of these is, because its time has no time zone or can't be right: mail."}},
 		"in two backups, both fine":       {twice, both(nil, nil, 1), nil, nil},
 		"one of them old":                 {twice, both(nil, nil, 40), nil, nil},

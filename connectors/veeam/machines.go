@@ -75,7 +75,13 @@ type object struct {
 	Failed     *bool  `json:"lastRunFailed"`
 }
 
-func (o object) id() string { return o.ID }
+// id is for one entry of the list. Veeam gives a machine the same ID in each backup that holds it.
+func (o object) id() string {
+	if o.ID == "" {
+		return ""
+	}
+	return o.ID + " " + o.Backup
+}
 
 // maybeShare is also true when nobody knows the platform.
 func (o object) maybeShare() bool { return o.Platform == shares || o.Platform == "" }
@@ -186,7 +192,7 @@ func (c *Client) newestOf(ctx context.Context, k *clock, all []object, limit tim
 		switch {
 		case o.Copies != nil && *o.Copies == 0:
 			m.State = noCopy
-		case !uuid.MatchString(o.ID):
+		case !uuid.MatchString(o.ID) || !uuid.MatchString(o.Backup):
 			m.State, m.Reason = notComplete, "Veeam sent an ID that the relay doesn't put into a question"
 		case goOn && inRow >= noUse:
 			m.State, m.Reason = notComplete, "the server refused the questions before it, so the relay asked no more"
@@ -223,8 +229,9 @@ const noTime = "the time was over before the relay asked for it. Ask for fewer m
 // errOther means that the server answered another question than the one for this machine.
 var errOther = errors.New("the answer of Veeam doesn't fit this machine")
 
-// newest asks for the newest copy of one machine that isn't corrupted or incomplete. The answer of Veeam names only the
-// backup of a copy, and a backup can hold many machines. So one list for all of them could not say whose copy it is.
+// newest asks for the newest copy of one machine in one backup that isn't corrupted or incomplete. Without the backup in
+// the question, Veeam answers for all backups of the machine. The answer names only the backup of a copy, and a backup can
+// hold many machines. So one list for all of them could not say whose copy it is.
 func (c *Client) newest(ctx context.Context, k *clock, o object, m *Machine) error {
 	var answer struct {
 		Data *[]struct {
@@ -241,7 +248,7 @@ func (c *Client) newest(ctx context.Context, k *clock, o object, m *Machine) err
 		} `json:"pagination"`
 	}
 	if _, err := c.get(ctx, copiesPath, url.Values{
-		"backupObjectIdFilter": {o.ID}, "isCorruptedFilter": {"false"}, "isIncompleteFilter": {"false"},
+		"backupIdFilter": {o.Backup}, "backupObjectIdFilter": {o.ID}, "isCorruptedFilter": {"false"}, "isIncompleteFilter": {"false"},
 		"limit": {"1"}, "orderAsc": {"false"}, "orderColumn": {"CreationTime"}, "skip": {"0"},
 	}, maxAnswer, &answer); err != nil {
 		return err

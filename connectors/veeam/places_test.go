@@ -25,6 +25,14 @@ func in(sim *mock.Server, n, what int, name string, backup int, copy mock.Object
 	sim.Copies[mock.ObjectID(n)] = []mock.Object{mock.Copy(n, ago(1), usual)}
 }
 
+// twoBackups has one computer in both of these backups. Veeam gives it one ID, and no objectId.
+func twoBackups(sim *mock.Server, a, b int) {
+	for _, backup := range []int{a, b} {
+		sim.Objects = append(sim.Objects, mock.Machine(1, "mail", 1, mock.Object{"backupId": mock.BackupID(backup), "objectId": nil, "platformId": "00000000-0000-0000-0000-000000000000", "type": "Directory", "platformName": "WindowsPhysical"}))
+		sim.Copies[mock.ObjectID(1)] = append(sim.Copies[mock.ObjectID(1)], mock.Copy(1, ago(1), mock.Object{"backupId": mock.BackupID(backup)}))
+	}
+}
+
 func TestOnlyOnePlace(t *testing.T) {
 	const (
 		only    = "1 machine has all its copies only in the storage "
@@ -42,9 +50,11 @@ func TestOnlyOnePlace(t *testing.T) {
 		title, gap  string
 		noOtherGaps bool
 	}{
-		"one backup":               {func(sim *mock.Server) { in(sim, 1, 1, "mail", 0, nil) }, only + "Cellar", "", true},
-		"two backups in one place": {func(sim *mock.Server) { in(sim, 1, 1, "mail", 0, nil); in(sim, 2, 1, "mail", 2, nil) }, only + "Cellar", "", true},
-		"two places":               {func(sim *mock.Server) { in(sim, 1, 1, "mail", 0, nil); in(sim, 2, 1, "mail", 1, nil) }, "", "", true},
+		"one backup":                          {func(sim *mock.Server) { in(sim, 1, 1, "mail", 0, nil) }, only + "Cellar", "", true},
+		"two backups in one place":            {func(sim *mock.Server) { in(sim, 1, 1, "mail", 0, nil); in(sim, 2, 1, "mail", 2, nil) }, only + "Cellar", "", true},
+		"two places":                          {func(sim *mock.Server) { in(sim, 1, 1, "mail", 0, nil); in(sim, 2, 1, "mail", 1, nil) }, "", "", true},
+		"one ID in two backups in one place":  {func(sim *mock.Server) { twoBackups(sim, 0, 2) }, only + "Cellar", "", true},
+		"one ID in two backups in two places": {func(sim *mock.Server) { twoBackups(sim, 0, 1) }, "", "", true},
 		"capitals in an ID": {func(sim *mock.Server) {
 			in(sim, 1, 1, "mail", 0, nil)
 			sim.Backups[0]["id"], sim.Objects[0]["backupId"] = "abcdef00-0000-4000-8000-000000000000", "ABCDEF00-0000-4000-8000-000000000000"
@@ -164,10 +174,12 @@ func TestOnlyOnePlace(t *testing.T) {
 		"another machine with this name elsewhere": {func(sim *mock.Server) { in(sim, 1, 1, "mail", 0, nil); in(sim, 2, 2, "mail", 1, nil) }, "", same + "mail (HyperV), mail (HyperV).", true},
 		"another machine with this name there":     {func(sim *mock.Server) { in(sim, 1, 1, "mail", 0, nil); in(sim, 2, 2, "mail", 0, nil) }, "2 machines have all their copies only in the storage Cellar", "", true},
 		"no number of copies, and no answer about them": {func(sim *mock.Server) {
-			in(sim, 1, 1, "mail", 0, mock.Object{"backupId": mock.BackupID(3)})
+			in(sim, 1, 1, "mail", 0, mock.Object{"backupId": mock.BackupID(3), mock.Elsewhere: true})
 			sim.Objects[0]["restorePointsCount"] = nil
 		}, "", other, false},
-		"Veeam refuses the question for the copy": {func(sim *mock.Server) { in(sim, 1, 1, "mail", 0, mock.Object{"backupId": mock.BackupID(3)}) }, only + "Cellar", "", false},
+		"Veeam refuses the question for the copy": {func(sim *mock.Server) {
+			in(sim, 1, 1, "mail", 0, mock.Object{"backupId": mock.BackupID(3), mock.Elsewhere: true})
+		}, only + "Cellar", "", false},
 	} {
 		sim, c := allFine(t, nil)
 		sim.Objects, sim.Copies = nil, map[string][]mock.Object{}

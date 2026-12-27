@@ -151,7 +151,7 @@ What the assistant reads goes to the company that runs its AI model, unless the 
   share. One of a share says nothing about the machine.
 - **Runs of another kind:** Veeam can also list copies, backups of logs, clean-ups and more, and its guide doesn't explain the
   kinds. The relay takes a run for a backup only when its `kind` is one by its name, such as `BackupJob` or `AgentBackup`,
-  and when Veeam doesn't say that it is about a part, such as a folder or a database. All others have `other_kind` and
+  and when Veeam doesn't say that it is about a part, such as a database. All others have `other_kind` and
   are counted on their own. So a machine whose copy ran doesn't look like one whose backup ran.
 - **Message:** what Veeam writes about a run that isn't `Success`, at most 500 bytes of it.
 - **Machines:** each machine or share in a backup, with its newest copy and how old that is. Only the state `good copy`
