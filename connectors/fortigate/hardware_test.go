@@ -186,6 +186,16 @@ func TestHardwareAddressOfMany(t *testing.T) {
 			t.Errorf("number %d is %s", i+1, f.IP)
 		}
 	}
+	// The ARP table is empty, or has only another computer. Then nobody comes first.
+	for _, table := range [][]map[string]any{{}, {{"ip": "192.0.2.200", "mac": "02:00:5e:00:10:ff"}}} {
+		if err := m.SetResults(fortigate.PathARP, table); err != nil {
+			t.Fatal(err)
+		}
+		out, err = toolByName(t, conn, "find_hardware_address").Call(t.Context(), json.RawMessage(`{"computer_name":"iphone"}`))
+		if a, ok := out.(*fortigate.HardwareAnswer); err != nil || !ok || a.More != 13 || !strings.Contains(a.Note, "how many more fit") || strings.Contains(a.Note, "come first") {
+			t.Errorf("%+v, %v", out, err)
+		}
+	}
 	// Without the ARP table nobody knows who is there.
 	m.Hidden[fortigate.PathARP] = true
 	out, err = toolByName(t, conn, "find_hardware_address").Call(t.Context(), json.RawMessage(`{"computer_name":"iphone"}`))

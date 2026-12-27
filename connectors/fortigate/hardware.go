@@ -270,7 +270,7 @@ func (c *Client) HardwareAddress(ctx context.Context, a HardwareArgs) (*Hardware
 	}
 	slices.SortStableFunc(found, func(a, b Computer) int { return rank(a) - rank(b) })
 	add(len(found) > maxComputers, moreNote)
-	add(len(found) > maxComputers && tableErr == nil, firstNote)
+	add(len(found) > maxComputers && rank(found[0]) < 2, firstNote) // the ARP table can also have none of them
 	switch {
 	case len(found) == 0:
 		notes = []string{notFoundNote}
