@@ -5,7 +5,8 @@
 **You need a paid license of Veeam.** The free Community Edition doesn't let you make the application that the relay signs in with.
 [Veeam's table](https://helpcenter.veeam.com/docs/vdp/index.html) says in the row "RESTful API" who has all of it: Foundation, Advanced,
 Premium, rented licenses, and the older Enterprise Plus for sockets. The older Standard and Enterprise for sockets don't have it. For the
-Community Edition it says "Partial support". We didn't find Essentials in this row, so ask Veeam or your dealer.
+Community Edition it says "Partial support". Veeam Essentials has
+[a table of its own](https://helpcenter.veeam.com/docs/vdp/essentials/features/restful-api.html), and that one says "Full support".
 
 The relay reads the jobs of a backup server of Veeam Backup & Replication and what they did in the last days, how old the
 newest copy of each machine is, how full the storage is, and which of your computers have no backup there. So your AI can

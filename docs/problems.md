@@ -81,7 +81,8 @@ Most of the table above goes for a domain, too, but a browser can't open `ldaps:
 1. Run `besfort check`. When it stops at once with `error:` and a message about the config, the client can't start the
    relay either. The same is true when the key or a password is missing for every device. `FAILED` behind one device is
    not the reason: the relay starts then too, and its answers say what is wrong.
-   Run `besfort audit verify` as well. When the [record of calls](#the-record-of-calls) was changed, the relay doesn't start.
+   The check also says when the [record of calls](#the-record-of-calls) was changed, because the relay doesn't start then. With
+   v0.5.0, run `besfort audit verify` as well.
 2. Look at the path in the client's settings. It has to be the whole path to the program, not just `besfort`.
 3. Quit the client completely and open it again. Closing the window isn't enough for Claude Desktop.
 4. Look into the client's log. The relay writes there why it stopped. [Where it is](claude-desktop.md#where-things-are)
@@ -161,8 +162,8 @@ An [older version of the relay](connect.md#3-look-move-disconnect) can say the s
 
 ### When the record gets long
 
-The relay checks the whole record each time it starts, and answers nothing before that. `besfort audit verify` takes about
-as long. This is what we measured with four processors:
+The relay checks the whole record each time it starts, and answers nothing before that. `besfort audit verify` and `besfort check` take
+about as long. This is what we measured with four processors:
 
 | Calls in the file | Size | Time | Time with v0.1.0 |
 |---|---|---|---|

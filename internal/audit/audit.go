@@ -582,7 +582,12 @@ func verify(r io.Reader, n int64, prev string, see func(Event)) (int64, string, 
 			waiting = waiting[1:]
 		}
 	}
-	return n, prev, sc.Err()
+	if err := sc.Err(); errors.Is(err, bufio.ErrTooLong) { // the relay writes no such line
+		return n, prev, changed{fmt.Errorf("line %d: %w", line+1, err)}
+	} else if err != nil {
+		return n, prev, err
+	}
+	return n, prev, nil
 }
 
 // reading is a part of the file that a processor is just reading.

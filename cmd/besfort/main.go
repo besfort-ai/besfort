@@ -1067,6 +1067,14 @@ func cmdCheck(ctx context.Context, cfgPath string, stdout io.Writer) error {
 	} else if unwritable != nil {
 		fmt.Fprintf(stdout, "  The audit file: FAILED: %v\n", shownError(unwritable))
 	}
+	if unwritable == nil {
+		if err := wholeRecord(ctx, cfg.AuditFile); errors.Is(err, audit.ErrChanged) {
+			fmt.Fprintf(stdout, "  The audit file: FAILED: %v. %s\n", shownError(err), audit.PutAside)
+			unwritable = err
+		} else if err != nil {
+			return err
+		}
+	}
 	if cfg.Devices() == 0 {
 		fmt.Fprintln(stdout, "  No device is configured yet, so the relay offers no tools. Write one into the config, as the guide of the device shows, then run besfort check again.")
 	}
@@ -1163,13 +1171,37 @@ func cmdCheck(ctx context.Context, cfgPath string, stdout io.Writer) error {
 	return errors.Join(withoutRecord(unwritable), err)
 }
 
-// withoutRecord says what it means for the relay that the audit file can't be written.
+// wholeRecord checks the record as the start of the relay does. One that isn't there yet is in order. The relay also
+// writes into a pipe or a device, and there is nothing to read back from one.
+func wholeRecord(ctx context.Context, path string) error {
+	st, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) || err == nil && !st.Mode().IsRegular() {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	r, err := audit.Whole(f)
+	if err != nil {
+		return err
+	}
+	return audit.Read(untilStopped{ctx, r}, func(audit.Event) {})
+}
+
+// withoutRecord says what it means for the relay that the audit file can't be written, or was changed.
 func withoutRecord(unwritable error) error {
 	switch {
 	case unwritable == nil:
 		return nil
 	case errors.Is(unwritable, audit.ErrNoRoom):
 		return errors.New("there is no room, or almost none, to write down calls. The relay answers nothing that it can't write down. A running relay goes on by itself as soon as there is room again")
+	case errors.Is(unwritable, audit.ErrChanged):
+		return errors.New("the record of calls was changed, and with it the relay does not start")
 	default:
 		return errors.New("this user cannot write the audit file, and without it the relay does not start")
 	}

@@ -131,7 +131,7 @@ func TestCheckWithoutADevice(t *testing.T) {
 }
 
 func TestWithoutRecord(t *testing.T) {
-	for unwritable, want := range map[error]string{nil: "", audit.ErrNoRoom: "there is no room, or almost none", errors.New("closed"): "does not start"} {
+	for unwritable, want := range map[error]string{nil: "", audit.ErrNoRoom: "there is no room, or almost none", audit.ErrChanged: "was changed", errors.New("closed"): "does not start"} {
 		if err := withoutRecord(unwritable); (err == nil) != (want == "") || err != nil && !strings.Contains(err.Error(), want) {
 			t.Errorf("%v: %v", unwritable, err)
 		}

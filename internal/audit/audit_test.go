@@ -627,7 +627,7 @@ func TestLongFile(t *testing.T) {
 		}
 	}
 	try("a mistake behind empty lines", slices.Insert(append(slices.Clone(lines[:299]), changed(300)), 200, "", ""), 299, "line 302: hash does not match")
-	try("a line that is too long", append(slices.Clone(lines), strings.Repeat("x", 5<<20)), events, "bufio.Scanner: token too long")
+	try("a line that is too long", append(slices.Clone(lines), strings.Repeat("x", 5<<20)), events, fmt.Sprintf("line %d: bufio.Scanner: token too long", events+1))
 	try("a mistake before a line that is too long", append(append(slices.Clone(lines[:398]), changed(399)), strings.Repeat("x", 5<<20)), 398, "line 399: hash does not match")
 	for end := time.Now().Add(time.Minute); runtime.NumGoroutine() > running; time.Sleep(time.Millisecond) {
 		if time.Now().After(end) {

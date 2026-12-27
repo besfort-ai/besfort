@@ -39,6 +39,8 @@ func TestMistakesSayWhatToDo(t *testing.T) {
 	put("newer.txt", `{"besfort_reviews":99,"generated_at":"2026-12-27T00:00:00Z","devices":[]}`)
 	put("broken.json", `{"audit_file":"broken.jsonl"}`)
 	put("broken.jsonl", "nonsense\n")
+	put("long.json", `{"audit_file":"long.jsonl"}`)
+	put("long.jsonl", strings.Repeat("x", 5<<20)+"\n")
 	twice := `{"besfort_reviews":1,"generated_at":"2026-12-27T00:00:00Z","devices":[{"device":"a","kind":"b","error":"x"},{"device":"a","kind":"b","error":"x"}]}`
 	put("twice.json", twice)
 	const again, aside = "besfort review --all --json > FILE", "move the file to another folder"
@@ -59,6 +61,9 @@ func TestMistakesSayWhatToDo(t *testing.T) {
 		{"under.json", []string{"mcp"}, []string{"can't write down", "audit_file in the config"}},
 		{"key.json", []string{"check"}, []string{"put the key into a file with this name in " + secrets.FileFolder()}},
 		{"broken.json", []string{"audit", "verify"}, []string{"line 1: not an audit event", "doesn't start with this file", aside}},
+		{"broken.json", []string{"check"}, []string{"The audit file: FAILED: line 1: not an audit event", aside, "the record of calls was changed, and with it the relay does not start"}},
+		{"long.json", []string{"check"}, []string{"The audit file: FAILED: line 1: ", aside}},
+		{"long.json", []string{"audit", "verify"}, []string{"line 1: ", "doesn't start with this file", aside}},
 		{"broken.json", []string{"mcp"}, []string{"line 1: not an audit event", aside}},
 		{"none.json", []string{"review", "--backup", "gone.conf"}, []string{"there is no file gone.conf", "the whole path"}},
 		{"none.json", []string{"review", "--backup", "folder"}, []string{"no ordinary file, but for example a folder"}},
