@@ -50,6 +50,8 @@ type Server struct {
 	certificate *x509.Certificate
 	used        map[string]bool // the IDs of the signed texts
 	token       string
+	good        map[string]any // the Roles of each token when it was made
+	may         any            // those of the token that asks. By them, the mock decides what somebody may read
 	signIns     int
 	wrong       int
 
@@ -75,6 +77,7 @@ type Server struct {
 	Members               map[string][]string // the IDs of who is in a group, by its ID
 	Definitions           []Object            // the admin roles
 	Assignments, Eligible []Object            // who has one, and who may switch one on
+	ShowApps              bool                // shows the apps in a group, with their names
 	NoLicense             int                 // the code of the answer when the directory has no license for Eligible. The guide doesn't name one
 	PageSize              int                 // the most entries in a page. 0: as many as the question wants
 }
@@ -82,8 +85,8 @@ type Server struct {
 // New builds a directory whose app has this certificate, and all permissions that the relay needs.
 func New(certificate *x509.Certificate) *Server {
 	s := &Server{
-		certificate: certificate, used: map[string]bool{}, Lasts: 3599, Now: time.Now, Host: ReadHost, Answers: map[string]Object{},
-		Roles: List{"User.Read.All", "GroupMember.Read.All", "RoleManagement.Read.Directory", "ServiceHealth.Read.All"}, Wids: List{NoAdminRole},
+		certificate: certificate, used: map[string]bool{}, good: map[string]any{}, Lasts: 3599, Now: time.Now, Host: ReadHost, Answers: map[string]Object{},
+		Roles: List{"User.Read.All", "GroupMember.Read.All", "RoleManagement.Read.Directory"}, Wids: List{NoAdminRole},
 	}
 	s.fill()
 	return s
@@ -105,11 +108,11 @@ func (s *Server) SignIns() int { s.mu.Lock(); defer s.mu.Unlock(); return s.sign
 // Wrong is how many requests were neither a right sign-in nor a GET without a body.
 func (s *Server) Wrong() int { s.mu.Lock(); defer s.mu.Unlock(); return s.wrong }
 
-// Token is the one that is good now.
+// Token is the newest one. The ones before stay good, too.
 func (s *Server) Token() string { s.mu.Lock(); defer s.mu.Unlock(); return s.token }
 
-// EndToken ends it before its time.
-func (s *Server) EndToken() { s.mu.Lock(); defer s.mu.Unlock(); s.token = "" }
+// EndToken ends all of them before their time.
+func (s *Server) EndToken() { s.mu.Lock(); defer s.mu.Unlock(); s.token = ""; clear(s.good) }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
@@ -143,15 +146,18 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		default:
 			s.signIns++
 			s.token = s.newToken()
+			s.good[s.token] = s.Roles
 			say(http.StatusOK, Object{"token_type": "Bearer", "expires_in": s.Lasts, "ext_expires_in": s.Lasts, "access_token": s.token})
 		}
 		return
 	}
+	may, good := s.good[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
+	s.may = may
 	switch answer := s.Answers[strings.TrimPrefix(r.URL.RequestURI(), "/v1.0/")]; {
 	case r.Method != http.MethodGet || len(body) > 0 || r.Host != s.Host:
 		s.wrong++
 		say(http.StatusForbidden, Object{"error": Object{"message": "Made up: not allowed"}})
-	case s.token == "" || r.Header.Get("Authorization") != "Bearer "+s.token:
+	case !good || !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer "):
 		say(http.StatusUnauthorized, Object{"error": Object{"message": "Made up: no token"}})
 	case answer == nil && s.Read != nil:
 		say(s.Read(r.URL))

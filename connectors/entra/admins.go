@@ -478,7 +478,7 @@ func (q *question) everybody(ctx context.Context, given []assignment, roles map[
 	if !unreadable {
 		notes = append(notes, "About everybody who has a role through a group: "+membersLate)
 	}
-	return all, append(notes, "In groups with a role, more can be hidden. Somebody can be allowed to switch on the membership for a time, and the relay doesn't ask for that, because it needs one more permission (PrivilegedEligibilitySchedule.Read.AzureADGroup). And by Microsoft's guide, the members of a group come without apps."), nil
+	return all, append(notes, "In groups with a role, more can be hidden. Somebody can be allowed to switch on the membership for a time, and the relay doesn't ask for that, because it needs one more permission (PrivilegedEligibilitySchedule.Read.AzureADGroup). And apps can be missing among the members of a group."), nil
 }
 
 // notSearched says how many a search can't find, whatever it looks for, because the relay can't read their names.
@@ -574,7 +574,7 @@ func (c *Connector) roles() []*sdk.Tool {
 				"privileged: Microsoft calls the role privileged, which means powerful. own_role: somebody in this directory made the role. "+
 				"holds is active (has the role now, for good or only for a time: this list doesn't tell which) or eligible (doesn't have it now, but may switch it on for a time). When eligible at the top is \"not known\", never say that nobody is eligible. "+
 				"applies_to: with \"only a part of the directory\" the role counts only there, so never call this an admin of the whole directory. part is the ID of that part. "+
-				"through names the groups in between; without it the role was given directly. members of a group is \"in this list\" only when everybody in it is here, on this page or another. Only its apps can be missing then, because Microsoft leaves them out. With \"not known\", the group gives the role to people who are missing here. With a search, members are left out when their own name doesn't fit. For people with a role through a group, a change of the last minutes may not show yet, in both directions. "+
+				"through names the groups in between; without it the role was given directly. members of a group is \"in this list\" only when everybody in it is here, on this page or another. Only its apps can be missing then. With \"not known\", the group gives the role to people who are missing here. With a search, members are left out when their own name doesn't fit. For people with a role through a group, a change of the last minutes may not show yet, in both directions. "+
 				"\"not known\" is never a no. Always tell the user what stands in notes. "+
 				"Not here: rights in Azure and roles that exist only inside a service such as Exchange, apps that are powerful through their permissions without a role, and perhaps the staff of a Microsoft partner who looks after the directory.",
 			sdk.Read, func(ctx context.Context, a AdminArgs) (any, error) {

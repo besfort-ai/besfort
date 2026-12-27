@@ -43,6 +43,10 @@ const (
 	// It takes a token for ended a bit before its time, which is spare.
 	longest = time.Hour
 	spare   = time.Minute
+	// renewAfter is how old a sign-in is at least when Begin takes a new one in its place.
+	renewAfter = time.Minute
+	// renewWait is how long a question waits for it at most, because it can go on without.
+	renewWait = 5 * time.Second
 	// pause is how long the relay waits before it tries a refused sign-in once more. After a second no it doesn't try again.
 	pause       = 5 * time.Minute
 	longestWait = 24 * time.Hour  // for which the relay doesn't ask when Microsoft says so
@@ -81,6 +85,10 @@ type Service[R any] struct {
 	Rights func(ctx context.Context, token string) (R, error)
 	// Forbidden is what stands behind "HTTP 403" when Microsoft refuses this path.
 	Forbidden func(path string) string
+	// Lacks says that a token with these rights is not enough for all that this path can give. It can be nil.
+	Lacks func(rights R, path string) bool
+	// Fewer says that a token with the rights one is good for less than the other. It can be nil.
+	Fewer func(one, than R) bool
 }
 
 // whole returns the service with forms that nothing can stand in front of or behind, however they are written. The error
@@ -206,13 +214,15 @@ type Client[R any] struct {
 	http                 *http.Client
 	unusable             error // why nothing can be asked
 	now                  func() time.Time
-	seen                 atomic.Pointer[R] // the rights of the last token
+	seen                 atomic.Pointer[R]          // the rights of the last token
+	short                atomic.Pointer[Session[R]] // the last session that was not enough for a question, see Short
 
 	turn    chan struct{} // whoever holds it may use what follows
 	session *Session[R]
 	failure error // how the last sign-in went wrong. Who asks before retry gets it, too
 	retry   time.Time
-	refused int // sign-ins that Microsoft has refused, one after the other
+	refused int       // sign-ins that Microsoft has refused, one after the other
+	renew   time.Time // before it, Begin doesn't try again
 }
 
 // Session is what a sign-in gave. Nobody changes it. The token is only here in memory, never in a file, a log or an answer.
@@ -387,10 +397,53 @@ func (c *Client[R]) SignedIn(ctx context.Context, old *Session[R]) (*Session[R],
 	return s, nil
 }
 
+// Short says that a right was missing with this session. Somebody can have given it since the sign-in, and the kept
+// token doesn't have it. The question goes on as it is, and the next one begins with a new sign-in.
+func (c *Client[R]) Short(s *Session[R]) { c.short.Store(s) }
+
+// Begin is for the beginning of each question. When the kept session was not enough for an earlier one, it signs in anew. That
+// happens at most once a minute, because the right can be missing for good. When it goes wrong, or the new session is good for
+// less, the kept one stays.
+func (c *Client[R]) Begin(ctx context.Context) {
+	if c.unusable != nil || c.short.Load() == nil {
+		return
+	}
+	select {
+	case c.turn <- struct{}{}:
+		defer func() { <-c.turn }()
+	case <-ctx.Done():
+		return
+	}
+	now := c.now()
+	if c.session == nil || c.session != c.short.Load() || !now.Before(c.session.ends) || now.Sub(c.session.At) < renewAfter || now.Before(c.renew) {
+		return
+	}
+	limited, stop := context.WithTimeout(ctx, renewWait)
+	defer stop()
+	s, again, err := c.signIn(limited)
+	switch {
+	case err == nil && c.service.Fewer != nil && c.service.Fewer(s.Rights, c.session.Rights):
+		c.renew = c.now().Add(renewAfter)
+		c.seen.Store(&c.session.Rights)
+		guard.OwnToken(c.owner()+" token", c.session.token) // the guard keeps only the last two
+	case err == nil:
+		c.session, c.failure = s, nil
+	case again.unfit:
+		c.session = nil // with these rights, the app is not one that the relay uses. The old token belongs to the same app
+		fallthrough
+	default:
+		c.renew = c.now().Add(max(renewAfter, again.after))
+		if again.after > 0 { // how long to wait counts for the next sign-in of any kind, but it doesn't count as a refused one
+			c.failure, c.retry = c.Failed("sign-in", err), c.now().Add(again.after)
+		}
+	}
+}
+
 // again says when a sign-in that went wrong may be tried once more.
 type again struct {
 	after time.Duration
 	once  bool // Microsoft refused it. The key can't change while the relay runs, and many tries can look like an attack
+	unfit bool // there is a new token, and the relay doesn't use it, for example because it has too many rights
 }
 
 // owner is under what the guard keeps the tokens of this client. Another service can have a directory of the same name, and
@@ -437,7 +490,7 @@ func (c *Client[R]) signIn(ctx context.Context) (s *Session[R], next again, err 
 		err = fmt.Errorf("the token is longer than %d KB. An app that has only the permissions the relay needs gets a shorter one", maxLength>>10)
 	}
 	if err != nil { // Microsoft didn't refuse anything, so the relay may look again and again whether somebody repaired it
-		return nil, again{after: pause}, err
+		return nil, again{after: pause, unfit: ctx.Err() == nil}, err
 	}
 	c.seen.Store(&may)
 	lasts := time.Duration(min(answer.Lasts, int(longest/time.Second))) * time.Second
@@ -466,6 +519,9 @@ func (c *Client[R]) Get(ctx context.Context, path string, query url.Values, most
 		}
 		res, err := c.send(req, most, into)
 		read += res.size
+		if err == nil && (res.status == http.StatusForbidden || res.status == http.StatusOK && c.service.Lacks != nil && c.service.Lacks(s.Rights, path)) {
+			c.Short(s)
+		}
 		switch {
 		case err != nil:
 		case res.status == http.StatusOK:
@@ -606,12 +662,12 @@ func refusal(ctx context.Context, r reply, now time.Time) (string, again) {
 	for _, code := range append(found, first) {
 		switch {
 		case codes[code] != "":
-			return fmt.Sprintf("HTTP %d, %s: %s%s", r.status, code, codes[code], startAgain), again{pause, true}
+			return fmt.Sprintf("HTTP %d, %s: %s%s", r.status, code, codes[code], startAgain), again{after: pause, once: true}
 		case unknown == "" && codeRE.MatchString(code):
 			unknown = ", " + code
 		}
 	}
-	return fmt.Sprintf("HTTP %d%s: the sign-in was refused; check the directory ID, the application ID and the certificate of the app%s", r.status, unknown, startAgain), again{pause, true}
+	return fmt.Sprintf("HTTP %d%s: the sign-in was refused; check the directory ID, the application ID and the certificate of the app%s", r.status, unknown, startAgain), again{after: pause, once: true}
 }
 
 // hint says what to do about an answer that isn't 200. For HTTP 403, the service does.

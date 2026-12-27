@@ -243,7 +243,7 @@ func (c *Client) groupOrder(ctx context.Context, name string) string {
 const mostGroups = 200
 
 // appsMissing is a known problem that Microsoft's guide names.
-const appsMissing = "Microsoft's guide says that this list leaves out apps (service principals). So an app can be a member and is not here."
+const appsMissing = "This list can leave out apps (service principals). So an app can be a member and be missing here."
 
 // membersLate is what Microsoft's guide says about the header that this list needs.
 const membersLate = "A change of the last minutes may not show here yet: somebody who was just added can be missing, and somebody who was just taken out can still be here."

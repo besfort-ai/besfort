@@ -15,9 +15,12 @@ import (
 	"github.com/besfort-ai/relay/internal/microsoft"
 )
 
-// needed are all permissions that the relay has a use for. All of them only read. With any other one, or with an admin
-// role, the relay doesn't use the directory.
-var needed = []string{"GroupMember.Read.All", "RoleManagement.Read.Directory", "ServiceHealth.Read.All", "User.Read.All"}
+// needed are all permissions that the relay has a use for. All of them only read. With any other one but unused, or with an
+// admin role, the relay doesn't use the directory.
+var needed = []string{"GroupMember.Read.All", "RoleManagement.Read.Directory", "User.Read.All"}
+
+// unused is a permission that v0.6.0 named as one of the relay's. It only reads, so an app that has it still works.
+const unused = "ServiceHealth.Read.All"
 
 // noAdminRole stands in the token of an app that has no admin role in the directory. The page of Microsoft's
 // guide about the fields describes this one only for people, so an app may have a role that isn't there.
@@ -40,6 +43,31 @@ const (
 	adminsMissing = "Not known, because Microsoft's token says nothing about admin roles."
 	adminsNone    = "Microsoft's token names none. That doesn't prove that there is none."
 )
+
+// lack says that the token names not all of these permissions. When nobody can read it, nobody knows that.
+func (r *rights) lack(names ...string) bool {
+	return !r.unread && slices.ContainsFunc(names, func(name string) bool { return !slices.Contains(r.has, name) })
+}
+
+// lacks is lack for all that an answer to this path can hold. Without User.Read.All, people come without their names.
+func lacks(r *rights, path string) bool {
+	switch {
+	case path == usersPath:
+		return r.lack("User.Read.All")
+	case path == groupsPath:
+		return r.lack("GroupMember.Read.All")
+	case strings.HasPrefix(path, groupsPath+"/"):
+		return r.lack("GroupMember.Read.All", "User.Read.All")
+	case strings.HasPrefix(path, rolesPath):
+		return r.lack("RoleManagement.Read.Directory") // for the names, the relay asks the lists of users and groups
+	}
+	return false
+}
+
+// fewer says that one token names a part of the permissions of another one, and nothing else.
+func fewer(one, than *rights) bool {
+	return !than.unread && one.lack(than.has...) && !than.lack(one.has...)
+}
 
 // note stands in every answer about the directory.
 func (r *rights) note() string {
@@ -104,7 +132,7 @@ func readRights(ctx context.Context, token string) (*rights, error) {
 		r.admins = adminsMissing
 	}
 	var take []string
-	if tooMany := slices.DeleteFunc(slices.Clone(roles), func(role string) bool { return slices.Contains(needed, role) }); len(tooMany) > 0 {
+	if tooMany := slices.DeleteFunc(slices.Clone(roles), func(role string) bool { return role == unused || slices.Contains(needed, role) }); len(tooMany) > 0 {
 		take = append(take, "the permissions "+shown(tooMany))
 	}
 	if tooHigh := slices.DeleteFunc(admins, func(role string) bool { return strings.EqualFold(role, noAdminRole) }); len(tooHigh) > 0 {

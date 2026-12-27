@@ -51,7 +51,7 @@ var manager = microsoft.Service[*rights]{Kind: "azure", Host: readHost, Resource
 
 // forbidden is what stands behind "HTTP 403" when Microsoft refuses an address.
 func forbidden(string) string {
-	return ": the app of the relay may not read this. It needs the role Reader in the subscription"
+	return ": the app of the relay may not read this. It needs the role Reader in the subscription. If somebody has just given it, wait a few minutes and ask again"
 }
 
 // DeviceConfig describes the subscriptions that one app can see.

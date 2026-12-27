@@ -38,6 +38,7 @@ func (c *Connector) client(ctx context.Context, name string) (*Client, error) {
 	for _, cl := range c.clients {
 		if cl.name == name || name == "" && len(c.clients) == 1 {
 			sdk.Asks(ctx, cl.name)
+			cl.Begin(ctx)
 			return cl, cl.Why()
 		}
 		names = append(names, cl.name)
@@ -116,8 +117,11 @@ func (c *Client) status(ctx context.Context) (*Status, error) {
 			out.Permissions[name] = "missing"
 		}
 	}
+	if s.Rights.lack(needed...) {
+		c.Short(s)
+	}
 	if s.Rights.none {
-		out.Notes = append(out.Notes, "Microsoft's token names no permission for the app of the relay. If nobody has given it one yet, that is all right: to sign in, the relay needs none. For users it needs User.Read.All, for groups GroupMember.Read.All, for the members of a group both, and for the admin roles RoleManagement.Read.Directory. An administrator can add one in Microsoft's portal, as an application permission, and has to give consent to it.")
+		out.Notes = append(out.Notes, "Microsoft's token names no permission for the app of the relay. If nobody has given it one yet, that is all right: to sign in, the relay needs none. For users it needs User.Read.All, for groups GroupMember.Read.All, for the members of a group both, and for the admin roles RoleManagement.Read.Directory. An administrator can add one in Microsoft's portal, as an application permission, and has to give consent to it. If that has just happened, wait a few minutes and ask again.")
 	}
 	if note := c.End().Note; note != "" {
 		out.Notes = append(out.Notes, note)
@@ -133,7 +137,7 @@ func (c *Connector) Tools() []*sdk.Tool {
 	return append([]*sdk.Tool{
 		sdk.MustTool("get_device_status", "Device status",
 			forEntra+"Whether the relay can sign in to the directory, which of the permissions that it has a use for its app has there, and when its certificate ends. "+
-				"signed_in_at is the time of the last sign-in. The relay signs in about once an hour, so it can take so long until a change in Microsoft's portal shows here. "+
+				"signed_in_at is the time of the last sign-in. A permission that somebody has just given can take some minutes until it shows here: then ask again. One that somebody took away can still show for about an hour. "+
 				"With rights_note, the relay couldn't see what its app may do. admin_roles is about this app only, and no proof that it has none. It says nothing about users and groups: the tools list_entra_users, list_entra_groups and get_entra_group_members do. Who has an admin role is a question for list_entra_admins, and that needs the permission RoleManagement.Read.Directory. Nothing here says whether Microsoft 365 works.",
 			sdk.Read, func(ctx context.Context, a DeviceArg) (any, error) { return c.Status(ctx, a.Device) }),
 	}, append(c.people(), c.roles()...)...)

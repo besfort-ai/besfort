@@ -63,7 +63,7 @@ func TestConnector(t *testing.T) {
 
 func TestStatus(t *testing.T) {
 	l := start(t, usual)
-	want := `{"device":"office","signed_in_at":"` + l.Now().UTC().Format(time.RFC3339) + `","permissions":{"GroupMember.Read.All":"yes","RoleManagement.Read.Directory":"yes","ServiceHealth.Read.All":"yes","User.Read.All":"yes"},"admin_roles":"Microsoft's token names none. That doesn't prove that there is none.","certificate_ends":"` + to.UTC().Format("2006-01-02") + `"}`
+	want := `{"device":"office","signed_in_at":"` + l.Now().UTC().Format(time.RFC3339) + `","permissions":{"GroupMember.Read.All":"yes","RoleManagement.Read.Directory":"yes","User.Read.All":"yes"},"admin_roles":"Microsoft's token names none. That doesn't prove that there is none.","certificate_ends":"` + to.UTC().Format("2006-01-02") + `"}`
 	for range 3 {
 		got, err := l.ask()
 		if err != nil || got != want {
@@ -145,7 +145,7 @@ var opaque = map[string]string{"five parts": "e30.a.b.", "no base64": "a.", "no 
 func TestRights(t *testing.T) {
 	type list = mock.List
 	none, two := list{strings.ToUpper(mock.NoAdminRole)}, list{"User.Read.All", "GroupMember.Read.All", "User.Read.All"}
-	const only = " It needs only GroupMember.Read.All, RoleManagement.Read.Directory, ServiceHealth.Read.All, User.Read.All."
+	const only = " It needs only GroupMember.Read.All, RoleManagement.Read.Directory, User.Read.All."
 	for _, c := range []struct {
 		roles, wids any
 		want        string
@@ -188,7 +188,7 @@ func TestPermissionsInTheStatus(t *testing.T) {
 		note        string // in every answer
 		has, not    string // in the status
 	}{
-		{two, none, "", `"permissions":{"GroupMember.Read.All":"yes","RoleManagement.Read.Directory":"missing","ServiceHealth.Read.All":"missing","User.Read.All":"yes"}`, "note"},
+		{two, none, "", `"permissions":{"GroupMember.Read.All":"yes","RoleManagement.Read.Directory":"missing","User.Read.All":"yes"}`, "note"},
 		{two, list{}, "", `"User.Read.All":"yes"`, "note"}, {nil, none, noName, "If nobody has given it one yet", "yes\""}, {list{}, none, noName, "If nobody has given it one yet", "not known"}, {nil, nil, noName, noWids, "yes\""},
 		{two, nil, noWids, `"admin_roles":"Not known, because Microsoft's token says nothing about admin roles."`, "none"}, {"User.Read.All", none, unread, `"User.Read.All":"not known"`, "yet"}, {list{1}, none, unread, "not known", "missing"},
 		{two, "x", unread, `"User.Read.All":"yes"},"admin_roles":"Not known, because the relay can't read Microsoft's token."`, "missing"}, {nil, mock.Object{}, unread, noName, "\"not known"},
@@ -270,7 +270,7 @@ func TestSeveralDirectories(t *testing.T) {
 
 // What a person sees of an error of the sign-in's package, from the first word to the last.
 func TestWholeErrors(t *testing.T) {
-	const lacks = "entra office: GET /v1.0/roleManagement/directory/roleDefinitions: HTTP 403: the app of the relay lacks a permission for this, or the directory doesn't offer it. An administrator has to give consent to a new permission, and it counts from the next sign-in on, which is about an hour away at the most, or when the relay starts again. The admin roles need the permission RoleManagement.Read.Directory"
+	const lacks = "entra office: GET /v1.0/roleManagement/directory/roleDefinitions: HTTP 403: the app of the relay lacks a permission for this, or the directory doesn't offer it. An administrator has to give consent to a new permission. If that has just happened, wait a few minutes and ask again. The admin roles need the permission RoleManagement.Read.Directory"
 	l := start(t, usual)
 	l.Roles = nil
 	for path, want := range map[string]string{"nothing": "entra office: GET /v1.0/nothing: entra: only the sign-in and reading a fixed list of addresses are allowed (read-only connector)", "roleManagement/directory/roleDefinitions": lacks} {

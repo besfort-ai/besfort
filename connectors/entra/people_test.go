@@ -284,7 +284,7 @@ func TestMembers(t *testing.T) {
 	const vpn = "Anna Albers, Björn Brandt < Office Admins, Clara Celik < Office Admins < Night Shift, Night Shift < Office Admins, Office Admins, device?, device?, contact?"
 	for _, group := range []string{"VPN Users", "vpn users", mock.ID(102), strings.ToUpper(mock.ID(102))} { // Night Shift has it as a member, too
 		a := l.must(membersTool, fmt.Sprintf(`{"group":%q}`, group))
-		if a.names() != vpn || a.Total != 8 || a.Group.Name != "VPN Users" || a.Group.Hidden != "no" || !strings.Contains(a.notes(), "whose names this app may not read: 1 contact, 2 devices.") || !strings.Contains(a.notes(), "leaves out apps") || !strings.Contains(a.notes(), "somebody who was just taken out can still be here") || !strings.Contains(a.notes(), "doesn't say whether they hide their members: 1.") || strings.Contains(a.notes(), "that hide") || strings.Contains(a.notes(), "a kind that the relay doesn't know") || a.Items[1].Enabled != "no" || a.Items[1].Guest != "no" || a.Items[4].Enabled != "" {
+		if a.names() != vpn || a.Total != 8 || a.Group.Name != "VPN Users" || a.Group.Hidden != "no" || !strings.Contains(a.notes(), "whose names this app may not read: 1 contact, 2 devices.") || !strings.Contains(a.notes(), "can leave out apps") || !strings.Contains(a.notes(), "somebody who was just taken out can still be here") || !strings.Contains(a.notes(), "doesn't say whether they hide their members: 1.") || strings.Contains(a.notes(), "that hide") || strings.Contains(a.notes(), "a kind that the relay doesn't know") || a.Items[1].Enabled != "no" || a.Items[1].Guest != "no" || a.Items[4].Enabled != "" {
 			t.Errorf("%s: %s", group, a.text)
 		}
 	}

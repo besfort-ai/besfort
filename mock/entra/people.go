@@ -114,7 +114,7 @@ func (s *Server) graph(u *url.URL, eventual bool) (int, Object) {
 		return code, Object{"error": Object{"message": "Made up: " + text}}
 	}
 	may := func(permission string) bool {
-		roles, _ := s.Roles.(List)
+		roles, _ := s.may.(List)
 		return slices.Contains(roles, any(permission))
 	}
 	var rows []Object
@@ -242,7 +242,8 @@ func (s *Server) seen(id any, may func(string) bool) any {
 	return nil
 }
 
-// in are the members of a group. The app sees only the ID and the type of what it may not read, and no apps: Microsoft's guide says so.
+// in are the members of a group. Of what the app may not read, the mock gives only the ID and the type, and it shows apps
+// only with ShowApps.
 func (s *Server) in(group string, may func(string) bool) []Object {
 	rows := []Object{}
 	for _, g := range s.Groups {
@@ -258,7 +259,9 @@ func (s *Server) in(group string, may func(string) bool) []Object {
 		for _, o := range all {
 			kind, _ := o["@odata.type"].(string)
 			switch {
-			case !member[o["id"]] || kind == "#microsoft.graph.servicePrincipal":
+			case !member[o["id"]] || kind == "#microsoft.graph.servicePrincipal" && !s.ShowApps:
+			case kind == "#microsoft.graph.servicePrincipal":
+				rows = append(rows, o)
 			default:
 				rows = append(rows, limited(o, may))
 			}

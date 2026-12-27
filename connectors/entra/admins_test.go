@@ -141,7 +141,7 @@ func TestAdmins(t *testing.T) {
 	if a.lines() != all || a.Total != 15 || a.Eligible != "in this list" || a.More {
 		t.Errorf("%s\n%s", a.lines(), a.text)
 	}
-	for _, want := range []string{"total counts roles, not people", "Different ones on all pages: 1 app, 1 contact, 2 devices, 3 groups, 4 users.", "Without a name here: 1 app, 1 contact, 2 devices.", "own", "privileged 1.", "switch on the membership for a time", "come without apps",
+	for _, want := range []string{"total counts roles, not people", "Different ones on all pages: 1 app, 1 contact, 2 devices, 3 groups, 4 users.", "Without a name here: 1 app, 1 contact, 2 devices.", "own", "privileged 1.", "switch on the membership for a time", "apps can be missing among the members of a group",
 		"About everybody who has a role through a group: A change of the last minutes may not show here yet: somebody who was just added can be missing, and somebody who was just taken out can still be here.", "whether they hide their members: 1."} {
 		if !strings.Contains(a.notes(), want) {
 			t.Errorf("%q is missing in %s", want, a.notes())
@@ -588,6 +588,7 @@ func TestAdminSearchWithoutNames(t *testing.T) {
 	}
 	l.Users[1], l.Groups[2]["displayName"] = mock.User(1, "Anna Albers"), "Office Admins"
 	l.Roles = slices.DeleteFunc(slices.Clone(l.Roles.(mock.List)), func(one any) bool { return one == "GroupMember.Read.All" })
+	l.EndToken() // a token keeps the permissions that it was made with
 	if a := l.admins(`{"search":"zebra","role":"helpdesk"}`); !strings.Contains(a.notes(), cannot+"group 1. The names of groups need the permission GroupMember.Read.All.") {
 		t.Error(a.notes())
 	}

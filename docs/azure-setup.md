@@ -100,7 +100,7 @@ answer. Versions newer than v0.6.0 say so each time. Compare the number with the
 
 | Message | What to do |
 |---|---|
-| `there is no subscription that the relay may use` | The reason stands behind it. Mostly the app has no role yet: [step 2](#2-the-role-reader). By Microsoft's guide, a new role can take up to 10 minutes |
+| `there is no subscription that the relay may use` | The reason stands behind it. Mostly the app has no role yet: [step 2](#2-the-role-reader). Have you just given it? Wait a few minutes and ask again |
 | `names no role that the app of the relay has there` | The same, for one subscription |
 | `has roles there that the relay doesn't know as ones that only read` | Take the roles that the message names away from the app |
 | `has the role Reader only for a part of this subscription` | The relay works, but sees only this part. For everything, give the role at the subscription |

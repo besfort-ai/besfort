@@ -109,6 +109,8 @@ type answer struct {
 	text string
 }
 
+func (l *lab) later(d time.Duration) { l.now.Add(int64(d / time.Second)) }
+
 func (l *lab) ask(ctx context.Context) (a answer, err error) {
 	v, err := must(azure.New(l.cl)).Tools()[0].Call(ctx, json.RawMessage(`{}`))
 	if err != nil {

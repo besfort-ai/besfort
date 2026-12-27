@@ -94,16 +94,15 @@ about each admin, such as phone numbers, and the relay throws that away.
 Microsoft's portal gives a new app the permission `User.Read` by itself. The relay has no use for it. You can take it out under
 **API permissions**.
 
-The relay accepts only these four, all of them as **Application permissions** of Microsoft Graph, and shows which of them the
-app has. All four only read:
+The relay has a use for these three, all of them as **Application permissions** of Microsoft Graph. The status
+shows which of them the app has. All three only read:
 
 - `User.Read.All`
 - `GroupMember.Read.All`
 - `RoleManagement.Read.Directory`
-- `ServiceHealth.Read.All`
 
-This version has no question for the last one, so leave it out. With any other permission in Microsoft's token, the relay
-doesn't use the directory and says which one to take away. The same goes for an admin role that the token names. So don't use this app for anything else.
+With v0.6.0, the status also lists `ServiceHealth.Read.All`. No question needs it, so don't add it. An app that already has it
+still works. With any other permission in Microsoft's token, the relay doesn't use the directory and says which one to take away. The same goes for an admin role that the token names. So don't use this app for anything else.
 
 ## 5. The relay
 
@@ -166,8 +165,8 @@ clock of this computer is wrong.
 When Microsoft refuses the sign-in, a relay that runs tries it only once more by itself, after 5 minutes. After a repair, start it again.
 
 The check only signs in. When a permission is missing, the question that needs it says which one: `HTTP 403`, and then the name of the
-permission. The same message can come when your directory doesn't offer what the question needs. A new permission counts from the
-next sign-in on, which is about an hour away at the most.
+permission. The same message can come when your directory doesn't offer what the question needs. Have you just given it, or
+the consent? Then wait a few minutes and ask again. The relay doesn't have to start again for it (not in v0.6.0 or older).
 
 ## 7. A new key
 
@@ -229,8 +228,8 @@ To move the relay to another computer, make a new key there. The old one can't b
   normal: the example in Microsoft's guide has no value for admin roles and hidden members, too. A filter leaves out the accounts where the answer is not known, and says so.
 - **Members without a name:** the app may not read the names of devices and contacts, so they are in the list with
   their kind and their ID.
-- **Members that are missing:** some Microsoft 365 groups hide their members, and then an empty list proves nothing. And by Microsoft's guide, this list
-  [leaves out apps](https://learn.microsoft.com/en-us/graph/known-issues). The answer says both.
+- **Members that are missing:** some Microsoft 365 groups hide their members, and then an empty list proves nothing. And apps
+  can be missing in this list. The answer says both.
 - **Nobody found is no proof.** Microsoft shows new accounts and changes late.
 - The relay reads up to 50,000 entries of a list and 32 MB for one question. More, or a page that is missing, is an error and not a shorter list.
 
@@ -250,7 +249,8 @@ with such a text, but it finds nobody by a real name.
   it, it goes on, and every answer about this directory says so.
 - An app can have an admin role that the token doesn't name. So look in the portal
   yourself that the app has none.
-- The relay looks at the rights with every new sign-in, about once an hour. A right that you add now can stay unseen for so long.
+- The relay looks at the rights with every new sign-in, about once an hour. A right that you add or take away now can stay unseen for so long.
+  When a permission that a question needs is missing, the next question signs in again, at most once a minute (not in v0.6.0 or older).
 - Microsoft's guide says that an app [can get a token without any permission](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow#controlling-tokens-without-the-roles-claim).
 - The portal can name its pages in another way than this guide.
 

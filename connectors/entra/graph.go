@@ -47,7 +47,7 @@ const (
 var guidRE = regexp.MustCompile(`^` + guid + `$`)
 
 // graph is Microsoft Graph, as far as the relay reads it.
-var graph = microsoft.Service[*rights]{Kind: "entra", Host: readHost, Base: base, Readable: readable, Rights: readRights, Forbidden: forbidden}
+var graph = microsoft.Service[*rights]{Kind: "entra", Host: readHost, Base: base, Readable: readable, Rights: readRights, Forbidden: forbidden, Lacks: lacks, Fewer: fewer}
 
 // DeviceConfig describes one directory.
 type DeviceConfig struct {
@@ -117,7 +117,7 @@ func refused(err error) int {
 
 // forbidden is what stands behind "HTTP 403" when Microsoft refuses an address.
 func forbidden(path string) string {
-	return ": the app of the relay lacks a permission for this, or the directory doesn't offer it. An administrator has to give consent to a new permission, and it counts from the next sign-in on, which is about an hour away at the most, or when the relay starts again" + needs(path)
+	return ": the app of the relay lacks a permission for this, or the directory doesn't offer it. An administrator has to give consent to a new permission. If that has just happened, wait a few minutes and ask again" + needs(path)
 }
 
 // needs says which permission is behind the answer to an address.

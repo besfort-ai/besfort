@@ -49,6 +49,7 @@ func (c *Connector) client(ctx context.Context, name string) (*Client, error) {
 	for _, cl := range c.clients {
 		if cl.name == name || name == "" && len(c.clients) == 1 {
 			sdk.Asks(ctx, cl.name)
+			cl.Begin(ctx)
 			return cl, cl.Why()
 		}
 		names = append(names, cl.name)
