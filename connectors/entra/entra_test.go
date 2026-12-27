@@ -108,8 +108,8 @@ func start(t *testing.T, cfg entra.DeviceConfig) *lab {
 	l.Now = func() time.Time { return time.Unix(l.now.Load(), 0) }
 	l.cl.SetNowForTest(l.Now)
 	l.Answers["people"] = mock.Object{"value": mock.List{}}
-	if n := l.cl.AllowForTest(`^people$`, `^(%24top=[0-9]{1,3})?$`); n != 0 {
-		t.Errorf("the relay may read %d addresses. Each of them needs a test for the gate", n)
+	if n := l.cl.AllowForTest(`^people$`, `^(%24top=[0-9]{1,3})?$`); n != 1 {
+		t.Errorf("the relay may read %d addresses. Each of them needs a test for the gate, as in TestAddressesOfTheLists", n)
 	}
 	return l
 }

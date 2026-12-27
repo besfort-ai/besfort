@@ -1,7 +1,7 @@
 # What leaves my network?
 
 The relay itself sends nothing to its makers: no statistics, no crash reports, no search for updates.
-It opens no port. It connects only to the devices and the key store in its config, to Microsoft's sign-in if the config names a
+It opens no port. It connects only to the devices and the key store in its config, to two addresses of Microsoft if the config names a
 directory of Microsoft Entra (**not in v0.4.0**), to your Besfort server if you connect
 one, or to the company proxy that `HTTPS_PROXY` names on the way there, and to the name server of the computer for their
 names. `besfort fingerprint` connects to the address that you name.
@@ -13,7 +13,7 @@ Your AI client is another matter. What the assistant reads goes to the company t
 ## What the assistant gets to read
 
 The answers of [the tools](tools.md): names, addresses, firewall rules, VPN tunnels, what a review found, the ports of a
-switch, and the accounts and groups of a domain. That is the picture of your network and of the people in it, so choose
+switch, the accounts and groups of a domain, and the accounts of Microsoft Entra. That is the picture of your network and of the people in it, so choose
 the AI client as you would choose somebody who may see it.
 
 The relay removes passwords, keys and tokens before an answer leaves it. How it finds them, and where that has limits,
@@ -27,7 +27,8 @@ is in the [threat model](threat-model.md).
 | Each OPNsense firewall in the config | `check`, `support`, each call of a tool, and about once a minute with `run` | HTTPS requests that only read, with the API key for this firewall |
 | Each Veeam backup server in the config | `check`, `support`, each call of a tool, and about once a minute with `run` | HTTPS: one request to sign in, with the ID and the secret of the relay's application, and otherwise requests that only read, with the token from the sign-in |
 | Each UniFi console in the config | `check`, `support`, each call of a tool, and about once a minute with `run` | HTTPS requests that only read, with the API key for this console. Nothing goes through Ubiquiti's cloud |
-| `login.microsoftonline.com`, for each directory of Microsoft Entra in the config, **not in v0.4.0** | `check`, `support`, the first call of a tool, and then about once an hour when a tool is asked or with `run` | HTTPS: the sign-in, with the two IDs from the config and a text signed with the relay's key. The key stays here. The code also allows GET to `graph.microsoft.com`, but this version asks nothing there |
+| `login.microsoftonline.com`, for each directory of Microsoft Entra in the config, **not in v0.4.0** | `check`, `support`, the first call of a tool, and then about once an hour when a tool is asked or with `run` | HTTPS: the sign-in, with the two IDs from the config and a text signed with the relay's key. The key stays here |
+| `graph.microsoft.com`, for each directory of Microsoft Entra in the config, **not in v0.4.0** | each question about users | HTTPS requests that only read, with the token from the sign-in. Names that you or the AI search for don't go there: the relay reads the whole list and searches in it here |
 | Each switch in the config | `check`, `support`, each call of a tool, and about once a minute with `run` | SNMP requests that only read. With SNMPv3 they are signed and encrypted, but the first question, for the device's id, and the user name can be read on the way. With SNMPv2c, which you have to allow for each switch, others on the way can read the community and every answer |
 | The domain controller of each Active Directory in the config | `check`, `review`, `support`, each call of a tool, and about once a minute with `run` | LDAPS: the sign-in of the account you made for the relay, and searches |
 | An address that you name | `fingerprint` | The start of an encrypted connection, HTTPS or LDAPS, to read the certificate. No key |
@@ -46,7 +47,7 @@ while you have not entered one.
 
 For a firewall in front of the relay: allow it to reach the firewalls and backup servers at the ports in the config, switches
 at UDP port 161 and domain controllers at TCP port 636, unless the config names another port, and the name server. For Microsoft
-Entra: `login.microsoftonline.com` at TCP port 443. If you use
+Entra: `login.microsoftonline.com` and `graph.microsoft.com` at TCP port 443. If you use
 them, also your Besfort server or the company proxy, and OpenBao or Infisical. Nothing has to come in.
 
 `HTTPS_PROXY` can be set for the whole computer, so look there too. The relay uses it only on the way to the Besfort
@@ -56,7 +57,7 @@ macOS.
 ### Windows and macOS
 
 On these two, the system itself checks a certificate when the config has neither a fingerprint nor a `ca_file`,
-and always the one of Microsoft's sign-in (not in v0.4.0). It
+and always the ones of Microsoft (not in v0.4.0). It
 may then ask others on the internet:
 
 - for a missing certificate, at the address that stands in the certificate
@@ -79,7 +80,7 @@ request after the other:
 | OPNsense | Status, rules, interfaces, addresses, port forwards: 2 each. VPN: 4. Which rule decides (**not in v0.4.0**): 5, and 2 more when a rule has a gateway |
 | Veeam | Status: 1. Jobs, runs: 2 each, and 1 more for about every further 200 jobs or runs. Machines with their newest copy: 2, 1 more for about every further 200 machines, and 1 for each machine in the answer, which are 50 or up to 200. Storage: 1, and 1 more for about every further 200 places. Which computers have no backup: 1, and 1 more for about every further 200 machines. For all of them 1 more to sign in, at first and then every 14 minutes. The review (**not in v0.4.0**): 5, 1 more for about every further 200 jobs, runs, places or machines, and 1 for each machine |
 | UniFi console | Status, devices, networks: 3 each. Clients, WiFi: 4 each. The review (**not in v0.4.0**): 5. That is for one site. Each further one adds 1, 2 for clients and WiFi, and 3 for the review. A list with more than 200 entries takes 1 more for about every further 200 |
-| Microsoft Entra ID, **not in v0.4.0** | Status: 1 to sign in, at first and then about once an hour. Otherwise 0 |
+| Microsoft Entra ID, **not in v0.4.0** | Status: 0. Users: 1, and 1 more for about every further 1,000 users. For all of them 1 more to sign in, at first and then about once an hour |
 | Switch, SNMP | Power, status: 5 each. VLANs, hardware addresses: 11 each. Neighbors: 19. Where a device is plugged in: 26. Interfaces: 38. Ports with errors (**not in v0.4.0**): 45. The whole review: 71. That is a switch with 25 ports. One with more needs more. An address that the switch learns in the meantime adds 1. v0.3.1 asks less often, but gets no list of ports from a MikroTik |
 | Domain controller | One sign-in each time, and searches. Domain, groups: 2. Users, computers: 3. Members of a group: 7. Who is an administrator: 24. The whole review: 30 |
 

@@ -344,7 +344,14 @@ whole review.
 
 | Tool | Reads | Answers |
 |---|---|---|
-| `get_device_status` | only the sign-in | Can the relay sign in, what may its app do there as far as the token says it, and when does its certificate end? Nothing about users or groups, and not whether Microsoft 365 works |
+| `get_device_status` | only the sign-in | Can the relay sign in, what may its app do there as far as the token says it, and when does its certificate end? Nothing about groups, and not whether Microsoft 365 works |
+| `list_entra_users` | `users` | Who is disabled, a guest, or hasn't accepted an invitation? When did somebody last change the password? Does the account come from the office's own domain? |
+
+**The last sign-in of a user is not there.** Microsoft gives it only with one more permission and a license. For accounts of a
+domain, `list_directory_users` has it.
+
+What Microsoft doesn't say is "not known", and never a no. What the relay can't read as a whole is an error and not a shorter list.
+[More about the answers](entra-setup.md#what-the-answers-say)
 
 ## All devices in one report
 
@@ -371,7 +378,7 @@ has names and addresses of your network, so think of that before you pass it on.
   The code allows only this one sign-in, with its address and its content, and only six addresses to read.
   For UniFi the requests are GET only, and only for six kinds of addresses. The details of a WiFi, which have its password, are not among them.
   For Microsoft Entra: The relay only reads: one request to sign in, everything else is GET. It doesn't use a directory when it sees that
-  the app may write.
+  the app may write. The code allows one address to read, with a fixed query: the users.
 - **Credentials stay local.** Keys and passwords live in the store of the operating system (macOS Keychain,
   Windows DPAPI, systemd credentials), or where you keep them yourself: in a variable, a file, OpenBao or Infisical. The
   config file only says where. A key pasted into it is rejected.

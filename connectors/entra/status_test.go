@@ -41,6 +41,7 @@ func TestConnector(t *testing.T) {
 			connectortest.Run(t, connectortest.Harness{
 				Simulate: func(credential string) (connectortest.Simulation, error) {
 					sim := mock.New(right)
+					sim.PageSize = 4
 					sim.Opaque, sim.Ending = closed, credential // the checks look for it everywhere, so they find a token that gets out
 					return connectortest.Simulation{Handler: sim}, nil
 				},
@@ -50,7 +51,10 @@ func TestConnector(t *testing.T) {
 					cl := connect(cfg, strings.TrimPrefix(d.URL, "https://"), d.PinSHA256)
 					return entra.New(cl)
 				},
-				SignIn: connectortest.SignIn{Path: "/" + mock.Directory + "/oauth2/v2.0/token", Matches: form.MatchString},
+				SignIn:    connectortest.SignIn{Path: "/" + mock.Directory + "/oauth2/v2.0/token", Matches: form.MatchString},
+				ReadPaths: []string{"/v1.0/users"},
+				Query:     []string{"$select", "$top", "$skiptoken"},
+				Args:      map[string][]string{"list_entra_users": {`{}`, `{"search":"anna","guests":false}`}},
 			})
 		})
 	}

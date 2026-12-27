@@ -2,15 +2,19 @@
 
 **Not in v0.4.0.** To use this page now, [build the relay yourself](start.md#newer-than-the-release).
 
-The relay can sign in to a directory of Microsoft Entra ID, the one behind Microsoft 365. There is one question for it:
-**can the relay sign in, what may its app do there, and when does its certificate end?** It says nothing about users, groups
-or whether Microsoft 365 works.
+The relay can read a directory of Microsoft Entra ID, the one behind Microsoft 365. For example, ask your AI client:
+
+- "Which guests haven't accepted their invitation yet?"
+- "Is the account of Anna disabled?"
+- "Can the relay sign in to Microsoft Entra, and when does its certificate end?"
+
+It doesn't say when somebody last signed in, who is in a group, or whether Microsoft 365 works.
 
 **Simulated only.** We made the simulation from Microsoft's public guide. Nobody has tried the relay or the steps on this page
 with a real directory. If something is different in yours, [please tell us](https://github.com/besfort-ai/relay/issues).
 
-**The relay only reads: one request to sign in, everything else is GET.** This version needs only the sign-in, so it sends no
-GET. The code allows no other request and only two addresses, `login.microsoftonline.com` and `graph.microsoft.com`. No setting
+**The relay only reads: one request to sign in, everything else is GET.** It reads the users.
+The code allows no other request and only two hosts, `login.microsoftonline.com` and `graph.microsoft.com`. No setting
 changes them, so it works only with Microsoft's global cloud, not with the ones for China or the US government.
 
 **What the app may do is up to you.** The relay looks at what Microsoft's token says about the rights of its app, and it doesn't use a directory
@@ -67,7 +71,20 @@ production. This one is signed by itself: what counts is that you uploaded it.
 
 ## 4. The permissions
 
-**This version needs none,** because it only signs in. So the safest app has no permission at all.
+To sign in, the app needs none. So give it one only when you want to ask about users:
+
+| Question | Permission |
+|---|---|
+| Can the relay sign in, and when does its certificate end? | none |
+| Users | `User.Read.All` |
+
+1. In the app, choose **API permissions** > **Add a permission** > **Microsoft Graph** > **Application permissions**.
+2. Take the one from the table, and choose **Add permissions**.
+3. Choose **Grant admin consent**. That needs an administrator who may give consent for the whole directory. Without it, the
+   permission doesn't count.
+
+It lets the app read more than the relay asks for: `User.Read.All` is for whole profiles, also with phone numbers. The relay asks
+only for [the fields below](#what-the-answers-say).
 
 Microsoft's portal gives a new app the permission `User.Read` by itself. The relay has no use for it. You can take it out under
 **API permissions**.
@@ -80,8 +97,8 @@ app has. All four only read:
 - `RoleManagement.Read.Directory`
 - `ServiceHealth.Read.All`
 
-With any other permission in Microsoft's token, the relay doesn't use the directory and says which one to take away. The same goes for an
-admin role that the token names. So don't use this app for anything else.
+This version has a question only for `User.Read.All`, so leave the others out. With any other permission in Microsoft's token, the relay
+doesn't use the directory and says which one to take away. The same goes for an admin role that the token names. So don't use this app for anything else.
 
 ## 5. The relay
 
@@ -109,7 +126,7 @@ The example in the config is a FortiGate: if you have none, take the whole `fort
 | `directory_id`, `application_id` | the two IDs from step 1. A name such as `office.example` doesn't work |
 | `credential` | where the key is: `keychain:entra-office` on macOS, `dpapi:entra-office` on Windows, `systemd:entra-office` on Linux |
 | `certificate_file` | the file from step 2. A name without a folder counts from the folder of the config |
-| `hide_users_and_public_addresses` | `true` hides e-mail addresses and public IP addresses in the answers and errors about this directory, as for a [FortiGate](fortigate-setup.md#keep-users-and-public-addresses-in-the-company). Without it: `false` |
+| `hide_users_and_public_addresses` | `true` [keeps the names of people in the relay](#keep-users-and-public-addresses-in-the-company). Without it: `false` |
 
 On Linux, the service also needs its line `LoadCredentialEncrypted=entra-office`, and
 [systemd starts the check](connect.md#linux). On the other systems:
@@ -118,7 +135,7 @@ On Linux, the service also needs its line `LoadCredentialEncrypted=entra-office`
 besfort check
 ```
 
-The relay's computer has to reach `login.microsoftonline.com` at TCP port 443, directly and without a proxy.
+The relay's computer has to reach `login.microsoftonline.com` and `graph.microsoft.com` at TCP port 443, directly and without a proxy.
 
 ## 6. What the check says
 
@@ -140,6 +157,10 @@ clock of this computer is wrong.
 | `the relay can't reach` | Look at the firewall. The way to Microsoft has to be open without a proxy |
 
 When Microsoft refuses the sign-in, a relay that runs tries it only once more by itself, after 5 minutes. After a repair, start it again.
+
+The check only signs in. When a permission is missing, the question that needs it says which one: `HTTP 403`, and then the name of the
+permission. A missing license can be the reason, too. A new permission counts from the next sign-in on, which is about an hour away
+at the most.
 
 ## 7. A new key
 
@@ -167,6 +188,29 @@ between.
 | Linux | `sudo rm /etc/credstore.encrypted/entra-office` |
 
 To move the relay to another computer, make a new key there. The old one can't be taken along.
+
+## What the answers say
+
+- **Users:** name, sign-in name, ID, enabled or not, member or guest, when the account came into this directory, the last change of the
+  password, whether the office's own domain keeps it up to date now, and for guests whether they accepted the invitation. The relay doesn't ask for phone
+  numbers, private addresses or job titles.
+- **`created` is not the age of an account from your domain.** By Microsoft's guide, it is when the account first came to Entra. In the
+  domain it can be much older.
+- **The last sign-in is not there.** Microsoft gives it only with the permission `AuditLog.Read.All` and a license for Entra ID P1
+  or P2. So nobody can tell from this list which account is unused.
+- **"not known" is not a no.** Microsoft sent no value or one that the relay doesn't know, and the answer counts how often. A filter leaves out the accounts where the answer is not known, and says so.
+- **Nobody found is no proof.** Microsoft shows new accounts and changes late.
+- The relay reads up to 50,000 entries of a list and 32 MB for one question. More, or a page that is missing, is an error and not a shorter list.
+
+### Keep users and public addresses in the company
+
+With `"hide_users_and_public_addresses": true` for this directory in the config, the names and sign-in names of people get a text such
+as `user-abc-1` or `mail-abc-1` instead. E-mail addresses and public IP addresses in other
+texts get one, too. The people are then sorted by their ID, because the order would tell something about the names. The AI can ask
+with such a text, but it finds nobody by a real name.
+
+**The IDs of the accounts and the dates still go out.** The FortiGate guide says
+[what such a text is and which ones can be missed](fortigate-setup.md#keep-users-and-public-addresses-in-the-company).
 
 ## What the relay can't see
 

@@ -15,7 +15,7 @@ like the device. It can have the same mistake as the relay, so it proves less th
 | [OPNsense](opnsense-setup.md) | OPNsense 26.7 | OPNsense 26.7.11 in a virtual machine, with made-up rules. Checks OPN-001 to OPN-005 of the review in 27 cases: it named what it had to, or said that it can't judge it | a firewall in real use, a VPN that works, OPN-006 and OPN-007 of the review (only simulated), two firewalls that stand in for each other |
 | [Veeam](veeam-setup.md) | Veeam Backup & Replication 13.2 | a simulated server only, made from Veeam's public guide | any real Veeam server |
 | [UniFi console](unifi-setup.md) | UniFi Network 10.1, in your own network | a simulated console only, made from Ubiquiti's description of 10.1.84 | any real console |
-| [Microsoft Entra ID](entra-setup.md) | Microsoft's global cloud, version 1.0 of Microsoft Graph | a simulated sign-in only, made from Microsoft's public guide | any real directory |
+| [Microsoft Entra ID](entra-setup.md) | Microsoft's global cloud, version 1.0 of Microsoft Graph | a simulated directory only, made from Microsoft's public guide | any real directory |
 
 ## Another version than the tried ones
 
@@ -70,3 +70,4 @@ The names of the tools, with what they read, are on the page of [all tools](tool
 | List connected clients | | | | | | yes | |
 | List WiFi networks | | | | | | yes | |
 | Review WiFi and its devices | | | | | | yes | |
+| List Microsoft Entra users | | | | | | | yes |

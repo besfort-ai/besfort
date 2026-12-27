@@ -15,10 +15,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/besfort-ai/relay/internal/config"
 	"github.com/besfort-ai/relay/internal/devicetls"
@@ -105,13 +108,13 @@ func TestEntraFromTheKeyToTheAnswer(t *testing.T) {
 	}
 	cs := overStdio(t, cfg)
 	list, _ := answerOf(t, cs, "list_devices")
-	answer := call(t, cs, "get_device_status", "office") + list
-	for _, want := range []string{`"certificate_ends":"` + ends + `"`, `"User.Read.All":"yes"`, "Microsoft Entra ID"} {
+	answer := call(t, cs, "get_device_status", "office") + call(t, cs, "list_entra_users", "office") + list
+	for _, want := range []string{`"certificate_ends":"` + ends + `"`, `"User.Read.All":"yes"`, "Microsoft Entra ID", "anna.albers@example.com"} {
 		if !strings.Contains(answer, want) {
 			t.Errorf("%s is missing in %s", want, answer)
 		}
 	}
-	if tools, err := cs.ListTools(t.Context(), nil); err != nil || len(tools.Tools) != 2 {
+	if tools, err := cs.ListTools(t.Context(), nil); err != nil || len(tools.Tools) != 3 {
 		t.Errorf("tools: %v %v", tools, err)
 	}
 	for device, want := range map[string]string{"": "the config has nothing to review", "office": "the config has nothing to review"} {
@@ -247,6 +250,28 @@ func TestEntraHides(t *testing.T) {
 			t.Errorf("hide %v: %s", hide, got)
 		}
 	}
+	// A question with a stand-in of an answer before finds the same person, and the record has no name either.
+	sim.Roles = mock.List{"User.Read.All"}
+	cs := overStdio(t, cfg)
+	ask := func(tool string, args map[string]any) string {
+		t.Helper()
+		res, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: tool, Arguments: args})
+		if err != nil || res.IsError {
+			t.Fatalf("%s: %v %+v", tool, err, res)
+		}
+		return res.Content[0].(*mcp.TextContent).Text
+	}
+	all := ask("list_entra_users", nil)
+	standIn := regexp.MustCompile(`user-[a-z2-7]{3}-[0-9]+`).FindString(all)
+	one := ask("list_entra_users", map[string]any{"search": standIn})
+	if standIn == "" || !strings.Contains(one, `"total":1`) || !strings.Contains(one, `"display_name":"`+standIn+`"`) || !strings.Contains(one, mock.ID(1)) {
+		t.Errorf("%q: %s\n%s", standIn, one, all)
+	}
+	record, err := os.ReadFile(filepath.Join(filepath.Dir(cfg), "audit.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	holdsNone(t, all+one+string(record), "Anna", "Albers", "anna.albers", "Celik")
 }
 
 // The file for support has nothing that names the directory, its app or a file.

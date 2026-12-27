@@ -56,8 +56,16 @@ const (
 // describe the whole text, from ^ to $.
 type address struct{ path, query *regexp.Regexp }
 
-// readable are the only addresses the relay reads. There are none: all it says about a directory comes from the sign-in.
-var readable []address
+// readable are the only addresses the relay reads: the users.
+var readable = []address{
+	{regexp.MustCompile(`^users$`), regexp.MustCompile(`^%24select=id%2CdisplayName%2CuserPrincipalName%2CaccountEnabled%2CuserType%2CcreatedDateTime%2ClastPasswordChangeDateTime%2ConPremisesSyncEnabled%2CexternalUserState` + nextPage + `&%24top=999$`)},
+}
+
+const (
+	// nextPage is the place in a list where the next page begins. It is a text from Microsoft, see pageRE.
+	nextPage = `(?:&%24skiptoken=(?:[0-9A-Za-z._~-]|%2[1789ABCF]|%3[ABD])+)?`
+	maxQuery = 5 << 10 // bytes behind the ?
+)
 
 // The fields of the sign-in besides the ID of the app and the signed text.
 const (
@@ -113,7 +121,7 @@ func (g gate) RoundTrip(r *http.Request) (*http.Response, error) {
 	case r.Method == http.MethodGet && u.Host == readHost && r.Body == nil && len(r.Header) == 2 && len(r.Header["Authorization"]) == 1 &&
 		strings.HasPrefix(r.Header["Authorization"][0], "Bearer "):
 		path, ok := strings.CutPrefix(u.Path, base)
-		if ok && slices.ContainsFunc(g.reads, func(a address) bool { return a.path.MatchString(path) && a.query.MatchString(u.RawQuery) }) {
+		if ok && len(u.RawQuery) <= maxQuery && slices.ContainsFunc(g.reads, func(a address) bool { return a.path.MatchString(path) && a.query.MatchString(u.RawQuery) }) {
 			return g.next.RoundTrip(r)
 		}
 	}
@@ -150,7 +158,7 @@ type DeviceConfig struct {
 
 func (cfg DeviceConfig) hide() *sdk.Hide {
 	if cfg.Hide {
-		return &sdk.Hide{} // no answer has a field for users or comments, so it is about what stands in the texts
+		return &sdk.Hide{Users: []string{"display_name", "sign_in_name"}}
 	}
 	return nil
 }
@@ -359,11 +367,21 @@ func (c *Client) get(ctx context.Context, path string, query url.Values, most in
 			return res.size, s, nil
 		case res.status == http.StatusUnauthorized && !again: // Microsoft can end a token before its time
 			continue
+		case res.status == http.StatusForbidden:
+			err = errors.New(hint(res, c.now()) + needs(path))
 		default:
 			err = errors.New(hint(res, c.now()))
 		}
 		return 0, nil, c.failed("GET "+base+path, err)
 	}
+}
+
+// needs says which permission is behind the answer to an address.
+func needs(path string) string {
+	if path == usersPath {
+		return ". The users need the permission User.Read.All"
+	}
+	return ""
 }
 
 // reply is what the relay needs of an answer besides its content.
