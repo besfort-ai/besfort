@@ -145,7 +145,7 @@ func (g appGroup) id() string      { return g.known(appGroups) }
 // group is a network security group with its rules in the order in which Azure looks at them.
 type group struct {
 	Group
-	rules []*Rule
+	rules []*rule
 }
 
 // Rules lists the rules of all network security groups in the subscriptions that the relay may use.
@@ -184,7 +184,7 @@ func (c *Connector) Rules(ctx context.Context, a RuleArgs) (*RulePage, error) {
 				if last := min(end-out.Total, len(g.rules)); first < last {
 					out.Groups = append(out.Groups, g.Group)
 					for _, r := range g.rules[first:last] {
-						out.Items = append(out.Items, *r)
+						out.Items = append(out.Items, r.Rule)
 					}
 				}
 				out.Total += len(g.rules)
@@ -265,12 +265,13 @@ func (g securityGroup) read(apps map[string]bool) (out *group, wrong string) {
 			out.rules = append(out.rules, r)
 		}
 	}
-	slices.SortStableFunc(out.rules, func(a, b *Rule) int {
+	slices.SortStableFunc(out.rules, func(a, b *rule) int {
 		return cmp.Or(strings.Compare(a.Direction, b.Direction), cmp.Compare(a.Priority, b.Priority), strings.Compare(a.Name, b.Name))
 	})
 	for i, r := range out.rules[1:] {
 		if before := out.rules[i]; before.Direction == r.Direction && before.Priority == r.Priority {
-			for _, one := range []*Rule{before, r} {
+			for _, one := range []*rule{before, r} {
+				one.tied = true
 				one.note("Another rule of this group has the same direction and priority. Microsoft's guide says that there are no two of them, so nobody knows which one comes first.")
 			}
 		}

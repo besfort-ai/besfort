@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/besfort-ai/relay/internal/rules"
 )
 
 const longestName = 80 // of a rule, by Microsoft's guide
@@ -42,23 +44,50 @@ func isTag(text string) bool {
 	return dot > 0 && tags[text[:dot]] && strings.Trim(text[dot+1:], "abcdefghijklmnopqrstuvwxyz0123456789") == "" && dot+1 < len(text)
 }
 
-// knownAddress reports whether the relay knows what a source or destination stands for. A network with a wrong end, such as
-// 192.0.2.7/24, could mean two things.
-func knownAddress(text string) bool {
-	if ip, err := netip.ParseAddr(text); err == nil {
-		return ip.Zone() == "" && !ip.Is4In6()
-	}
-	if p, err := netip.ParsePrefix(text); err == nil {
-		return p == p.Masked() && !p.Addr().Is4In6()
-	}
-	low := strings.ToLower(text)
-	return text == every || low == "any" || isTag(low) // Microsoft's guide has both words for every address
+// address is one source or destination: a network, an application security group, * or a word.
+type address struct {
+	name  string       // two with the same name are the same: in small letters
+	shown string       // for a sentence
+	net   netip.Prefix // only of a network
+	known bool         // the relay knows what it stands for
 }
 
-const every = "*"
+const (
+	every    = "*"
+	internet = "internet"
+	nearby   = "virtualnetwork"
+)
+
+func readAddress(text string) address {
+	a := address{name: strings.ToLower(text), shown: text, known: true}
+	if a.name == "any" { // Microsoft's guide has both
+		a.name = every
+	}
+	if ip, err := netip.ParseAddr(text); err == nil && ip.Zone() == "" {
+		a.net = netip.PrefixFrom(ip, ip.BitLen())
+	} else if p, err := netip.ParsePrefix(text); err == nil && p == p.Masked() {
+		a.net = p
+	}
+	if a.net.IsValid() && !a.net.Addr().Is4In6() {
+		a.name = a.net.String()
+		return a
+	}
+	a.net, a.known = netip.Prefix{}, a.name == every || isTag(a.name)
+	return a
+}
+
+// rule is one with what the relay understands of it.
+type rule struct {
+	Rule
+	from, to           []address
+	fromPorts, toPorts []rules.Ports // those that the relay can read
+	portsUnread        bool          // one of the destination ports is not in there
+	unread             []string      // what nobody knows of who gets where
+	tied               bool          // nobody knows whether it comes before another one
+}
 
 // note says what is odd about a rule, once.
-func (r *Rule) note(text string, args ...any) {
+func (r *rule) note(text string, args ...any) {
 	if text = fmt.Sprintf(text, args...); !slices.Contains(r.Notes, text) {
 		r.Notes = append(r.Notes, text)
 	}
@@ -75,9 +104,9 @@ func word(text string, all ...string) string {
 }
 
 // read brings a rule into the relay's form. Without a direction and a priority, nobody knows its place.
-func (s securityRule) read(byAzure bool, apps map[string]bool) (*Rule, bool) {
+func (s securityRule) read(byAzure bool, apps map[string]bool) (*rule, bool) {
 	p := s.Properties
-	r := &Rule{Name: s.Name, Default: byAzure, Direction: word(p.Direction, "Inbound", "Outbound"), Access: word(p.Access, "Allow", "Deny"), Protocol: word(p.Protocol, "Tcp", "Udp", "Icmp", "Esp", "Ah", every)}
+	r := &rule{Rule: Rule{Name: s.Name, Default: byAzure, Direction: word(p.Direction, "Inbound", "Outbound"), Access: word(p.Access, "Allow", "Deny"), Protocol: word(p.Protocol, "Tcp", "Udp", "Icmp", "Esp", "Ah", every)}}
 	if p.Priority == nil || r.Direction == notKnown {
 		return nil, false
 	}
@@ -95,19 +124,23 @@ func (s securityRule) read(byAzure bool, apps map[string]bool) (*Rule, bool) {
 	}
 	for _, field := range [][2]string{{"access", r.Access}, {"protocol", r.Protocol}} {
 		if field[1] == notKnown {
+			r.unread = append(r.unread, field[0])
 			r.note("The relay doesn't know the word that Microsoft sends as %s of this rule.", field[0])
 		}
 	}
-	r.Sources = r.side("sources", p.From, p.Froms, p.FromApps, apps)
-	r.Destinations = r.side("destinations", p.To, p.Tos, p.ToApps, apps)
-	r.SourcePorts = r.ports("source_ports", p.FromPort, p.FromPorts)
-	r.DestinationPorts = r.ports("destination_ports", p.ToPort, p.ToPorts)
+	r.from, r.Sources = r.side("sources", p.From, p.Froms, p.FromApps, apps)
+	r.to, r.Destinations = r.side("destinations", p.To, p.Tos, p.ToApps, apps)
+	var odd bool
+	if r.fromPorts, r.SourcePorts, odd = r.ports("source_ports", p.FromPort, p.FromPorts); odd {
+		r.unread = append(r.unread, "source_ports")
+	}
+	r.toPorts, r.DestinationPorts, r.portsUnread = r.ports("destination_ports", p.ToPort, p.ToPorts)
 	return r, true
 }
 
 // entries are those of a single field and of a list. Microsoft's guide has the two as different ways to say it, so it is odd
 // when both are there, or none.
-func (r *Rule) entries(field, single string, several []string, forms int) []string {
+func (r *rule) entries(field, single string, several []string, forms int) []string {
 	all := slices.Clone(several)
 	if single != "" {
 		all = append([]string{single}, all...)
@@ -122,46 +155,70 @@ func (r *Rule) entries(field, single string, several []string, forms int) []stri
 	case forms > 1:
 		r.note("Microsoft sends %s for this rule in more than one way. All of them are here, but nobody knows which ones count.", field)
 	}
+	if forms != 1 {
+		r.unread = append(r.unread, field)
+	}
 	return all
 }
 
-func (r *Rule) side(field, single string, several []string, groups []resource, apps map[string]bool) []string {
-	all := r.entries(field, single, several, min(len(groups), 1))
-	unknown := slices.ContainsFunc(all, func(text string) bool { return !knownAddress(text) })
+func (r *rule) side(field, single string, several []string, groups []resource, apps map[string]bool) (all []address, shown []string) {
+	forms := min(len(groups), 1)
+	unknown := false
+	for _, text := range r.entries(field, single, several, forms) {
+		a := readAddress(text)
+		all, unknown = append(all, a), unknown || !a.known
+		shown = append(shown, text)
+	}
 	for _, one := range groups {
-		id := one.known(appGroups)
-		if all = append(all, id); id == "" {
-			unknown = true
-		} else if !apps[strings.ToLower(id)] {
+		n, ok := one.parts(appGroups)
+		a := address{name: strings.ToLower(one.ID), shown: n.Group, known: ok}
+		if !ok {
+			a.shown = notKnown
+			shown = append(shown, notKnown)
+		} else {
+			shown = append(shown, one.ID)
+		}
+		all, unknown = append(all, a), unknown || !ok
+		if ok && !apps[a.name] {
 			r.note("In %s stands an application security group that is not in the list of this subscription.", field)
 		}
 	}
 	if unknown {
 		r.note("In %s stands something that the relay doesn't know. It can stand for any address.", field)
 	}
-	return r.shorten(field, all)
+	return all, r.shorten(field, shown)
 }
 
-func (r *Rule) ports(field, single string, several []string) []string {
-	all := r.entries(field, single, several, 0)
-	if slices.ContainsFunc(all, func(text string) bool { return !knownPorts(text) }) {
+func (r *rule) ports(field, single string, several []string) (all []rules.Ports, shown []string, odd bool) {
+	texts := r.entries(field, single, several, 0)
+	for _, text := range texts {
+		if p, ok := readPorts(text); ok {
+			all = append(all, p)
+		} else {
+			odd = true
+		}
+	}
+	if odd {
 		r.note("In %s stands something that is no port from 0 to 65535 and no range of them. It can stand for any port.", field)
 	}
-	return r.shorten(field, all)
+	return all, r.shorten(field, texts), odd
 }
 
-func knownPorts(text string) bool {
+func readPorts(text string) (p rules.Ports, ok bool) {
+	if text == every {
+		return rules.Ports{From: 0, To: 65535}, true
+	}
 	low, high, ranged := strings.Cut(text, "-")
 	if !ranged {
 		high = low
 	}
 	from, err1 := strconv.ParseUint(low, 10, 16)
 	to, err2 := strconv.ParseUint(high, 10, 16)
-	return text == every || err1 == nil && err2 == nil && from <= to
+	return rules.Ports{From: int(from), To: int(to)}, err1 == nil && err2 == nil && from <= to
 }
 
 // shorten keeps a list and its texts so short that one large rule still fits into an answer.
-func (r *Rule) shorten(field string, all []string) []string {
+func (r *rule) shorten(field string, all []string) []string {
 	out := []string{}
 	for _, text := range all[:min(len(all), mostShown)] {
 		if text == "" || len(text) > longestID {
