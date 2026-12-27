@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // Ports are the ports from one to another, all on one line: those of TCP, and those of UDP from UDP on.
@@ -55,10 +56,12 @@ func PortsWithout(all, others []Ports) []Ports {
 // Everywhere is every address of one IP version.
 func Everywhere(six bool) Range {
 	if six {
-		return PrefixRange(netip.MustParsePrefix("::/0"))
+		return everywhere[1]
 	}
-	return PrefixRange(netip.MustParsePrefix("0.0.0.0/0"))
+	return everywhere[0]
 }
+
+var everywhere = [2]Range{PrefixRange(netip.MustParsePrefix("0.0.0.0/0")), PrefixRange(netip.MustParsePrefix("::/0"))}
 
 // Extent is which addresses a list holds, as far as anybody can tell.
 type Extent struct {
@@ -108,7 +111,9 @@ type Block struct {
 	// In and Out say whether it is for an interface.
 	In, Out func(name string) Answer
 
-	everybody [2]bool // it may be for everybody
+	everybody [2]bool    // it may be for everybody
+	everyone  [2]bool    // it surely is
+	size      [2]float64 // of its sources
 }
 
 // Target is what a rule opens to everybody on the internet: some machines, and some ports there.
@@ -136,15 +141,17 @@ type Blocks struct {
 	Limit int // after so many steps nobody can tell any more. Zero means the usual limit
 	steps *int
 	all   []Block
+	sides map[string][]side // what In or Out of each rule says about these names
 }
 
-// maxSteps takes a few seconds at most.
+// maxSteps takes four to eight seconds, whether there are many rules, long lists or many interfaces.
 const maxSteps = 50_000_000
 
 // Add takes the next rule that keeps traffic out.
 func (b *Blocks) Add(one Block) {
 	for v, from := range one.From {
-		one.everybody[v] = from.Any || Size(slices.Concat(from.Sure, from.Most), v == 1) >= Many(v == 1)
+		one.size[v], one.everyone[v] = Size(slices.Concat(from.Sure, from.Most), v == 1), EveryAddress(from.Sure)
+		one.everybody[v] = from.Any || one.size[v] >= Many(v == 1)
 	}
 	b.all = append(b.all, one)
 }
@@ -156,9 +163,11 @@ func (b *Blocks) Copy() *Blocks {
 }
 
 // over counts a step, and says whether that was too many.
-func (b *Blocks) over() bool {
+func (b *Blocks) over() bool { return b.overBy(1) }
+
+func (b *Blocks) overBy(steps int) bool {
 	b.used()
-	*b.steps++
+	*b.steps += steps
 	return b.used()
 }
 
@@ -177,12 +186,83 @@ type box struct {
 	ports    Ports
 }
 
+// side is what a rule says about several interfaces: the same about all of them, or only something about some.
+type side struct {
+	same bool
+	is   Answer
+	some []spot // those with another answer than No
+}
+
+type spot struct {
+	name int
+	is   Answer
+}
+
+func (s side) never() bool { return s.same && s.is == No }
+
+func (s side) at(name int) Answer {
+	if s.same {
+		return s.is
+	}
+	for _, one := range s.some {
+		if one.name == name {
+			return one.is
+		}
+	}
+	return No
+}
+
+// aboutThese asks every rule about these interfaces, and each of them only once for the same ones.
+func (b *Blocks) aboutThese(which string, names []string, ask func(*Block, string) Answer) []side {
+	key := which + "\x00" + strings.Join(names, "\x00")
+	known := b.sides[key]
+	for i := len(known); i < len(b.all); i++ {
+		one := side{same: true, is: No}
+		for n, name := range names {
+			if n > 0 && b.over() { // the first one goes with the step for the rule
+				return nil
+			}
+			is := ask(&b.all[i], name)
+			if n == 0 {
+				one.is = is
+			}
+			if one.same = one.same && is == one.is; is != No {
+				one.some = append(one.some, spot{n, is})
+			}
+		}
+		if one.same {
+			one.some = nil
+		}
+		known = append(known, one)
+	}
+	if b.sides == nil || len(b.sides) >= 100 { // so that many different lists don't fill the memory
+		b.sides = map[string][]side{}
+	}
+	b.sides[key] = known
+	return known
+}
+
 // taken is what one block can take of a target.
 type taken struct {
 	*Block
+	in, out              side
 	sure, most           []Range
 	surePorts, mostPorts []Ports
 	aside                bool // it takes a few machines of all that are there, and nobody knows which
+}
+
+// lane is a block on the way through one interface to another.
+type lane struct {
+	*taken
+	place int
+	is    Answer // whether it is for both
+}
+
+// rest is what is left behind one interface, or behind several with the same blocks.
+type rest struct {
+	perhaps, surely []box // before the blocks that are only for some of the ways out
+	most            []box // the same as surely, when each block that may be for them is
+	done            map[string][]box
 }
 
 // Leave says what the blocks leave of the target, in IPv4 or with six in IPv6.
@@ -213,42 +293,86 @@ func (b *Blocks) Leave(t Target, six bool) Left {
 		return left
 	}
 
-	type rest struct{ perhaps, surely []box } // what may be left, and what surely is
-	known := map[string]rest{}                // often the same blocks are for several interfaces
-	var perhaps, surely []box
-	var behind [][]box // what is surely left behind each interface
-	for _, out := range t.Out {
-		var here []box
-		for _, in := range t.In {
-			var key []byte
-			for _, p := range parts {
-				key = strconv.AppendInt(strconv.AppendInt(key, int64(p.In(in)), 10), int64(p.Out(out)), 10)
+	all := []Range{Everywhere(six)}
+	surelyOut := func(x rest, list []lane) (perhaps, surely []box) {
+		perhaps, surely = x.perhaps, x.surely
+		for _, p := range list {
+			if b.over(); !p.Sure || p.is != Yes || len(perhaps)+len(surely) == 0 {
+				continue
 			}
-			one, again := known[string(key)]
-			if !again {
-				one = rest{whole, whole}
-				for _, p := range parts {
-					if !p.Sure || min(p.In(in), p.Out(out)) != Yes {
-						continue
-					}
-					one.perhaps, _ = b.cut(one.perhaps, p.From[v].Sure, p.sure, p.surePorts)
-					if EveryAddress(p.From[v].Sure) {
-						one.surely, _ = b.cut(one.surely, p.From[v].Sure, p.sure, p.surePorts)
-					}
-				}
-				for _, p := range parts {
-					// Nobody knows here behind which interface a machine is.
-					if p.In(in) != No && (p.Out(out) != No || !t.Everything && isFor(p.Out, t.Out)) {
-						var hit bool
-						one.surely, hit = b.cut(one.surely, []Range{Everywhere(six)}, p.most, p.mostPorts)
-						left.Doubt = left.Doubt || hit
-					}
-				}
-				known[string(key)] = one
+			perhaps = b.cut(perhaps, p.From[v].Sure, p.sure, p.surePorts)
+			if p.everyone[v] {
+				surely = b.cut(surely, all, p.sure, p.surePorts)
 			}
-			perhaps, here = append(perhaps, one.perhaps...), append(here, one.surely...)
 		}
-		surely, behind = append(surely, here...), append(behind, here)
+		return perhaps, surely
+	}
+	mostOut := func(left []box, list []lane) []box {
+		for _, p := range list {
+			if b.over(); len(left) == 0 {
+				break
+			}
+			left = b.cut(left, all, p.most, p.mostPorts)
+		}
+		return left
+	}
+	var perhaps, surely []box           // what may be left, and what surely is
+	behind := make([][]box, len(t.Out)) // what is surely left behind each interface
+	known := map[string]rest{}          // often the same blocks are for several interfaces
+	for in := range t.In {
+		var key []byte
+		var here, every []lane // the blocks for in: all of them, and those that are for every out
+		some := map[int][]lane{}
+		for i := range parts {
+			p := &parts[i]
+			is := p.in.at(in)
+			if b.over(); is == No {
+				continue
+			}
+			key = strconv.AppendInt(strconv.AppendInt(append(key, ' '), int64(i), 10), int64(is), 10)
+			if here = append(here, lane{p, i, is}); p.out.same {
+				every = append(every, lane{p, i, min(is, p.out.is)})
+			}
+			for _, one := range p.out.some {
+				b.over()
+				some[one.name] = append(some[one.name], lane{p, i, min(is, one.is)})
+			}
+		}
+		x, again := known[string(key)]
+		if !again {
+			x = rest{whole, whole, whole, map[string][]box{}}
+			x.perhaps, x.surely = surelyOut(x, every)
+			if t.Everything {
+				x.most = mostOut(whole, every)
+			} else {
+				x.most = mostOut(whole, here) // nobody knows here behind which interface a machine is
+			}
+			known[string(key)] = x
+		}
+		for out := range t.Out {
+			only := some[out]
+			key = key[:0]
+			for _, p := range only {
+				key = strconv.AppendInt(strconv.AppendInt(append(key, ' '), int64(p.place), 10), int64(p.is), 10)
+			}
+			b.over()
+			most, again := x.done[string(key)]
+			if !again {
+				maybe, sure := surelyOut(x, only)
+				if most = x.most; t.Everything {
+					most = mostOut(most, only)
+				}
+				for _, one := range most { // is there more without the blocks that nobody is sure about?
+					sure = b.cut(sure, []Range{one.from}, []Range{one.to}, []Ports{one.ports})
+				}
+				left.Doubt = left.Doubt || len(sure) > 0
+				x.done[string(key)] = most
+				perhaps, surely = append(perhaps, maybe...), append(surely, most...)
+			}
+			if b.overBy(len(most)); t.Everything { // else nobody knows here behind which interface a machine is
+				behind[out] = append(behind[out], most...)
+			}
+		}
 	}
 	switch {
 	case b.used():
@@ -263,26 +387,39 @@ func (b *Blocks) Leave(t Target, six bool) Left {
 		behind = [][]box{surely}
 	}
 	for _, here := range behind {
-		for _, r := range to { // all of the ports have to be left on all of it
-			mine := slices.DeleteFunc(slices.Clone(here), func(x box) bool { return x.to != r })
-			left.Part = left.Part || !slices.Equal(portsOf(mine), left.Ports)
-		}
+		left.Part = left.Part || !onEach(to, here, left.Ports)
 	}
 	return left
+}
+
+// onEach reports whether all of these ports are left on all of each range. It goes through the boxes only once.
+func onEach(to []Range, left []box, ports []Ports) bool {
+	on := map[Range][]Ports{}
+	for _, x := range left {
+		on[x.to] = append(on[x.to], x.ports)
+	}
+	return !slices.ContainsFunc(to, func(r Range) bool { return !slices.Equal(MergedPorts(on[r]), ports) })
 }
 
 // about are the blocks that can take something of the target away from everybody. hidden stands for the addresses of the
 // target that nobody knows.
 func (b *Blocks) about(t Target, whole []box, hidden Range, v int) (parts []taken) {
-	var some []Range // the sources of those that are for some only
+	var some []*Block // those that are for some sources only
+	size := 0.0       // of these sources, at most
 	places, six := map[string]bool{}, v == 1
 	private := !slices.ContainsFunc(t.To, func(r Range) bool { return !r.From.IsPrivate() || !r.To.IsPrivate() })
+	in := b.aboutThese("in", t.In, func(one *Block, name string) Answer { return one.In(name) })
+	out := b.aboutThese("out", t.Out, func(one *Block, name string) Answer { return one.Out(name) })
+	if b.used() {
+		return nil
+	}
 	for i := range b.all {
-		one := taken{Block: &b.all[i], surePorts: b.all[i].Ports, mostPorts: b.all[i].MostPorts}
+		one := taken{Block: &b.all[i], in: in[i], out: out[i], surePorts: b.all[i].Ports, mostPorts: b.all[i].MostPorts}
 		from, to := one.From[v], one.To[v]
-		if b.over() || len(from.Sure)+len(from.Most)+len(from.Places) == 0 && !from.Any || !isFor(one.In, t.In) || !isFor(one.Out, t.Out) {
+		if b.over() || len(from.Sure)+len(from.Most)+len(from.Places) == 0 && !from.Any || one.in.never() || one.out.never() {
 			continue
 		}
+		b.overBy(max(len(to.Sure)+len(to.Most), 1) - 1) // the first one goes with the step for the rule
 		one.sure, one.most = to.Sure, slices.Concat(to.Sure, to.Most)
 		if to.Any || !t.Everything && (to.Few || len(to.Places) > 0 && !private) {
 			one.most = []Range{Everywhere(six)}
@@ -307,22 +444,24 @@ func (b *Blocks) about(t Target, whole []box, hidden Range, v int) (parts []take
 			continue
 		}
 		if !one.everybody[v] {
-			some = append(some, slices.Concat(from.Sure, from.Most)...)
+			some, size = append(some, one.Block), size+one.size[v]
 			for _, p := range from.Places {
 				places[p] = true
 			}
 		}
 		parts = append(parts, one)
 	}
-	if Size(some, six) >= Many(six) || len(places) >= manyPlaces {
+	var sources []Range
+	for _, one := range some {
+		if size < Many(six) || b.overBy(len(one.From[v].Sure)+len(one.From[v].Most)) {
+			break // together they can't be so many
+		}
+		sources = append(append(sources, one.From[v].Sure...), one.From[v].Most...)
+	}
+	if Size(sources, six) >= Many(six) || len(places) >= manyPlaces {
 		return parts
 	}
 	return slices.DeleteFunc(parts, func(p taken) bool { return !p.everybody[v] })
-}
-
-// isFor reports whether a rule can be for one of the interfaces.
-func isFor(is func(string) Answer, names []string) bool {
-	return slices.ContainsFunc(names, func(n string) bool { return is(n) != No })
 }
 
 // portsOf are the ports of the boxes.
@@ -367,20 +506,19 @@ func (b *Blocks) meet(all []box, to []Range, ports []Ports) bool {
 }
 
 // cut takes this traffic out of the boxes, and says whether something of it was in them.
-func (b *Blocks) cut(all []box, from, to []Range, ports []Ports) (_ []box, hit bool) {
+func (b *Blocks) cut(all []box, from, to []Range, ports []Ports) []box {
 	for _, r := range to {
 		for _, p := range ports {
 			for _, f := range from {
 				var left []box
 				for _, x := range all {
 					if b.over() {
-						return all, hit
+						return all
 					}
 					if !x.meets(r, p) || f.To.Less(x.from.From) || x.from.To.Less(f.From) {
 						left = append(left, x)
 						continue
 					}
-					hit = true
 					for _, rest := range PortsWithout([]Ports{x.ports}, []Ports{p}) {
 						left = append(left, box{x.from, x.to, rest})
 					}
@@ -397,5 +535,5 @@ func (b *Blocks) cut(all []box, from, to []Range, ports []Ports) (_ []box, hit b
 			}
 		}
 	}
-	return all, hit
+	return all
 }
