@@ -161,7 +161,7 @@ func NewTools(opts Options, connectors ...sdk.Connector) (*Tools, error) {
 		opts.CheckTime = time.Minute
 	}
 	ts := &Tools{opts: opts, rooms: make(chan struct{}, maxRooms), standIns: guard.NewStandIns(guard.NewRun())}
-	count := 0
+	count, ends := 0, false
 	own, useful := []*sdk.Tool(nil), []sdk.Connector(nil)
 	for _, c := range connectors {
 		if d, ok := c.(sdk.DeviceLister); ok {
@@ -172,8 +172,12 @@ func NewTools(opts Options, connectors ...sdk.Connector) (*Tools, error) {
 			}
 			count += n
 			own = []*sdk.Tool{ts.listDevices()}
+			ends = ends || slices.ContainsFunc(d.Devices(), func(one sdk.Device) bool { return one.Ends != nil })
 		}
 		useful = append(useful, c)
+	}
+	if ends { // a relay with nothing but switches has no such date
+		own = append(own, ts.listEndDates())
 	}
 	perMinute := opts.CallsPerMinute
 	if perMinute <= 0 {
@@ -263,7 +267,11 @@ func boolPtr(b bool) *bool { return &b }
 type asked struct {
 	mu      sync.Mutex // a tool may work on several things at once
 	devices []string
+	removed []guard.Warning // what a tool took out itself, because its answer is about several devices
 }
+
+// askedKey is for the *asked of a call.
+type askedKey struct{}
 
 func (a *asked) note(device string) {
 	a.mu.Lock()
@@ -309,7 +317,7 @@ func (ts *Tools) call(ctx context.Context, t *tool, args json.RawMessage, only o
 	var outside atomic.Bool
 	place := room{turn: make(chan struct{}, 1)}
 	defer ts.leave(&place)
-	ctx, stop := context.WithCancel(context.WithValue(ctx, onlyKey{}, only))
+	ctx, stop := context.WithCancel(context.WithValue(context.WithValue(ctx, onlyKey{}, only), askedKey{}, &about))
 	defer stop() // before leave, so that nobody waits for a place any more then
 	ctx = sdk.OnAsks(guard.WithStandIns(ctx, ts.standIns), func(device string) {
 		about.note(device)
@@ -439,7 +447,7 @@ func (ts *Tools) call(ctx context.Context, t *tool, args json.RawMessage, only o
 		})
 		texts = append(texts, string(notice))
 	}
-	if checked.Hidden || t.Name == "list_devices" && ts.standIns.In(checked.JSON) { // this tool hides by itself, because it is about all of them
+	if checked.Hidden || t.own && ts.standIns.In(checked.JSON) { // these tools hide by themselves, because they are about all of them
 		texts = append(texts, hiddenNotice)
 	}
 	return finish(false, texts...)
@@ -492,6 +500,9 @@ func (ts *Tools) run(ctx context.Context, t *tool, args json.RawMessage, maxByte
 	res, err = hide.CheckContext(ctx, out, maxBytes)
 	if p, ok := out.(sdk.Marked); ok && err == nil && res.Truncated && sdk.Fingerprint(ctx) != nil {
 		res, err = hide.CheckContext(ctx, p.WithoutObjects(), maxBytes) // the result counts more than its fingerprints
+	}
+	if err == nil {
+		res.Warnings = append(about.removed, res.Warnings...)
 	}
 	return res, err != nil, err
 }

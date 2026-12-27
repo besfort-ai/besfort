@@ -547,6 +547,9 @@ func TestConfig(t *testing.T) {
 	if _, err := call(t, c, "list_vlans", `{"device":"home"}`); err == nil || err.Error() != "no key" {
 		t.Errorf("without a key: %v", err)
 	}
+	if end, err := c.Devices()[0].Ends(t.Context()); end.Day != "" || err == nil || err.Error() != "no key" {
+		t.Errorf("the end without a key: %+v, %v", end, err)
+	}
 	if _, err := call(t, c, "list_vlans", `{"device":"away"}`); err == nil || !strings.Contains(err.Error(), "UniFi consoles: home") {
 		t.Errorf("another device: %v", err)
 	}

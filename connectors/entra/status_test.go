@@ -93,6 +93,30 @@ func TestClockInTheStatus(t *testing.T) {
 	}
 }
 
+// After the end, nobody can sign in any more, but the day is still known, and nobody is asked for it.
+func TestEndOfTheCertificate(t *testing.T) {
+	day := to.UTC().Format("2006-01-02")
+	for at, note := range map[time.Time]string{from: "", to.Add(-time.Hour): "The certificate of the relay ends on " + day + ", in 0 days.", to.Add(time.Hour): "The certificate of the relay ended on " + day + "."} {
+		l := start(t, usual)
+		l.now.Store(at.Unix())
+		c, err := entra.New(l.cl)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := c.Devices()[0].Ends(t.Context()); err != nil || got.Day != day || !strings.HasPrefix(got.Note, note) || (note == "") != (got.Note == "") || l.asked.Load() != 0 {
+			t.Errorf("%s: %+v, %v, %d requests", at, got, err, l.asked.Load())
+		}
+	}
+	lost := entra.Unusable(entra.DeviceConfig{Name: "office"}, errors.New("no key"))
+	c, err := entra.New(lost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := c.Devices()[0].Ends(t.Context()); err == nil || got.Day != "" {
+		t.Errorf("without a key: %+v, %v", got, err)
+	}
+}
+
 // The status warns 30 days before the certificate ends.
 func TestWarnsBeforeTheEnd(t *testing.T) {
 	const days = 24 * time.Hour

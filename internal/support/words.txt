@@ -111,6 +111,7 @@ backed
 backup
 backups
 bad
+base
 be
 because
 before
@@ -395,6 +396,7 @@ fixes
 folder
 follow
 for
+forbidden
 forget
 forgets
 form
@@ -453,6 +455,7 @@ hint
 hit
 hold
 holds
+host
 hosts
 hour
 hours
@@ -780,6 +783,7 @@ prove
 proxy
 public
 put
+query
 question
 questions
 quotation

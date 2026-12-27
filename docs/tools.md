@@ -7,6 +7,7 @@ Which question goes to which device, and with which versions it was tried: [devi
 | Tool | Reads | Answers |
 |---|---|---|
 | `list_devices` | relay config | Which devices can I ask about, and what are they? |
+| `list_end_dates` | the question of the status, once for each device | [When does which certificate end](#when-a-certificate-ends), over all devices, the first one on top? **Not in v0.5.0** |
 | `get_device_status` | `monitor/system/status` | Model, hostname, firmware, and until when Fortinet makes regular fixes for this line of FortiOS and supports it. These dates come from a list in the relay, not from the FortiGate, and are not about the model. Also [when its certificate ends](#when-a-certificate-ends) |
 | `list_interfaces` | `cmdb/system/interface`, `zone`, `sdwan` | Topology, roles, the zones an interface is in, admin access per interface, also over IPv6 and on second addresses |
 | `list_firewall_rules` | `cmdb/firewall/policy` | The rule base, in evaluation order, whether a rule looks into encrypted traffic, and everything that limits when a rule applies. With filters: which rules are for traffic from or to this address or interface |
@@ -417,6 +418,11 @@ whole review.
 A FortiGate, an OPNsense, a UniFi console, a Veeam backup server and a domain controller show the relay a certificate each
 time it connects. `get_device_status`, for a domain `get_directory_domain`, gives its last day (UTC) as `certificate_ends`. The
 relay asks the device nothing more for it.
+
+**For all devices at once,** `list_end_dates` asks each one and lists the days, the first one on top. For Microsoft Entra ID it is the
+certificate with which the relay signs in, and the relay asks nobody for that. A device that doesn't answer, and a switch, stand under
+`not_known` with the reason. **Look at each reason:** when the relay knows a device by `ca_file` and its certificate has ended, the relay
+can't connect any more. Then the reason says so, with the day. A relay with nothing but switches doesn't have this tool. **Not in v0.5.0.**
 
 When 30 days or less are left, `certificate_note` and `besfort check` say so. For a certificate that is made for less than
 120 days, it is when a quarter of its time is left. The note also says what happens then:

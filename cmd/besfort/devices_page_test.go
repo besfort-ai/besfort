@@ -25,7 +25,7 @@ var toolRE = regexp.MustCompile(`\b(list|get|find|review|test|trace|explain|chec
 // An AI client goes by the texts of the tools. So each tool that one of them names must be there.
 func TestTextsNameToolsThatExist(t *testing.T) {
 	d := devices{fortigate: new(fortigate.Connector), switches: new(switches.Connector), directory: new(activedirectory.Connector), opnsense: new(opnsense.Connector), veeam: new(veeam.Connector), unifi: new(unifi.Connector), entra: new(entra.Connector)}
-	names, texts := map[string]bool{"list_devices": true}, map[string]string{} // that one is made by the server
+	names, texts := map[string]bool{"list_devices": true, "list_end_dates": true}, map[string]string{} // these are made by the server
 	for _, c := range d.all() {
 		for _, tool := range c.Tools() {
 			schema, err := json.Marshal(tool.InputSchema)

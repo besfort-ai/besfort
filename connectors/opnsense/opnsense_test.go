@@ -309,6 +309,9 @@ func TestCheck(t *testing.T) {
 	if v, err := d.Check(t.Context()); v != "" || err == nil || !strings.Contains(err.Error(), "HTTP 401") {
 		t.Errorf("with a wrong key: %q, %v", v, err)
 	}
+	if end, err := d.Ends(t.Context()); end.Day != "" || err == nil || !strings.Contains(err.Error(), "HTTP 401") {
+		t.Errorf("the end with a wrong key: %+v, %v", end, err)
+	}
 	reason := errors.New("no secret")
 	c, err := opnsense.New(opnsense.Unusable(opnsense.DeviceConfig{Name: "a", URL: "https://192.0.2.1"}, reason))
 	if err != nil {
@@ -316,6 +319,9 @@ func TestCheck(t *testing.T) {
 	}
 	if v, err := c.Devices()[0].Check(t.Context()); v != "" || !errors.Is(err, reason) {
 		t.Errorf("one that is not set up: %q, %v", v, err)
+	}
+	if end, err := c.Devices()[0].Ends(t.Context()); end.Day != "" || !errors.Is(err, reason) {
+		t.Errorf("the end of one that is not set up: %+v, %v", end, err)
 	}
 }
 

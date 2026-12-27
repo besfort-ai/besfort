@@ -143,7 +143,7 @@ func TestListAndCall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tools.Tools) != 14 {
+	if len(tools.Tools) != 15 {
 		t.Errorf("got %d tools", len(tools.Tools))
 	}
 	for _, tool := range tools.Tools {

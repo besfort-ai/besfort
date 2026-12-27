@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"sync/atomic"
 	"time"
+
+	"github.com/besfort-ai/relay/pkg/sdk"
 )
 
 // soon is how long before the end of a certificate the relay says so: 30 days, and less for one that is made for a short
@@ -92,5 +94,8 @@ func (s *Shown) Certificate(now time.Time, pinned bool) Certificate {
 	}
 	return out
 }
+
+// End is the same for the list of all devices.
+func (c Certificate) End() sdk.End { return sdk.End{Day: c.CertificateEnds, Note: c.CertificateNote} }
 
 const newPin = " A new certificate has another fingerprint: then put that one into pin_sha256."

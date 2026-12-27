@@ -64,7 +64,12 @@ func (c *Connector) Devices() []sdk.Device {
 			}
 			_, err := cl.SignedIn(ctx, nil)
 			return "", err
-		}, Note: func(string) string { return cl.Seen().note() }})
+		}, Note: func(string) string { return cl.Seen().note() }, Ends: func(context.Context) (sdk.End, error) {
+			if cl.Why() != nil {
+				return sdk.End{}, cl.Why()
+			}
+			return cl.end(), nil // the relay has this certificate itself, so it asks nobody
+		}})
 	}
 	return out
 }
@@ -98,12 +103,24 @@ type Status struct {
 // warnBefore is how long before its end the relay warns about the certificate.
 const warnBefore = 30 * 24 * time.Hour
 
+// end is when the certificate of the relay ends, with a note from 30 days before.
+func (c *Client) end() sdk.End {
+	out := sdk.End{Day: c.CertificateEnds().UTC().Format(time.DateOnly)}
+	switch left := c.CertificateEnds().Sub(c.Now()); {
+	case left < 0:
+		out.Note = fmt.Sprintf("The certificate of the relay ended on %s. The relay can't sign in any more, so it needs a new one.", out.Day)
+	case left <= warnBefore:
+		out.Note = fmt.Sprintf("The certificate of the relay ends on %s, in %d days. After that the relay can't sign in, so it needs a new one before.", out.Day, int(left/(24*time.Hour)))
+	}
+	return out
+}
+
 func (c *Client) status(ctx context.Context) (*Status, error) {
 	s, err := c.SignedIn(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
-	out := &Status{About: c.about(s), SignedInAt: s.At.UTC().Format(time.RFC3339), Permissions: map[string]string{}, AdminRoles: s.Rights.admins, CertificateEnds: c.CertificateEnds().UTC().Format("2006-01-02")}
+	out := &Status{About: c.about(s), SignedInAt: s.At.UTC().Format(time.RFC3339), Permissions: map[string]string{}, AdminRoles: s.Rights.admins, CertificateEnds: c.end().Day}
 	for _, name := range needed {
 		switch {
 		case slices.Contains(s.Rights.has, name):
@@ -117,8 +134,8 @@ func (c *Client) status(ctx context.Context) (*Status, error) {
 	if s.Rights.none {
 		out.Notes = append(out.Notes, "Microsoft's token names no permission for the app of the relay. If nobody has given it one yet, that is all right: to sign in, the relay needs none. For users it needs User.Read.All, for groups GroupMember.Read.All, for the members of a group both, and for the admin roles RoleManagement.Read.Directory. An administrator can add one in Microsoft's portal, as an application permission, and has to give consent to it.")
 	}
-	if left := c.CertificateEnds().Sub(c.Now()); left <= warnBefore {
-		out.Notes = append(out.Notes, fmt.Sprintf("The certificate of the relay ends on %s, in %d days. After that the relay can't sign in, so it needs a new one before.", out.CertificateEnds, max(0, int(left/(24*time.Hour)))))
+	if note := c.end().Note; note != "" {
+		out.Notes = append(out.Notes, note)
 	}
 	if wrong := s.WrongClock(); wrong != "" {
 		out.Notes = append(out.Notes, wrong+". With a larger difference, Microsoft can refuse the sign-in.")

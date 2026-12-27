@@ -114,7 +114,7 @@ func TestEntraFromTheKeyToTheAnswer(t *testing.T) {
 			t.Errorf("%s is missing in %s", want, answer)
 		}
 	}
-	if tools, err := cs.ListTools(t.Context(), nil); err != nil || len(tools.Tools) != 6 {
+	if tools, err := cs.ListTools(t.Context(), nil); err != nil || len(tools.Tools) != 7 {
 		t.Errorf("tools: %v %v", tools, err)
 	}
 	for device, want := range map[string]string{"": "the config has nothing to review", "office": "the config has nothing to review"} {

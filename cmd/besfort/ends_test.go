@@ -30,12 +30,15 @@ import (
 	readopnsense "github.com/besfort-ai/relay/connectors/opnsense"
 	readunifi "github.com/besfort-ai/relay/connectors/unifi"
 	readveeam "github.com/besfort-ai/relay/connectors/veeam"
+	"github.com/besfort-ai/relay/internal/audit"
 	"github.com/besfort-ai/relay/internal/connectortest"
+	"github.com/besfort-ai/relay/internal/mcpserver"
 	"github.com/besfort-ai/relay/mock/directory"
 	"github.com/besfort-ai/relay/mock/fortios"
 	"github.com/besfort-ai/relay/mock/opnsense"
 	"github.com/besfort-ai/relay/mock/unifi"
 	"github.com/besfort-ai/relay/mock/veeam"
+	"github.com/besfort-ai/relay/pkg/link"
 )
 
 // A check says for each kind of device with a certificate that it ends soon, and nothing when it doesn't.
@@ -50,10 +53,14 @@ func TestCheckNamesTheEndOfACertificate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, days := range []int{10, 300} {
+	for _, c := range []struct {
+		days int
+		swap bool // those with a fingerprint and those with a ca_file change places
+	}{{10, false}, {300, false}, {-5, false}, {-5, true}} {
+		days := c.days
 		end := time.Now().Add(time.Duration(days)*24*time.Hour + time.Hour)
-		c := &x509.Certificate{SerialNumber: big.NewInt(1), NotAfter: end, IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)}, BasicConstraintsValid: true, IsCA: true}
-		der, err := x509.CreateCertificate(rand.Reader, c, c, &key.PublicKey, key)
+		one := &x509.Certificate{SerialNumber: big.NewInt(1), NotAfter: end, IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)}, BasicConstraintsValid: true, IsCA: true}
+		der, err := x509.CreateCertificate(rand.Reader, one, one, &key.PublicKey, key)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -76,12 +83,27 @@ func TestCheckNamesTheEndOfACertificate(t *testing.T) {
 		ca := connectortest.CAFile(t, der)
 		pinned := fmt.Sprintf(`"credential":"env:BESFORT_ENDS","pin_sha256":%q`, hex.EncodeToString(sum[:]))
 		signed := fmt.Sprintf(`"credential":"env:BESFORT_ENDS","ca_file":%q`, filepath.Base(ca))
+		if c.swap {
+			pinned, signed = signed, pinned
+		}
 		cfg := filepath.Join(filepath.Dir(ca), "config.json")
 		if err := os.WriteFile(cfg, fmt.Appendf(nil, `{"fortigate":[{"name":"fw","url":%q,%s}],"active_directory":[{"name":"dc","url":%q,"user":%q,%s}],
 			"opnsense":[{"name":"edge","url":%q,"user":%q,%s}],"veeam":[{"name":"backup","url":%q,"user":%q,%s}],"unifi":[{"name":"home","url":%q,%s}]}`,
 			serve(fw), pinned, "ldaps://"+l.Addr().String(), directory.User, pinned, serve(opnsense.New(secret, 0)), opnsense.Key, signed,
 			serve(veeam.New(secret)), veeam.ID, pinned, serve(unifi.New(secret)), signed), 0o600); err != nil {
 			t.Fatal(err)
+		}
+		all := endDatesOf(t, cfg)
+		day := end.UTC().Format(time.DateOnly)
+		if days == -5 { // the relay still connects to the ones it knows by their fingerprint
+			for name, known := range map[string]bool{"fw": true, "dc": true, "backup": true, "edge": false, "home": false} {
+				got := all[name]
+				if known != c.swap && (got.Ends != day || !strings.Contains(got.Note, "ended on "+day+". The relay knows it by its fingerprint")) ||
+					known == c.swap && (got.Ends != "" || !strings.Contains(got.Reason, "the device's certificate expired on ")) {
+					t.Errorf("%s, 5 days after the end, swapped %v: %+v", name, c.swap, got)
+				}
+			}
+			continue
 		}
 		out, errOut, code := runCLI(t, "--config", cfg, "check")
 		if code != 0 {
@@ -90,6 +112,11 @@ func TestCheckNamesTheEndOfACertificate(t *testing.T) {
 		if days == 300 {
 			if strings.Contains(out, "certificate") {
 				t.Errorf("300 days are not soon: %s", out)
+			}
+			for name, got := range all {
+				if got.Ends != day || got.Note != "" {
+					t.Errorf("%s: %+v", name, got)
+				}
 			}
 			continue
 		}
@@ -101,8 +128,53 @@ func TestCheckNamesTheEndOfACertificate(t *testing.T) {
 			if line, _, _ := strings.Cut(after, "\n"); !strings.HasPrefix(line, "    ") || !strings.Contains(line, note+way) {
 				t.Errorf("%s: %q", name, line)
 			}
+			if got := all[name]; got.Ends != day || !strings.HasPrefix(got.Note, note+way) {
+				t.Errorf("%s in the list of all: %+v", name, got)
+			}
 		}
 	}
+}
+
+type endOfOne struct{ Device, Ends, Note, Reason string }
+
+// endDatesOf is what list_end_dates says about each device of a config.
+func endDatesOf(t *testing.T, path string) map[string]endOfOne {
+	t.Helper()
+	_, conn, err := loadDevices(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log, err := audit.Open(filepath.Join(t.TempDir(), "audit.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	tools, err := mcpserver.NewTools(mcpserver.Options{Audit: log}, conn.all()...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	offered, err := tools.Link()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, one := range offered {
+		if !ownTools()[one.Name] {
+			t.Errorf("besfort support doesn't know the tool %s", one.Name)
+		}
+	}
+	res := tools.RunLink(t.Context(), link.Call{Tool: "list_end_dates"})
+	var got struct {
+		Certificates []endOfOne
+		NotKnown     []endOfOne `json:"not_known"`
+	}
+	if res.Failed || json.Unmarshal([]byte(res.Texts[0]), &got) != nil || len(got.Certificates)+len(got.NotKnown) != 5 {
+		t.Fatalf("%+v", res)
+	}
+	all := map[string]endOfOne{}
+	for _, one := range append(got.Certificates, got.NotKnown...) {
+		all[one.Device] = one
+	}
+	return all
 }
 
 // Two devices can stand behind one address, each with its own certificate. An answer has the date of the one that gave it, also

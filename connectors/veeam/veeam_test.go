@@ -828,6 +828,9 @@ func TestSeveralServers(t *testing.T) {
 	if len(d) != 3 || d[2].Address != "backup.example.lan:9419" {
 		t.Fatalf("%+v", d)
 	}
+	if end, err := d[2].Ends(t.Context()); end.Day != "" || err == nil || !strings.Contains(err.Error(), "its secret is missing") {
+		t.Errorf("the end without a secret: %+v, %v", end, err)
+	}
 	if _, err := d[2].Check(t.Context()); err == nil || err.Error() != "its secret is missing" {
 		t.Errorf("%v", err)
 	}

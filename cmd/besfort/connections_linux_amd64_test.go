@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -382,7 +383,7 @@ func TestNoOtherConnection(t *testing.T) {
 			switch tool.Name {
 			case "find_machines_without_backup":
 				args["names"] = []string{"mail"}
-			case "list_devices":
+			case "list_devices", "list_end_dates":
 				args = nil
 			case "get_directory_group_members":
 				args["group"] = "Administrators"
@@ -408,6 +409,12 @@ func TestNoOtherConnection(t *testing.T) {
 				t.Errorf("%s for %s: %v %v", tool.Name, device, res, err)
 			} else if !res.IsError {
 				answered = true
+			}
+			if tool.Name == "list_end_dates" && err == nil {
+				b, _ := json.Marshal(res.Content[0])
+				if days, none := strings.Count(string(b), `\"ends\":\"20`), strings.Count(string(b), `\"reason\":`); days != 6 || none != 2 {
+					t.Errorf("%d devices with a day and %d without, want 6 and the 2 switches: %s", days, none, b)
+				}
 			}
 		}
 		if !answered {

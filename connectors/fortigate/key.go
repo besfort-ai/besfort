@@ -15,6 +15,7 @@ import (
 
 	"github.com/besfort-ai/relay/internal/crash"
 	"github.com/besfort-ai/relay/internal/devicetls"
+	"github.com/besfort-ai/relay/pkg/sdk"
 )
 
 // A FortiGate that refused a few keys, 3 by default, blocks the address they came from. Each further
@@ -179,15 +180,33 @@ func (c *Client) wait(d time.Duration, err error) {
 	c.key.next = c.now().Add(d)
 }
 
-// check asks for the status, for the list of devices. When ctx ends first, the question goes on,
+// check asks for the version, for the list of devices.
+func (c *Client) check(ctx context.Context) (string, error) {
+	st, err := c.checked(ctx)
+	if err != nil {
+		return "", err
+	}
+	return st.Firmware, nil
+}
+
+// end asks when the certificate ends, in the same way.
+func (c *Client) end(ctx context.Context) (sdk.End, error) {
+	st, err := c.checked(ctx)
+	if err != nil {
+		return sdk.End{}, err
+	}
+	return st.End(), nil
+}
+
+// checked asks for the status. When ctx ends first, the question goes on,
 // because a late answer still shows that the key is right. A stopped question would leave a slow
 // FortiGate in doubt after each check. While one is under way, no second one starts.
-func (c *Client) check(ctx context.Context) (string, error) {
+func (c *Client) checked(ctx context.Context) (*SystemStatus, error) {
 	if c.unusable != nil {
-		return "", c.unusable
+		return nil, c.unusable
 	}
 	if ctx.Err() != nil {
-		return "", fmt.Errorf("FortiGate %s: %w", c.name, devicetls.Error(ctx.Err()))
+		return nil, fmt.Errorf("FortiGate %s: %w", c.name, devicetls.Error(ctx.Err()))
 	}
 	c.mu.Lock()
 	run := c.checking
@@ -199,16 +218,16 @@ func (c *Client) check(ctx context.Context) (string, error) {
 	c.mu.Unlock()
 	select {
 	case <-run.done:
-		return run.version, run.err
+		return run.status, run.err
 	case <-ctx.Done():
-		return "", fmt.Errorf("FortiGate %s: GET %s: %w", c.name, PathSystemStatus, devicetls.Error(ctx.Err()))
+		return nil, fmt.Errorf("FortiGate %s: GET %s: %w", c.name, PathSystemStatus, devicetls.Error(ctx.Err()))
 	}
 }
 
 type statusCheck struct {
-	done    chan struct{}
-	version string
-	err     error
+	done   chan struct{}
+	status *SystemStatus
+	err    error
 }
 
 func (r *statusCheck) do(ctx context.Context, c *Client) {
@@ -221,10 +240,5 @@ func (r *statusCheck) do(ctx context.Context, c *Client) {
 		c.mu.Unlock()
 		close(r.done)
 	}()
-	st, err := c.SystemStatus(ctx)
-	if err != nil {
-		r.err = err
-		return
-	}
-	r.version = st.Firmware
+	r.status, r.err = c.SystemStatus(ctx)
 }

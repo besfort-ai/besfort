@@ -607,7 +607,7 @@ func outcomeName(e audit.Event) string {
 
 // ownTools are the tools of this relay. An AI client can ask for one with any name.
 func ownTools() map[string]bool {
-	names := map[string]bool{"list_devices": true}
+	names := map[string]bool{"list_devices": true, "list_end_dates": true}
 	firewalls, err := fortigate.New()
 	sw, err2 := switches.New()
 	domains, err3 := activedirectory.New()

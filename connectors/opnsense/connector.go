@@ -72,6 +72,15 @@ func (c *Connector) Devices() []sdk.Device {
 				return "", err
 			}
 			return st.Version, nil
+		}, Ends: func(ctx context.Context) (sdk.End, error) {
+			if cl.unusable != nil {
+				return sdk.End{}, cl.unusable
+			}
+			st, err := cl.version(ctx)
+			if err != nil {
+				return sdk.End{}, err
+			}
+			return st.End(), nil
 		}})
 	}
 	return out

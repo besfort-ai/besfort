@@ -1,0 +1,178 @@
+// Copyright 2026 The Besfort Relay Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package mcpserver_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/besfort-ai/relay/internal/audit"
+	"github.com/besfort-ai/relay/internal/crash"
+	"github.com/besfort-ai/relay/internal/mcpserver"
+	"github.com/besfort-ai/relay/pkg/link"
+	"github.com/besfort-ai/relay/pkg/sdk"
+)
+
+const endDates = "list_end_dates"
+
+func ends(day, note string, err error) func(context.Context) (sdk.End, error) {
+	return func(context.Context) (sdk.End, error) { return sdk.End{Day: day, Note: note}, err }
+}
+
+// Every device is there once: with its day, the first one on top, or with the reason why nobody knows it.
+func TestEndDatesOfAllDevices(t *testing.T) {
+	log := &memAudit{}
+	var logged strings.Builder
+	tools, err := mcpserver.NewTools(mcpserver.Options{Audit: log, Logger: slog.New(slog.NewTextHandler(&logged, nil))}, owner{
+		{Name: "office", Type: "FortiGate", Ends: ends("2028-03-01", "", nil)},
+		{Name: "branch", Type: "FortiGate", Ends: ends("2027-01-05", "ends soon", nil)},
+		{Name: "gone", Type: "FortiGate", Ends: ends("2020-01-01", "never shown", errors.New("the device doesn't answer"))},
+	}, owner{
+		{Name: "rack", Type: "Switch"},
+		{Name: "silent", Type: "Veeam", Ends: ends("", "", nil)},
+		{Name: "broken", Type: "UniFi", Ends: func(context.Context) (sdk.End, error) { panic("password=hunter2") }},
+		{Name: "closed", Type: "Microsoft Entra ID", Hide: &sdk.Hide{}, Ends: ends("", "", errors.New("anna@office.example can't sign in"))},
+		{Name: "caught", Type: "FortiGate", Ends: ends("", "", fmt.Errorf("FortiGate caught: %w", &crash.Error{Place: "string at fortigate/made-up.go:7"}))},
+		{Name: "open", Type: "FortiGate", Ends: ends("", "", errors.New("wrong ENC c2VjcmV0c2VjcmV0c2VjcmV0"))},
+		{Name: "noted", Type: "FortiGate", Ends: ends("2029-01-01", "it says ENC c2VjcmV0c2VjcmV0c2VjcmV0", nil)}, // the guard finds this one in the answer, and that of open before
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := tools.RunLink(t.Context(), link.Call{Tool: endDates})
+	if res.Failed || len(res.Texts) == 0 {
+		t.Fatalf("%+v", res)
+	}
+	var got struct {
+		Certificates []struct{ Device, Type, Ends, Note string }
+		NotKnown     []struct{ Device, Type, Reason string } `json:"not_known"`
+		Notes        []string
+	}
+	if err := json.Unmarshal([]byte(res.Texts[0]), &got); err != nil {
+		t.Fatal(err)
+	}
+	if want := "[{branch FortiGate 2027-01-05 ends soon} {office FortiGate 2028-03-01 } {noted FortiGate 2029-01-01 [removed by relay: secret]}]"; fmt.Sprint(got.Certificates) != want {
+		t.Errorf("%v, want %s", got.Certificates, want)
+	}
+	reasons := []string{"gone FortiGate the device doesn't answer", "rack Switch the relay knows no such date for this kind of device", "silent Veeam the device showed no certificate", "broken UniFi the check crashed", "closed Microsoft Entra ID mail-", "caught FortiGate FortiGate caught: the check crashed", "open FortiGate The call failed. The error message held something the relay does not pass on"}
+	for i, want := range reasons {
+		if len(got.NotKnown) != len(reasons) {
+			t.Fatalf("%v", got.NotKnown)
+		}
+		if one := got.NotKnown[i]; !strings.HasPrefix(one.Device+" "+one.Type+" "+one.Reason, want) {
+			t.Errorf("%v, want %s", one, want)
+		}
+	}
+	all := strings.Join(res.Texts, " ")
+	if len(got.Notes) != 1 || !strings.Contains(all, "hidden_notice") || strings.Contains(all, "anna") || strings.Contains(all, "hunter2") || strings.Contains(all, "c2VjcmV0") ||
+		!strings.Contains(all, `"path":"not_known[6].reason"`) || !strings.Contains(all, `"removed_total":2`) {
+		t.Errorf("%s", all)
+	}
+	if e := log.last(t, 1); e.Tool != endDates || e.Outcome != audit.OK || e.Removed != 2 {
+		t.Errorf("audit line: %+v", e)
+	}
+	for _, want := range []string{"device=broken panic=\"string at ", "device=caught panic=\"string at fortigate/made-up.go:7\""} {
+		if !strings.Contains(logged.String(), want) || strings.Contains(logged.String(), "hunter2") {
+			t.Errorf("the log needs %q: %s", want, logged.String())
+		}
+	}
+}
+
+// A call that is only for some devices asks no other one, and doesn't name it.
+func TestEndDatesOnlyOfTheAllowed(t *testing.T) {
+	never := func(context.Context) (sdk.End, error) { t.Error("a device was asked"); return sdk.End{}, nil }
+	tools, err := mcpserver.NewTools(mcpserver.Options{Audit: &memAudit{}}, owner{{Name: "office", Type: "FortiGate", Ends: ends("2028-03-01", "", nil)}, {Name: "secret", Type: "FortiGate", Ends: never}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := tools.RunLink(t.Context(), link.Call{Tool: endDates, Only: []string{"office"}})
+	if all := strings.Join(res.Texts, " "); res.Failed || strings.Contains(all, "secret") || !strings.Contains(all, "office") {
+		t.Errorf("%+v", res)
+	}
+}
+
+// An address on the edge of a long reason stays in the relay too, and the record names the only device.
+func TestEndDatesHideBeforeTheCut(t *testing.T) {
+	for before := link.MaxDeviceText - 45; before < link.MaxDeviceText; before++ {
+		log := &memAudit{}
+		reason := strings.Repeat("x", before) + " anna.albers@office.example"
+		tools, err := mcpserver.NewTools(mcpserver.Options{Audit: log}, owner{{Name: "office", Type: "Veeam", Hide: &sdk.Hide{}, Ends: ends("", "", errors.New(reason))}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res := tools.RunLink(t.Context(), link.Call{Tool: endDates}); res.Failed || strings.Contains(res.Texts[0], "anna") {
+			t.Fatalf("%d: %+v", before, res)
+		}
+		if e := log.last(t, 1); e.Device != "office" {
+			t.Fatalf("audit line: %+v", e)
+		}
+	}
+}
+
+// Without a device that has such a date, there is no such tool.
+func TestNoEndDatesForSwitchesAlone(t *testing.T) {
+	for name, x := range map[string]struct {
+		all  []sdk.Connector
+		want bool
+	}{
+		"a switch":               {[]sdk.Connector{owner{{Name: "rack", Type: "Switch"}}}, false},
+		"a switch and a Veeam":   {[]sdk.Connector{owner{{Name: "rack", Type: "Switch"}}, owner{{Name: "backup", Type: "Veeam", Ends: ends("", "", nil)}}}, true},
+		"a Veeam, then a switch": {[]sdk.Connector{owner{{Name: "backup", Type: "Veeam", Ends: ends("", "", nil)}}, owner{{Name: "rack", Type: "Switch"}}}, true},
+	} {
+		tools, err := mcpserver.NewTools(mcpserver.Options{Audit: &memAudit{}}, x.all...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		offered, err := tools.Link()
+		if got := slices.ContainsFunc(offered, func(o link.Tool) bool { return o.Name == endDates }); err != nil || got != x.want {
+			t.Errorf("%s: %v %v", name, got, err)
+		}
+	}
+}
+
+// All are asked at the same time, not one after the other, and a stop ends the call without an answer.
+func TestEndDatesAtTheSameTime(t *testing.T) {
+	const n = 20
+	var here atomic.Int32
+	together := make(chan struct{})
+	var all owner
+	for i := range n {
+		all = append(all, sdk.Device{Name: fmt.Sprint("fw", i), Type: "FortiGate", Ends: func(ctx context.Context) (sdk.End, error) {
+			if _, ok := ctx.Deadline(); !ok {
+				t.Error("a device has no time limit")
+			}
+			if here.Add(1) == n {
+				close(together)
+			}
+			select {
+			case <-together:
+				return sdk.End{Day: "2028-03-01"}, nil
+			case <-ctx.Done():
+				return sdk.End{}, ctx.Err()
+			}
+		}})
+	}
+	tools, err := mcpserver.NewTools(mcpserver.Options{Audit: &memAudit{}}, all)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := tools.RunLink(t.Context(), link.Call{Tool: endDates}); res.Failed || strings.Count(res.Texts[0], "2028-03-01") != n {
+		t.Errorf("%+v", res)
+	}
+	here.Store(-n) // now they never come together
+	together = make(chan struct{})
+	ctx, stop := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer stop()
+	if res := tools.RunLink(ctx, link.Call{Tool: endDates}); !res.Failed {
+		t.Errorf("%+v", res)
+	}
+}

@@ -230,6 +230,15 @@ type Device struct {
 	// Hide says that users, e-mail addresses and public IP addresses of this device must not leave the
 	// relay. Nil means that they may.
 	Hide *Hide
+	// Ends says when the certificate ends with which the relay reaches the device or signs in there. It asks the device as
+	// little as it can, and has to stop when ctx ends, as Check does. Nil means that there is no such date.
+	Ends func(ctx context.Context) (End, error)
+}
+
+// End is a day on which something stops working.
+type End struct {
+	Day  string // such as 2027-01-31, in UTC. Empty when nobody knows it
+	Note string // what a person should know when the day is near, or over
 }
 
 // Hide names the fields in the answers of a device that need more than a look at their text. The

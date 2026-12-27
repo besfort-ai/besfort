@@ -681,6 +681,9 @@ func TestCheckOfASlowFortiGate(t *testing.T) {
 				ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 				_, _ = c.check(ctx)
 				cancel()
+				ctx, cancel = context.WithTimeout(t.Context(), 100*time.Millisecond)
+				_, _ = c.end(ctx) // the list of all devices waits for the same question
+				cancel()
 			}
 			if n := f.asked.Load(); n != 1 {
 				t.Errorf("%s: three checks within 3 seconds asked %d times, want 1", after, n)

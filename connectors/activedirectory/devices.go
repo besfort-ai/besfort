@@ -23,6 +23,12 @@ func (c *Connector) Devices() []sdk.Device {
 				return "", err
 			}
 			return "functional level " + d.Level, nil // not the version of Windows
+		}, Ends: func(ctx context.Context) (sdk.End, error) {
+			d, err := c.Overview(ctx, cl.Name())
+			if err != nil {
+				return sdk.End{}, err
+			}
+			return d.End(), nil
 		}})
 	}
 	return out

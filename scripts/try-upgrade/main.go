@@ -329,7 +329,7 @@ func (l *lab) ask(program string) (*asked, error) {
 		for _, device := range names {
 			args := map[string]any{"device": device}
 			switch name {
-			case "list_devices":
+			case "list_devices", "list_end_dates":
 				args = nil
 			case "find_device_port":
 				args = map[string]any{"mac": "00:1b:21:00:00:01"}

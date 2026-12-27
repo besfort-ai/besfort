@@ -91,6 +91,16 @@ func (c *Connector) Devices() []sdk.Device {
 				return "", cl.unusable
 			}
 			return (&session{Client: cl}).version(ctx)
+		}, Ends: func(ctx context.Context) (sdk.End, error) {
+			if cl.unusable != nil {
+				return sdk.End{}, cl.unusable
+			}
+			looking, shown := devicetls.Look(ctx)
+			_, err := (&session{Client: cl}).version(looking)
+			if err != nil {
+				return sdk.End{}, err
+			}
+			return shown.Certificate(time.Now(), cl.pinned).End(), nil
 		}})
 	}
 	return out
