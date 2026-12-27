@@ -180,7 +180,7 @@ func (c *Client) users(ctx context.Context, a UserArgs) (*Page[User], error) {
 		notes = append(notes, "The filters disabled and guests leave out the accounts where that is not known, and these numbers count them.")
 	}
 	if len(all) == 0 {
-		notes = append(notes, "No user fits. That doesn't prove that there is none: the name can be written in another way, and Microsoft shows new accounts and changes late.")
+		notes = append(notes, "No user fits. That doesn't prove that there is none: the name can be written in another way, and a new account or a change can take some minutes to show.")
 	}
 	notes = append(notes, c.aboutSearch(ctx, a.Search, true)...)
 	all = sorted(all, func(u account) string { return c.order(ctx, cmp.Or(u.Name, u.SignInName)) })
@@ -229,7 +229,7 @@ func (c *Client) groups(ctx context.Context, a GroupArgs) (*Page[Group], error) 
 	}
 	notes := missing.note()
 	if len(all) == 0 {
-		notes = append(notes, "No group fits. That doesn't prove that there is none: the name can be written in another way, and Microsoft shows new groups and changes late.")
+		notes = append(notes, "No group fits. That doesn't prove that there is none: the name can be written in another way, and a new group or a change can take some minutes to show.")
 	}
 	return page(q, groups, a.PageArgs, append(notes, c.aboutSearch(ctx, a.Search, false)...)), nil
 }
@@ -242,13 +242,13 @@ func (c *Client) groupOrder(ctx context.Context, name string) string {
 // mostGroups is into how many groups the relay looks for one question, on all levels. Each one is a question to Microsoft.
 const mostGroups = 200
 
-// appsMissing is a known problem that Microsoft's guide names.
+// appsMissing is for each list of members.
 const appsMissing = "This list can leave out apps (service principals). So an app can be a member and be missing here."
 
 // justGiven stands behind a permission that a name needs.
 const justGiven = "If somebody has just given the permission, wait a few minutes and ask again."
 
-// membersLate is what Microsoft's guide says about the header that this list needs.
+// membersLate is for each list of members, and for everybody who has a role through a group.
 const membersLate = "A change of the last minutes may not show here yet: somebody who was just added can be missing, and somebody who was just taken out can still be here."
 
 func (c *Client) members(ctx context.Context, a MemberArgs) (*Page[Member], error) {
@@ -268,7 +268,7 @@ func (c *Client) members(ctx context.Context, a MemberArgs) (*Page[Member], erro
 		// The name itself is not here, because an error is no place for it.
 		text := fmt.Sprintf("%d groups have this name. Look them up with list_entra_groups and pass the id of the right one", len(same))
 		if len(same) == 0 {
-			text = "no group has this name or ID. That doesn't prove that there is none: Microsoft shows new groups late. Look it up with list_entra_groups. " + strings.Join(c.aboutSearch(ctx, a.Group, false), " ")
+			text = "no group has this name or ID. That doesn't prove that there is none: a new group can take some minutes to show. Look it up with list_entra_groups. " + strings.Join(c.aboutSearch(ctx, a.Group, false), " ")
 		}
 		return nil, fmt.Errorf("entra %s: %s", c.name, text)
 	}
@@ -441,7 +441,7 @@ func (c *Connector) people() []*sdk.Tool {
 		sdk.MustTool("list_entra_users", "List Microsoft Entra users",
 			forEntra+"Lists the users of the directory behind Microsoft 365, sorted by name, or by ID when the relay hides the names, in pages: total counts all matches, and more says whether another page follows. Use it to find an account, or for who is disabled or a guest. "+
 				"kind is member or guest. created is when the account came into this directory. For an account from the office's own domain, that can be long after it was made there, so never call it the age of the account. pwd_last_set is the last change of the password, or when it was first set. from_domain says whether the office's own domain keeps the account up to date now. invitation is there for guests. "+
-				"\"not known\" means that Microsoft sent no value, so never read it as no. "+
+				"\"not known\" means that the relay got no value or one that it doesn't know, so never read it as no. "+
 				"The last sign-in is not here: the relay doesn't ask Microsoft for it. So never say from this list that nobody uses an account. "+
 				"When no user is found, that doesn't prove that there is none.",
 			sdk.Read, func(ctx context.Context, a UserArgs) (any, error) {

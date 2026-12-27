@@ -27,7 +27,7 @@ The relay also reads:
 - **Veeam:** the relay signs in with an application that you create in Veeam. If your Veeam doesn't offer that, the relay can't connect. Every request names the edition of the API that came with 13.2. The relay can't see the version, because Veeam tells it only to its administrators.
 - **UniFi console:** the relay refuses a version before 10.1. With a newer one it says nothing, and a kind of device or of protection that it doesn't know is `not known`. Other new words go out as UniFi sends them.
 - **Microsoft Entra ID:** when the relay can't read what its app may do, it goes on, and every answer says so.
-- **Microsoft Azure:** the relay asks for the form of the answers that it was made for. An answer in another form is an error, or the part that the relay can't read is named.
+- **Microsoft Azure:** an answer that the relay can't read is an error, or the part that it can't read is named.
 
 ## Which question goes to which device
 

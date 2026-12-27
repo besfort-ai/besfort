@@ -129,7 +129,7 @@ says [how to change the key](entra-setup.md#7-a-new-key), and what to do when so
   reads neither.
 - **Some rights of its app:** roles that a service provider gave with Azure Lighthouse, access policies of a Key Vault, and admin roles in the
   directory. So look yourself that the app has none.
-- **Subscriptions without a role for the app:** Azure leaves them out of the list, and the relay can't tell that they are missing.
+- **Subscriptions without a role for the app:** they are not in the list, and the relay can't tell that they are missing.
 - More than 100 subscriptions for one app are an error.
 
 All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

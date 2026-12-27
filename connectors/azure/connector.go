@@ -147,7 +147,7 @@ func (c *Connector) Status(ctx context.Context, device string) (*Status, error) 
 }
 
 // onlyWithRole stands in every answer and in the check, because the relay can't know whether there are others.
-const onlyWithRole = "Only subscriptions in which the app has a role are in here. Azure doesn't tell the relay about others."
+const onlyWithRole = "Only subscriptions in which the app has a role are in here. So one can be missing."
 
 const noSubscription = "Microsoft lists no subscription for the app of the relay. That doesn't prove that there is none. The app needs the role Reader in each subscription that the relay should see."
 
@@ -211,7 +211,7 @@ func (c *Connector) Tools() []*sdk.Tool {
 		sdk.MustTool("get_device_status", "Device status",
 			"Works for Microsoft Azure. Which subscriptions the app of the relay can see, whether the relay may use each of them, and when the certificate of the relay ends. "+
 				"The relay uses a subscription only when all roles that it finds for its app there can only read. When relay_may_use is false, reason says why. rights_note says what the relay can't see of the rights of its app. "+
-				"state is Microsoft's word for the subscription, such as Enabled or Disabled. Microsoft may leave out subscriptions in which the app has no role. signed_in_at is the time of the last sign-in. Nothing here says whether Azure or something in a subscription works.",
+				"state is Microsoft's word for the subscription, such as Enabled or Disabled. Subscriptions in which the app has no role can be missing. signed_in_at is the time of the last sign-in. Nothing here says whether Azure or something in a subscription works.",
 			sdk.Read, func(ctx context.Context, a DeviceArg) (any, error) { return c.Status(ctx, a.Device) }),
 		sdk.MustTool("list_firewall_rules", "List firewall rules",
 			"Works for Microsoft Azure. The rules of the network security groups in each subscription that the relay may use, in the order in which Azure looks at them: by group, inbound before outbound, the lowest priority number first. In a group, the first rule that fits decides. "+

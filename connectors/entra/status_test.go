@@ -204,7 +204,7 @@ func TestPermissionsInTheStatus(t *testing.T) {
 	}
 }
 
-// Microsoft can change the form of the token on any day. Whatever the relay sees in an odd one still counts.
+// The token can have another form. Whatever the relay sees in an odd one still counts.
 func TestOddTokens(t *testing.T) {
 	const roles, wids = `"roles":["User.Read.All"],`, `"wids":["` + mock.NoAdminRole + `"]`
 	for claims, c := range map[string]struct{ tooMany, note, has string }{

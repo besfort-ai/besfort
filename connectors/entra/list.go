@@ -287,5 +287,5 @@ func (u unknown) note() []string {
 	for _, field := range slices.Sorted(maps.Keys(u)) {
 		all = append(all, fmt.Sprintf("%s %d", field, u[field]))
 	}
-	return []string{`Where it says "not known", or a name is missing, Microsoft sent no value or one that the relay doesn't know, and that is not a no. How often, also on other pages: ` + strings.Join(all, ", ") + "."}
+	return []string{`Where it says "not known", or a name is missing, the relay got no value or one that it doesn't know, and that is not a no. How often, also on other pages: ` + strings.Join(all, ", ") + "."}
 }

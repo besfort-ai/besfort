@@ -30,7 +30,7 @@ var roleNames = map[string]string{
 }
 
 const (
-	noteUnseen = "The relay may not see all rights of its app. It looks only at the roles that Azure's own list of role assignments names. Microsoft's guide says that this list has the roles somebody gets through a group, but describes that only for users, not for apps. The list has no role that a service provider gave with Azure Lighthouse. " +
+	noteUnseen = "The relay may not see all rights of its app. It looks only at the roles in Azure's list of role assignments. A role that the app has through a group, or that a service provider gave with Azure Lighthouse, can be missing there. " +
 		"There are more rights that the relay doesn't look at, for example those given inside a service, such as the access policies of a Key Vault, admin roles in the directory, and permissions for other services such as Microsoft Graph. The relay itself only reads."
 	noteNoID = "The relay can't find out from Microsoft's token which object ID its app has in the directory. So it can't ask which roles the app has, and uses no subscription."
 )
@@ -42,8 +42,7 @@ type rights struct {
 
 var idRE = regexp.MustCompile(`^` + guid + `$`)
 
-// readRights takes the object ID out of the middle part of a token. Nobody checks the signature, and the form can change
-// on any day. Without the ID the sign-in counts all the same, but the relay uses no subscription.
+// readRights takes the object ID out of the middle part of a token. Nobody checks the signature. Without the ID the sign-in counts all the same, but the relay uses no subscription.
 func readRights(ctx context.Context, token string) (*rights, error) {
 	claims, odd := microsoft.Claims(ctx, token, "oid")
 	var id string

@@ -90,8 +90,8 @@ func (r *rights) note() string {
 	return strings.Join(append(all, "The relay itself only reads."), " ")
 }
 
-// readRights looks into the middle part of a token. Microsoft says that only Graph should read it, so this can stop
-// working on any day, and the relay goes on without it. Nobody checks the signature, so nothing else is taken from there.
+// readRights looks into the middle part of a token. When that doesn't work, the relay goes
+// on without it. Nobody checks the signature, so nothing else is taken from there.
 // The error says which rights are too many. What could be read counts for it, also in a token that is odd.
 func readRights(ctx context.Context, token string) (*rights, error) {
 	claims, odd := microsoft.Claims(ctx, token, "roles", "scp", "wids")

@@ -10,5 +10,5 @@ var Tried = tried.Kind{
 	Name:    "Microsoft Azure",
 	Guide:   "azure-setup.md",
 	MadeFor: "Microsoft's global cloud, Azure Resource Manager",
-	Others:  "the relay asks for the form of the answers that it was made for. An answer in another form is an error, or the part that the relay can't read is named.",
+	Others:  "an answer that the relay can't read is an error, or the part that it can't read is named.",
 }

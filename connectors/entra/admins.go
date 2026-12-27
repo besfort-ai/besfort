@@ -297,7 +297,7 @@ func (c *Client) admins(ctx context.Context, a AdminArgs) (*Page[Admin], error) 
 	}
 	notes = append(notes, about(all)...)
 	if len(all) == 0 {
-		notes = append(notes, "No admin fits. That doesn't prove that there is none: a name can be written in another way, and Microsoft shows changes late.")
+		notes = append(notes, "No admin fits. That doesn't prove that there is none: a name can be written in another way, and a change can take some minutes to show.")
 	}
 	if a.Role != "" && len(given) == 0 && !slices.Contains(slices.Collect(maps.Values(fits)), true) && !slices.ContainsFunc(defined, func(r role) bool { return strings.EqualFold(r.ID, a.Role) }) {
 		if allShown && noRole == 0 {

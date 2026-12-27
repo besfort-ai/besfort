@@ -706,7 +706,7 @@ func TestOddAdmins(t *testing.T) {
 		{mock.Assignment(1, 9, 303, "principal", person), "Reports Reader|user|Ida|no|no|the whole directory"},
 		{mock.Assignment(1, 9, 303, "principal", person, "principalId", nil), "Reports Reader|user|Ida|no|no|the whole directory"},
 		{mock.Assignment(1, 9, 303, "principal", mock.Other(9, "agent", "Robot")), "Reports Reader|other|Robot|no|no|the whole directory"},
-		{mock.Assignment(1, 110, 303, "principal", mock.Group(110, "New")), "Reports Reader|group|New|no|no|the whole directory, closed"}, // Microsoft shows new groups late
+		{mock.Assignment(1, 110, 303, "principal", mock.Group(110, "New")), "Reports Reader|group|New|no|no|the whole directory, closed"}, // a new group that the list of groups doesn't have yet
 		{mock.Assignment(1, 103, 303, "principal", nil), "Reports Reader|group|Office Admins|no|no|the whole directory"},
 	} {
 		l.Assignments = []mock.Object{c.one}
@@ -782,7 +782,7 @@ func TestValuesOfAdmins(t *testing.T) {
 			l.Assignments, l.Eligible = l.Assignments[:1], nil
 			set(c.at(l), c.field, v.value)
 			a := l.admins(`{}`)
-			if got := c.got(a); a.Total != 1 || got != v.want || strings.Contains(a.notes(), "sent no value or one that the relay doesn't know, and that is not a no. How often, also on other pages: "+c.note+" 1.") != strings.HasPrefix(v.want, "not known") {
+			if got := c.got(a); a.Total != 1 || got != v.want || strings.Contains(a.notes(), "the relay got no value or one that it doesn't know, and that is not a no. How often, also on other pages: "+c.note+" 1.") != strings.HasPrefix(v.want, "not known") {
 				t.Errorf("%s %v: %q, want %q\n%s", c.field, v.value, got, v.want, a.notes())
 			}
 		}

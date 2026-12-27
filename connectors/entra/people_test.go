@@ -227,7 +227,7 @@ func TestUsers(t *testing.T) {
 		}
 	}
 	if a := l.must(usersTool, `{"offset":4}`); a.Total != 6 || a.Items[0].Invitation != "not accepted yet" || a.Items[0].Kind != "guest" || a.Items[0].FromDomain != "no" || a.Items[1].Kind != "not known" || a.Items[1].Created != "not known" || a.Items[1].Invitation != "" ||
-		!strings.Contains(a.notes(), `sent no value or one that the relay doesn't know, and that is not a no. How often, also on other pages: created 1, kind 1, pwd_last_set 2.`) {
+		!strings.Contains(a.notes(), `the relay got no value or one that it doesn't know, and that is not a no. How often, also on other pages: created 1, kind 1, pwd_last_set 2.`) {
 		t.Error(a.text)
 	}
 	if a := l.must(usersTool, `{"limit":1}`); a.Items[0].Created != "2024-03-01T08:00:00Z" || a.Items[0].PwdLastSet != "2026-05-04T09:30:00Z" || a.Items[0].FromDomain != "yes" || a.Items[0].Enabled != "yes" || a.Items[0].Kind != "member" || a.Items[0].SignInName != "anna.albers@example.com" || a.RightsNote != "" {

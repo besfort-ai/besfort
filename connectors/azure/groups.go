@@ -281,7 +281,7 @@ func (g securityGroup) read(apps map[string]bool) (out *group, wrong string) {
 		if before := out.rules[i]; before.Direction == r.Direction && before.Priority == r.Priority {
 			for _, one := range []*rule{before, r} {
 				one.tied = true
-				one.note("Another rule of this group has the same direction and priority. Microsoft's guide says that there are no two of them, so nobody knows which one comes first.")
+				one.note("Another rule of this group has the same direction and priority, so nobody knows which one comes first.")
 			}
 		}
 	}

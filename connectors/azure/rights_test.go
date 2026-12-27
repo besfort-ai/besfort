@@ -55,10 +55,10 @@ func TestConnector(t *testing.T) {
 }
 
 // unseen is in the answer whenever the relay looked at roles.
-const unseen = "describes that only for users, not for apps. The list has no role that a service provider gave with Azure Lighthouse. There are more rights that the relay doesn't look at, for example those given inside a service, such as the access policies of a Key Vault"
+const unseen = "or that a service provider gave with Azure Lighthouse, can be missing there. There are more rights that the relay doesn't look at, for example those given inside a service, such as the access policies of a Key Vault"
 
 // onlyWithRole stands in every answer: the relay can't know whether there are more subscriptions.
-const onlyWithRole = "Only subscriptions in which the app has a role are in here. Azure doesn't tell the relay about others."
+const onlyWithRole = "Only subscriptions in which the app has a role are in here. So one can be missing."
 
 func TestStatus(t *testing.T) {
 	l := start(t)

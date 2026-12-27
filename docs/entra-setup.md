@@ -210,7 +210,7 @@ To move the relay to another computer, make a new key there. The old one can't b
 - **Members of a group:** everybody, also through other groups, and `through` names the groups in between. The relay looks into at
   most 200 groups for one question.
 - **Members can be behind.** A change of the last minutes may not show yet: somebody who was just added can be missing, and somebody
-  who was just taken out can still be there. Microsoft's guide says so, and the answer does, too. The same goes for admins who have a role
+  who was just taken out can still be there. The answer says so, too. The same goes for admins who have a role
   through a group.
 - **Admin roles:** the role, whether Microsoft calls it privileged, as far as the relay knows it, and who has it: a person, a group or an app. Everybody in a group with
   a role is there, too, and `through` names the groups in between. One entry is one role of one of them, so the same person can
@@ -226,14 +226,14 @@ To move the relay to another computer, make a new key there. The old one can't b
   answer also says how many entries it left out because the name of their role is not known.
 - **Admins that are missing:** the answer says when the relay can't see who is in a group with a role. `members` is then "not known" for this group and for each one
   around it, and also when something of an unknown kind is in it, because that can be a new group. The people whom the relay can see are there all the same. It never shows who may switch on the membership in such a group, because that needs one more permission. Rights in Azure, roles that exist only inside a service such as Exchange,
-  and apps that are powerful through their permissions are not in this list. We don't know whether the staff of a Microsoft partner is.
-- **"not known" is not a no.** Microsoft sent no value or one that the relay doesn't know, and the answer counts how often. For groups that is
-  normal: the example in Microsoft's guide has no value for admin roles and hidden members, too. A filter leaves out the accounts where the answer is not known, and says so.
+  and apps that are powerful through their permissions are not in this list. Look in the portal, too, which rights the staff of a Microsoft partner has.
+- **"not known" is not a no.** The relay got no value or one that it doesn't know, and the answer counts how often. For groups that is
+  normal. A filter leaves out the accounts where the answer is not known, and says so.
 - **Members without a name:** the app may not read the names of devices and contacts, so they are in the list with
   their kind and their ID.
 - **Members that are missing:** some Microsoft 365 groups hide their members, and then an empty list proves nothing. And apps
   can be missing in this list. The answer says both.
-- **Nobody found is no proof.** Microsoft shows new accounts and changes late.
+- **Nobody found is no proof.** A new account or a change can take some minutes to show. Then ask again.
 - The relay reads up to 50,000 entries of a list and 32 MB for one question. More, or a page that is missing, is an error and not a shorter list.
 
 ### Keep users and public addresses in the company
@@ -248,13 +248,11 @@ with such a text, but it finds nobody by a real name.
 
 ## What the relay can't see
 
-- Microsoft says that only its own services should read the token, so its form can change on any day. When the relay can't read
-  it, it goes on, and every answer about this directory says so.
+- When the relay can't read in the token what its app may do, it goes on, and every answer about this directory says so.
 - An app can have an admin role that the token doesn't name. So look in the portal
   yourself that the app has none.
 - The relay looks at the rights with every new sign-in, about once an hour. A right that you add or take away now can stay unseen for so long.
   When a permission that a question needs is missing, the next question signs in again, at most once a minute (not in v0.6.0 or older).
-- Microsoft's guide says that an app [can get a token without any permission](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow#controlling-tokens-without-the-roles-claim).
 - The portal can name its pages in another way than this guide.
 
 Give the app only the rights that it needs, and keep the key safe.
