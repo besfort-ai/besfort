@@ -369,6 +369,11 @@ func cmdStatus(cfgPath string, stdout io.Writer) error {
 // readState returns what a running relay wrote down last. An error says why there is nothing.
 func readState(cfg *config.Config, c connection) (s state, err error) {
 	b, err := os.ReadFile(statePath(cfg, c.Relay))
+	// Windows gives nobody a file that is just being replaced.
+	for tries := 0; runtime.GOOS == "windows" && err != nil && !errors.Is(err, os.ErrNotExist) && tries < 20; tries++ {
+		time.Sleep(50 * time.Millisecond)
+		b, err = os.ReadFile(statePath(cfg, c.Relay))
+	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return s, err
 	}
