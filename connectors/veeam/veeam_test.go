@@ -25,6 +25,7 @@ import (
 
 	"github.com/besfort-ai/relay/connectors/veeam"
 	"github.com/besfort-ai/relay/internal/connectortest"
+	"github.com/besfort-ai/relay/internal/crash"
 	"github.com/besfort-ai/relay/internal/devicetls/silent"
 	"github.com/besfort-ai/relay/internal/guard"
 	mock "github.com/besfort-ai/relay/mock/veeam"
@@ -527,18 +528,16 @@ func TestSilentNameServer(t *testing.T) {
 	}
 }
 
-// Somebody who stops a question takes nothing from the others.
+// Somebody who stops a question takes nothing from the others: they get the token of the same sign-in.
 func TestStoppedCall(t *testing.T) {
 	var slow atomic.Bool
-	arrived := make(chan struct{}, 1)
-	_, c, _, _ := start(t, func(_ http.ResponseWriter, r *http.Request) bool {
-		if r.URL.Path != signIn || !slow.Load() {
-			return false
+	arrived, goOn := make(chan struct{}, 1), make(chan struct{})
+	sim, c, _, _ := start(t, func(_ http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path == signIn && slow.Load() {
+			arrived <- struct{}{}
+			<-goOn
 		}
-		_, _ = io.Copy(io.Discard, r.Body)
-		arrived <- struct{}{}
-		<-r.Context().Done()
-		return true
+		return false
 	})
 	slow.Store(true)
 	ctx, stop := context.WithCancel(t.Context())
@@ -560,8 +559,101 @@ func TestStoppedCall(t *testing.T) {
 	if err := <-stopped; !errors.Is(err, context.Canceled) {
 		t.Errorf("the stopped call: %v", err)
 	}
-	if err := <-waits; err != nil {
-		t.Errorf("the call behind it: %v", err)
+	close(goOn)
+	if err := <-waits; err != nil || sim.SignIns() != 1 {
+		t.Errorf("the call behind it: %v, %d sign-ins", err, sim.SignIns())
+	}
+	if _, err := call(other, c, "get_device_status", `{}`); !errors.Is(err, context.Canceled) {
+		t.Errorf("a call that ended before: %v", err)
+	}
+}
+
+// The relay's own check waits less long than a slow server may take. A refusal after that counts all the same, so the server
+// doesn't get a wrong secret again each minute.
+func TestSlowRefusal(t *testing.T) {
+	var asked atomic.Int32
+	arrived, goOn := make(chan struct{}, 1), make(chan struct{})
+	_, c, cl, _ := start(t, func(w http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path != signIn {
+			return false
+		}
+		asked.Add(1)
+		arrived <- struct{}{}
+		<-goOn
+		w.WriteHeader(http.StatusUnauthorized)
+		return true
+	})
+	var later atomic.Int64
+	began := time.Now()
+	cl.SetNowForTest(func() time.Time { return began.Add(time.Duration(later.Load())) })
+	d := c.Devices()[0]
+	for i, step := range []struct {
+		later time.Duration
+		want  int32
+	}{{0, 1}, {5 * time.Minute, 2}} {
+		later.Add(int64(step.later))
+		ctx, stop := context.WithCancel(t.Context())
+		over := make(chan error, 1)
+		go func() { _, err := d.Check(ctx); over <- err }()
+		<-arrived
+		stop()
+		if err := <-over; !errors.Is(err, context.Canceled) {
+			t.Errorf("%d: the check that ended first: %v", i, err)
+		}
+		goOn <- struct{}{}
+		for range 3 {
+			if _, err := d.Check(t.Context()); err == nil || !strings.Contains(err.Error(), "HTTP 401") || asked.Load() != step.want {
+				t.Errorf("%d: the next check: %v, %d sign-ins, want %d", i, err, asked.Load(), step.want)
+			}
+		}
+	}
+	later.Add(int64(24 * time.Hour))
+	if _, err := d.Check(t.Context()); err == nil || asked.Load() != 2 {
+		t.Errorf("a day later: %v, %d sign-ins", err, asked.Load())
+	}
+}
+
+// A call that has ended before its turn doesn't bring the secret to the server.
+func TestEndedBeforeTheSignIn(t *testing.T) {
+	came := make(chan struct{}, 100)
+	_, c, _, _ := start(t, func(http.ResponseWriter, *http.Request) bool {
+		came <- struct{}{}
+		return false
+	})
+	ctx, stop := context.WithCancel(t.Context())
+	stop()
+	for range 50 { // its turn can come at the same moment
+		if _, err := c.Devices()[0].Check(ctx); !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
+	}
+	// A call that lives would share a sign-in that is on its way, and hide it. So this looks before one comes.
+	select {
+	case <-came:
+		t.Error("a call that had ended asked the server")
+	case <-time.After(300 * time.Millisecond):
+	}
+	if _, err := c.Devices()[0].Check(t.Context()); err != nil {
+		t.Error(err)
+	}
+}
+
+// The sign-in goes on beside the caller, who can't catch a crash there.
+func TestCrashInTheSignIn(t *testing.T) {
+	_, c, cl, _ := start(t, nil)
+	var times atomic.Int32
+	cl.SetNowForTest(func() time.Time {
+		if times.Add(1) == 2 { // the first one is for the caller
+			panic("hunter2")
+		}
+		return time.Now()
+	})
+	_, err := c.Devices()[0].Check(t.Context())
+	if caught := (*crash.Error)(nil); !errors.As(err, &caught) || !strings.Contains(caught.Place, "veeam/") || strings.Contains(err.Error()+caught.Place, "hunter2") {
+		t.Errorf("%v", err)
+	}
+	if _, err := c.Devices()[0].Check(t.Context()); err != nil {
+		t.Errorf("the next one: %v", err)
 	}
 }
 

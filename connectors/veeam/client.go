@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/besfort-ai/relay/internal/crash"
 	"github.com/besfort-ai/relay/internal/devicejson"
 	"github.com/besfort-ai/relay/internal/devicetls"
 	"github.com/besfort-ai/relay/internal/guard"
@@ -203,15 +204,45 @@ func NewClient(cfg DeviceConfig) (*Client, error) {
 }
 
 // signedIn returns a token. It signs in when there is none, when it has ended, or when the server no longer takes old.
-// Many calls at once wait for one sign-in, and share its error.
+// Many calls at once wait for one sign-in, and share its error. When ctx ends first, the sign-in goes on until its own time
+// limit: a server that refuses the secret slowly has refused it all the same, and that has to count.
 func (c *Client) signedIn(ctx context.Context, old string) (string, error) {
 	asked := c.now()
-	select {
-	case c.turn <- struct{}{}:
-		defer func() { <-c.turn }()
-	case <-ctx.Done():
+	stopped := func() (string, error) {
 		return "", c.failed(http.MethodPost, signInPath, devicetls.Error(ctx.Err()))
 	}
+	select {
+	case c.turn <- struct{}{}:
+	case <-ctx.Done():
+		return stopped()
+	}
+	if ctx.Err() != nil { // both can come at the same moment
+		<-c.turn
+		return stopped()
+	}
+	var token string
+	var err error
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer func() { <-c.turn }()
+		defer func() {
+			if v := recover(); v != nil { // the caller can't catch it here
+				err = c.failed(http.MethodPost, signInPath, &crash.Error{Place: crash.Where(v)})
+			}
+		}()
+		token, err = c.renewed(context.WithoutCancel(ctx), asked, old)
+	}()
+	select {
+	case <-done:
+		return token, err
+	case <-ctx.Done():
+		return stopped()
+	}
+}
+
+// renewed is for whoever holds the turn. asked is when the call came.
+func (c *Client) renewed(ctx context.Context, asked time.Time, old string) (string, error) {
 	if c.token != "" && c.token != old && c.now().Before(c.ends) {
 		return c.token, nil
 	}
@@ -223,13 +254,11 @@ func (c *Client) signedIn(ctx context.Context, old string) (string, error) {
 	token, lasts, status, err := c.signIn(ctx)
 	if err != nil {
 		err = c.failed(http.MethodPost, signInPath, err)
-		if ctx.Err() == nil { // or only this call was stopped
-			c.failure, c.retry = err, c.now()
-		}
+		c.failure, c.retry = err, c.now()
 		if status == http.StatusBadRequest || status == http.StatusUnauthorized || status == http.StatusForbidden {
 			// Somebody may have repaired it in Veeam, so there is one more try. The secret can't change while the relay runs,
 			// and the server may count more tries as an attack.
-			c.failure, c.retry, c.refused = err, c.now().Add(pause), c.refused+1
+			c.retry, c.refused = c.now().Add(pause), c.refused+1
 		}
 		return "", err
 	}
