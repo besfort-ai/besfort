@@ -39,6 +39,10 @@ console has a certificate from your own authority, use `ca_file` instead of `pin
 
 ## 3. The relay
 
+`besfort init` makes the config file, if there is none yet, and says where it is. On Linux, run it as your normal user, not as root: for root
+it prepares the [service](connect.md). Its example is a FortiGate: if you have none, take the whole `fortigate` part out.
+Several kinds of devices stand side by side between the outer `{ }`, with a comma after each part but the last one.
+
 ```json
 {
   "unifi": [
@@ -60,10 +64,26 @@ besfort secret set keychain:unifi-home   # macOS
 besfort check
 ```
 
-On Linux with systemd it works as described for the [FortiGate](fortigate-setup.md#2-rest-api-admin). If your company
+On Linux, to try it in a terminal: write `"credential": "env:UNIFI_KEY"` into the config. Run this line,
+paste the key and press Enter. Nothing appears while you paste. Then run `besfort check` in the same terminal. The relay stores the
+key nowhere, so you enter it again in each new terminal.
+
+```sh
+read -rs UNIFI_KEY && export UNIFI_KEY
+```
+
+Every program that you start from this terminal can read the key too, and while one of them runs, your other programs can as well.
+So close the terminal afterwards. Your AI client gets the key only when you start it from there. For a relay that keeps running on Linux
+with systemd, `systemd:unifi-home` works as described for the [FortiGate](fortigate-setup.md#2-rest-api-admin). If your company
 keeps its secrets in [OpenBao](openbao.md) or [Infisical](infisical.md), the relay can read this one from there.
 
 The relay's computer has to reach the console at the port in the address, 443 if there is none.
+
+| `besfort check` says | What to do |
+|---|---|
+| `HTTP 401: the key was refused` | Enter the key once more, all of it. If that doesn't help, look on the console whether it is still there, and make a new one |
+| `HTTP 400`, `404`, `302` or the like | Something else answers at this address, or UniFi Network is older than 10.1. Look at the address and the port in `url`, then at the version |
+| `set ca_file or pin_sha256` | Put the fingerprint from step 2 into the config |
 
 ## 4. Ask
 

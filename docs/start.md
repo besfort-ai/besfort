@@ -3,7 +3,8 @@
 From the download to the first answer. You need a FortiGate, an admin who may create an API key on it,
 and a computer that reaches its admin page. For a [switch](switch-setup.md), an [OPNsense](opnsense-setup.md) or a
 [domain](active-directory-setup.md), do steps 1 and 2 here and go on with its own guide. So it is with a
-[UniFi console](unifi-setup.md) and a [Veeam backup server](veeam-setup.md).
+[UniFi console](unifi-setup.md) and a [Veeam backup server](veeam-setup.md). To try one on Linux in
+a terminal, run `besfort init` as your normal user, not as root: for root it prepares a service instead.
 
 **One FortiGate, and you want to ask in Claude Desktop** on a Mac or on Windows? Then there is a shorter way,
 [the extension](claude-desktop-extension.md). It needs no config file and no program to install. Nobody has tried it in Claude Desktop

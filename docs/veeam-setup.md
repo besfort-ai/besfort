@@ -51,8 +51,9 @@ When Veeam gets a new certificate, the relay stops and says so. Find out first w
 
 ## 3. The relay
 
-`besfort init` makes the config file, if there is none yet, and says where it is. Its example is a FortiGate: if you
-have none, take the whole `fortigate` part out.
+`besfort init` makes the config file, if there is none yet, and says where it is. On Linux, run it as your normal user, not as root: for root
+it prepares the [service](connect.md). Its example is a FortiGate: if you have none, take the whole `fortigate` part out.
+Several kinds of devices stand side by side between the outer `{ }`, with a comma after each part but the last one.
 
 ```json
 {
@@ -86,7 +87,17 @@ besfort secret set keychain:veeam-backup   # macOS
 besfort check
 ```
 
-On Linux with systemd it works as described for the [FortiGate](fortigate-setup.md#2-rest-api-admin). If your company
+On Linux, to try it in a terminal: write `"credential": "env:VEEAM_SECRET"` into the config. Run this line,
+paste the secret and press Enter. Nothing appears while you paste. Then run `besfort check` in the same terminal. The relay stores the
+secret nowhere, so you enter it again in each new terminal.
+
+```sh
+read -rs VEEAM_SECRET && export VEEAM_SECRET
+```
+
+Every program that you start from this terminal can read the secret too, and while one of them runs, your other programs can as well.
+So close the terminal afterwards. Your AI client gets the secret only when you start it from there. For a relay that keeps running on Linux
+with systemd, `systemd:veeam-backup` works as described for the [FortiGate](fortigate-setup.md#2-rest-api-admin). If your company
 keeps its secrets in [OpenBao](openbao.md) or [Infisical](infisical.md), the relay can read this one from there.
 
 The relay's computer has to reach the backup server at TCP port 9419. A rule for this one computer is enough.
@@ -99,7 +110,7 @@ When the role is missing, the first question about backups says so.
 
 | Message | What to do |
 |---|---|
-| `HTTP 401` or `403: the sign-in was refused` | Compare the ID in `user`. Is the secret stored right, and hasn't it ended? Otherwise set a new one. If Veeam was just starting, they can be right. Then start the relay again if it is running |
+| `HTTP 401` or `403: the sign-in was refused` | Compare the ID in `user`. Is the port in `url` the one of the REST API, 9419 unless somebody changed it? Is the secret stored right, and hasn't it ended? Otherwise set a new secret. If Veeam was just starting, they can be right. Then start the relay again if it is running |
 | `HTTP 400` | The ID or the secret can be wrong, or the server is older than 13.2 |
 | `HTTP 403: the application of the relay needs the role Backup Viewer` | Not from the check, but from a question about backups. Give the application this role, then start the relay again if it is running. Without a new start it can take 14 minutes until the role counts |
 | `HTTP 403: something refuses the request` | Veeam lets everybody read its clock, so something else refuses it. Look at what is between the relay and the server, such as a proxy |
