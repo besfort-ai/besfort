@@ -14,3 +14,9 @@ if [ -n "$found" ]; then
   echo "Internal notes found. Say what works now in plain words, or remove the line." >&2
   exit 1
 fi
+
+# The README says what a visitor needs. How something was tested, and what other makers sell, isn't part of it.
+if grep -niE 'simulated|made-up AI|(^|[^a-z])(un)?tested([^a-z]|$)|tried (it |them )?(on|with|against) |(was|were|been|has|have) (not |never )?tried([^a-z]|$)|paid [a-z0-9 ]*licen[cs]e|(needs?|requires?) an? ([a-z0-9]+ )*licen[cs]e' README.md; then
+  echo "Leave this out of the README: it is about tests, or about the license of another product." >&2
+  exit 1
+fi

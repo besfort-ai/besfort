@@ -121,7 +121,7 @@ The relay reads from these devices. There is no tool in it that changes anything
 | UniFi console in your own network, from Network 10.1 on | access points, switches and gateways, connected clients, networks and WiFi networks, and the review | [Guide](docs/unifi-setup.md) |
 | Veeam Backup & Replication 13.2 | jobs, their runs in the last days, the newest copy of each machine, how full the storage is, which of your computers have no backup there, whether the backup server answers, and the review | [Guide](docs/veeam-setup.md) |
 
-What each one was tried on, and what not, is in [devices and versions](docs/devices.md).
+The versions of each one are in [devices and versions](docs/devices.md).
 
 Yours is another device? [Tell us which one](https://github.com/besfort-ai/relay/issues), or
 [add it yourself](docs/add-a-device.md).
