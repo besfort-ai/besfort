@@ -65,6 +65,12 @@ type Server struct {
 	Host           string            // is the one of the service that gives the answers: ReadHost, or another one
 	Answers        map[string]Object // of Microsoft Graph, by the address behind /v1.0/ with the query. They come before what follows. For another service, the whole path with the query
 
+	// For another service: what a sign-in calls it, when that isn't https:// and the Host. What it answers after Answers. And the ID of
+	// the app's own entry in the directory, for a token.
+	Resource string
+	Read     func(*url.URL) (int, Object)
+	ObjectID any
+
 	Users, Groups, Others []Object            // with all their fields. An answer leaves out one that isn't there
 	Members               map[string][]string // the IDs of who is in a group, by its ID
 	Definitions           []Object            // the admin roles
@@ -147,6 +153,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		say(http.StatusForbidden, Object{"error": Object{"message": "Made up: not allowed"}})
 	case s.token == "" || r.Header.Get("Authorization") != "Bearer "+s.token:
 		say(http.StatusUnauthorized, Object{"error": Object{"message": "Made up: no token"}})
+	case answer == nil && s.Read != nil:
+		say(s.Read(r.URL))
 	case answer == nil:
 		say(s.graph(r.URL, r.Header.Get("ConsistencyLevel") == "eventual"))
 	default:
@@ -178,7 +186,7 @@ func (s *Server) check(r *http.Request, body string) int {
 		return 90002
 	case !once("client_id", App):
 		return 700016
-	case err != nil || len(form) != 5 || !once("grant_type", "client_credentials") || !once("scope", "https://"+s.Host+"/.default") || !once("client_assertion_type", "urn:ietf:params:oauth:client-assertion-type:jwt-bearer") ||
+	case err != nil || len(form) != 5 || !once("grant_type", "client_credentials") || !once("scope", cmp.Or(s.Resource, "https://"+s.Host)+"/.default") || !once("client_assertion_type", "urn:ietf:params:oauth:client-assertion-type:jwt-bearer") ||
 		len(form["client_assertion"]) != 1 || len(parts) != 6 || !read(parts[0], &header) || !read(parts[1], &claims) || r.Header.Get("Content-Type") != "application/x-www-form-urlencoded":
 		return 900144
 	case !maps.Equal(header, map[string]string{"alg": "PS256", "typ": "JWT", "x5t#S256": base64.RawURLEncoding.EncodeToString(thumbprint[:])}),
@@ -202,7 +210,7 @@ func (s *Server) newToken() string {
 	if s.Opaque {
 		return rand.Text() + rand.Text() + s.Ending
 	}
-	claims := Object{"aud": "https://" + s.Host, "tid": Directory, "appid": App, "app_displayname": "Made-up relay", "roles": s.Roles, "wids": s.Wids}
+	claims := Object{"aud": "https://" + s.Host, "tid": Directory, "appid": App, "app_displayname": "Made-up relay", "oid": s.ObjectID, "roles": s.Roles, "wids": s.Wids}
 	maps.DeleteFunc(claims, func(_ string, v any) bool { return v == nil })
 	middle, _ := json.Marshal(claims)
 	return base64.RawURLEncoding.EncodeToString([]byte(`{"typ":"JWT","alg":"RS256"}`)) + "." + base64.RawURLEncoding.EncodeToString(middle) + "." + rand.Text() + rand.Text() + s.Ending

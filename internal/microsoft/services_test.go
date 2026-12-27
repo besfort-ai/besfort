@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -83,6 +84,54 @@ func TestTwoServices(t *testing.T) {
 	second.Answers = nil
 	if err := read("things"); err == nil || err.Error() != "madeup office: GET /made-up/2/things: HTTP 404" {
 		t.Errorf("%v", err)
+	}
+}
+
+// Microsoft can call a service something else than its host, for example with a slash at the end.
+func TestNameInTheSignIn(t *testing.T) {
+	named := other
+	named.Resource = "https://" + other.Host + "/"
+	l := startAs(t, named, usual)
+	if err := l.signIn(); err == nil {
+		t.Error("the simulation takes any name")
+	}
+	l = startAs(t, named, usual)
+	l.Resource = named.Resource
+	if err := l.signIn(); err != nil || l.Wrong() != 0 {
+		t.Error(err)
+	}
+}
+
+// How much was read counts for the limit of a tool, so it is right with an error, too.
+func TestHowMuchWasRead(t *testing.T) {
+	for what, c := range map[string]struct {
+		codes []int
+		body  string
+		most  int
+		want  int
+	}{
+		"an answer":           {[]int{200}, "{}", 100, 2},
+		"no JSON":             {[]int{200}, "made up", 100, 7},
+		"too large":           {[]int{200}, strings.Repeat("a", 500), 100, 101},
+		"a no":                {[]int{403}, "made up", 100, 7},
+		"a token that ended":  {[]int{401, 200}, "{}", 100, 4},
+		"no token counts":     {[]int{401, 401}, "made up", 100, 14},
+		"nothing in a server": {[]int{503}, "", 100, 0},
+	} {
+		l, n := startAs(t, other, usual), 0
+		l.spoil = func(w http.ResponseWriter, r *http.Request) bool {
+			if r.Method != "GET" {
+				return false
+			}
+			w.WriteHeader(c.codes[n])
+			_, _ = io.WriteString(w, c.body)
+			n++
+			return true
+		}
+		read, _, err := l.cl.Get(t.Context(), "things", nil, c.most, &struct{}{})
+		if read != c.want || n != len(c.codes) || (err == nil) != (c.body == "{}") {
+			t.Errorf("%s: %d bytes in %d answers, %v", what, read, n, err)
+		}
 	}
 }
 

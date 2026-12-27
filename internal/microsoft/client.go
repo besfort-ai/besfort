@@ -73,6 +73,7 @@ func (a Address) is(path, query string) bool {
 type Service[R any] struct {
 	Kind     string    // is in front of each error, such as entra
 	Host     string    // gets the token, and nobody else does
+	Resource string    // is what Microsoft calls the service in a sign-in. Empty: https:// and the Host
 	Base     string    // is in front of each path, from / to /
 	Readable []Address // are the only addresses the relay reads
 	// Rights looks into each new token. With an error, the relay doesn't use the token.
@@ -98,7 +99,7 @@ func (s Service[R]) whole() (Service[R], error) {
 	return s, nil
 }
 
-func (s Service[R]) scope() string { return "https://" + s.Host + "/.default" }
+func (s Service[R]) scope() string { return cmp.Or(s.Resource, "https://"+s.Host) + "/.default" }
 
 // The fields of the sign-in besides the ID of the app and the signed text.
 const (
@@ -427,18 +428,19 @@ func (c *Client[R]) signIn(ctx context.Context) (s *Session[R], next again, err 
 	return &Session[R]{At: began, Rights: may, token: answer.Token, ends: began.Add(lasts - min(spare, lasts/2)), off: res.off}, next, nil
 }
 
-// Get reads one address of the service and returns how large the answer was, and with which session it came. Errors
-// never quote Microsoft.
+// Get reads one address of the service and returns how much it read, also with an error, and with which session the answer
+// came. Errors never quote Microsoft.
 func (c *Client[R]) Get(ctx context.Context, path string, query url.Values, most int, into any) (int, *Session[R], error) {
 	var s *Session[R]
+	read := 0
 	for again := false; ; again = true {
 		var err error
 		if s, err = c.SignedIn(ctx, s); err != nil {
-			return 0, nil, err
+			return read, nil, err
 		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, (&url.URL{Scheme: "https", Host: c.service.Host, Path: c.service.Base + path, RawQuery: query.Encode()}).String(), nil)
 		if err != nil {
-			return 0, nil, err
+			return read, nil, err
 		}
 		req.Header.Set("Authorization", "Bearer "+s.token)
 		for _, a := range c.service.Readable {
@@ -447,10 +449,11 @@ func (c *Client[R]) Get(ctx context.Context, path string, query url.Values, most
 			}
 		}
 		res, err := c.send(req, most, into)
+		read += res.size
 		switch {
 		case err != nil:
 		case res.status == http.StatusOK:
-			return res.size, s, nil
+			return read, s, nil
 		case res.status == http.StatusUnauthorized && !again: // Microsoft can end a token before its time
 			continue
 		case res.status == http.StatusForbidden:
@@ -458,7 +461,7 @@ func (c *Client[R]) Get(ctx context.Context, path string, query url.Values, most
 		default:
 			err = SaysNo{res.status, hint(res, c.now())}
 		}
-		return 0, nil, c.Failed("GET "+c.service.Base+path, err)
+		return read, nil, c.Failed("GET "+c.service.Base+path, err)
 	}
 }
 
@@ -496,6 +499,7 @@ func (c *Client[R]) send(req *http.Request, most int, into any) (reply, error) {
 		r.wait = time.Duration(n) * time.Second
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, int64(most)+1))
+	r.size = len(body)
 	switch {
 	case r.status != http.StatusOK:
 		if err == nil && len(body) <= most {
@@ -507,7 +511,6 @@ func (c *Client[R]) send(req *http.Request, most int, into any) (reply, error) {
 	case len(body) > most:
 		return r, fmt.Errorf("%w: it is larger than %d MB, %s", ErrIncomplete, most>>20, devicejson.TheMost)
 	}
-	r.size = len(body)
 	switch err := devicejson.Read(req.Context(), body, into); {
 	case errors.Is(err, devicejson.ErrForm):
 		return r, fmt.Errorf("%w or not in the form Microsoft uses", ErrIncomplete)
