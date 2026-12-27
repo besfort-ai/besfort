@@ -73,7 +73,7 @@ func TestVeeamOnly(t *testing.T) {
 	}
 	for code, want := range map[int32]string{
 		http.StatusForbidden:  "HTTP 403: something refuses the request, although everybody may read the clock",
-		http.StatusBadRequest: "HTTP 400: the server doesn't take the request. The relay needs Veeam Backup & Replication 13.2 or newer",
+		http.StatusBadRequest: "HTTP 400: the server doesn't take the request. The relay needs Veeam Backup & Replication 13.2 or newer, with a paid license of Veeam that hasn't run out",
 		http.StatusNotFound:   "check the port in url, 9419 when nobody changed it",
 	} {
 		refuse.Store(code)

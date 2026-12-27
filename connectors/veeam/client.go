@@ -435,7 +435,7 @@ func hint(status int, path string) string {
 	case status == http.StatusBadRequest && signIn:
 		return ": the server doesn't take the sign-in; check the ID and the secret of the application, and whether the server is " + oldest + " or newer. An application needs a paid license of Veeam, not the free Community Edition" + startAgain
 	case status == http.StatusBadRequest:
-		return ": the server doesn't take the request. The relay needs " + oldest + " or newer"
+		return ": the server doesn't take the request. The relay needs " + oldest + " or newer, with a paid license of Veeam that hasn't run out"
 	case signIn && (status == http.StatusUnauthorized || status == http.StatusForbidden):
 		return ": the sign-in was refused; check the ID and the secret of the application, and whether the secret has expired. If Veeam was just starting, they can be right" + startAgain
 	case status == http.StatusForbidden && path != timePath:

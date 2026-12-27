@@ -118,7 +118,7 @@ When the role is missing, the first question about backups says so.
 | Message | What to do |
 |---|---|
 | `HTTP 401` or `403: the sign-in was refused` | Compare the ID in `user`. Is the port in `url` the one of the REST API, 9419 unless somebody changed it? Is the secret stored right, and hasn't it ended? Otherwise set a new secret. If Veeam was just starting, they can be right. Then start the relay again if it is running |
-| `HTTP 400` | The ID or the secret can be wrong, the server can be older than 13.2, or the [license](#veeam-setup-an-application-that-can-only-look) isn't enough: the free Community Edition has no applications |
+| `HTTP 400` | The ID or the secret can be wrong, the server can be older than 13.2, or the [license](#veeam-setup-an-application-that-can-only-look) isn't enough or has run out: the free Community Edition has no applications |
 | `HTTP 403: the application of the relay needs the role Backup Viewer` | Not from the check, but from a question about backups. Give the application this role, then start the relay again if it is running. Without a new start it can take 14 minutes until the role counts |
 | `HTTP 403: something refuses the request` | Veeam lets everybody read its clock, so something else refuses it. Look at what is between the relay and the server, such as a proxy |
 | `HTTP 404`, `HTTP 302` or the like | Something else answers at this address. Look at the port |
