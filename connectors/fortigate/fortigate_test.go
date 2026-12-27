@@ -407,12 +407,35 @@ func TestTimeoutAndCancelAreNamed(t *testing.T) {
 	}
 }
 
+// readsAll reads what still comes before it closes a connection. When something unread is left here, Windows can throw away
+// what the other side hasn't read yet, and then nobody sees why the connection was refused.
+type readsAll struct{ net.Listener }
+
+type lastWords struct{ net.Conn }
+
+func (l readsAll) Accept() (net.Conn, error) {
+	conn, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	return lastWords{conn}, nil
+}
+
+func (c lastWords) Close() error {
+	time.Sleep(20 * time.Millisecond) // so the question of the relay always comes before the end
+	if one, ok := c.Conn.(*net.TCPConn); ok && one.CloseWrite() == nil && one.SetReadDeadline(time.Now().Add(5*time.Second)) == nil {
+		_, _ = io.Copy(io.Discard, one)
+	}
+	return c.Conn.Close()
+}
+
 // A FortiGate that wants a certificate of the relay refuses the connection before it reads the key.
 // So nothing holds the next question back.
 func TestAClientCertificateIsWanted(t *testing.T) {
 	ts := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("the key arrived") }))
 	ts.TLS = &tls.Config{ClientAuth: tls.RequireAnyClientCert}
 	ts.Config.ErrorLog = log.New(io.Discard, "", 0)
+	ts.Listener = readsAll{ts.Listener}
 	ts.StartTLS()
 	defer ts.Close()
 	sum := sha256.Sum256(ts.Certificate().Raw)
@@ -606,6 +629,7 @@ func TestErrorsSayWhatToDo(t *testing.T) {
 	strict := httptest.NewUnstartedServer(http.NotFoundHandler())
 	strict.Config.ErrorLog = log.New(io.Discard, "", 0)
 	strict.TLS = &tls.Config{ClientAuth: tls.RequireAnyClientCert}
+	strict.Listener = readsAll{strict.Listener}
 	strict.StartTLS()
 	defer strict.Close()
 	sum := sha256.Sum256(strict.Certificate().Raw)
