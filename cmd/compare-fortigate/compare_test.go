@@ -296,7 +296,7 @@ func TestDifferences(t *testing.T) {
 }
 
 // text are the parts of a review that are not compared.
-var text = regexp.MustCompile(`^\.(generated_at|open_to_internet.*|notes.*|not_checked.*\.(title|reason)|findings.*\.(title|detail|recommendation))$`)
+var text = regexp.MustCompile(`^\.(generated_at|notes.*|not_checked.*\.(title|reason)|findings.*\.(title|detail|recommendation))$`)
 
 type place struct {
 	name   string

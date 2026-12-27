@@ -1005,6 +1005,7 @@ func compare(ctx context.Context, out io.Writer, d *device, ask asker, findings 
 	}
 	if !refused(review, needed...) {
 		r.review(d.Name, before, answers[review].pages, findings)
+		r.open(ctx, before, answers[review].pages)
 	} else if findings != "" {
 		r.differ("%s: there is no review, so the expected findings were not checked", review)
 	}
