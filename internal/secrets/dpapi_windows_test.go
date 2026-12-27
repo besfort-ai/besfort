@@ -242,3 +242,66 @@ func TestOldCopy(t *testing.T) {
 		t.Errorf("stored with a link to it: %q, %v", v, err)
 	}
 }
+
+// A key that the relay makes for a directory is where Get looks for it, also for a person who is no Administrator. The
+// relay's own key is only for the service.
+func TestPlaceOfAKeyThatTheRelayMakes(t *testing.T) {
+	admin, err := isAdmin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now, err := current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, err := forKey("entra-office"); err != nil || p.dir != now.dir {
+		t.Errorf("a key for a directory is in %q, want %q: %v", p.dir, now.dir, err)
+	}
+	for _, key := range []string{RelayKey, RelayKey + "-x"} {
+		if _, err := forKey(key); (err == nil) != admin || !admin && !errors.Is(err, errOnlyAdmin) {
+			t.Errorf("%s, asked by an Administrator (%v): %v", key, admin, err)
+		}
+	}
+	if !admin {
+		return // the folder would be the real one of this person
+	}
+	fakeProgramData(t)
+	long, s := strings.Repeat("MIIG/wIBADANBgkqhkiG9w0BAQE+", 86), dpapiStore{}
+	if there, err := s.Has(t.Context(), "entra-office"); there || err != nil {
+		t.Errorf("before: %v %v", there, err)
+	}
+	if err := s.Set(t.Context(), "entra-office", long); err != nil {
+		t.Fatal(err)
+	}
+	if there, err := s.Has(t.Context(), "entra-office"); !there || err != nil {
+		t.Errorf("stored: %v %v", there, err)
+	}
+	if v, err := s.Get(t.Context(), "entra-office"); err != nil || v != long {
+		t.Errorf("%d of %d characters came back: %v", len(v), len(long), err)
+	}
+	if err := s.Delete(t.Context(), "entra-office"); err != nil {
+		t.Error(err)
+	}
+	if there, err := s.Has(t.Context(), "entra-office"); there || err != nil {
+		t.Errorf("deleted: %v %v", there, err)
+	}
+}
+
+// In a normal terminal, a key for a directory is in the folder of this person. As an Administrator it can't be told apart from
+// the place of the service.
+func TestPlaceOfAKeyInANormalTerminal(t *testing.T) {
+	needAdmin(t)
+	asNormalUser(t, func() {
+		own, err := ownPlace()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		if p, err := forKey("entra-office"); err != nil || p.dir != own.dir {
+			t.Errorf("a key for a directory is in %q, want %q: %v", p.dir, own.dir, err)
+		}
+		if _, err := forKey(RelayKey); !errors.Is(err, errOnlyAdmin) {
+			t.Errorf("the relay's own key: %v", err)
+		}
+	})
+}

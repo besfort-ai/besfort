@@ -582,7 +582,7 @@ func TestInit(t *testing.T) {
 // Whoever asks a command for help gets it, and nothing else happens.
 func TestHelpDoesNothingElse(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "relay.json")
-	for _, command := range []string{"", "init", "fingerprint", "secret set", "check", "review", "review --backup", "compare", "mcp", "connect", "run", "status",
+	for _, command := range []string{"", "init", "fingerprint", "secret set", "entra-key", "check", "review", "review --backup", "compare", "mcp", "connect", "run", "status",
 		"disconnect", "audit verify", "extension", "support", "version", "help"} {
 		want := "Set up:\n"
 		if name, _, _ := strings.Cut(command, " "); name != "" {

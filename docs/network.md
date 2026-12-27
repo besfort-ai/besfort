@@ -34,7 +34,7 @@ is in the [threat model](threat-model.md).
 | Your company proxy, if `HTTPS_PROXY` names one and `NO_PROXY` doesn't leave the server out | `connect` and `run`, instead of the Besfort server | The same. A proxy that opens encrypted traffic [can read it](connect.md#behind-a-company-proxy) |
 | The name server of the computer | Before each of these, if the config holds a name and not an IP address | That name |
 
-These need no connection: `init`, `secret`, `status`, `disconnect`, `audit`, and a review of a
+These need no connection: `init`, `secret`, `entra-key` (not in v0.4.0), `status`, `disconnect`, `audit`, and a review of a
 [backup file](backup-review.md). With an AI client on the same computer, the relay and the client talk directly,
 without the network.
 

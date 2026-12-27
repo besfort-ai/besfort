@@ -153,7 +153,10 @@ func replaceFile(path string, content any) error {
 	return os.Rename(tmp.Name(), path)
 }
 
-// keyStore is the place for the relay's own key on this system.
+// ownStore is the place for keys that each system brings along.
+var ownStore = map[string]string{"darwin": "keychain", "windows": "dpapi", "linux": "systemd"}
+
+// keyStore is the place for a key that the relay makes itself.
 func keyStore(backend string) (secrets.Keeper, error) {
 	s, _ := openStores().Store(backend)
 	store, ok := s.(secrets.Keeper)
@@ -203,7 +206,7 @@ func cmdConnect(ctx context.Context, cfgPath string, args []string, stdout, stde
 	if err != nil {
 		return err
 	}
-	backend := map[string]string{"darwin": "keychain", "windows": "dpapi", "linux": "systemd"}[runtime.GOOS]
+	backend := ownStore[runtime.GOOS]
 	if *inFile {
 		backend = "file"
 	}

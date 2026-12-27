@@ -311,6 +311,7 @@ engine
 enough
 enter
 entra
+entra-key
 entries
 entry
 env
@@ -705,6 +706,7 @@ policy
 policyid
 pools
 port
+portal
 ports
 possible
 pppoe
@@ -754,6 +756,7 @@ ref
 reference
 refused
 refuses
+registered
 regular
 relay
 release
@@ -764,6 +767,7 @@ renamed
 repair
 repeats
 replaced
+replaces
 replication
 report
 reported
@@ -984,6 +988,7 @@ up
 update
 updates
 uplink
+upload
 upper
 uptime_seconds
 url
@@ -1054,6 +1059,7 @@ wrong
 wrote
 yaml
 year
+years
 yet
 you
 your

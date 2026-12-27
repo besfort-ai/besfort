@@ -90,8 +90,12 @@ func current() (place, error) {
 	return ownPlace()
 }
 
-// forKey is the place for the relay's own key. Only the service uses it.
-func forKey() (place, error) {
+// forKey is the place for a key that the relay makes. Only the service uses the relay's own key. Every other one is where
+// Get looks for it.
+func forKey(key string) (place, error) {
+	if !ownKey(key) {
+		return current()
+	}
 	if admin, err := isAdmin(); err != nil || !admin {
 		return place{}, errors.Join(err, errOnlyAdmin)
 	}
@@ -195,7 +199,7 @@ func (p place) deleteOld() string {
 }
 
 func (dpapiStore) Has(_ context.Context, key string) (bool, error) {
-	p, err := forKey()
+	p, err := forKey(key)
 	if err != nil {
 		return false, err
 	}
@@ -204,15 +208,21 @@ func (dpapiStore) Has(_ context.Context, key string) (bool, error) {
 }
 
 func (dpapiStore) Delete(_ context.Context, key string) error {
-	p, err := forKey()
+	p, err := forKey(key)
 	if err != nil {
 		return err
 	}
-	above := p
-	above.dir = filepath.Dir(p.dir)
-	for _, folder := range []place{above, p} {
-		if err := folder.closeOwn(); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
+	service, err := servicePlace()
+	if err != nil {
+		return err
+	}
+	if p.dir == service.dir {
+		above := p
+		above.dir = filepath.Dir(p.dir)
+		for _, folder := range []place{above, p} {
+			if err := folder.closeOwn(); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
 		}
 	}
 	if err := os.Remove(p.file(key)); !errors.Is(err, os.ErrNotExist) {

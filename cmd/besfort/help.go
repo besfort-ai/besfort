@@ -36,6 +36,22 @@ Examples, for macOS, Windows and Linux:
   besfort secret set dpapi:fortigate-fw1
   sudo /usr/local/bin/besfort secret set systemd:fortigate-fw1
 `,
+	"entra-key": `besfort entra-key NAME
+
+Makes the key with which the relay signs in to a directory of Microsoft Entra ID, and a certificate for it that is good
+for 2 years. NAME is a name of your choice, such as office. This needs no connection.
+
+The key goes into the keychain on macOS, into a file that Windows encrypts, or on Linux, as root, into the credentials of
+systemd. It is never shown. The certificate goes into the file entra-NAME.cer next to the config. It is no secret: you
+upload it by hand in Microsoft's portal, to the app that you registered for the relay.
+
+It never replaces a key or a file. For a new key, take another name. This version of the relay has no setting for Microsoft
+Entra, so it doesn't sign in there.
+
+Examples, for macOS or Windows, and for Linux:
+  besfort entra-key office
+  sudo /usr/local/bin/besfort entra-key office
+`,
 	"check": `besfort check
 
 Checks the config, connects to every device in it, and says what is wrong. It changes nothing.

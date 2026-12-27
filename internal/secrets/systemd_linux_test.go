@@ -6,6 +6,7 @@ package secrets
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -85,5 +86,45 @@ func TestDateForTheService(t *testing.T) {
 	dates = filepath.Join(dates, "fw2", "stored")
 	if err := s.remember("fw1", june); err != nil {
 		t.Error(err)
+	}
+}
+
+// A long key, as for Microsoft Entra, gets to systemd-creds as it is, and never as an argument that others can read.
+func TestLongKeyForSystemd(t *testing.T) {
+	oldStore, oldDates, oldRoot := credstore, dates, root
+	t.Cleanup(func() { credstore, dates, root = oldStore, oldDates, oldRoot })
+	root = func() bool { return true }
+	top := t.TempDir()
+	credstore, dates = filepath.Join(top, "store"), filepath.Join(top, "relay", "stored")
+	program := func(end string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(top, "systemd-creds"), []byte("#!/bin/sh\necho \"$@\" > \"$SEEN\"\n/bin/cat > \"$4\"\n"+end), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seen := filepath.Join(top, "arguments")
+	t.Setenv("SEEN", seen)
+	t.Setenv("PATH", top)
+	program("")
+	long, s := strings.Repeat("MIIG/wIBADANBgkqhkiG9w0BAQE+", 86), systemdStore{}
+	if err := s.Set(t.Context(), "entra-office", long); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(credstore, "entra-office")); err != nil || string(b) != long {
+		t.Errorf("%d of %d characters arrived: %v", len(b), len(long), err)
+	}
+	if b, err := os.ReadFile(seen); err != nil || !strings.Contains(string(b), "--name=entra-office") || strings.Contains(string(b), long[:20]) {
+		t.Errorf("the arguments: %s %v", b, err)
+	}
+	// It ends with an error and leaves something behind. Then it can be deleted.
+	program("exit 1\n")
+	if err := s.Set(t.Context(), "entra-shop", long); err == nil || strings.Contains(err.Error(), long[:20]) {
+		t.Errorf("a key that wasn't stored: %v", err)
+	}
+	if err := s.Delete(t.Context(), "entra-shop"); err != nil {
+		t.Error(err)
+	}
+	if there, err := s.Has(t.Context(), "entra-shop"); there || err != nil {
+		t.Errorf("it is still there: %v", err)
 	}
 }

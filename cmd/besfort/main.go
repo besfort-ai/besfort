@@ -59,6 +59,7 @@ Set up:
   init                 write an example config file, and say what to do next
   fingerprint URL      show the fingerprint of a device's certificate, for the config
   secret set REF       store the key of a device
+  entra-key NAME       make a key and a certificate for Microsoft Entra
   check                check the config and connect to every device
 
 Use:
@@ -105,7 +106,7 @@ func (q quietLog) Write(p []byte) (int, error) {
 }
 
 // commands are the ones in the switch of run.
-var commands = []string{"init", "fingerprint", "secret", "check", "review", "compare", "mcp", "extension", "connect", "run", "status", "disconnect", "audit", "support", "version", "help"}
+var commands = []string{"init", "fingerprint", "secret", "entra-key", "check", "review", "compare", "mcp", "extension", "connect", "run", "status", "disconnect", "audit", "support", "version", "help"}
 
 // alone are the commands that take nothing. The others look at what stands behind them by themselves.
 var alone = []string{"init", "check", "extension", "status", "disconnect", "support", "version"}
@@ -153,6 +154,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = cmdFingerprint(ctx, rest[1:], stdout)
 	case "secret":
 		err = cmdSecret(ctx, rest[1:], stdin, stderr)
+	case "entra-key":
+		err = cmdEntraKey(ctx, *cfgPath, rest[1:], stdout)
 	case "check":
 		err = cmdCheck(ctx, *cfgPath, stdout)
 	case "review":
