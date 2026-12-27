@@ -111,11 +111,18 @@ func TestOneDeviceHides(t *testing.T) {
 			t.Errorf("the server gets %+v, want %s", d, want)
 		}
 	}
-	other, err := mcpserver.NewTools(mcpserver.Options{Audit: log}, office{})
-	if err != nil {
-		t.Fatal(err)
+	// Two starts can get the same three letters or digits, once in about 24,000 times. Two of these four practically never do.
+	here, same := tools.Devices(t.Context())[0].Address, 0
+	for range 4 {
+		other, err := mcpserver.NewTools(mcpserver.Options{Audit: log}, office{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if other.Devices(t.Context())[0].Address == here {
+			same++
+		}
 	}
-	if here, there := tools.Devices(t.Context())[0].Address, other.Devices(t.Context())[0].Address; here == there {
+	if same >= 2 {
 		t.Errorf("after a restart, %s is still the same", here)
 	}
 }
