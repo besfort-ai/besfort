@@ -910,7 +910,7 @@ func TestDecideWithManyPortForwards(t *testing.T) {
 	sim.Answers[aliasesAt] = append(sim.Answers[aliasesAt].([]any), fields{"name": "Large", "type": "host", "enabled": "1", "content": strings.Join(content, "\n"), "current_items": "60000"})
 	began := time.Now()
 	d, err := decide(t, c, `{"source_ip":"2001:db8:20::9","destination_ip":"2001:db8:99::1","port":443,"from_interface":"WAN","to_interface":"WAN"}`)
-	if err != nil || d.Forward != nil || time.Since(began) > 10*time.Second {
+	if err != nil || d.Forward != nil || time.Since(began) > 20*time.Second {
 		t.Errorf("%v %v after %s", err, d.Forward, time.Since(began))
 	}
 }

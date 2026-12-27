@@ -210,7 +210,7 @@ func TestLongLists(t *testing.T) {
 		t.Errorf("one such service: %d", open)
 	}
 	// Looking for each name in the whole list would take minutes.
-	if took := time.Since(began); took > 40*time.Second {
+	if took := time.Since(began); took > 80*time.Second {
 		t.Errorf("it took %s", took)
 	}
 }

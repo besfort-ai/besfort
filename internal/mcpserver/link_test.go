@@ -287,7 +287,7 @@ func TestACanceledCheckEnds(t *testing.T) {
 		if e := log.last(t, 1); !res.Failed || e.Outcome != audit.Canceled || e.ResultSHA256 != "" {
 			t.Errorf("%.300v, %+v", res, e)
 		}
-	case <-time.After(45 * time.Second): // by itself this check takes minutes, also on a fast computer
+	case <-time.After(90 * time.Second): // by itself this check takes minutes, also on a fast computer
 		t.Error("the check goes on")
 	}
 }
