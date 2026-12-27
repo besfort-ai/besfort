@@ -103,7 +103,7 @@ func TestReview(t *testing.T) {
 	if !slices.Equal(found, want) || r.Machines != 6 || r.Jobs != 5 || r.Storage != 4 || r.Total != 7 || r.Counts["high"] != 4 || r.CountsByID["VEE-001"] != 2 || len(r.Checks) != 6 {
 		t.Errorf("%q\n%+v", found, r)
 	}
-	if want := []string{"VEE-006: Veeam sends no number for the free space, or one that can't be right. For storage in a cloud that may be normal: Far away."}; !slices.Equal(gaps(r), want) {
+	if want := []string{"VEE-006: These are offline, so how much is free there can be an old number: Old disk.", "VEE-006: Veeam sends no number for the free space, or one that can't be right. For storage in a cloud that may be normal: Far away."}; !slices.Equal(gaps(r), want) {
 		t.Errorf("%q", gaps(r))
 	}
 	text := r.Markdown()
@@ -421,6 +421,7 @@ func TestReviewOfStorageAndJobs(t *testing.T) {
 		t.Errorf("nobody can say which of two with the same name is meant: %+v", r.Findings)
 	}
 	if want := []string{"VEE-005: Veeam gives a status that the relay doesn't know for these jobs: new.",
+		"VEE-006: These are offline, so how much is free there can be an old number: gone.",
 		"VEE-006: Veeam sends no number for the free space, or one that can't be right. For storage in a cloud that may be normal: wrong.", "VEE-007: Veeam doesn't say whether these are online: silent."}; !slices.Equal(gaps(r), want) {
 		t.Errorf("%q", gaps(r))
 	}

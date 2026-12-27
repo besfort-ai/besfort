@@ -215,7 +215,7 @@ func (c *Client) reviewStorage(ctx context.Context, _ *clock, r *Report) error {
 	if r.Storage = len(all); r.Storage == 0 {
 		r.gap("The server names no storage for backups. Maybe the application of the relay may not see it.", checkSpace, checkOffline)
 	}
-	var noState, noNumber []string
+	var away, noState, noNumber []string
 	for _, one := range all {
 		name := label(one.Name)
 		object, of := "storage "+name, ""
@@ -225,6 +225,7 @@ func (c *Client) reviewStorage(ctx context.Context, _ *clock, r *Report) error {
 		switch one.state() {
 		case offline:
 			r.found(checkOffline, checkOffline.Severity, object, "The storage "+name+" is offline", "Veeam says that it isn't online."+of, one.ID)
+			away = append(away, name)
 			continue // its numbers can be old
 		case notKnown:
 			noState = append(noState, name)
@@ -245,6 +246,7 @@ func (c *Client) reviewStorage(ctx context.Context, _ *clock, r *Report) error {
 		}
 	}
 	r.unclear(noState, "Veeam doesn't say whether these are online", checkOffline)
+	r.unclear(away, "These are offline, so how much is free there can be an old number", checkSpace)
 	r.unclear(noNumber, "Veeam sends no number for the free space, or one that can't be right. For storage in a cloud that may be normal", checkSpace)
 	return nil
 }
