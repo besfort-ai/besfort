@@ -9,7 +9,7 @@ import "github.com/besfort-ai/relay/internal/checks"
 var (
 	checkErrors = &checks.Check{ID: "SW-001", Title: "Many broken packets on a port", Severity: checks.Medium, Unless: "low below 1 in 100",
 		Reason:  "What is broken is thrown away and has to be sent again. The device behind the port is slow, or its connection stops now and then. Often it is a bad cable, a dirty fiber, a failing port or something that disturbs the cable.",
-		Fix:     "Look whether the counter still grows: ask for this port twice, with some minutes in between. If it does, look whether both ends have the same speed and duplex. Then change the cable, then try another port of the switch, then the network card of the device.",
+		Fix:     "Look whether the counter still grows. In an AI client, list_ports_with_errors does that (not in v0.4.0). Or look at the port on the switch twice, with some minutes in between. If it grows, look whether both ends have the same speed and duplex. Then change the cable, then try another port of the switch, then the network card of the device.",
 		Example: "Of 200,000 packets that arrived on port 1/1/12 since the switch started, 5,000 were broken. A cable was crushed by a desk.",
 		Repair:  "At the cable and the two ports. After the repair, reset the counters of the port on the switch, so that new errors can be seen.",
 		Leave:   "When the counter no longer grows: it counts since the switch started or somebody reset it, so an old fault that is repaired still stands there."}

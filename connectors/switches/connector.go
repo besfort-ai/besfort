@@ -217,7 +217,8 @@ func (c *Connector) Tools() []*sdk.Tool {
 			}),
 		sdk.MustTool("review_switch", "Review a switch",
 			"Works for network switches. Looks for ports with many broken packets, ports with half duplex, ports slower than both ends can, and whether the relay reads the switch without encryption. notes names ports that went down lately and ports with many devices. "+
-				"Findings come worst first; why each matters and how to fix it stands once for each check. not_checked names what could not be looked at: tell the user.",
+				"Findings come worst first; why each matters and how to fix it stands once for each check. not_checked names what could not be looked at: tell the user. "+
+				"It reads the counters of packets only once. So a high count can be months old, and a port with a low count can be losing packets now: ask list_ports_with_errors before you tell somebody to change a cable.",
 			sdk.Read, func(ctx context.Context, a pageArgs) (any, error) {
 				if a.Offset < 0 || a.Limit < 0 {
 					return nil, errNegative
