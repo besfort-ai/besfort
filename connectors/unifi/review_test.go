@@ -72,7 +72,7 @@ func TestReview(t *testing.T) {
 	sim, c, _, _ := start(t, nil)
 	r, found := reviewed(t, c, `{}`)
 	want := []string{"UNI-003 medium device AP meeting room (site Office)", "UNI-001 low WiFi Guests (site Office)", "UNI-004 low devices of site Office"}
-	if !slices.Equal(found, want) || r.Sites != 2 || r.Devices != 4 || r.WiFis != 3 || r.Version != "10.1.84" || r.Total != 3 || r.Counts["low"] != 2 || r.CountsByID["UNI-003"] != 1 || len(r.Checks) != 3 || len(r.NotChecked) != 0 {
+	if !slices.Equal(found, want) || r.Sites != 2 || *r.Devices != 4 || *r.WiFis != 3 || r.Version != "10.1.84" || r.Total != 3 || r.Counts["low"] != 2 || r.CountsByID["UNI-003"] != 1 || len(r.Checks) != 3 || len(r.NotChecked) != 0 {
 		t.Errorf("%q\n%+v", found, r)
 	}
 	text := r.Markdown()
@@ -264,6 +264,12 @@ func TestReviewWithGaps(t *testing.T) {
 				t.Errorf("%q: %q", one.refused, g.Reason)
 			}
 		}
+		// A list that could not be read has no number, also not 0.
+		page, unread := r.Markdown(), "not known, because not all could be read."
+		if (r.Devices == nil) != strings.Contains(one.ids, "UNI-003") || (r.WiFis == nil) != strings.Contains(one.ids, "UNI-001") ||
+			strings.Contains(page, " Devices: "+unread) != (r.Devices == nil) || strings.Contains(page, " WiFi networks that are on: "+unread) != (r.WiFis == nil) {
+			t.Errorf("%q: %v devices, %v WiFis: %.300s", one.refused, r.Devices, r.WiFis, page)
+		}
 		if !slices.Equal(found, one.found) || strings.Join(ids, " ") != one.ids {
 			t.Errorf("%q: %q %q", one.refused, found, ids)
 		}
@@ -289,8 +295,8 @@ func TestReviewWithGaps(t *testing.T) {
 		}
 	}
 	sim.Answers["sites"] = sites
-	if r, _ := reviewed(t, c, `{}`); r.Sites != 50 || r.Devices != 50 || len(r.NotChecked) != 5 || r.NotChecked[0].Reason != "Only in part: the review looks at the first 50 sites, and 2 more are not in it." {
-		t.Errorf("52 sites: %d %d %q", r.Sites, r.Devices, gaps(r))
+	if r, _ := reviewed(t, c, `{}`); r.Sites != 50 || *r.Devices != 50 || len(r.NotChecked) != 5 || r.NotChecked[0].Reason != "Only in part: the review looks at the first 50 sites, and 2 more are not in it." {
+		t.Errorf("52 sites: %d %d %q", r.Sites, *r.Devices, gaps(r))
 	}
 }
 

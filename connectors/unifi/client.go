@@ -108,7 +108,7 @@ func NewClient(cfg DeviceConfig) (*Client, error) {
 		return nil, errCloud(cfg.Name)
 	}
 	if cfg.Key == "" || strings.ContainsFunc(cfg.Key, func(r rune) bool { return r <= ' ' || r > '~' }) {
-		return nil, fmt.Errorf("UniFi %s: the stored credential must be the API key and nothing else", cfg.Name)
+		return nil, fmt.Errorf("UniFi %s: the stored credential must be the API key and nothing else, without a space or a line break: enter the key again", cfg.Name)
 	}
 	tlsCfg, err := devicetls.Config(cfg.PinSHA256, cfg.CAFile)
 	if err != nil {

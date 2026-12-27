@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -35,8 +36,8 @@ type Report struct {
 	Version     string         `json:"version"`
 	GeneratedAt time.Time      `json:"generated_at"`
 	Sites       int            `json:"sites_reviewed"`
-	Devices     int            `json:"devices_reviewed"`
-	WiFis       int            `json:"wifi_networks_on"`
+	Devices     *int           `json:"devices_reviewed"` // nil when not all could be read, like WiFis
+	WiFis       *int           `json:"wifi_networks_on"`
 	Counts      map[string]int `json:"counts"`
 	CountsByID  map[string]int `json:"counts_by_id"`
 	// NotChecked are checks without an answer, or with one that has gaps.
@@ -61,10 +62,17 @@ func (c *Connector) Review(ctx context.Context, device string) (*Report, error) 
 // Markdown renders the report for people.
 func (r *Report) Markdown() string {
 	return checks.Report{
-		Heading: fmt.Sprintf("# UniFi review: %s\n\nUniFi Network %s. Generated %s. Sites: %d. Devices: %d. WiFi networks that are on: %d.",
-			r.Device, r.Version, r.GeneratedAt.Format("2 Jan 2006 15:04 MST"), r.Sites, r.Devices, r.WiFis),
+		Heading: fmt.Sprintf("# UniFi review: %s\n\nUniFi Network %s. Generated %s. Sites: %d. Devices: %s. WiFi networks that are on: %s.",
+			r.Device, r.Version, r.GeneratedAt.Format("2 Jan 2006 15:04 MST"), r.Sites, number(r.Devices), number(r.WiFis)),
 		Counts: r.Counts, NotChecked: r.NotChecked, Findings: r.Findings, Checks: r.Checks, Notes: r.Notes,
 	}.Markdown()
+}
+
+func number(n *int) string {
+	if n == nil {
+		return "not known, because not all could be read"
+	}
+	return strconv.Itoa(*n)
 }
 
 // WithoutObjects is the same page without them, for when it gets too large.
@@ -90,7 +98,7 @@ func (c *session) review(ctx context.Context) (*Report, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &Report{Device: c.name, Version: version, GeneratedAt: time.Now().UTC(), Counts: map[string]int{}, CountsByID: map[string]int{}, NotChecked: []checks.Gap{}, Findings: []checks.Finding{}, Notes: []string{}}
+	r := &Report{Devices: new(int), WiFis: new(int), Device: c.name, Version: version, GeneratedAt: time.Now().UTC(), Counts: map[string]int{}, CountsByID: map[string]int{}, NotChecked: []checks.Gap{}, Findings: []checks.Finding{}, Notes: []string{}}
 	many := len(sites) > 1
 	if n := len(sites) - maxSites; n > 0 {
 		sites = sites[:maxSites]
@@ -105,7 +113,7 @@ func (c *session) review(ctx context.Context) (*Report, error) {
 			if ctx.Err() != nil {
 				return nil, err
 			}
-			w.noDevices = true
+			r.Devices = nil
 			r.gap("The devices of "+w.site(s)+" could not be read, so those of the sites after it were not looked at either: "+err.Error(), checkAway, checkFirmware, checkUnsupported)
 			break
 		}
@@ -126,6 +134,7 @@ func (c *session) review(ctx context.Context) (*Report, error) {
 				return nil, err
 			}
 			r.gap("The WiFi networks of "+w.site(s)+" could not be read, so those of the sites after it were not looked at either: "+err.Error(), checkOpen, checkGuests)
+			r.WiFis = nil
 			break
 		}
 		read = true
@@ -135,7 +144,7 @@ func (c *session) review(ctx context.Context) (*Report, error) {
 	}
 	if r.Sites == 0 {
 		r.gap("The console lists no site.", Checks.Checks...)
-	} else if r.Devices == 0 && !w.noDevices {
+	} else if r.Devices != nil && *r.Devices == 0 {
 		r.gap("The console lists no device.", checkAway, checkFirmware, checkUnsupported)
 	}
 	w.end()
@@ -158,9 +167,8 @@ func (c *session) review(ctx context.Context) (*Report, error) {
 // walk goes through the sites and keeps what only a sentence at the end says.
 type walk struct {
 	*Report
-	many      bool           // more than one site, so each name needs its site
-	labels    map[string]int // how many things have this name in an answer
-	noDevices bool
+	many   bool           // more than one site, so each name needs its site
+	labels map[string]int // how many things have this name in an answer
 
 	passing, unknownState, unknownSupport, unknownProtection, unknownPage, besideNoKind, unknownNetwork, noDefault, nearAccessPoints, nearNoKind, onlyWPA2 []string
 }
@@ -185,7 +193,7 @@ func (w *walk) found(c *checks.Check, severity checks.Severity, object, title, d
 }
 
 func (w *walk) devices(s site, all []deviceRow) {
-	w.Devices += len(all)
+	*w.Devices += len(all)
 	var old []deviceRow
 	for _, d := range all {
 		label := w.at(s, *d.Name)
@@ -243,7 +251,7 @@ const nativeID = "the network of the access point itself"
 
 func (w *walk) wifis(ctx context.Context, s site, all []wifiRow, networks []networkRow) error {
 	all = slices.DeleteFunc(slices.Clone(all), func(one wifiRow) bool { return !*one.Enabled })
-	w.WiFis += len(all)
+	*w.WiFis += len(all)
 	byID := map[string]networkRow{}
 	var home []string // the default network, where the devices are when nobody chose another one
 	for _, n := range networks {

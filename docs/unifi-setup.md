@@ -1,6 +1,6 @@
 # UniFi setup: an API key for the relay
 
-**Your relay has to be v0.4.0 or newer, and v0.5.0 for the review.** An older one doesn't start with this in its config. [Update it first](update.md).
+**Your relay has to be v0.4.0 or newer, and v0.5.0 for the review.** An older one doesn't start with this in its config. [Update it first](update.md). **No relay yet?** Do steps 1 and 2 of [getting started](start.md#1-download) first, then come back here.
 
 The relay reads the UniFi Network application of a console in your own network, from version 10.1 on. It uses the
 [API that Ubiquiti describes](https://developer.ui.com/network/v10.1.84/openapi.json).
@@ -14,8 +14,10 @@ pages of UniFi.
 clients, the networks and the WiFi networks, and the version. The relay never tries a change. With a key made as in step 1, one kind of change was tried
 by hand, on Network 11.1.65: UniFi refused it with `HTTP 403`. Ubiquiti doesn't describe what such a key may do, so keep it as safe as a password.
 
-- **The password of a WiFi stays on the console.** It stands only in the details of a single WiFi, and the relay can't
-  ask for them.
+- **The relay never asks for the password of a WiFi.** It stands only in the details of a single WiFi, and the relay can't
+  ask for them. **But the key itself can read these passwords.** Was it
+  stolen? Then switch the admin of the relay off, because a deleted key can go on working. Make a new admin and a new key as in
+  step 1, and change the passwords of the WiFis.
 - **Not through Ubiquiti's cloud.** The relay asks the console directly, and refuses an address that ends in `ui.com`.
 
 ## 1. The key
@@ -36,7 +38,7 @@ An admin who may only view can't make a key, and the page for it offers no right
    | Windows | `& "C:\Program Files\Besfort\besfort.exe" secret set dpapi:unifi-home` |
    | macOS | `besfort secret set keychain:unifi-home` |
 
-   On Linux, keep the window open until you enter the key in step 3.
+   On Linux, keep the browser window open until you enter the key in step 3.
 5. **With your own admin, set this admin back to View Only,** and look whether it says so in the list of admins. Until then the key can change everything.
 
 The key can be gone from the list and still work. To end it for sure, switch the admin of the relay off.
@@ -45,7 +47,8 @@ Make the key on the console itself. The relay isn't made for a key from Ubiquiti
 
 ## 2. The certificate
 
-Does your browser warn about the certificate of the console? Then the console has probably made it itself. Pin it:
+Does your browser warn about the certificate of the console? Then the console has probably made it itself. Then tell the relay which certificate is the right one, by its
+fingerprint. That is called a pin:
 
 ```sh
 besfort fingerprint https://192.0.2.1
@@ -92,6 +95,9 @@ Then check:
 besfort check
 ```
 
+`ok` means that the relay can read the sites and the devices of the first one. It doesn't try the clients, the networks and the WiFis. If the key may
+not see these, the answer or the review says so.
+
 On Linux, to try it in a terminal: write `"credential": "env:UNIFI_KEY"` into the config. Run this line,
 paste the key and press Enter. Nothing appears while you paste. Then run `besfort check` in the same terminal. The relay stores the
 key nowhere, so you enter it again in each new terminal.
@@ -110,6 +116,7 @@ The relay's computer has to reach the console at the port in the address, 443 if
 | `besfort check` says | What to do |
 |---|---|
 | `HTTP 401: the key was refused` | Enter the key once more, all of it. If that doesn't help, look on the console whether it is still there, and make a new one |
+| `the stored credential must be the API key and nothing else` | A space, a line break or another character that is not part of a key came along. Enter the key once more |
 | `HTTP 403` | The admin of the key may not see this. Look at the role of this admin: View Only is enough for the relay |
 | `HTTP 400`, `404`, `302` or the like | Something else answers at this address, or UniFi Network is older than 10.1. Look at the address and the port in `url`, then at the version |
 | `set ca_file or pin_sha256` | Put the fingerprint from step 2 into the config |
@@ -123,6 +130,9 @@ Connect your AI client as in the [guide for AI clients](claude-desktop.md). Star
 - "Which WiFi networks need no password, and into which network do they lead?"
 - "Review my UniFi network. What should worry me?"
 
+The review doesn't see the rules of the gateway. So it can't say whether a network for guests is really kept apart.
+[What else it doesn't look at](checks.md#what-the-unifi-review-does-not-look-at)
+
 What the assistant reads goes to the company that runs its AI model, unless the model runs on your own computer. The list
 of connected clients can hold the names of people, for example of their phones, with the IP address and the hardware address of each device.
 The setting `hide_users_and_public_addresses` is only for a FortiGate, Veeam and Microsoft Entra.
@@ -133,8 +143,8 @@ The setting `hide_users_and_public_addresses` is only for a FortiGate, Veeam and
   the list of connected clients, marked with `guest`. For a computer, the relay knows the switch
   or access point, but not the port.
 - A client that is switched off or away is not in the list.
-- With several sites, every answer is for all of them, up to 50. Ask for one site by its name to get only this one. The review
-  is always for all of them. With more than 50, it looks at the first 50 and says so.
+- With several sites, every answer is for all of them. Ask for one site by its name to get only this one. With more than 50 sites, every
+  answer except the review needs the name of one. The review is always for all of them, or for the first 50, and then it says so.
 - UniFi sends long lists in parts. The relay reads all of them, or the answer is an error. If a list changes in the
   meantime, the relay reads it once more. If it changes again, the error says so: ask again.
 - A kind of device, or of protection for a WiFi, that the relay doesn't know is `not known`. Other words that are new go out as UniFi sends them.
