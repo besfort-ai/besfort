@@ -452,7 +452,7 @@ doesn't ask for it.
 
 ## Microsoft Entra ID
 
-[Set up the app](entra-setup.md) first. **Simulated only.** No real directory was asked yet.
+[Set up the app](entra-setup.md) first.
 
 | Tool | Reads | Answers |
 |---|---|---|
@@ -470,7 +470,7 @@ What Microsoft doesn't say is "not known", and never a no. What the relay can't 
 
 ## Microsoft Azure
 
-[Set up the app](azure-setup.md) first. **Simulated only.** No real subscription was asked yet.
+[Set up the app](azure-setup.md) first.
 
 Each tool first reads `subscriptions`, and the `roleAssignments` of the relay's app in each of them.
 

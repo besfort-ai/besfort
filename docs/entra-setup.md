@@ -12,8 +12,7 @@ The relay can read a directory of Microsoft Entra ID, the one behind Microsoft 3
 
 It doesn't say when somebody last signed in, or whether Microsoft 365 works.
 
-**Simulated only.** We made the simulation from Microsoft's public guide. Nobody has tried the relay or the steps on this page
-with a real directory. If something is different in yours, [please tell us](https://github.com/besfort-ai/relay/issues).
+If something on this page is different in your directory, [please tell us](https://github.com/besfort-ai/relay/issues).
 
 **The relay only reads: one request to sign in, everything else is GET.** It reads the users, the groups, the members of a
 group, and who has an admin role. The code allows no other request and only two hosts, `login.microsoftonline.com` and `graph.microsoft.com`. No setting
@@ -250,11 +249,11 @@ with such a text, but it finds nobody by a real name.
 
 - Microsoft says that only its own services should read the token, so its form can change on any day. When the relay can't read
   it, it goes on, and every answer about this directory says so.
-- An app can have an admin role that the token doesn't name. Nobody has tried that with a real directory. So look in
-  the portal yourself that the app has none.
+- An app can have an admin role that the token doesn't name. So look in the portal
+  yourself that the app has none.
 - The relay looks at the rights with every new sign-in, about once an hour. A right that you add now can stay unseen for so long.
 - Microsoft's guide says that an app [can get a token without any permission](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow#controlling-tokens-without-the-roles-claim).
-  Nobody has tried that with the relay and a real directory, and the portal can name its pages in another way than this guide.
+- The portal can name its pages in another way than this guide.
 
 Whoever has the key can sign in as this app, also without the relay, do all that the app may do, and add another key to the app.
 So the rights of the app are what counts.
