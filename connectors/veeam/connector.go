@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/besfort-ai/relay/internal/devicetls"
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
 
@@ -122,7 +123,7 @@ const (
 func (c *Connector) Tools() []*sdk.Tool {
 	return []*sdk.Tool{
 		sdk.MustTool("get_device_status", "Device status",
-			forVeeam+"Whether the backup server answers and takes the sign-in of the relay, and its clock. "+
+			forVeeam+"Whether the backup server answers and takes the sign-in of the relay, and its clock. "+devicetls.ForTools+" "+
 				"It says nothing about backups: the tools list_backup_jobs, list_backup_runs, list_backed_up_machines and list_backup_storage do. Veeam tells its version only to its administrators, so it is missing, too.",
 			sdk.Read, func(ctx context.Context, a DeviceArg) (any, error) { return c.Status(ctx, a.Device) }),
 		sdk.MustTool("list_backup_jobs", "List backup jobs",

@@ -77,6 +77,7 @@ type DeviceConfig struct {
 type Client struct {
 	name, host, key string
 	http            *http.Client
+	pinned          bool  // the relay knows the device by its fingerprint
 	unusable        error // why nothing can be asked
 }
 
@@ -118,6 +119,7 @@ func NewClient(cfg DeviceConfig) (*Client, error) {
 	}
 	return &Client{
 		name: cfg.Name, host: host, key: cfg.Key,
+		pinned: tlsCfg.InsecureSkipVerify,
 		http: &http.Client{
 			Timeout: cfg.Timeout,
 			Transport: gate{host: host, next: &http.Transport{
@@ -174,6 +176,7 @@ func (c *session) get(ctx context.Context, path, query string, into any) error {
 		return c.failed(path, devicetls.Error(err, ErrNotReadOnly))
 	}
 	defer res.Body.Close()
+	devicetls.Saw(req.Context(), res.TLS)
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer+1))
 	switch {
 	case err != nil:

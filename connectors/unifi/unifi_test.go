@@ -96,7 +96,7 @@ func call(t *testing.T, c *unifi.Connector, tool, args string) (string, error) {
 func TestAnswers(t *testing.T) {
 	sim, c, _, _ := start(t, nil)
 	for _, q := range []struct{ tool, args, want string }{
-		{"get_device_status", `{}`, `{"device":"home","version":"10.1.84","sites":[{"name":"Office","devices":3,"online":2,"newer_firmware_available":1},{"name":"Shop","devices":1,"online":1,"newer_firmware_available":0}],` +
+		{"get_device_status", `{}`, `{"device":"home","version":"10.1.84","certificate_ends":"2084-01-29","sites":[{"name":"Office","devices":3,"online":2,"newer_firmware_available":1},{"name":"Shop","devices":1,"online":1,"newer_firmware_available":0}],` +
 			`"not_online":[{"name":"AP meeting room","site":"Office","kinds":["access point"],"model":"U6 Pro","state":"connection interrupted","address":"192.0.2.13","mac_address":"00:53:00:00:00:0d","firmware":"6.7.17","newer_firmware_available":false}]}`},
 		{"get_device_status", `{"site":"shop"}`, `"sites":[{"name":"Shop","devices":1,"online":1,"newer_firmware_available":0}],"not_online":[]}`},
 		{"list_network_devices", `{"limit":1}`, `{"device":"home","total":4,"offset":0,"items":[{"name":"Gateway","site":"Office","kinds":["gateway","switch"],"model":"UDM Pro","state":"online","address":"192.0.2.11","mac_address":"00:53:00:00:00:0b","firmware":"4.4.6","newer_firmware_available":false}],"more":true}`},
@@ -431,7 +431,7 @@ func TestSites(t *testing.T) {
 		t.Errorf("one of many: %s %v", got, err)
 	}
 
-	if version, sites, err := c.Try(t.Context(), ""); err != nil || version != "10.1.84" || sites != 51 {
+	if version, sites, _, err := c.Try(t.Context(), ""); err != nil || version != "10.1.84" || sites != 51 {
 		t.Errorf("a try: %s %d %v", version, sites, err)
 	}
 	sim.Answers["sites"] = many[:50]

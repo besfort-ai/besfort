@@ -42,6 +42,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -119,6 +120,8 @@ type device struct {
 	late  bool               // the answers come from a folder, minutes after the reading
 	token string
 	http  *http.Client
+	shown *devicetls.Shown // for the note about the certificate
+	ends  *atomic.Value    // its last day as a string, from the connection itself
 }
 
 func open(ctx context.Context, res *secrets.Resolver, f config.FortiGate) (*device, error) {
@@ -135,7 +138,7 @@ func open(ctx context.Context, res *secrets.Resolver, f config.FortiGate) (*devi
 	if err != nil {
 		return nil, err
 	}
-	return &device{FortiGate: f, all: []config.FortiGate{f}, token: token, http: &http.Client{
+	return &device{FortiGate: f, all: []config.FortiGate{f}, token: token, shown: &devicetls.Shown{}, ends: new(atomic.Value), http: &http.Client{
 		Timeout: f.Timeout(), Transport: &http.Transport{TLSClientConfig: t}, // no proxy
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}, nil
@@ -167,6 +170,10 @@ func (d *device) read(ctx context.Context, path string) (*reading, error) {
 		return nil, fmt.Errorf("the FortiGate, %s: %w", path, devicetls.Error(err))
 	}
 	defer resp.Body.Close()
+	d.shown.Saw(resp.TLS)
+	if resp.TLS != nil && len(resp.TLS.PeerCertificates) > 0 {
+		d.ends.Store(resp.TLS.PeerCertificates[0].NotAfter.UTC().Format(time.DateOnly))
+	}
 	r := &reading{status: resp.StatusCode}
 	if r.status != http.StatusOK {
 		return r, nil

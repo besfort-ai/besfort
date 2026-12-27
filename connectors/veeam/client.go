@@ -136,6 +136,7 @@ type Client struct {
 	name, host, id, secret string
 	hide                   *sdk.Hide // nil when everything may leave the relay
 	http                   *http.Client
+	pinned                 bool  // the relay knows the device by its fingerprint
 	unusable               error // why nothing can be asked
 	now                    func() time.Time
 	reviewFor              time.Duration // how long a review asks for machines at most
@@ -182,6 +183,7 @@ func NewClient(cfg DeviceConfig) (*Client, error) {
 	guard.Own(url.QueryEscape(cfg.Secret))
 	return &Client{
 		name: cfg.Name, host: host, id: cfg.ID, secret: cfg.Secret, hide: cfg.hide(), now: time.Now, reviewFor: reviewTime, turn: make(chan struct{}, 1),
+		pinned: tlsCfg.InsecureSkipVerify,
 		http: &http.Client{
 			Timeout: cfg.Timeout,
 			Transport: gate{host: host, next: &http.Transport{
@@ -301,6 +303,7 @@ func (c *Client) send(req *http.Request, most int, into any) (status, size int, 
 		return 0, 0, devicetls.Error(err, ErrNotReadOnly)
 	}
 	defer res.Body.Close()
+	devicetls.Saw(req.Context(), res.TLS)
 	body, err := io.ReadAll(io.LimitReader(res.Body, int64(most)+1))
 	switch {
 	case err != nil:

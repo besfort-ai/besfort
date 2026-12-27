@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/besfort-ai/relay/internal/devicetls"
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
 
@@ -84,7 +85,7 @@ func (c *Connector) Overview(ctx context.Context, device string) (*Domain, error
 func (c *Connector) Tools() []*sdk.Tool {
 	return append([]*sdk.Tool{
 		sdk.MustTool("get_directory_domain", "Active Directory domain and password rules",
-			forDirectories+"Shows a domain: its name, functional level and the password and lockout rules for everybody.",
+			forDirectories+"Shows a domain: its name, functional level and the password and lockout rules for everybody. "+devicetls.ForTools,
 			sdk.Read, func(ctx context.Context, a DeviceArg) (any, error) { return c.Overview(ctx, a.Device) }),
 	}, c.lists()...)
 }

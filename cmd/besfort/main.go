@@ -900,6 +900,11 @@ func askAll(questions []func() checked) (next func() checked) {
 	}
 }
 
+// notes puts what there is to say into one line.
+func notes(all ...string) string {
+	return strings.Join(slices.DeleteFunc(all, func(s string) bool { return s == "" }), " ")
+}
+
 func checkFortiGate(ctx context.Context, conn *fortigate.Connector, name string) checked {
 	cl, err := conn.Device(name)
 	if err != nil {
@@ -913,7 +918,7 @@ func checkFortiGate(ctx context.Context, conn *fortigate.Connector, name string)
 	if st.Build != 0 {
 		what += fmt.Sprintf(" build %d", st.Build)
 	}
-	return checked{what: what, note: st.VersionNote}
+	return checked{what: what, note: notes(st.VersionNote, st.CertificateNote)}
 }
 
 func checkSwitch(ctx context.Context, conn *switches.Connector, name string) checked {
@@ -937,7 +942,7 @@ func checkDomain(ctx context.Context, conn *activedirectory.Connector, name stri
 	if err != nil {
 		return checked{err: err}
 	}
-	return checked{what: shown("domain " + shown(d.Domain) + ", answered by " + shown(d.Controller))}
+	return checked{what: shown("domain " + shown(d.Domain) + ", answered by " + shown(d.Controller)), note: d.CertificateNote}
 }
 
 func checkOPNsense(ctx context.Context, conn *opnsense.Connector, name string) checked {
@@ -945,7 +950,7 @@ func checkOPNsense(ctx context.Context, conn *opnsense.Connector, name string) c
 	if err != nil {
 		return checked{err: err}
 	}
-	return checked{what: shown(st.Name) + ", OPNsense " + shown(st.Version), note: strings.TrimSpace(st.VersionNote + " " + st.Note)}
+	return checked{what: shown(st.Name) + ", OPNsense " + shown(st.Version), note: notes(st.VersionNote, st.Note, st.CertificateNote)}
 }
 
 func checkVeeam(ctx context.Context, conn *veeam.Connector, name string) checked {
@@ -953,18 +958,18 @@ func checkVeeam(ctx context.Context, conn *veeam.Connector, name string) checked
 	if err != nil {
 		return checked{err: err}
 	}
-	return checked{what: "Veeam backup server, its clock says " + shown(st.ServerTime)}
+	return checked{what: "Veeam backup server, its clock says " + shown(st.ServerTime), note: st.CertificateNote}
 }
 
 func checkUniFi(ctx context.Context, conn *unifi.Connector, name string) checked {
-	version, sites, err := conn.Try(ctx, name)
+	version, sites, note, err := conn.Try(ctx, name)
 	if err != nil {
 		return checked{err: err}
 	}
 	if sites == 0 {
 		return checked{err: fmt.Errorf("UniFi Network %s answers, but this key sees no site, so there is nothing to read. Look at the rights of its admin", shown(version))}
 	}
-	return checked{what: fmt.Sprintf("UniFi Network %s, sites: %d", shown(version), sites)}
+	return checked{what: fmt.Sprintf("UniFi Network %s, sites: %d", shown(version), sites), note: note}
 }
 
 func checkEntra(ctx context.Context, conn *entra.Connector, name string) checked {

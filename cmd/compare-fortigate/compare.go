@@ -920,7 +920,7 @@ func compare(ctx context.Context, out io.Writer, d *device, ask asker, findings 
 		named, _ := before[status].whole["version"].(string)
 		support := fortigate.SupportOf(named, time.Now())
 		want := object{"device": d.Name, "hostname": e.text("hostname"), "model": cmp.Or(strings.TrimSpace(e.text("model_name")+" "+e.text("model_number")), e.text("model")),
-			"version_note": r.version, "firmware": w.text("version"),
+			"version_note": r.version, "firmware": w.text("version"), "certificate_ends": d.ends.Load(), "certificate_note": d.shown.Certificate(time.Now(), d.PinSHA256 != "").CertificateNote,
 			"firmware_support": object{"regular_fixes_until": support.FixesUntil, "support_until": support.Until, "note": support.Note},
 			"build":            w.count("build"), "serial": w.text("serial"), "vdom": w.text("vdom")}
 		for _, k := range [][2]string{{"hostname", "hostname"}, {"model", "model"}, {"serial", "serial"}, {"firmware", "version"}, {"build", "build"}} {

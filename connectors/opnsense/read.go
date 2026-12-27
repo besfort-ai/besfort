@@ -12,16 +12,20 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"time"
+
+	"github.com/besfort-ai/relay/internal/devicetls"
 )
 
 // Status is the firewall and its ways out.
 type Status struct {
-	Device      string    `json:"device"`
-	Name        string    `json:"name"`
-	Version     string    `json:"version"`
-	VersionNote string    `json:"version_note,omitempty"` // nobody tried this version
-	Note        string    `json:"note,omitempty"`
-	Gateways    []Gateway `json:"gateways"` // nil when they could not be read
+	Device      string `json:"device"`
+	Name        string `json:"name"`
+	Version     string `json:"version"`
+	VersionNote string `json:"version_note,omitempty"` // nobody tried this version
+	Note        string `json:"note,omitempty"`
+	devicetls.Certificate
+	Gateways []Gateway `json:"gateways"` // nil when they could not be read
 }
 
 // Gateway is one way out.
@@ -45,6 +49,7 @@ func (c *Client) version(ctx context.Context) (*Status, error) {
 		Name     string   `json:"name"`
 		Versions []string `json:"versions"`
 	}
+	ctx, shown := devicetls.Look(ctx)
 	if err := c.get(ctx, systemPath, &answer); err != nil {
 		return nil, err
 	}
@@ -55,7 +60,7 @@ func (c *Client) version(ctx context.Context) (*Status, error) {
 	if m == nil {
 		return nil, c.failed(systemPath, fmt.Errorf("%w: it has no version", ErrIncomplete))
 	}
-	st := &Status{Device: c.name, Name: answer.Name, Version: m[1]}
+	st := &Status{Device: c.name, Name: answer.Name, Version: m[1], Certificate: shown.Certificate(time.Now(), c.pinned)}
 	year, _ := strconv.Atoi(m[2])
 	part, _ := strconv.Atoi(m[3])
 	switch {

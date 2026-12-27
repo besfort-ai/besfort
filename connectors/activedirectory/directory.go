@@ -10,15 +10,18 @@ import (
 	"time"
 
 	"github.com/go-ldap/ldap/v3"
+
+	"github.com/besfort-ai/relay/internal/devicetls"
 )
 
 // Domain is the overview of a domain with its password rules.
 type Domain struct {
-	Device      string   `json:"device"`
-	Domain      string   `json:"domain"`
-	DN          string   `json:"dn"`
-	Controller  string   `json:"answered_by"`
-	Level       string   `json:"functional_level"`
+	Device     string `json:"device"`
+	Domain     string `json:"domain"`
+	DN         string `json:"dn"`
+	Controller string `json:"answered_by"`
+	Level      string `json:"functional_level"`
+	devicetls.Certificate
 	MinLength   int64    `json:"pwd_min_length"`
 	History     int64    `json:"pwd_history_length"`
 	Complex     bool     `json:"pwd_must_be_complex"`
@@ -75,7 +78,8 @@ func (s *session) domain() (*Domain, error) {
 		return float64(-v[name]) / float64(unit/100) // the whole number first, or 0 becomes -0
 	}
 	return &Domain{
-		Device: s.c.cfg.Name, Domain: e.GetEqualFoldAttributeValue("name"), DN: s.base,
+		Certificate: s.shown.Certificate(s.c.now(), s.c.tls.InsecureSkipVerify),
+		Device:      s.c.cfg.Name, Domain: e.GetEqualFoldAttributeValue("name"), DN: s.base,
 		Controller: s.root.GetEqualFoldAttributeValue("dnsHostName"), Level: level(s.root.GetEqualFoldAttributeValue("domainFunctionality")),
 		MinLength: v["minPwdLength"], History: v["pwdHistoryLength"], Complex: v["pwdProperties"]&1 != 0, Reversible: v["pwdProperties"]&16 != 0,
 		MaxAgeDays: span("maxPwdAge", 24*time.Hour), MinAgeDays: span("minPwdAge", 24*time.Hour),

@@ -222,6 +222,8 @@ type session struct {
 	ldap *ldap.Conn
 	root *ldap.Entry
 	base string // the domain, such as DC=example,DC=lan
+	// The certificate of this connection. Several controllers can answer at one address, and each has its own.
+	shown *devicetls.Shown
 
 	members  map[string][]Account // what direct found, by group
 	objects  int                  // found so far
@@ -241,7 +243,11 @@ func (c *Client) open(ctx context.Context) (s *session, close func(), err error)
 		return nil, nil, fmt.Errorf("%s %s: %w", product, c.cfg.Name, devicetls.ErrorLDAPS(err))
 	}
 	g := &gate{Conn: conn, limit: c.limit}
-	s = &session{c: c, ctx: ctx, gate: g, ldap: ldap.NewConn(g, true), members: map[string][]Account{}}
+	s = &session{c: c, ctx: ctx, gate: g, ldap: ldap.NewConn(g, true), members: map[string][]Account{}, shown: &devicetls.Shown{}}
+	if secure, ok := conn.(*tls.Conn); ok {
+		state := secure.ConnectionState()
+		s.shown.Saw(&state)
+	}
 	s.ldap.SetTimeout(c.cfg.Timeout)
 	s.ldap.Start()
 	if err := s.signIn(); err != nil {

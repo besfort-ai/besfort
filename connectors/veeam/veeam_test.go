@@ -112,7 +112,7 @@ func TestStatus(t *testing.T) {
 	sim, c, _, url := start(t, nil)
 	for range 3 {
 		got, err := status(t, c)
-		if want := `{"device":"backup","server_time":"2026-12-25T08:30:15+01:00","time_zone":"(UTC+01:00) Made-up time zone"}`; err != nil || got != want {
+		if want := `{"device":"backup","server_time":"2026-12-25T08:30:15+01:00","time_zone":"(UTC+01:00) Made-up time zone","certificate_ends":"2084-01-29"}`; err != nil || got != want {
 			t.Errorf("%v, %s\nwant %s", err, got, want)
 		}
 	}

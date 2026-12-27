@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
+	"github.com/besfort-ai/relay/internal/devicetls"
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
 
@@ -53,20 +55,22 @@ func (c *Connector) Status(ctx context.Context, device, site string) (*Status, e
 	return cl.status(ctx, site)
 }
 
-// Try reads the version, the sites and the devices of the first one, and says how many sites there are.
-func (c *Connector) Try(ctx context.Context, device string) (version string, sites int, err error) {
+// Try reads the version, the sites and the devices of the first one, and says how many sites there are. The note is about
+// the certificate, when it ends soon.
+func (c *Connector) Try(ctx context.Context, device string) (version string, sites int, note string, err error) {
 	cl, err := c.ask(ctx, device)
 	if err != nil {
-		return "", 0, err
+		return "", 0, "", err
 	}
-	if version, err = cl.version(ctx); err != nil {
-		return "", 0, err
+	looking, shown := devicetls.Look(ctx)
+	if version, err = cl.version(looking); err != nil {
+		return "", 0, "", err
 	}
 	all, err := list[site](ctx, cl, "sites")
 	if err == nil && len(all) > 0 {
 		_, err = list[deviceRow](ctx, cl, "sites/"+all[0].ID+"/devices")
 	}
-	return version, len(all), err
+	return version, len(all), shown.Certificate(time.Now(), cl.pinned).CertificateNote, err
 }
 
 // Version reads the version and nothing else.
@@ -152,7 +156,7 @@ const (
 func (c *Connector) Tools() []*sdk.Tool {
 	return []*sdk.Tool{
 		sdk.MustTool("get_device_status", "Device status",
-			forUniFi+"Version of the UniFi Network application, how many access points, switches and gateways each site has, how many of them are online, and for how many there is newer firmware. not_online has the others with their state.",
+			forUniFi+"Version of the UniFi Network application, how many access points, switches and gateways each site has, how many of them are online, and for how many there is newer firmware. not_online has the others with their state. "+devicetls.ForTools,
 			sdk.Read, func(ctx context.Context, a SiteArgs) (any, error) { return c.Status(ctx, a.Device, a.Site) }),
 		sdk.MustTool("list_network_devices", "List network devices",
 			forUniFi+"Access points, switches and gateways that UniFi manages, with model, state, address and firmware. newer_firmware_available means that UniFi offers a newer one. not_supported means that UniFi says it doesn't support the device, and then newer_firmware_available may say nothing."+siteHint,

@@ -93,6 +93,7 @@ type DeviceConfig struct {
 type Client struct {
 	name, host, key, secret string
 	http                    *http.Client
+	pinned                  bool  // the relay knows the device by its fingerprint
 	unusable                error // why nothing can be asked
 }
 
@@ -126,6 +127,7 @@ func NewClient(cfg DeviceConfig) (*Client, error) {
 	guard.Own(cfg.Key) // half of what somebody needs to sign in. The secret is known to the guard from where it is stored
 	return &Client{
 		name: cfg.Name, host: host, key: cfg.Key, secret: cfg.Secret,
+		pinned: tlsCfg.InsecureSkipVerify,
 		http: &http.Client{
 			Timeout: cfg.Timeout,
 			Transport: gate{host: host, next: &http.Transport{
@@ -156,6 +158,7 @@ func (c *Client) get(ctx context.Context, path string, into any) error {
 		return c.failed(path, devicetls.Error(err, ErrNotReadOnly))
 	}
 	defer res.Body.Close()
+	devicetls.Saw(req.Context(), res.TLS)
 	most := maxAnswer
 	if path == systemPath {
 		most = maxVersion

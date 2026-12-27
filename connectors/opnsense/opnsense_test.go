@@ -124,7 +124,7 @@ func TestAnswers(t *testing.T) {
 	sim, c, _, _ := start(t, 0, nil)
 	expect(t, sim, c, []question{
 		{"get_device_status", `{}`, []string{
-			`{"device":"edge","name":"fw.example.lan","version":"26.7.11p3","gateways":[{"name":"WAN_GW","address":"203.0.113.1","status":"online","loss":"0.0 %","delay":"8.1 ms"},`,
+			`{"device":"edge","name":"fw.example.lan","version":"26.7.11p3","certificate_ends":"2084-01-29","gateways":[{"name":"WAN_GW","address":"203.0.113.1","status":"online","loss":"0.0 %","delay":"8.1 ms"},`,
 			`{"name":"LAN_GW","address":"192.0.2.254","status":"not watched"}`, `{"name":"LTE_GW","status":"down","loss":"100.0 %"}`,
 		}},
 		{"list_interfaces", `{}`, []string{
@@ -228,7 +228,7 @@ func TestGaps(t *testing.T) {
 	}
 	sim, c, _, _ := start(t, 0, nil)
 	for v, want := range map[string]string{
-		"26.7": `"version":"26.7","gateways"`, "26.7.11p3": `"version":"26.7.11p3","gateways"`, "26.7.3_1": `"version":"26.7.3_1","gateways"`,
+		"26.7": `"version":"26.7","certificate_ends":"2084-01-29","gateways"`, "26.7.11p3": `"version":"26.7.11p3","certificate_ends":"2084-01-29","gateways"`, "26.7.3_1": `"version":"26.7.3_1","certificate_ends":"2084-01-29","gateways"`,
 		"26.10.1": `"version_note":"Made for OPNsense 26.7. Version 26.10.1 is untested."`, "27.1": `"version_note":"Made for OPNsense 26.7. Version 27.1 is untested."`,
 	} {
 		version("OPNsense " + v + "-amd64")(sim)

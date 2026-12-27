@@ -7,7 +7,7 @@ Which question goes to which device, and with which versions it was tried: [devi
 | Tool | Reads | Answers |
 |---|---|---|
 | `list_devices` | relay config | Which devices can I ask about, and what are they? |
-| `get_device_status` | `monitor/system/status` | Model, hostname, firmware, and until when Fortinet makes regular fixes for this line of FortiOS and supports it. These dates come from a list in the relay, not from the FortiGate, and are not about the model |
+| `get_device_status` | `monitor/system/status` | Model, hostname, firmware, and until when Fortinet makes regular fixes for this line of FortiOS and supports it. These dates come from a list in the relay, not from the FortiGate, and are not about the model. Also [when its certificate ends](#when-a-certificate-ends) |
 | `list_interfaces` | `cmdb/system/interface`, `zone`, `sdwan` | Topology, roles, the zones an interface is in, admin access per interface, also over IPv6 and on second addresses |
 | `list_firewall_rules` | `cmdb/firewall/policy` | The rule base, in evaluation order, whether a rule looks into encrypted traffic, and everything that limits when a rule applies. With filters: which rules are for traffic from or to this address or interface |
 | `get_firewall_rule_hits` | `monitor/firewall/policy` | Which rules are used, and when last |
@@ -212,7 +212,7 @@ address object has. The review doesn't read virtual IPs, so for one of these the
 | Tool | Answers |
 |---|---|
 | `review_directory` | Which common mistakes are there with accounts, administrators, computers and the domain? With `check`: only one kind, such as `AD-006`. |
-| `get_directory_domain` | What are the password and lockout rules? |
+| `get_directory_domain` | What are the password and lockout rules, and [when does the certificate of the domain controller end](#when-a-certificate-ends)? |
 | `list_directory_users` | Who is disabled, locked, never signed in, or hasn't for 90 days? Whose password never expires? |
 | `list_directory_groups` | Which groups are there? |
 | `get_directory_group_members` | Who is in a group, also through other groups? |
@@ -240,7 +240,7 @@ number, these checks have no answer. A description that may hold a password is n
 
 | Tool | Reads | Answers |
 |---|---|---|
-| `get_device_status` | `diagnostics/system/system_information`, `routes/gateway/status` | Version, and do the gateways work? |
+| `get_device_status` | `diagnostics/system/system_information`, `routes/gateway/status` | Version, do the gateways work, and [when does its certificate end](#when-a-certificate-ends)? |
 | `list_interfaces` | `interfaces/overview/interfaces_info` | Interfaces with addresses, VLAN and state |
 | `list_firewall_rules` | `firewall/filter/search_rule` | Which rules are there, in which order, and how many packets did each count? |
 | `find_deciding_rule` | version, rules, port forwards, aliases and interfaces, and the state of the gateways when a rule has one | Which rule decides about traffic from one address to another? **Not in v0.4.0** |
@@ -302,7 +302,7 @@ was read yet.
 
 | Tool | Reads | Answers |
 |---|---|---|
-| `get_device_status` | `/api/v1/serverTime` | Does the backup server answer, does it take the sign-in of the relay, and what does its clock say? Nothing about backups |
+| `get_device_status` | `/api/v1/serverTime` | Does the backup server answer, does it take the sign-in of the relay, what does its clock say, and [when does its certificate end](#when-a-certificate-ends)? Nothing about backups |
 | `list_backup_jobs` | `/api/v1/jobs/states` | Which backup jobs are there, how did the last run of each end, when was it, and when is the next one? Which are disabled? |
 | `list_backup_runs` | `/api/v1/taskSessions`, only the type "Backup" | Did last night's backups run? Each machine with its result, for 2 days or up to 14. Copies, backups of logs and other kinds of runs are counted on their own |
 | `list_backed_up_machines` | `/api/v1/backupObjects`, and `/api/v1/restorePoints` once for each machine in the answer | How old is the newest copy of each machine, is it a good one, and which machine has none? |
@@ -326,7 +326,7 @@ Veeam's list of runs doesn't name the job. So runs with the same name count toge
 
 | Tool | Reads | Answers |
 |---|---|---|
-| `get_device_status` | `info`, `sites`, `devices` of each site | Version, and which access points, switches and gateways are not online? |
+| `get_device_status` | `info`, `sites`, `devices` of each site | Version, which access points, switches and gateways are not online, and [when does the certificate of the console end](#when-a-certificate-ends)? |
 | `list_network_devices` | `devices` | Model, address and firmware of each, and is there a newer one? |
 | `list_connected_clients` | `clients`, `devices` | Who and what is connected now, and to which switch or access point? |
 | `list_vlans` | `networks`, and `devices` of a site whose network is said to have a gateway | Which networks are there, and with which VLAN number? |
@@ -337,6 +337,24 @@ Veeam's list of runs doesn't name the job. So runs with the same name count toge
 WiFi for guests, which is one without a password or with a page where a guest signs in, when others are in the same network: another WiFi
 that isn't for guests, the access points themselves, or whatever hangs on the default network. `besfort review --device NAME` prints the
 whole review.
+
+## When a certificate ends
+
+**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
+
+A FortiGate, an OPNsense, a UniFi console, a Veeam backup server and a domain controller show the relay a certificate each
+time it connects. `get_device_status`, for a domain `get_directory_domain`, gives its last day (UTC) as `certificate_ends`. The
+relay asks the device nothing more for it.
+
+When 30 days or less are left, `certificate_note` and `besfort check` say so. For a certificate that is made for less than
+120 days, it is when a quarter of its time is left. The note also says what happens then:
+
+- **With `pin_sha256`** the relay still connects after that day. But a new certificate has another fingerprint, and
+  the relay refuses it until the new one is in the config.
+- **Without it** the relay no longer connects after that day.
+
+It is only about the certificate at the address in `url`. A device can have more of them, for example for its VPN, and a
+domain can have several domain controllers. The relay doesn't look at those.
 
 ## Microsoft Entra ID
 

@@ -12,7 +12,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/besfort-ai/relay/internal/devicetls"
 	"github.com/besfort-ai/relay/internal/guard"
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
@@ -190,8 +192,9 @@ func (c *session) devices(ctx context.Context, name string) ([]Device, error) {
 
 // Status says how the devices of a console are.
 type Status struct {
-	Device    string       `json:"device"`
-	Version   string       `json:"version"`
+	Device  string `json:"device"`
+	Version string `json:"version"`
+	devicetls.Certificate
 	Sites     []SiteStatus `json:"sites"`
 	NotOnline []Device     `json:"not_online"` // at most 100
 	More      int          `json:"more_not_online,omitempty"`
@@ -206,11 +209,12 @@ type SiteStatus struct {
 }
 
 func (c *session) status(ctx context.Context, name string) (*Status, error) {
-	version, err := c.version(ctx)
+	looking, shown := devicetls.Look(ctx)
+	version, err := c.version(looking)
 	if err != nil {
 		return nil, err
 	}
-	st := &Status{Device: c.name, Version: version, Sites: []SiteStatus{}, NotOnline: []Device{}}
+	st := &Status{Device: c.name, Version: version, Certificate: shown.Certificate(time.Now(), c.pinned), Sites: []SiteStatus{}, NotOnline: []Device{}}
 	_, err = each(ctx, c, name, "devices", func(s site, shown string, all []deviceRow) ([]Device, error) {
 		one := SiteStatus{Name: *s.Name, Devices: len(all)}
 		for _, d := range all {

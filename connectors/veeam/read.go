@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/besfort-ai/relay/internal/devicetls"
 )
 
 // Status is the backup server itself.
@@ -16,6 +18,7 @@ type Status struct {
 	Device     string `json:"device"`
 	ServerTime string `json:"server_time"`
 	TimeZone   string `json:"time_zone,omitempty"`
+	devicetls.Certificate
 }
 
 // clock is the time of the server when the relay asked for it.
@@ -62,11 +65,12 @@ func (k *clock) now() time.Time { return k.at.Add(time.Since(k.read)) }
 func (k *clock) String() string { return k.at.Format(time.RFC3339) }
 
 func (c *Client) status(ctx context.Context) (*Status, error) {
+	ctx, shown := devicetls.Look(ctx)
 	k, err := c.clock(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return &Status{Device: c.name, ServerTime: k.String(), TimeZone: k.zone}, nil
+	return &Status{Device: c.name, ServerTime: k.String(), TimeZone: k.zone, Certificate: shown.Certificate(c.now(), c.pinned)}, nil
 }
 
 // notKnown stands for everything that the server doesn't say, or says in a way that the relay doesn't know.

@@ -64,6 +64,8 @@ type Client struct {
 	http  *http.Client
 	now   func() time.Time
 
+	pinned bool // the relay knows the device by its fingerprint
+
 	backup map[string][]byte // the answers of a backup file, in place of a device
 	unread map[string]error  // what the backup file doesn't tell
 	admins *Admins           // of a backup file
@@ -122,12 +124,13 @@ func NewClient(cfg DeviceConfig) (*Client, error) {
 		ForceAttemptHTTP2:     true,
 	}
 	return &Client{
-		name:  cfg.Name,
-		base:  u,
-		vdom:  cfg.VDOM,
-		hide:  cfg.hide(),
-		token: cfg.Token,
-		now:   time.Now,
+		pinned: tlsCfg.InsecureSkipVerify,
+		name:   cfg.Name,
+		base:   u,
+		vdom:   cfg.VDOM,
+		hide:   cfg.hide(),
+		token:  cfg.Token,
+		now:    time.Now,
 		http: &http.Client{
 			Transport: readOnlyTransport{next: tr},
 			Timeout:   timeout,
@@ -353,6 +356,7 @@ func (c *Client) send(ctx context.Context, t *try, path string) (a reply) {
 		return reply{err: fmt.Errorf("FortiGate %s: GET %s: %w", c.name, path, devicetls.Error(err, ErrNotReadOnly))}
 	}
 	defer resp.Body.Close()
+	devicetls.Saw(req.Context(), resp.TLS)
 	a.status = resp.StatusCode
 	if a.status != http.StatusOK { // it says enough, also when the rest never comes
 		a.whole = true
