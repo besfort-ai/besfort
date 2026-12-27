@@ -140,7 +140,7 @@ type endOfOne struct{ Device, Ends, Note, Reason string }
 // endDatesOf is what list_end_dates says about each device of a config.
 func endDatesOf(t *testing.T, path string) map[string]endOfOne {
 	t.Helper()
-	_, conn, err := loadDevices(t.Context(), path)
+	cfg, conn, err := loadDevices(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +167,7 @@ func endDatesOf(t *testing.T, path string) map[string]endOfOne {
 		Certificates []endOfOne
 		NotKnown     []endOfOne `json:"not_known"`
 	}
-	if res.Failed || json.Unmarshal([]byte(res.Texts[0]), &got) != nil || len(got.Certificates)+len(got.NotKnown) != 5 {
+	if res.Failed || json.Unmarshal([]byte(res.Texts[0]), &got) != nil || len(got.Certificates)+len(got.NotKnown) != cfg.Devices() {
 		t.Fatalf("%+v", res)
 	}
 	all := map[string]endOfOne{}

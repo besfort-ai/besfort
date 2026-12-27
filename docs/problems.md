@@ -2,7 +2,8 @@
 
 Look for what you see, then read what to do. The relay's own messages mostly say it too. Start with this
 command. It asks every device in your config once. For a switch, the [switch guide](switch-setup.md#3-check) has the
-messages, for Veeam the [Veeam guide](veeam-setup.md#4-what-the-check-says), and for Microsoft Entra [its guide](entra-setup.md#6-what-the-check-says):
+messages, for Veeam the [Veeam guide](veeam-setup.md#4-what-the-check-says), for Microsoft Entra [its guide](entra-setup.md#6-what-the-check-says),
+and for Azure [its own](azure-setup.md#4-what-the-check-says):
 
 ```sh
 besfort check

@@ -960,6 +960,8 @@ store
 stored
 stores
 straight
+subscription
+subscriptions
 success
 such
 sudo

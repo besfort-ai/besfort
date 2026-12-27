@@ -29,6 +29,7 @@ is in the [threat model](threat-model.md).
 | Each UniFi console in the config | `check`, `support`, each call of a tool, and about once a minute with `run` | HTTPS requests that only read, with the API key for this console. Nothing goes through Ubiquiti's cloud |
 | `login.microsoftonline.com`, for each directory of Microsoft Entra in the config | `check`, `support`, the first call of a tool, and then about once an hour when a tool is asked or with `run` | HTTPS: the sign-in, with the two IDs from the config and a text signed with the relay's key. The key stays here |
 | `graph.microsoft.com`, for each directory of Microsoft Entra in the config | each question about users, groups, members or admin roles | HTTPS requests that only read, with the token from the sign-in. Names that you or the AI search for don't go there: the relay reads the whole list and searches in it here |
+| `login.microsoftonline.com` and `management.azure.com`, for each part for Microsoft Azure in the config (**not in v0.5.0**) | the sign-in as for Entra, and `check`, `review`, `support` and each question about subscriptions, rules or public addresses | HTTPS: the sign-in as for Entra, and requests that only read, with the token from it. They name the IDs of the subscriptions and of the relay's app |
 | Each switch in the config | `check`, `support`, each call of a tool, and about once a minute with `run` | SNMP requests that only read. With SNMPv3 they are signed and encrypted, but the first question, for the device's id, and the user name can be read on the way. With SNMPv2c, which you have to allow for each switch, others on the way can read the community and every answer |
 | The domain controller of each Active Directory in the config | `check`, `review`, `support`, each call of a tool, and about once a minute with `run` | LDAPS: the sign-in of the account you made for the relay, and searches |
 | An address that you name | `fingerprint` | The start of an encrypted connection, HTTPS or LDAPS, to read the certificate. No key |
@@ -47,7 +48,8 @@ while you have not entered one.
 
 For a firewall in front of the relay: allow it to reach the firewalls and backup servers at the ports in the config, switches
 at UDP port 161 and domain controllers at TCP port 636, unless the config names another port, and the name server. For Microsoft
-Entra: `login.microsoftonline.com` and `graph.microsoft.com` at TCP port 443. If you use
+Entra: `login.microsoftonline.com` and `graph.microsoft.com` at TCP port 443. For Azure: `login.microsoftonline.com` and
+`management.azure.com` at the same port. If you use
 them, also your Besfort server or the company proxy, and OpenBao or Infisical. Nothing has to come in.
 
 `HTTPS_PROXY` can be set for the whole computer, so look there too. The relay uses it only on the way to the Besfort
@@ -81,6 +83,7 @@ request after the other:
 | Veeam | Status: 1. Jobs, runs: 2 each, and 1 more for about every further 200 jobs or runs. Machines with their newest copy: 2, 1 more for about every further 200 machines, and 1 for each machine in the answer, which are 50 or up to 200. Storage: 1, and 1 more for about every further 200 places. Which computers have no backup: 1, and 1 more for about every further 200 machines. For all of them 1 more to sign in, at first and then every 14 minutes. The review: 5, 1 more for about every further 200 jobs, runs, places or machines, and 1 for each machine. **Not in v0.5.0:** 1 more for the list of backups, and 1 for about every further 200 of them |
 | UniFi console | Status, devices: 3 each. Networks: 3 or 4. Clients, WiFi: 4 each. The review: 5. That is for one site. Each further one adds 1, 1 or 2 for networks, 2 for clients and WiFi, and 3 for the review. A list with more than 200 entries takes 1 more for about every further 200 |
 | Microsoft Entra ID | Status: 0. Users, groups: 1 each, and 1 more for about every further 1,000 users or groups. Members of a group: 1 for the list of groups, 1 for the group and 1 for each group inside, at most 200 groups. Admin roles: 3, and when a group has one, or Microsoft doesn't say what somebody with a role is, 1 more for the list of groups and 1 for each group with a role and each group inside, at most 200 groups. A list of users, groups or members with more than about 1,000 entries takes 1 more for every further 1,000. A list of admin roles can take more, too, and Microsoft's guide doesn't say how many entries come at once. For all of them 1 more to sign in, at first and then about once an hour |
+| Microsoft Azure, **not in v0.5.0** | Status: 1, and 2 for each subscription. Rules, and the whole review: 1, and 4 for each subscription. Public addresses: 1, and 5 for each subscription. A subscription that the relay may not use takes only 2, or none when it is of another directory. A long list takes more |
 | Switch, SNMP | Power, status: 5 each. VLANs, hardware addresses: 11 each. Neighbors: 19. Where a device is plugged in: 26. Interfaces: 38. Ports with errors: 45. The whole review: 71. That is a switch with 25 ports. One with more needs more. An address that the switch learns in the meantime adds 1. v0.3.1 asks less often, but gets no list of ports from a MikroTik |
 | Domain controller | One sign-in each time, and searches. Domain, groups: 2. Users, computers: 3. Members of a group: 7. Who is an administrator: 24. The whole review: 30 |
 
@@ -88,18 +91,18 @@ request after the other:
 takes 11 requests, and reads about 4 MB. The review of a domain with 5,000 people takes 39 searches, and reads about 3 MB.
 
 **The question what runs out soon** (**not in v0.5.0**) goes to all devices at once: 1 request to a FortiGate, an OPNsense, a UniFi console or
-a Veeam backup server, and 1 sign-in with 2 searches to a domain controller. A switch and Microsoft Entra get none. At Veeam, 1 more to
+a Veeam backup server, and 1 sign-in with 2 searches to a domain controller. A switch, Microsoft Entra and Azure get none. At Veeam, 1 more to
 sign in when the last sign-in is over.
 
 **With a Besfort server,** the relay also looks about once a minute whether each device answers, day and
 night. That is 1 request to a FortiGate, an OPNsense, a UniFi console or a Veeam backup server, 3 to a switch, and 1 sign-in with 2 searches
 to a domain controller. At Veeam, the relay also signs in about every 14 minutes, and
-at Microsoft Entra it only signs in, about once an hour.
+at Microsoft Entra and Azure it only signs in, about once an hour.
 All together it is about 3 MB a day or less for each device.
 
 When a domain controller refuses the account, the relay does not go on every minute. It tries the account only once more by
 itself, because a domain can lock it after some wrong tries. At a Veeam backup server
-and at Microsoft Entra it does the same.
+and at Microsoft Entra and Azure it does the same.
 
 **An AI often asks more than one question** before it answers you. The relay lets 60 of them through in a minute, or more
 when it has many devices. Another number goes into [`calls_per_minute`](problems.md#the-answers-look-odd) in the config.

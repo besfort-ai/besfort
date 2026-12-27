@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/besfort-ai/relay/connectors/activedirectory"
+	"github.com/besfort-ai/relay/connectors/azure"
 	"github.com/besfort-ai/relay/connectors/entra"
 	"github.com/besfort-ai/relay/connectors/fortigate"
 	"github.com/besfort-ai/relay/connectors/opnsense"
@@ -24,7 +25,7 @@ var toolRE = regexp.MustCompile(`\b(list|get|find|review|test|trace|explain|chec
 
 // An AI client goes by the texts of the tools. So each tool that one of them names must be there.
 func TestTextsNameToolsThatExist(t *testing.T) {
-	d := devices{fortigate: new(fortigate.Connector), switches: new(switches.Connector), directory: new(activedirectory.Connector), opnsense: new(opnsense.Connector), veeam: new(veeam.Connector), unifi: new(unifi.Connector), entra: new(entra.Connector)}
+	d := devices{fortigate: new(fortigate.Connector), switches: new(switches.Connector), directory: new(activedirectory.Connector), opnsense: new(opnsense.Connector), veeam: new(veeam.Connector), unifi: new(unifi.Connector), entra: new(entra.Connector), azure: new(azure.Connector)}
 	names, texts := map[string]bool{"list_devices": true, "list_end_dates": true}, map[string]string{} // these are made by the server
 	for _, c := range d.all() {
 		for _, tool := range c.Tools() {
@@ -51,8 +52,8 @@ func TestTextsNameToolsThatExist(t *testing.T) {
 // The page about devices and versions is made from the connectors that the relay really has.
 func TestDevicesPage(t *testing.T) {
 	const path = "../../docs/devices.md"
-	d := devices{fortigate: new(fortigate.Connector), switches: new(switches.Connector), directory: new(activedirectory.Connector), opnsense: new(opnsense.Connector), veeam: new(veeam.Connector), unifi: new(unifi.Connector), entra: new(entra.Connector)}
-	about := map[string]tried.Kind{"fortigate": fortigate.Tried, "switches": switches.Tried, "activedirectory": activedirectory.Tried, "opnsense": opnsense.Tried, "veeam": veeam.Tried, "unifi": unifi.Tried, "entra": entra.Tried}
+	d := devices{fortigate: new(fortigate.Connector), switches: new(switches.Connector), directory: new(activedirectory.Connector), opnsense: new(opnsense.Connector), veeam: new(veeam.Connector), unifi: new(unifi.Connector), entra: new(entra.Connector), azure: new(azure.Connector)}
+	about := map[string]tried.Kind{"fortigate": fortigate.Tried, "switches": switches.Tried, "activedirectory": activedirectory.Tried, "opnsense": opnsense.Tried, "veeam": veeam.Tried, "unifi": unifi.Tried, "entra": entra.Tried, "azure": azure.Tried}
 	var kinds []tried.Kind
 	for _, c := range d.all() {
 		k, ok := about[c.Name()]

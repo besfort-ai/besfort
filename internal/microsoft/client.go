@@ -29,6 +29,7 @@ import (
 	"github.com/besfort-ai/relay/internal/devicejson"
 	"github.com/besfort-ai/relay/internal/devicetls"
 	"github.com/besfort-ai/relay/internal/guard"
+	"github.com/besfort-ai/relay/pkg/sdk"
 )
 
 const (
@@ -327,6 +328,21 @@ func NewClient[R any](service Service[R], cfg Config) (*Client[R], error) {
 func (c *Client[R]) Transport() http.RoundTripper { return c.http.Transport }
 
 func (c *Client[R]) signInPath() string { return "/" + c.directory + "/oauth2/v2.0/token" }
+
+// warnBefore is how long before its end the relay warns about the certificate.
+const warnBefore = 30 * 24 * time.Hour
+
+// End is when the certificate of the relay ends, with a note from 30 days before.
+func (c *Client[R]) End() sdk.End {
+	out := sdk.End{Day: c.CertificateEnds().UTC().Format(time.DateOnly)}
+	switch left := c.CertificateEnds().Sub(c.Now()); {
+	case left < 0:
+		out.Note = fmt.Sprintf("The certificate of the relay ended on %s. The relay can't sign in any more, so it needs a new one.", out.Day)
+	case left <= warnBefore:
+		out.Note = fmt.Sprintf("The certificate of the relay ends on %s, in %d days. After that the relay can't sign in, so it needs a new one before.", out.Day, int(left/(24*time.Hour)))
+	}
+	return out
+}
 
 // CertificateEnds is when Microsoft no longer takes the certificate of the relay. It is zero when there is none.
 func (c *Client[R]) CertificateEnds() time.Time {

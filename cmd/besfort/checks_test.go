@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/besfort-ai/relay/connectors/activedirectory"
+	"github.com/besfort-ai/relay/connectors/azure"
 	"github.com/besfort-ai/relay/connectors/fortigate"
 	"github.com/besfort-ai/relay/connectors/opnsense"
 	"github.com/besfort-ai/relay/connectors/switches"
@@ -24,7 +25,7 @@ import (
 func TestChecksPage(t *testing.T) {
 	const path, list = "../../docs/checks.md", "testdata/released-checks.txt"
 	write := os.Getenv("BESFORT_WRITE_DOCS") == "1"
-	systems := []checks.System{fortigate.Checks, opnsense.Checks, switches.Checks, activedirectory.Checks, unifi.Checks, veeam.Checks}
+	systems := []checks.System{fortigate.Checks, opnsense.Checks, azure.Checks, switches.Checks, activedirectory.Checks, unifi.Checks, veeam.Checks}
 	newest := newestRelease(t)
 	b, err := os.ReadFile(list)
 	released := strings.Fields(string(b))

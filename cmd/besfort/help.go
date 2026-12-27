@@ -38,8 +38,8 @@ Examples, for macOS, Windows and Linux:
 `,
 	"entra-key": `besfort entra-key NAME
 
-Makes the key with which the relay signs in to a directory of Microsoft Entra ID, and a certificate for it that is good
-for 2 years. NAME is a name of your choice, such as office. This needs no connection.
+Makes the key with which the relay signs in to a directory of Microsoft Entra ID or to Microsoft Azure, and a
+certificate for it that is good for 2 years. NAME is a name of your choice, such as office. This needs no connection.
 
 The key goes into the keychain on macOS, into a file that Windows encrypts, or on Linux, as root, into the credentials of
 systemd. It is never shown. The certificate goes into the file entra-NAME.cer next to the config. It is no secret: you

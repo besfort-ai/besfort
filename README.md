@@ -113,6 +113,7 @@ Should your colleagues ask too, but without a key to your devices on every compu
 | Network switch of any brand, over SNMP | ports, VLANs, neighbors, hardware addresses, power over Ethernet, and the review | [a virtual MikroTik, all else simulated](docs/switch-setup.md) |
 | Active Directory | accounts, groups, admins and computers, and the review | [one domain on Windows Server 2025](docs/active-directory-setup.md) |
 | Microsoft Entra ID | users, groups and who is in one, who has an admin role, whether the relay can sign in, and when its certificate ends. Not the last sign-in of somebody | [simulated only](docs/entra-setup.md) |
+| Microsoft Azure | the rules of network security groups, public addresses and what stands in front of them, and the review. Not the rules of an Azure Firewall or of Azure Virtual Network Manager | [simulated only, not in v0.5.0](docs/azure-setup.md) |
 | OPNsense firewall, from version 26.7 on | rules, port forwards (from 26.7.4 on), aliases, interfaces, gateways and VPNs, and the review | [26.7.11 in a virtual machine](docs/opnsense-setup.md) |
 | UniFi console in your own network, from Network 10.1 on | access points, switches and gateways, connected clients, networks and WiFi networks, and the review | [the lists with one real console, the findings of the review with a simulated one](docs/unifi-setup.md) |
 | Veeam Backup & Replication 13.2 | jobs, their runs in the last days, the newest copy of each machine, how full the storage is, which of your computers have no backup there, whether the backup server answers, and the review | [with a simulated server only](docs/veeam-setup.md) |
@@ -133,5 +134,5 @@ MIT, see [LICENSE](LICENSE). `pkg/sdk` and `internal/mcpserver` are under Apache
 The [Besfort name and logo](TRADEMARKS.md) are not included.
 [Contributing](CONTRIBUTING.md), [security reports](SECURITY.md), [third-party licences](THIRD_PARTY_NOTICES).
 
-FortiGate and FortiOS are trademarks of Fortinet, Inc. Active Directory, Microsoft Entra and Windows are trademarks of
+FortiGate and FortiOS are trademarks of Fortinet, Inc. Active Directory, Microsoft Azure, Microsoft Entra and Windows are trademarks of
 Microsoft. OPNsense is a trademark of Deciso B.V. UniFi is a trademark of Ubiquiti Inc. Veeam is a trademark of Veeam Software. This project is not affiliated with or endorsed by any of them.

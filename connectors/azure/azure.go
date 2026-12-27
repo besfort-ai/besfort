@@ -75,6 +75,9 @@ func (cfg DeviceConfig) signIn() microsoft.Config {
 	return microsoft.Config{Name: cfg.Name, DirectoryID: cfg.DirectoryID, ApplicationID: cfg.ApplicationID, Key: cfg.Key, Certificate: cfg.Certificate, Timeout: cfg.Timeout, Lead: cfg.Lead, Now: cfg.Now}
 }
 
+// CheckIDs says when an ID doesn't have the form of one.
+func (cfg DeviceConfig) CheckIDs() error { return manager.CheckIDs(cfg.signIn()) }
+
 func (cfg DeviceConfig) hide() *sdk.Hide {
 	if cfg.Hide {
 		return &sdk.Hide{} // no answer has a field for users or comments, so it is about what stands in the texts

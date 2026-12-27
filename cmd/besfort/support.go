@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/besfort-ai/relay/connectors/activedirectory"
+	"github.com/besfort-ai/relay/connectors/azure"
 	"github.com/besfort-ai/relay/connectors/entra"
 	"github.com/besfort-ai/relay/connectors/fortigate"
 	"github.com/besfort-ai/relay/connectors/opnsense"
@@ -254,15 +255,15 @@ func deviceNames(clean *support.Cleaner, cfg *config.Config) map[string]string {
 		callFolders(clean, "[a folder]", d.CAFile)
 	}
 	for i, d := range cfg.UniFi {
-		n := cfg.Devices() - len(cfg.Entra) - len(cfg.UniFi) + i + 1
+		n := cfg.Devices() - len(cfg.Azure) - len(cfg.Entra) - len(cfg.UniFi) + i + 1
 		name[d.Name] = fmt.Sprintf("device %d", n)
 		clean.Call(name[d.Name], d.Name)
 		clean.Call(fmt.Sprintf("[address %d]", n), addresses(d.URL)...)
 		clean.Call(fmt.Sprintf("[file %d]", n), d.CAFile)
 		callFolders(clean, "[a folder]", d.CAFile)
 	}
-	for i, d := range cfg.Entra {
-		n := cfg.Devices() - len(cfg.Entra) + i + 1
+	for i, d := range slices.Concat(cfg.Entra, cfg.Azure) {
+		n := cfg.Devices() - len(cfg.Entra) - len(cfg.Azure) + i + 1
 		name[d.Name] = fmt.Sprintf("device %d", n)
 		clean.Call(name[d.Name], d.Name)
 		clean.Call(fmt.Sprintf("[directory %d]", n), d.DirectoryID)
@@ -475,6 +476,27 @@ func deviceList(cfg *config.Config, res *secrets.Resolver) []device {
 			return ", the certificate ends on " + st.CertificateEnds, nil
 		}})
 	}
+	for _, d := range cfg.Azure {
+		list = append(list, device{d.Name, fmt.Sprintf("Microsoft Azure, key in %s", keptIn(d.Credential)), func(ctx context.Context) (string, error) {
+			device, err := tenant(d, storedKey(ctx, res))
+			if err != nil {
+				return "", err
+			}
+			client, err := azure.NewClient(azure.DeviceConfig(device))
+			if err != nil {
+				return "", err
+			}
+			conn, err := azure.New(client)
+			if err != nil {
+				return "", err
+			}
+			st, err := conn.Status(ctx, d.Name)
+			if err != nil {
+				return "", err
+			}
+			return ", the certificate ends on " + st.CertificateEnds, nil
+		}})
+	}
 	return list
 }
 
@@ -615,10 +637,11 @@ func ownTools() map[string]bool {
 	backups, err5 := veeam.New()
 	consoles, err6 := unifi.New()
 	tenants, err7 := entra.New()
-	if errors.Join(err, err2, err3, err4, err5, err6, err7) != nil {
+	clouds, err8 := azure.New()
+	if errors.Join(err, err2, err3, err4, err5, err6, err7, err8) != nil {
 		return names
 	}
-	for _, t := range slices.Concat(firewalls.Tools(), sw.Tools(), domains.Tools(), others.Tools(), backups.Tools(), consoles.Tools(), tenants.Tools()) {
+	for _, t := range slices.Concat(firewalls.Tools(), sw.Tools(), domains.Tools(), others.Tools(), backups.Tools(), consoles.Tools(), tenants.Tools(), clouds.Tools()) {
 		names[t.Name] = true
 	}
 	return names

@@ -22,9 +22,7 @@ const (
 	// from 250 in a short time on, Microsoft can refuse them.
 	mostSubscriptions = 100
 	mostRoles         = 5000 // in one subscription
-	// warnBefore is how long before its end the relay warns about the certificate.
-	warnBefore = 30 * 24 * time.Hour
-	notKnown   = "not known"
+	notKnown          = "not known"
 )
 
 // Connector holds the configured apps and offers their tools.
@@ -68,7 +66,12 @@ func (c *Connector) Devices() []sdk.Device {
 			}
 			_, err := cl.SignedIn(ctx, nil)
 			return "", err
-		}, Note: func(string) string { return cl.Seen().note() }})
+		}, Note: func(string) string { return cl.Seen().note() }, Ends: func(context.Context) (sdk.End, error) {
+			if cl.Why() != nil {
+				return sdk.End{}, cl.Why()
+			}
+			return cl.End(), nil // the relay has this certificate itself, so it asks nobody
+		}})
 	}
 	return out
 }
@@ -132,8 +135,8 @@ func (c *Connector) Status(ctx context.Context, device string) (*Status, error) 
 		return nil, err
 	}
 	out.SignedInAt = session.At.UTC().Format(time.RFC3339)
-	if left := cl.CertificateEnds().Sub(cl.Now()); left <= warnBefore {
-		out.Notes = append(out.Notes, fmt.Sprintf("The certificate of the relay ends on %s, in %d days. After that the relay can't sign in, so it needs a new one before.", out.CertificateEnds, max(0, int(left/(24*time.Hour)))))
+	if ends := cl.End(); ends.Note != "" {
+		out.Notes = append(out.Notes, ends.Note)
 	}
 	if wrong := session.WrongClock(); wrong != "" {
 		out.Notes = append(out.Notes, wrong+". With a larger difference, Microsoft can refuse the sign-in.")

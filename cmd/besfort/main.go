@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Command besfort runs the Besfort relay: read-only tools for firewalls, network switches,
-// Active Directory, Microsoft Entra ID and backup servers, for AI clients, as a local MCP server (stdio) or over a connection to a Besfort
+// Active Directory, Microsoft Entra ID, Microsoft Azure and backup servers, for AI clients, as a local MCP server (stdio) or over a connection to a Besfort
 // server, plus a review on the command line.
 package main
 
@@ -35,6 +35,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/besfort-ai/relay/connectors/activedirectory"
+	"github.com/besfort-ai/relay/connectors/azure"
 	"github.com/besfort-ai/relay/connectors/entra"
 	"github.com/besfort-ai/relay/connectors/fortigate"
 	"github.com/besfort-ai/relay/connectors/opnsense"
@@ -383,11 +384,12 @@ type devices struct {
 	veeam     *veeam.Connector
 	unifi     *unifi.Connector
 	entra     *entra.Connector
+	azure     *azure.Connector
 	broken    []notSetUp
 }
 
 func (d devices) all() []sdk.Connector {
-	return []sdk.Connector{d.fortigate, d.switches, d.directory, d.opnsense, d.veeam, d.unifi, d.entra}
+	return []sdk.Connector{d.fortigate, d.switches, d.directory, d.opnsense, d.veeam, d.unifi, d.entra, d.azure}
 }
 
 // loadDevices reads the config and builds the connectors.
@@ -435,7 +437,11 @@ func setUp(ctx context.Context, cfgPath string, cfg *config.Config) (devices, er
 	if err != nil {
 		return devices{}, err
 	}
-	return devices{firewalls, sw, domains, others, backups, consoles, tenants, broken}, nil
+	clouds, err := loadAzure(ctx, cfg, res, &broken)
+	if err != nil {
+		return devices{}, err
+	}
+	return devices{firewalls, sw, domains, others, backups, consoles, tenants, clouds, broken}, nil
 }
 
 // notSetUp is a device that the relay can't ask, for example because its password is missing. The
@@ -664,6 +670,23 @@ func loadEntra(ctx context.Context, cfg *config.Config, res *secrets.Resolver, b
 	return entra.New(clients...)
 }
 
+func loadAzure(ctx context.Context, cfg *config.Config, res *secrets.Resolver, broken *[]notSetUp) (*azure.Connector, error) {
+	var clients []*azure.Client
+	for _, d := range cfg.Azure {
+		var cl *azure.Client
+		device, err := tenant(d, storedKey(ctx, res))
+		if err == nil {
+			cl, err = azure.NewClient(azure.DeviceConfig(device))
+		}
+		if err != nil {
+			*broken = append(*broken, notSetUp{d.Name, err})
+			cl = azure.Unusable(azure.DeviceConfig(device), notSetUp{d.Name, err})
+		}
+		clients = append(clients, cl)
+	}
+	return azure.New(clients...)
+}
+
 // toMicrosoft is nil. Tests lead the connection to a simulation with it.
 var toMicrosoft func(*http.Transport)
 
@@ -821,25 +844,32 @@ func mistakes(cfg *config.Config) (wrong faults) {
 	for i, d := range cfg.UniFi {
 		overTLS("UniFi", i, &d.Name, &d.URL, new(string), d.Credential, https, func() error { return made(unifi.NewClient(console(d, noKey))) })
 	}
-	for i, d := range cfg.Entra {
+	app := func(kind string, i int, d config.Entra, ids, set func(entra.DeviceConfig) error) {
 		const id = "00000000-0000-0000-0000-000000000000"
 		d.Name = config.Shown(d.Name, i)
 		d.DirectoryID, d.ApplicationID = cmp.Or(d.DirectoryID, id), cmp.Or(d.ApplicationID, id)
 		_, err := find(d.Credential)
 		directory, unread := tenant(d, func(_ string, c *x509.Certificate) (crypto.Signer, error) { return entra.NoKey(c), nil })
-		look := directory.CheckIDs
-		device("entra", d.Name, err, func() error { return look() }, func() {
+		asked := directory
+		look := func() error { return ids(asked) }
+		device(kind, d.Name, err, func() error { return look() }, func() {
 			directory.DirectoryID, directory.ApplicationID = id, id
 			look = func() error {
 				switch {
 				case d.CertificateFile == "":
 					return nil // Validate says it
 				case unread != nil:
-					return fmt.Errorf("entra %s: %w", d.Name, unread)
+					return fmt.Errorf("%s %s: %w", kind, d.Name, unread)
 				}
-				return made(entra.NewClient(directory))
+				return set(directory)
 			}
 		})
+	}
+	for i, d := range cfg.Entra {
+		app("entra", i, d, entra.DeviceConfig.CheckIDs, func(c entra.DeviceConfig) error { return made(entra.NewClient(c)) })
+	}
+	for i, d := range cfg.Azure {
+		app("azure", i, d, func(c entra.DeviceConfig) error { return azure.DeviceConfig(c).CheckIDs() }, func(c entra.DeviceConfig) error { return made(azure.NewClient(azure.DeviceConfig(c))) })
 	}
 	return wrong
 }
@@ -982,6 +1012,29 @@ func checkEntra(ctx context.Context, conn *entra.Connector, name string) checked
 	return checked{what: "signed in to Microsoft Entra ID, the certificate of the relay ends on " + st.CertificateEnds, note: strings.TrimSpace(st.RightsNote + " " + strings.Join(st.Notes, " "))}
 }
 
+// checkAzure needs one subscription that the relay may use. Otherwise there is nothing that it can answer.
+func checkAzure(ctx context.Context, conn *azure.Connector, name string) checked {
+	st, err := conn.Status(ctx, name)
+	if err != nil {
+		return checked{err: err}
+	}
+	used, notes := 0, append([]string{}, st.Notes...)
+	for _, s := range st.Subscriptions {
+		if s.Used {
+			used++
+		} else {
+			notes = append(notes, fmt.Sprintf("Not used: subscription %s. %s", s.ID, s.Reason))
+		}
+		if s.Note != "" {
+			notes = append(notes, fmt.Sprintf("Subscription %s: %s", s.ID, s.Note))
+		}
+	}
+	if used == 0 {
+		return checked{err: fmt.Errorf("azure %s: Microsoft took the sign-in, but there is no subscription that the relay may use. %s", name, strings.Join(notes, " "))}
+	}
+	return checked{what: fmt.Sprintf("signed in to Microsoft Azure, subscriptions that the relay may use: %d of %d, the certificate of the relay ends on %s", used, len(st.Subscriptions), st.CertificateEnds), note: strings.Join(append(notes, st.RightsNote), " ")}
+}
+
 func cmdCheck(ctx context.Context, cfgPath string, stdout io.Writer) error {
 	fmt.Fprintf(stdout, "besfort %s\n", shownVersion(version))
 	cfg, err := config.Read(cfgPath)
@@ -1051,6 +1104,9 @@ func cmdCheck(ctx context.Context, cfgPath string, stdout io.Writer) error {
 	for _, d := range cfg.Entra {
 		questions = append(questions, func() checked { return checkEntra(ctx, conn.entra, d.Name) })
 	}
+	for _, d := range cfg.Azure {
+		questions = append(questions, func() checked { return checkAzure(ctx, conn.azure, d.Name) })
+	}
 	next := askAll(questions)
 	var failed []string
 	report := func(name, key string) {
@@ -1093,7 +1149,7 @@ func cmdCheck(ctx context.Context, cfgPath string, stdout io.Writer) error {
 	for _, d := range cfg.UniFi {
 		report(d.Name, age("on the device", [2]string{"API key", d.Credential}))
 	}
-	for _, d := range cfg.Entra {
+	for _, d := range slices.Concat(cfg.Entra, cfg.Azure) {
 		report(d.Name, "") // its certificate has an end, which stands there already
 	}
 	if len(failed) > 0 {
@@ -1347,10 +1403,19 @@ func (d devices) reviews() (all []*review) {
 			return r, len(r.NotChecked), nil
 		}, &veeam.Report{}})
 	}
+	for _, a := range d.azure.Devices() {
+		all = append(all, &review{a.Name, "review_firewall", "Microsoft Azure", azure.Checks.Checks, func(ctx context.Context) (report, int, error) {
+			r, err := d.azure.Review(ctx, a.Name)
+			if err != nil {
+				return nil, 0, err
+			}
+			return r, len(r.NotChecked), nil
+		}, &azure.Report{}})
+	}
 	return all
 }
 
-var errNoReview = errors.New("the config has nothing to review: the review is for a FortiGate, an OPNsense, a switch, an Active Directory, a UniFi console and a Veeam backup server")
+var errNoReview = errors.New("the config has nothing to review: the review is for a FortiGate, an OPNsense, a switch, an Active Directory, a UniFi console, a Veeam backup server and Microsoft Azure")
 
 // withoutReview names the devices that have none.
 func (d devices) withoutReview() string {

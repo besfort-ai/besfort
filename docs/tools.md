@@ -424,7 +424,7 @@ A FortiGate, an OPNsense, a UniFi console, a Veeam backup server and a domain co
 time it connects. `get_device_status`, for a domain `get_directory_domain`, gives its last day (UTC) as `certificate_ends`. The
 relay asks the device nothing more for it.
 
-**For all devices at once,** `list_end_dates` asks each one and lists the days, the first one on top. For Microsoft Entra ID it is the
+**For all devices at once,** `list_end_dates` asks each one and lists the days, the first one on top. For Microsoft Entra ID and Azure it is the
 certificate with which the relay signs in, and the relay asks nobody for that. A device that doesn't answer, and a switch, stand under
 `not_known` with the reason. **Look at each reason:** when the relay knows a device by `ca_file` and its certificate has ended, the relay
 can't connect any more. Then the reason says so, with the day. A relay with nothing but switches doesn't have this tool. **Not in v0.5.0.**
@@ -456,6 +456,21 @@ domain, `list_directory_users` has it.
 
 What Microsoft doesn't say is "not known", and never a no. What the relay can't read as a whole is an error and not a shorter list.
 [More about the answers](entra-setup.md#what-the-answers-say)
+
+## Microsoft Azure
+
+[Set up the app](azure-setup.md) first. **Not in v0.5.0. Simulated only.** No real subscription was asked yet.
+
+Each tool first reads `subscriptions`, and the `roleAssignments` of the relay's app in each of them.
+
+| Tool | Reads as well | Answers |
+|---|---|---|
+| `get_device_status` | nothing more | Which subscriptions can the relay see, may it use each of them, and when does its certificate end? |
+| `list_firewall_rules` | `networkSecurityGroups` and `applicationSecurityGroups` | Which rules are there, in which order, and on what does each group hang? |
+| `list_public_addresses` | `publicIPAddresses`, `networkInterfaces` and `networkSecurityGroups` | Which public addresses are there, what uses them, and which groups stand in front? |
+| `review_firewall` | the same as `list_firewall_rules` | What is open to the internet, and which rules never apply? [The checks](checks.md#microsoft-azure) |
+
+[More about the answers](azure-setup.md#what-the-answers-say)
 
 ## All devices in one report
 
@@ -508,6 +523,8 @@ every other kind the relay can't tell whether another device has the same name i
   For UniFi the requests are GET only, and only for six kinds of addresses. The details of a WiFi, which have its password, are not among them.
   For Microsoft Entra: The relay only reads: one request to sign in, everything else is GET. It doesn't use a directory when it sees that
   the app may write. The code allows six kinds of addresses to read, each with a fixed query or none: the users, the groups, the members of one group, and three lists about admin roles. The one for members goes out with one more fixed header, because Microsoft's guide asks for it.
+  For Microsoft Azure it is the same (**not in v0.5.0**): one request to sign in, and GET for six lists. It uses no subscription in which it sees
+  that the app has another role than Reader.
 - **Credentials stay local.** Keys and passwords live in the store of the operating system (macOS Keychain,
   Windows DPAPI, systemd credentials), or where you keep them yourself: in a variable, a file, OpenBao or Infisical. The
   config file only says where. A key pasted into it is rejected.

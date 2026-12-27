@@ -48,6 +48,8 @@ type Config struct {
 	UniFi []UniFi `json:"unifi,omitempty"`
 	// Entra lists the directories of Microsoft Entra ID the relay may sign in to.
 	Entra []Entra `json:"entra,omitempty"`
+	// Azure lists the apps with which the relay may read subscriptions of Microsoft Azure. It signs in the same way.
+	Azure []Entra `json:"azure,omitempty"`
 }
 
 // OpenBao says how the relay reads keys from the customer's own OpenBao.
@@ -212,7 +214,7 @@ type UniFi struct {
 // Timeout returns the time to wait for one answer.
 func (u UniFi) Timeout() time.Duration { return timeout(u.TimeoutSeconds) }
 
-// Entra is one directory of Microsoft Entra ID. Its address is always Microsoft's own, so there is none here.
+// Entra is one app of the relay in a directory of Microsoft Entra ID. Its address is always Microsoft's own, so there is none here.
 type Entra struct {
 	Name string `json:"name"`
 	// DirectoryID and ApplicationID are the two IDs that Microsoft's portal shows for the app of the relay.
@@ -375,13 +377,15 @@ func Read(path string) (*Config, error) {
 			return nil, err
 		}
 	}
-	for i := range c.Entra {
-		file := &c.Entra[i].CertificateFile
-		if hasControl(*file) {
-			return nil, fmt.Errorf("config %s: %s: certificate_file: %w", path, which("entra", c.Entra[i].Name, i), errControl)
-		}
-		if *file != "" && !filepath.IsAbs(*file) {
-			*file = filepath.Join(filepath.Dir(path), *file)
+	for _, part := range c.apps() {
+		for i := range part.apps {
+			file := &part.apps[i].CertificateFile
+			if hasControl(*file) {
+				return nil, fmt.Errorf("config %s: %s: certificate_file: %w", path, which(part.kind, part.apps[i].Name, i), errControl)
+			}
+			if *file != "" && !filepath.IsAbs(*file) {
+				*file = filepath.Join(filepath.Dir(path), *file)
+			}
 		}
 	}
 	if c.OpenBao != nil && hasControl(c.OpenBao.CAFile) || c.Infisical != nil && hasControl(c.Infisical.CAFile) {
@@ -518,23 +522,25 @@ func (c *Config) Mistakes() []error {
 	for i, u := range c.UniFi {
 		check(which("unifi", u.Name, i), "https://192.0.2.1", u.Name, u.URL, u.Credential, u.PinSHA256, u.CAFile)
 	}
-	for i, e := range c.Entra {
-		where := which("entra", e.Name, i)
-		checkName(where, e.Name)
-		for _, f := range []struct{ name, value, what string }{
-			{"directory_id", e.DirectoryID, "Microsoft's portal shows it on the page of the app, as Directory (tenant) ID"},
-			{"application_id", e.ApplicationID, "Microsoft's portal shows it on the page of the app, as Application (client) ID"},
-			{"credential", e.Credential, "besfort entra-key makes the key and says what to write here"},
-			{"certificate_file", e.CertificateFile, "besfort entra-key writes this file and says where it is"},
-		} {
-			if f.value == "" {
-				errs = append(errs, fmt.Errorf("%s: %s is missing: %s", where, f.name, f.what))
+	for _, part := range c.apps() {
+		for i, e := range part.apps {
+			where := which(part.kind, e.Name, i)
+			checkName(where, e.Name)
+			for _, f := range []struct{ name, value, what string }{
+				{"directory_id", e.DirectoryID, "Microsoft's portal shows it on the page of the app, as Directory (tenant) ID"},
+				{"application_id", e.ApplicationID, "Microsoft's portal shows it on the page of the app, as Application (client) ID"},
+				{"credential", e.Credential, "besfort entra-key makes the key and says what to write here"},
+				{"certificate_file", e.CertificateFile, "besfort entra-key writes this file and says where it is"},
+			} {
+				if f.value == "" {
+					errs = append(errs, fmt.Errorf("%s: %s is missing: %s", where, f.name, f.what))
+				}
 			}
+			if err := c.forDevice(e.Credential); err != nil {
+				errs = append(errs, fmt.Errorf("%s: %w", where, err))
+			}
+			hides(where, e.Name, e.HideUsersAndPublicAddresses)
 		}
-		if err := c.forDevice(e.Credential); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", where, err))
-		}
-		hides(where, e.Name, e.HideUsersAndPublicAddresses)
 	}
 	return errs
 }
@@ -563,8 +569,16 @@ func (c *Config) forDevice(ref string) error {
 
 // Devices returns how many devices the config has.
 func (c *Config) Devices() int {
-	return len(c.FortiGate) + len(c.Switches) + len(c.ActiveDirectory) + len(c.OPNsense) + len(c.Veeam) + len(c.UniFi) + len(c.Entra)
+	return len(c.FortiGate) + len(c.Switches) + len(c.ActiveDirectory) + len(c.OPNsense) + len(c.Veeam) + len(c.UniFi) + len(c.Entra) + len(c.Azure)
 }
+
+type apps struct {
+	kind string // the name of the part in the config
+	apps []Entra
+}
+
+// apps are the parts of the config that have the form of Entra.
+func (c *Config) apps() []apps { return []apps{{"entra", c.Entra}, {"azure", c.Azure}} }
 
 // MaxResultBytes returns the result cap in bytes.
 func (c *Config) MaxResultBytes() int {

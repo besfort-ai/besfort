@@ -26,11 +26,12 @@ import (
 	"github.com/besfort-ai/relay/internal/config"
 	"github.com/besfort-ai/relay/internal/devicetls"
 	"github.com/besfort-ai/relay/internal/support"
+	azuremock "github.com/besfort-ai/relay/mock/azure"
 	mock "github.com/besfort-ai/relay/mock/entra"
 )
 
 // leadTo leads the relay to a simulation of Microsoft on this computer, given as its address, a blank and the fingerprint of its
-// certificate. A connection that isn't meant for one of Microsoft's two hosts fails. So does every one when there is no simulation:
+// certificate. A connection that isn't meant for one of Microsoft's three hosts fails. So does every one when there is no simulation:
 // no test may reach Microsoft.
 func leadTo(simulation string) func(*http.Transport) {
 	address, pin, _ := strings.Cut(simulation, " ")
@@ -44,7 +45,7 @@ func leadTo(simulation string) func(*http.Transport) {
 			way.TLSClientConfig = check
 		}
 		way.DialContext = func(ctx context.Context, network, asked string) (net.Conn, error) {
-			if !strings.HasPrefix(address, "127.0.0.1:") || asked != mock.SignInHost+":443" && asked != mock.ReadHost+":443" {
+			if !strings.HasPrefix(address, "127.0.0.1:") || asked != mock.SignInHost+":443" && asked != mock.ReadHost+":443" && asked != azuremock.ReadHost+":443" {
 				return nil, errors.New("a test wants to go to " + asked)
 			}
 			return (&net.Dialer{}).DialContext(ctx, network, address)
@@ -52,11 +53,17 @@ func leadTo(simulation string) func(*http.Transport) {
 	}
 }
 
-// microsoft starts a simulation that knows the certificate in file, and leads this relay and the ones that the test starts to it.
+// microsoft starts a simulation of a directory that knows the certificate in file.
 func microsoft(t *testing.T, stored, file string) (sim *mock.Server, address string) {
 	t.Helper()
 	_, c := pairOf(t, stored, file)
 	sim = mock.New(c)
+	return sim, leadHere(t, sim)
+}
+
+// leadHere starts a simulation, leads this relay and the ones that the test starts to it, and gives its address.
+func leadHere(t *testing.T, sim http.Handler) (address string) {
+	t.Helper()
 	srv := httptest.NewTLSServer(sim)
 	t.Cleanup(srv.Close)
 	pin := sha256.Sum256(srv.Certificate().Raw)
@@ -65,7 +72,7 @@ func microsoft(t *testing.T, stored, file string) (sim *mock.Server, address str
 	before := toMicrosoft
 	t.Cleanup(func() { toMicrosoft = before })
 	toMicrosoft = leadTo(to)
-	return sim, srv.Listener.Addr().String()
+	return srv.Listener.Addr().String()
 }
 
 // madeByTheCommand runs besfort entra-key, and returns the folder of the keys, the stored key and the part of the config that fits.

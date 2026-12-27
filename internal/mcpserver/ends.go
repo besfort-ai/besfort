@@ -44,7 +44,7 @@ var errNoEnd = errors.New("the relay knows no such date for this kind of device"
 // listEndDates is the tool that asks every device when its certificate ends, all at the same time.
 func (ts *Tools) listEndDates() *sdk.Tool {
 	return sdk.MustTool("list_end_dates", "What runs out soon?",
-		"When do certificates run out? Asks all devices in one call for the certificate at their address, for Microsoft Entra ID the one with which the relay signs in, and lists the days (UTC), the first one on top. "+
+		"When do certificates run out? Asks all devices in one call for the certificate at their address, for Microsoft Entra ID and Microsoft Azure the one with which the relay signs in, and lists the days (UTC), the first one on top. "+
 			"When note is there, it is soon or over: tell the user. not_known names the devices without a date: tell the user, and never say that they are fine. Look at each reason: when it says that the certificate expired, the relay can't connect any more, and that is the most urgent one. It doesn't look at licenses, support contracts or other certificates, such as those of a VPN.",
 		sdk.Read, func(ctx context.Context, _ struct{}) (any, error) {
 			only, _ := ctx.Value(onlyKey{}).(only)
