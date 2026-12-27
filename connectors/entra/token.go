@@ -132,17 +132,42 @@ func readRights(ctx context.Context, token string) (*rights, error) {
 		r.admins = adminsMissing
 	}
 	var take []string
+	revoke := ""
 	if tooMany := slices.DeleteFunc(slices.Clone(roles), func(role string) bool { return role == unused || slices.Contains(needed, role) }); len(tooMany) > 0 {
 		take = append(take, "the permissions "+shown(tooMany))
+		revoke = ` To take away a permission, choose "Revoke admin consent" there and then "Remove permission".`
 	}
 	if tooHigh := slices.DeleteFunc(admins, func(role string) bool { return strings.EqualFold(role, noAdminRole) }); len(tooHigh) > 0 {
-		take = append(take, "the admin roles with the IDs "+shown(tooHigh))
+		take = append(take, adminRoles(tooHigh)...)
 	}
 	if len(take) > 0 {
-		return nil, fmt.Errorf("the app of the relay has more rights than the relay needs, so the relay doesn't use this directory. In Microsoft's portal, take away from the app %s. It needs only %s. The relay looks again when somebody asks, but not before 5 minutes are over, or when it starts again",
-			strings.Join(take, " and "), strings.Join(needed, ", "))
+		return nil, fmt.Errorf("the app of the relay has more rights than the relay needs, so the relay doesn't use this directory. In Microsoft's portal, take away from the app %s. It needs only %s.%s The relay looks again when somebody asks, but not before 5 minutes are over, or when it starts again",
+			strings.Join(take, " and "), strings.Join(needed, ", "), revoke)
 	}
 	return r, nil
+}
+
+// adminRoles names the built-in roles with these IDs, and shows the IDs of the others.
+func adminRoles(ids []string) (take []string) {
+	var named, others []string
+	for _, id := range ids {
+		if name := builtIn[strings.ToLower(id)]; name == "" {
+			others = append(others, id)
+		} else if one := name + " (" + strings.ToLower(id) + ")"; !slices.Contains(named, one) {
+			named = append(named, one)
+		}
+	}
+	if more := len(named) - mostNames; more > 0 {
+		named[mostNames-1] += fmt.Sprintf(" (and %d more)", more)
+		named = named[:mostNames]
+	}
+	if len(named) > 0 {
+		take = append(take, "the admin roles "+strings.Join(named, ", "))
+	}
+	if len(others) > 0 {
+		take = append(take, "the admin roles with the IDs "+shown(others))
+	}
+	return take
 }
 
 // mostNames is how many names stand in an error, and nameRE is the form of one that may.

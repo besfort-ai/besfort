@@ -102,7 +102,10 @@ shows which of them the app has. All three only read:
 - `RoleManagement.Read.Directory`
 
 With v0.6.0, the status also lists `ServiceHealth.Read.All`. No question needs it, so don't add it. An app that already has it
-still works. With any other permission in Microsoft's token, the relay doesn't use the directory and says which one to take away. The same goes for an admin role that the token names. So don't use this app for anything else.
+still works. With any other permission in Microsoft's token, the relay doesn't use the directory and says which one to take away. The same goes for an admin role that the token names. So don't use
+this app for anything else.
+
+To take away a permission in the portal, choose **Revoke admin consent** and then **Remove permission**.
 
 ## 5. The relay
 
@@ -209,7 +212,7 @@ To move the relay to another computer, make a new key there. The old one can't b
 - **Members can be behind.** A change of the last minutes may not show yet: somebody who was just added can be missing, and somebody
   who was just taken out can still be there. Microsoft's guide says so, and the answer does, too. The same goes for admins who have a role
   through a group.
-- **Admin roles:** the role, whether Microsoft calls it privileged, and who has it: a person, a group or an app. Everybody in a group with
+- **Admin roles:** the role, whether Microsoft calls it privileged, as far as the relay knows it, and who has it: a person, a group or an app. Everybody in a group with
   a role is there, too, and `through` names the groups in between. One entry is one role of one of them, so the same person can
   be there several times.
 - **A role for a part of the directory** says so, with the ID of that part, such as an administrative unit or one app. The relay doesn't

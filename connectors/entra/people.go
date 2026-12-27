@@ -245,6 +245,9 @@ const mostGroups = 200
 // appsMissing is a known problem that Microsoft's guide names.
 const appsMissing = "This list can leave out apps (service principals). So an app can be a member and be missing here."
 
+// justGiven stands behind a permission that a name needs.
+const justGiven = "If somebody has just given the permission, wait a few minutes and ask again."
+
 // membersLate is what Microsoft's guide says about the header that this list needs.
 const membersLate = "A change of the last minutes may not show here yet: somebody who was just added can be missing, and somebody who was just taken out can still be here."
 
@@ -364,7 +367,7 @@ func (q *question) walk(ctx context.Context, top group, groups []group) (all []M
 		}
 	}
 	if len(noName) > 0 {
-		notes = append(notes, "Members whose names this app may not read: "+counted(noName)+". They have name_not_readable. The names of users need the permission User.Read.All, and the relay doesn't ask for the names of devices, apps and contacts.")
+		notes = append(notes, "Members whose names this app may not read: "+counted(noName)+". They have name_not_readable. The names of users need the permission User.Read.All, and the relay doesn't ask for the names of devices, apps and contacts. "+justGiven)
 	}
 	if odd > 0 {
 		notes = append(notes, fmt.Sprintf("Members of a kind that the relay doesn't know: %d. One of them can be a new group, and then the people in it are missing here.", odd))

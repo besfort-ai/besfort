@@ -549,9 +549,9 @@ func TestAdminSearchWithoutNames(t *testing.T) {
 	l := start(t, usual)
 	l.Roles = slices.DeleteFunc(slices.Clone(l.Roles.(mock.List)), func(one any) bool { return one == "User.Read.All" })
 	for args, want := range map[string]string{
-		`{"search":"anna"}`:                       "app 1, contact 1, device 2, user 8. The names of users need the permission User.Read.All. The relay has no permission for the names of apps. The relay doesn't ask for the names of devices and contacts. Ask without search",
+		`{"search":"anna"}`:                       "app 1, contact 1, device 2, user 8. The names of users need the permission User.Read.All. If somebody has just given the permission, wait a few minutes and ask again. The relay has no permission for the names of apps. The relay doesn't ask for the names of devices and contacts. Ask without search",
 		`{"search":"office"}`:                     "app 1, contact 1, device 2, user 8.", // also with a hit
-		`{"search":"anna","role":"global"}`:       "user 2. The names of users need the permission User.Read.All. Ask without search",
+		`{"search":"anna","role":"global"}`:       "user 2. The names of users need the permission User.Read.All. If somebody has just given the permission, wait a few minutes and ask again. Ask without search",
 		`{"search":"anna","role":"zebra"}`:        "",
 		`{"role":"global"}`:                       "",
 		`{"search":"anna","role":"reports read"}`: "app 1, user 1.",

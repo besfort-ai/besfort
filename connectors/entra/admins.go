@@ -218,10 +218,22 @@ func (c *Client) admins(ctx context.Context, a AdminArgs) (*Page[Admin], error) 
 		given = append(given, one)
 	}
 
+	inList := map[string]bool{}
+	for i, r := range defined {
+		id := strings.ToLower(r.ID)
+		inList[id] = true
+		defined[i].Name = cmp.Or(named(r.Name), builtIn[id])
+	}
+	for _, one := range given { // a role without an entry can still have a name
+		if id := strings.ToLower(one.Role); !inList[id] && builtIn[id] != "" {
+			inList[id] = true
+			defined = append(defined, role{ID: one.Role, Name: builtIn[id]})
+		}
+	}
+
 	roles, fits := map[string]role{}, map[string]bool{}
 	allShown := true // the name of each role, as it is
 	for _, r := range defined {
-		r.Name = named(r.Name)
 		roles[strings.ToLower(r.ID)] = r
 		name, ok := c.shown(ctx, r.Name)
 		allShown = allShown && ok && name != "" && name == r.Name
@@ -390,6 +402,9 @@ func (q *question) everybody(ctx context.Context, given []assignment, roles map[
 		m.NoName = m.Group+m.Name+m.SignInName == ""
 		r := roles[strings.ToLower(one.Role)]
 		entry := Admin{Role: cmp.Or(r.Name, notKnown), RoleID: cmp.Or(one.Role, notKnown), Privileged: yesNo(r.Privileged), OwnRole: notKnown, Holds: one.holds, Member: m}
+		if r.Privileged == nil && privileged[strings.ToLower(one.Role)] {
+			entry.Privileged = "yes"
+		}
 		if r.BuiltIn != nil {
 			own := !*r.BuiltIn
 			entry.OwnRole = yesNo(&own)
@@ -520,6 +535,9 @@ func aboutNames(kinds map[string]int) string {
 	}
 	if kinds[kindGroup] > 0 {
 		say = append(say, "The names of groups need the permission GroupMember.Read.All.")
+	}
+	if len(say) > 0 {
+		say = append(say, justGiven)
 	}
 	if kinds["app"] > 0 {
 		say = append(say, "The relay has no permission for the names of apps.")
