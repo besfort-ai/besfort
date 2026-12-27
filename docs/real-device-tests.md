@@ -8,12 +8,28 @@ Made for FortiOS 7.4 and tested on 7.4.14. Other versions are untested. For the 
 
 | Date | Model | FortiOS | Relay (commit) | Client | Result |
 |---|---|---|---|---|---|
+| 27 Dec 2026 | FortiGate-VM | 7.4.14 | v0.5.0 | none, only a script | `find_deciding_rule`: 15 questions, the same rule as the FortiGate each time |
 | 25 Dec 2026 | FortiGate-VM | 7.4.14 | 4571d7c | none, only `compare-fortigate` | 1,334 fields from 10 of the 11 tools, none different. `find_object_uses` answered, but was not compared. The device had no address translation |
 | 23 Dec 2026, second run | FortiGate-VM | 7.4.14 | f7c4efb | Claude Code 2.1.354 on Linux, through a Besfort server | Pass |
 | 23 Dec 2026, first run | FortiGate-VM | 7.4.14 | 72a2143 | Claude Code 2.1.354 on Linux, through a Besfort server | 988 fields, none different. Error texts to fix |
 | 21 Dec 2026 | FortiGate-VM | 7.4.14 | not noted | Claude Desktop on macOS | Pass |
 
 The device has a trial license: at most three policies, three interfaces and three routes.
+
+## 27 Dec 2026
+
+Does `find_deciding_rule` name the rule that the FortiGate itself would take? A script asked both the same 15 questions.
+The FortiGate has a policy lookup of its own for that. The script named both interfaces to the relay, and to the FortiGate only
+the one on which the traffic comes in.
+
+- **Three sets of three policies:** ones that allow and ones that deny, for a few services or one network, one that was off, and
+  ones with `any` as the interface. Which policy decides was written down before the run.
+- **For all 15 questions,** the list, the relay and the FortiGate said the same. For two of them no policy fits, so the
+  FortiGate denies by itself.
+- After each set, the script put everything back and compared it with the state before.
+
+Not part of it: address translation, virtual IPs, zones, SD-WAN, IPv6, groups, schedules, users, traffic between other interfaces, and
+more than three policies.
 
 ## 23 Dec 2026, second run
 
