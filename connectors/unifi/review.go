@@ -162,7 +162,7 @@ type walk struct {
 	labels    map[string]int // how many things have this name in an answer
 	noDevices bool
 
-	passing, unknownState, unknownSupport, unknownProtection, unknownPage, unknownNetwork, noDefault, nearAccessPoints, onlyWPA2 []string
+	passing, unknownState, unknownSupport, unknownProtection, unknownPage, besideNoKind, unknownNetwork, noDefault, nearAccessPoints, onlyWPA2 []string
 }
 
 func (w *walk) site(s site) string { return "site " + checks.Name(*s.Name) }
@@ -230,6 +230,7 @@ func (w *walk) devices(s site, all []deviceRow) {
 
 // place is a network that WiFis lead into.
 type place struct {
+	noKind int      // hotspots that lead here and whose kind UniFi doesn't name
 	others []string // the WiFis in it that aren't for guests
 	ids    []string
 	doubt  bool   // a WiFi is in it of which the relay can't tell whether it is for guests
@@ -279,9 +280,16 @@ func (w *walk) wifis(ctx context.Context, s site, all []wifiRow, networks []netw
 		}
 		return places[id]
 	}
-	unsure, named := false, false // a WiFi leads nobody knows where; one that isn't for guests leads into a network with a name
+	unsure, named := false, false // of those that may not be for guests: one leads nobody knows where; one leads into a network with a name
 	for _, one := range all {
 		if one.forGuests() {
+			if ids, sure := leads(one); one.noKind() { // it may be for others too
+				unsure = unsure || !sure
+				for _, id := range ids {
+					named = named || id != nativeID
+					at(id).noKind++
+				}
+			}
 			continue
 		}
 		ids, sure := leads(one)
@@ -336,6 +344,8 @@ func (w *walk) wifis(ctx context.Context, s site, all []wifiRow, networks []netw
 		switch {
 		case one.Security.Type == "OPEN" && one.page():
 			w.found(checkOpen, checks.Low, object, "The WiFi "+label+" has no password", "A page comes first where a guest signs in. What goes through the air isn't encrypted.").About(object, one.ID, "page")
+		case one.Security.Type == "OPEN" && one.noKind():
+			w.found(checkOpen, checkOpen.Severity, object, "The WiFi "+label+" has no password", "It is a hotspot, and UniFi doesn't name its kind. Look there whether a page comes first where a guest signs in.").About(object, one.ID, "no kind")
 		case one.Security.Type == "OPEN" && one.strangePage():
 			w.found(checkOpen, checkOpen.Severity, object, "The WiFi "+label+" has no password", "UniFi names something that comes first, and the relay doesn't know what it is.").Unclear(true)
 		case one.Security.Type == "OPEN":
@@ -353,14 +363,22 @@ func (w *walk) wifis(ctx context.Context, s site, all []wifiRow, networks []netw
 		if len(home) != 1 {
 			w.noDefault = append(w.noDefault, label)
 		}
-		if len(native.others) > 0 && slices.ContainsFunc(ids, func(id string) bool { return id != nativeID }) {
+		nearby := len(native.others) + native.noKind // WiFis at the access points that may not be for guests, without this one
+		if one.noKind() && slices.Contains(ids, nativeID) {
+			nearby--
+		}
+		if nearby > 0 && slices.ContainsFunc(ids, func(id string) bool { return id != nativeID }) {
 			w.nearAccessPoints = append(w.nearAccessPoints, label)
 		}
 		shared, looked := []string{}, []any{}
 		doubt := !sure || unsure || len(home) != 1 // one more network, or one more WiFi in there, could stay unseen
 		for _, id := range ids {
 			p := at(id)
-			doubt = doubt || p.doubt || id == nativeID && named || id != nativeID && (len(native.others) > 0 || native.doubt)
+			if p.noKind > 1 || p.noKind == 1 && !one.noKind() { // one in there that may not be for guests
+				doubt = true
+				w.besideNoKind = append(w.besideNoKind, label)
+			}
+			doubt = doubt || p.doubt || id == nativeID && named || id != nativeID && (nearby > 0 || native.doubt)
 			if p.with == "" {
 				if unsure {
 					w.unknownNetwork = append(w.unknownNetwork, label)
@@ -377,13 +395,18 @@ func (w *walk) wifis(ctx context.Context, s site, all []wifiRow, networks []netw
 			continue
 		}
 		severity := checkGuests.Severity
-		if one.Security.Type == "OPEN" && !one.page() && !one.strangePage() {
+		if one.Security.Type == "OPEN" && !one.page() && !one.noKind() && !one.strangePage() {
 			severity = checks.High
 		}
 		if n := len(shared) - shownNetworks; n > 0 {
 			shared = append(shared[:shownNetworks:shownNetworks], count(n, "more network"))
 		}
-		w.found(checkGuests, severity, object, "Guests in the WiFi "+label+" are in a network with others", "It leads into "+strings.Join(shared, "; and into ")+".").
+		detail := "It leads into " + strings.Join(shared, "; and into ") + "."
+		if one.noKind() {
+			detail += " This WiFi is a hotspot, and UniFi doesn't name its kind. If only your own people sign in there, that is fine."
+			looked = append(looked, "no kind")
+		}
+		w.found(checkGuests, severity, object, "Guests in the WiFi "+label+" are in a network with others", detail).
 			About(object, one.ID, append([]any{string(severity)}, looked...)...).
 			Unclear(doubt)
 	}
@@ -403,6 +426,9 @@ func (w *walk) end() {
 	}
 	if len(w.unknownPage) > 0 {
 		w.gap("UniFi names something that comes first when somebody joins these, and the relay doesn't know what it is or whether they are for guests: "+names(w.unknownPage)+".", checkOpen, checkGuests)
+	}
+	if len(w.besideNoKind) > 0 {
+		w.gap("These are in one network with a hotspot whose kind UniFi doesn't name, so the relay doesn't know whether only guests are in there: "+names(slices.Compact(w.besideNoKind))+".", checkGuests)
 	}
 	if len(w.unknownProtection) > 0 {
 		w.gap("The relay doesn't know how these are protected: "+names(w.unknownProtection)+".", checkOpen, checkGuests)

@@ -551,3 +551,30 @@ func TestConfig(t *testing.T) {
 		t.Errorf("another device: %v", err)
 	}
 }
+
+// A console without a gateway of its own says GATEWAY too, for a network that another maker's device looks after.
+func TestWhoseGateway(t *testing.T) {
+	for what, x := range map[string]struct {
+		features any
+		want     string
+	}{
+		"only an access point": {list{"accessPoint"}, "a gateway, none from UniFi is in the list"},
+		"a gateway":            {list{"switching", "gateway"}, "gateway"},
+		"a kind not known":     {list{"doorbell"}, "gateway"},
+		"no kind":              {nil, "gateway"},
+	} {
+		sim, c, _, _ := start(t, nil)
+		one := sim.Answers[office+"devices"].(list)[2].(object)
+		one["features"] = x.features
+		sim.Answers[office+"devices"] = list{one}
+		got, err := call(t, c, "list_vlans", `{"site":"office"}`)
+		if err != nil || strings.Count(got, `"managed_by":"`+x.want+`"`) != 2 || !strings.Contains(got, `"managed_by":"nobody in UniFi"`) {
+			t.Errorf("%s: %v %s", what, err, got)
+		}
+	}
+	sim, c, _, _ := start(t, nil)
+	sim.Refused[office+"devices"] = 500
+	if got, err := call(t, c, "list_vlans", `{"site":"office"}`); err != nil || strings.Count(got, "could not read whether it is one from UniFi") != 2 || !strings.Contains(got, `"name":"Cameras"`) {
+		t.Errorf("without the devices: %v %s", err, got)
+	}
+}

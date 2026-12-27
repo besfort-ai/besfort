@@ -5,12 +5,14 @@
 The relay reads the UniFi Network application of a console in your own network, from version 10.1 on. It uses the
 [API that Ubiquiti describes](https://developer.ui.com/network/v10.1.84/openapi.json).
 
-**Tested with a simulated console only,** made from this description. No real console was read yet, so compare the first
-answers with the pages of UniFi.
+**Tried with one real console:** UniFi Network 11.1.65 on a Cloud Key Gen2 Plus with two access points, on 27 December 2026. The rest was
+tested only with a simulated console, made from this description: the review, switches, gateways, clients on a cable, guests, WiFis
+without a password or with an account for each person, devices that are off, and several sites. There, compare the first answers with the
+pages of UniFi.
 
 **The relay only reads.** It sends nothing but GET, and only to these lists: the sites, the devices, the connected
-clients, the networks and the WiFi networks, and the version. We don't know whether UniFi refuses every change with the
-key of an admin who may only view. So keep the key as safe as a password.
+clients, the networks and the WiFi networks, and the version. The relay never tries a change. With a key made as in step 1, one kind of change was tried
+by hand, on Network 11.1.65: UniFi refused it with `HTTP 403`. Ubiquiti doesn't describe what such a key may do, so keep it as safe as a password.
 
 - **The password of a WiFi stays on the console.** It stands only in the details of a single WiFi, and the relay can't
   ask for them.
@@ -18,11 +20,16 @@ key of an admin who may only view. So keep the key as safe as a password.
 
 ## 1. The key
 
-1. Make an admin on the console for the relay alone, with a view-only role, and sign in as this admin.
-2. In the Network application, look for the page **Integrations** in the settings, and create an API key there. Where the
-   page is depends on the version. [Ubiquiti's guide](https://help.ui.com/hc/en-us/articles/30076656117655) shows it. If this
-   admin doesn't get the page, the key has to be from an admin with more rights, and it can then do more than read.
-3. Copy the key at once. UniFi may show it only this time.
+An admin who may only view can't make a key, and the page for it offers no rights to choose. This way worked with Network 11.1.65:
+
+1. Make an admin on the console for the relay alone: a local one that belongs only to this console, not a Ubiquiti account that looks after several.
+2. Make this admin a Super Admin for a moment, and sign in as this admin.
+3. In the Network application, look for the page **Integrations** in the settings, and create an API key there. Where the
+   page is depends on the version. [Ubiquiti's guide](https://help.ui.com/hc/en-us/articles/30076656117655) shows it.
+4. Copy the key at once. UniFi may show it only this time.
+5. **With your own admin, set this admin back to View Only,** and look whether it says so in the list of admins. Until then the key can change everything.
+
+The key can be gone from the list and still work. To end it for sure, switch the admin of the relay off.
 
 Make the key on the console itself. The relay isn't made for a key from Ubiquiti's Site Manager on the internet.
 
@@ -33,6 +40,10 @@ Does your browser warn about the certificate of the console? Then the console ha
 ```sh
 besfort fingerprint https://192.0.2.1
 ```
+
+If the computer of the relay trusts the certificate, leave `pin_sha256` out. Then nothing breaks when the console gets a new one. Your browser without a warning
+is a good sign, when it runs on the same computer. `besfort check` shows whether it works.
+With a pin, the relay stops at each new certificate until you put the new pin in.
 
 Compare the SHA-256 with the one your browser shows for the page of the console, from a computer you trust. If the
 console has a certificate from your own authority, use `ca_file` instead of `pin_sha256`.

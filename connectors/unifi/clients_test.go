@@ -145,6 +145,15 @@ func TestWhereAWiFiLeads(t *testing.T) {
 	}
 }
 
+// Network 11.1.65 sent a hotspot without its kind, and no such field for a WiFi without a hotspot.
+func TestHotspotWithoutAKind(t *testing.T) {
+	sim, c, _, _ := start(t, nil)
+	sim.Answers[office+"wifi/broadcasts"] = list{object{"id": mock.ID(41), "name": "W", "enabled": true, "network": object{"type": "NATIVE"}, "securityConfiguration": object{"type": "WPA2_PERSONAL"}, "hotspotConfiguration": object{}}}
+	if got, err := call(t, c, "list_wifi_networks", `{}`); err != nil || !strings.Contains(got, `"hotspot":"on, and UniFi doesn't name its kind"`) {
+		t.Errorf("%v %s", err, got)
+	}
+}
+
 // A second list that is behind the first one counts as much: an error in it is one, and a change is said.
 func TestTheListBehind(t *testing.T) {
 	for tool, behind := range map[string]string{"list_wifi_networks": office + "networks", "list_connected_clients": office + "devices"} {

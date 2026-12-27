@@ -161,7 +161,7 @@ func (c *Connector) Tools() []*sdk.Tool {
 			}),
 		c.clientsTool(),
 		sdk.MustTool("list_vlans", "List VLANs",
-			forUniFi+"The networks with their VLAN numbers. managed_by says who gives out addresses and routes there: the gateway, a switch, or nobody in UniFi, which means that another device does it or nobody. UniFi doesn't say here which ports carry a VLAN."+siteHint,
+			forUniFi+"The networks with their VLAN numbers. managed_by says who gives out addresses and routes there: the gateway, a switch, or nobody in UniFi, which means that another device does it or nobody. \"a gateway, none from UniFi is in the list\" means that UniFi names a gateway but has none: then it is probably another maker's. UniFi doesn't say here which ports carry a VLAN."+siteHint,
 			sdk.Read, func(ctx context.Context, a PageArgs) (any, error) {
 				return page(ctx, c, a, func(cl *session) ([]VLAN, error) { return cl.vlans(ctx, a.Site) })
 			}),

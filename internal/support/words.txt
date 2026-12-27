@@ -245,6 +245,7 @@ credentials_directory
 cut
 damaged
 dash
+dashes
 data
 database
 date
@@ -388,6 +389,7 @@ fortigate
 fortinet
 fortios
 found
+four
 free
 from
 front

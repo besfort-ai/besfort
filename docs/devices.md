@@ -14,7 +14,7 @@ like the device. It can have the same mistake as the relay, so it proves less th
 | [Active Directory](active-directory-setup.md) | a domain controller with LDAPS | one domain on Windows Server 2025. Large domains only simulated | an older Windows Server, more than one domain controller, Samba |
 | [OPNsense](opnsense-setup.md) | OPNsense 26.7 | OPNsense 26.7.11 in a virtual machine, with made-up rules. Checks OPN-001 to OPN-005 of the review in 27 cases: it named what it had to, or said that it can't judge it | a firewall in real use, a VPN that works, OPN-006 and OPN-007 of the review (only simulated), two firewalls that stand in for each other |
 | [Veeam](veeam-setup.md) | Veeam Backup & Replication 13.2 | a simulated server only, made from Veeam's public guide | any real Veeam server |
-| [UniFi console](unifi-setup.md) | UniFi Network 10.1, in your own network | a simulated console only, made from Ubiquiti's description of 10.1.84 | any real console |
+| [UniFi console](unifi-setup.md) | UniFi Network 10.1, in your own network | UniFi Network 11.1.65 on a Cloud Key Gen2 Plus with two access points: the lists. The review only on a simulated console, made from Ubiquiti's description of 10.1.84 | switches, gateways, clients on a cable and guests, open WiFis, WiFis with an account for each person, devices that are off, several sites |
 | [Microsoft Entra ID](entra-setup.md) | Microsoft's global cloud, version 1.0 of Microsoft Graph | a simulated directory only, made from Microsoft's public guide | any real directory |
 
 ## Another version than the tried ones

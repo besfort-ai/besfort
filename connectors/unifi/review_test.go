@@ -64,6 +64,7 @@ func into(n int) object { return object{"type": "SPECIFIC", "networkId": mock.ID
 var (
 	native = object{"type": "NATIVE"}
 	portal = object{"hotspotConfiguration": object{"type": "CAPTIVE_PORTAL"}}
+	noKind = object{"hotspotConfiguration": object{}} // so it came from Network 11.1.65
 	newOne = object{"hotspotConfiguration": object{"type": "VOUCHER_PAGE"}}
 )
 
@@ -133,6 +134,12 @@ func TestReviewOfWiFis(t *testing.T) {
 		"guests, in a network that is gone": {list{wifi(42, "Guests", "WPA3_PERSONAL", into(99), portal)}, nil, []string{twoWays + "Guests."}, ""},
 		"others, and nobody says where":     {list{wifi(41, "Office", "WPA3_PERSONAL", into(99), nil), wifi(42, "Guests", "WPA3_PERSONAL", into(32), portal)}, nil, []string{twoWays + "Guests."}, ""},
 		"open, with a page that is new":     {list{wifi(42, "Shop", "OPEN", into(31), newOne)}, []string{"UNI-001 medium WiFi Shop", "UNI-002 medium WiFi Shop"}, []string{newPage("UNI-001", "Shop"), newPage("UNI-002", "Shop")}, "It leads into the network Default (VLAN 1), with whatever has no other network, because it is the default one."},
+		"a hotspot without a kind": {list{wifi(42, "Hall", "WPA2_PERSONAL", into(31), noKind)}, []string{"UNI-002 medium WiFi Hall"}, nil,
+			"It leads into the network Default (VLAN 1), with whatever has no other network, because it is the default one. This WiFi is a hotspot, and UniFi doesn't name its kind. If only your own people sign in there, that is fine."},
+		"a hotspot without a kind, alone":           {list{wifi(42, "Hall", "WPA2_PERSONAL", into(32), noKind)}, nil, nil, ""},
+		"an open hotspot without a kind":            {list{wifi(42, "Hall", "OPEN", into(32), noKind)}, []string{"UNI-001 medium WiFi Hall"}, nil, ""},
+		"guests beside one without a kind":          {list{wifi(41, "Hall", "WPA2_PERSONAL", into(32), noKind), wifi(42, "Guests", "WPA3_PERSONAL", into(32), portal)}, nil, []string{"UNI-002: These are in one network with a hotspot whose kind UniFi doesn't name, so the relay doesn't know whether only guests are in there: Guests."}, ""},
+		"one without a kind, and nobody says where": {list{wifi(41, "Hall", "WPA2_PERSONAL", into(99), noKind), wifi(42, "Guests", "WPA3_PERSONAL", into(32), portal)}, nil, []string{twoWays + "Hall, Guests."}, ""},
 		"open, and roaming": {list{wifi(41, "Office", "WPA3_PERSONAL", into(33), nil), wifi(42, "Shop", "OPEN", into(33), object{"hotspotConfiguration": object{"type": "PASSPOINT"}})},
 			[]string{"UNI-002 high WiFi Shop", "UNI-001 medium WiFi Shop"}, nil, "It leads into the network Cameras (VLAN 30), with WiFi Office."},
 		"a password, and a page that is new": {list{wifi(42, "Hall", "WPA2_PERSONAL", into(31), newOne)}, nil, []string{newPage("UNI-001", "Hall"), newPage("UNI-002", "Hall")}, ""},
@@ -149,6 +156,19 @@ func TestReviewOfWiFis(t *testing.T) {
 		}
 		if i := slices.IndexFunc(r.Findings, func(f checks.Finding) bool { return f.ID == "UNI-002" }); i >= 0 && r.Findings[i].Detail != one.detail {
 			t.Errorf("%s: %q, want %q", name, r.Findings[i].Detail, one.detail)
+		}
+	}
+}
+
+// A hotspot without a kind can be one for others at the access points, but not for itself.
+func TestReviewBesideTheAccessPoints(t *testing.T) {
+	both := object{"securityConfiguration": object{"type": "WPA3_PERSONAL", "presharedKeyNetworkIds": list{into(32)}}}
+	maps.Copy(both, noKind)
+	for want, wifis := range map[int]list{0: {wifi(41, "Hall", "", native, both)}, 1: {wifi(41, "Hall", "WPA3_PERSONAL", native, noKind), wifi(42, "Guests", "WPA3_PERSONAL", into(32), portal)}} {
+		sim, c, _, _ := start(t, nil)
+		sim.Answers["sites"], sim.Answers[office+"wifi/broadcasts"] = sim.Answers["sites"].(list)[:1], wifis
+		if r, _ := reviewed(t, c, `{}`); strings.Count(strings.Join(r.Notes, " "), "Other WiFis lead into the network of the access points") != want {
+			t.Errorf("want %d: %q", want, r.Notes)
 		}
 	}
 }
@@ -338,6 +358,12 @@ func TestWhatOpensAnAcceptedFindingAgain(t *testing.T) {
 		"two default networks":                                 func(sim *mock.Server) { networks(sim, 1)["default"] = true },
 		"its own network is only half known": func(sim *mock.Server) {
 			wifis(sim, 1)["securityConfiguration"] = object{"type": "OPEN", "presharedKeyNetworkIds": list{into(99)}}
+		},
+		"a hotspot without a kind leads nobody knows where":   add(wifi(44, "Hall", "WPA3_PERSONAL", into(99), noKind)),
+		"a hotspot without a kind is beside the access point": add(wifi(44, "Hall", "WPA3_PERSONAL", native, noKind)),
+		"guests are beside the access point, and only a hotspot without a kind isn't": func(sim *mock.Server) {
+			wifis(sim, 0)["network"], wifis(sim, 1)["network"] = native, native
+			add(wifi(44, "Hall", "WPA3_PERSONAL", into(32), noKind))(sim)
 		},
 		"guests are where the access point is": func(sim *mock.Server) { wifis(sim, 1)["network"] = native },
 	} {

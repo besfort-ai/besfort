@@ -322,14 +322,14 @@ Veeam's list of runs doesn't name the job. So runs with the same name count toge
 
 ## UniFi
 
-[Set up the API key](unifi-setup.md) first. Tested with a simulated console only.
+[Set up the API key](unifi-setup.md) first. The lists were tried with one real console, the review only with a simulated one.
 
 | Tool | Reads | Answers |
 |---|---|---|
 | `get_device_status` | `info`, `sites`, `devices` of each site | Version, and which access points, switches and gateways are not online? |
 | `list_network_devices` | `devices` | Model, address and firmware of each, and is there a newer one? |
 | `list_connected_clients` | `clients`, `devices` | Who and what is connected now, and to which switch or access point? |
-| `list_vlans` | `networks` | Which networks are there, and with which VLAN number? |
+| `list_vlans` | `networks`, and `devices` of a site whose network is said to have a gateway | Which networks are there, and with which VLAN number? |
 | `list_wifi_networks` | `wifi/broadcasts`, `networks` | Which WiFi networks are on, how are they protected, and where do they lead? |
 | `review_wifi` | `info`, `sites`, `devices`, `wifi/broadcasts`, `networks` | What should worry me? Five [checks](checks.md#unifi): a WiFi without a password, guests in a network that others use too, devices that are not online or not supported, and newer firmware. **Not in v0.4.0** |
 

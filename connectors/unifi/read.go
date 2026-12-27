@@ -164,6 +164,11 @@ func (d deviceRow) device(site string) Device {
 	return out
 }
 
+// maybeGateway is also true for a device of a kind that the relay doesn't know.
+func (d deviceRow) maybeGateway() bool {
+	return len(d.Features) == 0 || slices.ContainsFunc(d.Features, func(f string) bool { return kinds[f] == "" || f == "gateway" })
+}
+
 var constantRE = regexp.MustCompile(`^[A-Z0-9_]{1,60}$`)
 
 // words makes "connection interrupted" of CONNECTION_INTERRUPTED.
@@ -237,7 +242,7 @@ type VLAN struct {
 	Site      string `json:"site,omitempty"`
 	Enabled   bool   `json:"enabled"`
 	Default   bool   `json:"default,omitempty"`
-	ManagedBy string `json:"managed_by"` // gateway, switch or nobody in UniFi
+	ManagedBy string `json:"managed_by"` // gateway, noGateway, gatewayUnread, switch or nobody in UniFi
 }
 
 type networkRow struct {
@@ -256,11 +261,32 @@ func (n networkRow) id() string {
 	return n.ID
 }
 
+// noGateway: a console without a gateway of its own calls a network the same as one with it.
+const (
+	noGateway     = "a gateway, none from UniFi is in the list"
+	gatewayUnread = "a gateway, and the relay could not read whether it is one from UniFi"
+)
+
 func (c *session) vlans(ctx context.Context, name string) ([]VLAN, error) {
-	return each(ctx, c, name, "networks", func(_ site, shown string, all []networkRow) (out []VLAN, _ error) {
+	return each(ctx, c, name, "networks", func(where site, shown string, all []networkRow) (out []VLAN, _ error) {
+		gateway := "gateway"
+		if slices.ContainsFunc(all, func(n networkRow) bool { return n.ManagedBy == "GATEWAY" }) {
+			devices, err := list[deviceRow](ctx, c, "sites/"+where.ID+"/devices")
+			switch {
+			case ctx.Err() != nil:
+				return nil, ctx.Err()
+			case err != nil:
+				gateway = gatewayUnread // the networks themselves are there
+			case !slices.ContainsFunc(devices, deviceRow.maybeGateway):
+				gateway = noGateway
+			}
+		}
 		for _, n := range all {
 			by := words(n.ManagedBy)
-			if by == "unmanaged" {
+			switch by {
+			case "gateway":
+				by = gateway
+			case "unmanaged":
 				by = "nobody in UniFi"
 			}
 			out = append(out, VLAN{ID: *n.VLAN, Name: *n.Name, Site: shown, Enabled: *n.Enabled, Default: n.Default, ManagedBy: by})

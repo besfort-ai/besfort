@@ -544,7 +544,7 @@ No finding about these does not mean that they are fine.
 
 ## UniFi
 
-Only tried with a simulated console so far.
+The review was only tried with a simulated console so far.
 
 ### UNI-001: A WiFi without a password
 
