@@ -27,11 +27,14 @@ const (
 var (
 	rolesAt = host + "/subscriptions/" + mock.ID(1) + "/providers/Microsoft.Authorization/roleAssignments"
 	own     = rolesAt + "?%24filter=principalId+eq+%27" + mock.ObjectID + "%27&api-version=2022-04-01"
+	netAt   = host + "/subscriptions/" + mock.ID(1) + "/providers/Microsoft.Network/"
+	nets    = netAt + "networkSecurityGroups?api-version=2026-03-01"
+	apps    = netAt + "applicationSecurityGroups?api-version=2026-03-01"
 	groups  = rolesAt + "?%24filter=assignedTo%28%27" + mock.ObjectID + "%27%29&api-version=2022-04-01"
 )
 
-// Of Azure Resource Manager, the relay reads two lists, and nothing around them.
-func TestOnlyTwoLists(t *testing.T) {
+// Of Azure Resource Manager, the relay reads four lists, and nothing around them.
+func TestOnlyTheseLists(t *testing.T) {
 	l := start(t)
 	send := func(method, address, body string, change func(*http.Request)) error {
 		var r io.Reader
@@ -56,7 +59,7 @@ func TestOnlyTwoLists(t *testing.T) {
 		}
 	}
 	const page = "%24skiptoken=aZ09._~-%2B%2F%3D%3A%3B%2C%21&api-version"
-	rights := []string{subs, own, groups, strings.Replace(subs, "api-version", page, 1), strings.Replace(own, "api-version", page, 1), strings.Replace(groups, "api-version", strings.Replace(page, "token", "Token", 1), 1)}
+	rights := []string{subs, own, groups, nets, apps, strings.Replace(nets, "api-version", page, 1), strings.Replace(apps, "api-version", page, 1), strings.Replace(subs, "api-version", page, 1), strings.Replace(own, "api-version", page, 1), strings.Replace(groups, "api-version", strings.Replace(page, "token", "Token", 1), 1)}
 	for _, address := range rights {
 		for _, method := range []string{"POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "CONNECT", "TRACE", "get"} {
 			refused(method, address, "", nil)
@@ -66,7 +69,7 @@ func TestOnlyTwoLists(t *testing.T) {
 			host:            {"http://management.azure.com", "https://management.azure.com.example", "https://management.azure.com:443", "https://management.azure.com:444", "https://a:b@management.azure.com", "https://management.usgovcloudapi.net", "https://graph.microsoft.com", "https://login.microsoftonline.com", "https://127.0.0.1"},
 			"/subscription": {"//subscription", "/Subscription", "/x/../subscription", "/%73ubscription", "/v1.0/subscription", "/providers/Microsoft.Management/managementGroups/x/subscription"}, "?": {"/?", "/x?", "%2F?", "/listKeys?", "?x=1&", "?&"},
 			"api-version": {"api-Version", "tenantId=x&api-version", "%24expand=x&api-version", "%24skiptoken=&api-version", "%24skiptoken=a%26b&api-version", "%24skiptoken=a%20b&api-version", "%24skiptoken=a+b&api-version", "%24skiptoken=a%0A&api-version", "%24skip=1&api-version", "$skiptoken=a&api-version", "%24skiptoken=" + strings.Repeat("a", 5<<10) + "&api-version"},
-			"2022-":       {"2015-", "", "2022-04-01&api-version=2022-"}, "-01": {"-01-preview", "-01&", "-01&x=1", "-01%0A"},
+			"=202":        {"=201", "=", "=2022-04-01&api-version=202"}, "-01": {"-01-preview", "-01&", "-01&x=1", "-01%0A"},
 		} {
 			for _, to := range tos {
 				if strings.Contains(address, "skip") && strings.Contains(to, "skiptoken=") {
@@ -87,6 +90,9 @@ func TestOnlyTwoLists(t *testing.T) {
 		host, host + "/", host + "/subscriptions", host + "/subscriptions/" + mock.ID(1) + "?api-version=2022-12-01", rolesAt + "?api-version=2022-04-01", rolesAt + "/" + mock.ID(1) + "?api-version=2022-04-01", strings.Replace(own, "2022-04-01", "2022-12-01", 1), strings.Replace(subs, "12-01", "04-01", 1),
 		host + "/subscriptions/" + mock.ID(1) + "/resourcegroups?api-version=2022-12-01", strings.Replace(own, "roleAssignments", "roleDefinitions", 1), strings.Replace(own, "/providers", "/resourceGroups/x/providers", 1), strings.Replace(own, mock.ID(1), "x", 1), strings.Replace(own, mock.ID(1)+"/", "", 1),
 		strings.Replace(own, "+eq+", "+ne+", 1), strings.Replace(own, mock.ObjectID, "x", 1), strings.Replace(own, "%27&", "%27+or+1+eq+1&", 1), strings.Replace(groups, "assignedTo", "atScope", 1), strings.Replace(groups, "assignedTo%28%27"+mock.ObjectID+"%27%29", "atScope%28%29", 1), strings.Replace(own, "%24filter", "$filter", 1),
+		netAt + "networkSecurityGroups/web?api-version=2026-03-01", netAt + "networkSecurityGroups/web/securityRules?api-version=2026-03-01", netAt + "networkInterfaces?api-version=2026-03-01", netAt + "publicIPAddresses?api-version=2026-03-01", netAt + "virtualNetworkGateways?api-version=2026-03-01", netAt + "connections?api-version=2026-03-01",
+		netAt + "?api-version=2026-03-01", strings.Replace(nets, "networkS", "networks", 1), strings.Replace(nets, "/providers", "/resourceGroups/x/providers", 1), strings.Replace(nets, "Microsoft.Network", "Microsoft_Network", 1), strings.Replace(nets, mock.ID(1), "x", 1), strings.Replace(nets, "2026-03-01", "2022-12-01", 1), strings.Replace(apps, "2026-03-01", "2025-05-01", 1),
+		strings.Replace(nets, "?", "?%24expand=subnets&", 1), nets + "&%24filter=x", strings.Replace(nets, "networkSecurityGroups", "networkSecurityGroups/applicationSecurityGroups", 1),
 	} {
 		refused("GET", address, "", nil)
 	}

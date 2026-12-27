@@ -32,7 +32,9 @@ func TestConnector(t *testing.T) {
 		Simulate: func(credential string) (connectortest.Simulation, error) {
 			sim := mock.New(right)
 			sim.PageSize = 1
-			sim.Subscriptions = append(sim.Subscriptions, mock.Subscription(2, "Test"))
+			sim.Subscriptions = append(sim.Subscriptions, mock.Subscription(2, "Test"), mock.Subscription(3, "Rules"))
+			sim.Assignments[mock.ID(3)] = []entra.Object{mock.Assignment(1, 3, mock.Reader)}
+			sim.Networks[mock.ID(3)], sim.Apps[mock.ID(3)] = []entra.Object{mock.SecurityGroup(3, "web", entra.List{mock.SecurityRule("Made-up", 100, "Inbound", "sourceAddressPrefix", nil, "sourceAddressPrefixes", entra.List{"192.0.2.7"})})}, []entra.Object{mock.AppGroup(3, "servers")}
 			sim.Assignments[mock.ID(1)] = append(sim.Assignments[mock.ID(1)], mock.Assignment(2, 1, mock.Owner, "principalId", mock.Group, "principalType", "Group"))
 			sim.Ending = credential // the checks look for it everywhere, so they find a token that gets out
 			return connectortest.Simulation{Handler: sim}, nil
@@ -43,9 +45,10 @@ func TestConnector(t *testing.T) {
 			cfg.Lead = at(strings.TrimPrefix(d.URL, "https://"), d.PinSHA256)
 			return azure.New(must(azure.NewClient(cfg)))
 		},
-		SignIn:    connectortest.SignIn{Path: "/" + entra.Directory + "/oauth2/v2.0/token", Matches: form.MatchString},
-		ReadPaths: []string{"/subscriptions", "/subscriptions/" + mock.ID(1) + "/providers/Microsoft.Authorization/roleAssignments", "/subscriptions/" + mock.ID(2) + "/providers/Microsoft.Authorization/roleAssignments"},
-		Query:     []string{"api-version", "$filter", "$skiptoken"},
+		SignIn: connectortest.SignIn{Path: "/" + entra.Directory + "/oauth2/v2.0/token", Matches: form.MatchString},
+		ReadPaths: []string{"/subscriptions", "/subscriptions/" + mock.ID(1) + "/providers/Microsoft.Authorization/roleAssignments", "/subscriptions/" + mock.ID(2) + "/providers/Microsoft.Authorization/roleAssignments",
+			"/subscriptions/" + mock.ID(3) + "/providers/Microsoft.Authorization/roleAssignments", "/subscriptions/" + mock.ID(3) + "/providers/Microsoft.Network/networkSecurityGroups", "/subscriptions/" + mock.ID(3) + "/providers/Microsoft.Network/applicationSecurityGroups"},
+		Query: []string{"api-version", "$filter", "$skiptoken"},
 	})
 }
 

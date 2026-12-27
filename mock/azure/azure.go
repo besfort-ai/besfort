@@ -1,7 +1,7 @@
 // Copyright 2026 The Besfort Relay Authors
 // SPDX-License-Identifier: MIT
 
-// Package azure is a small simulation of two lists of Azure Resource Manager for tests, behind the sign-in of mock/entra. It follows
+// Package azure is a small simulation of a few lists of Azure Resource Manager for tests, behind the sign-in of mock/entra. It follows
 // Microsoft's public guide. All names and answers are made up, and nobody has compared them with the real service.
 package azure
 
@@ -36,7 +36,9 @@ type Server struct {
 	*entra.Server
 	Subscriptions []entra.Object
 	Assignments   map[string][]entra.Object // the roles, by the ID of a subscription. They can be from above it, too
-	Refused       map[string]int            // the code of the answer to a question about the roles, by the ID of a subscription
+	Networks      map[string][]entra.Object // the network security groups, by the ID of a subscription
+	Apps          map[string][]entra.Object // the application security groups, by the ID of a subscription
+	Refused       map[string]int            // the code of the answer to a question about the roles, by the ID of a subscription. With / and the name of another list behind it, for that one
 	PageSize      int                       // the most entries in a page
 	NoFilter      bool                      // leaves the filter out of the address of the next page
 }
@@ -50,6 +52,7 @@ func New(certificate *x509.Certificate) *Server {
 	s.Host, s.Resource, s.ObjectID, s.Roles, s.Wids, s.Read = ReadHost, "https://"+ReadHost+"/", ObjectID, nil, nil, s.read
 	s.Subscriptions = []entra.Object{Subscription(1, "Production")}
 	s.Assignments = map[string][]entra.Object{ID(1): {Assignment(1, 1, Reader)}}
+	s.Networks, s.Apps = map[string][]entra.Object{}, map[string][]entra.Object{}
 	return s
 }
 
@@ -73,6 +76,44 @@ func Assignment(n, subscription int, role string, changes ...any) entra.Object {
 	}
 }
 
+const network = "/providers/Microsoft.Network/"
+
+// NetworkID is the ID of something in Microsoft.Network, such as networkSecurityGroups/web.
+func NetworkID(subscription int, what string) string {
+	return "/subscriptions/" + ID(subscription) + "/resourceGroups/made-up" + network + what
+}
+
+// SecurityGroup is a network security group on one subnet, with these rules and the six of Azure. Each change is a field of
+// its properties and the value.
+func SecurityGroup(subscription int, name string, rules entra.List, changes ...any) entra.Object {
+	other := []any{"access", "Deny", "sourceAddressPrefix", "*", "destinationAddressPrefix", "*"}
+	return entra.Object{
+		"id": NetworkID(subscription, "networkSecurityGroups/"+name), "name": name, "type": "Microsoft.Network/networkSecurityGroups", "location": "made-up",
+		"properties": change(entra.Object{
+			"provisioningState": "Succeeded", "resourceGuid": ID(99), "securityRules": rules, "subnets": entra.List{entra.Object{"id": NetworkID(subscription, "virtualNetworks/office/subnets/"+name)}},
+			"defaultSecurityRules": entra.List{
+				SecurityRule("AllowVnetInBound", 65000, "Inbound", "sourceAddressPrefix", "VirtualNetwork", "destinationAddressPrefix", "VirtualNetwork"),
+				SecurityRule("AllowAzureLoadBalancerInBound", 65001, "Inbound", "sourceAddressPrefix", "AzureLoadBalancer"), SecurityRule("DenyAllInBound", 65500, "Inbound", other...),
+				SecurityRule("AllowVnetOutBound", 65000, "Outbound", "sourceAddressPrefix", "VirtualNetwork", "destinationAddressPrefix", "VirtualNetwork"),
+				SecurityRule("AllowInternetOutBound", 65001, "Outbound", "destinationAddressPrefix", "Internet"), SecurityRule("DenyAllOutBound", 65500, "Outbound", other...),
+			},
+		}, changes),
+	}
+}
+
+// SecurityRule allows everything. Each change is a field of its properties and the value.
+func SecurityRule(name string, priority int, direction string, changes ...any) entra.Object {
+	return entra.Object{"name": name, "properties": change(entra.Object{
+		"access": "Allow", "description": "Made-up description", "direction": direction, "priority": priority, "protocol": "*", "provisioningState": "Succeeded",
+		"sourceAddressPrefix": "*", "sourcePortRange": "*", "destinationAddressPrefix": "*", "destinationPortRange": "*",
+	}, changes)}
+}
+
+// AppGroup is an application security group.
+func AppGroup(subscription int, name string) entra.Object {
+	return entra.Object{"id": NetworkID(subscription, "applicationSecurityGroups/"+name), "name": name, "type": "Microsoft.Network/applicationSecurityGroups", "location": "made-up", "properties": entra.Object{"provisioningState": "Succeeded"}}
+}
+
 func change(o entra.Object, changes []any) entra.Object {
 	for i := 0; i < len(changes); i += 2 {
 		o[changes[i].(string)] = changes[i+1]
@@ -82,17 +123,26 @@ func change(o entra.Object, changes []any) entra.Object {
 
 var (
 	rolesOf  = regexp.MustCompile(`^/subscriptions/([0-9a-f-]{36})/providers/Microsoft\.Authorization/roleAssignments$`)
+	groupsOf = regexp.MustCompile(`^/subscriptions/([0-9a-f-]{36})/providers/Microsoft\.Network/(networkSecurityGroups|applicationSecurityGroups)$`)
 	filterRE = regexp.MustCompile(`^(?:principalId eq '([0-9a-f-]{36})'|assignedTo\('([0-9a-f-]{36})'\))$`)
 )
 
-// read answers a question about the subscriptions, or about the roles in one.
+// read answers a question about the subscriptions, or about the roles or the security groups in one.
 func (s *Server) read(u *url.URL) (int, entra.Object) {
 	no := func(code int, text string) (int, entra.Object) {
 		return code, entra.Object{"error": entra.Object{"code": "MadeUp", "message": "Made up: " + text}}
 	}
 	q, rows, fields := u.Query(), s.Subscriptions, 1
-	version, filter, roles := "2022-12-01", "", rolesOf.FindStringSubmatch(u.Path)
+	version, filter, roles, groups := "2022-12-01", "", rolesOf.FindStringSubmatch(u.Path), groupsOf.FindStringSubmatch(u.Path)
 	switch {
+	case groups != nil:
+		if code := s.Refused[groups[1]+"/"+groups[2]]; code != 0 {
+			return no(code, "not now")
+		}
+		if !slices.ContainsFunc(s.Subscriptions, func(o entra.Object) bool { return o["subscriptionId"] == groups[1] }) {
+			return no(http.StatusNotFound, "no such subscription")
+		}
+		version, rows = "2026-03-01", map[string]map[string][]entra.Object{"networkSecurityGroups": s.Networks, "applicationSecurityGroups": s.Apps}[groups[2]][groups[1]]
 	case roles != nil:
 		if s.Refused[roles[1]] != 0 {
 			return no(s.Refused[roles[1]], "not now")

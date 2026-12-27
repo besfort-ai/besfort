@@ -119,26 +119,13 @@ func (c *Connector) Status(ctx context.Context, device string) (*Status, error) 
 	if err != nil {
 		return nil, err
 	}
-	q := &question{c: cl}
-	all, token, err := list[subscription](ctx, q, subscriptionsPath, url.Values{versionField: {subscriptionsVersion}}, mostSubscriptions)
+	all, token, err := (&question{c: cl}).subscriptions(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := &Status{Device: cl.name, RightsNote: token.note(), CertificateEnds: cl.CertificateEnds().UTC().Format("2006-01-02"), Subscriptions: []Subscription{}}
-	for _, one := range all {
-		s := Subscription{ID: strings.ToLower(one.ID), Name: one.Name, State: notKnown}
-		if slices.Contains(states, one.State) {
-			s.State = one.State
-		}
-		if s.Reason, s.Note, err = q.mayUse(ctx, token.app, one); err != nil {
-			return nil, err
-		}
-		s.Used = s.Reason == ""
-		out.Subscriptions = append(out.Subscriptions, s)
-	}
-	slices.SortFunc(out.Subscriptions, func(a, b Subscription) int { return strings.Compare(a.ID, b.ID) })
+	out := &Status{Device: cl.name, RightsNote: token.note(), CertificateEnds: cl.CertificateEnds().UTC().Format("2006-01-02"), Subscriptions: all}
 	if len(all) == 0 {
-		out.Notes = append(out.Notes, "Microsoft lists no subscription for the app of the relay. That doesn't prove that there is none. The app needs the role Reader in each subscription that the relay should see.")
+		out.Notes = append(out.Notes, noSubscription)
 	}
 	session, err := cl.SignedIn(ctx, nil)
 	if err != nil {
@@ -152,6 +139,30 @@ func (c *Connector) Status(ctx context.Context, device string) (*Status, error) 
 		out.Notes = append(out.Notes, wrong+". With a larger difference, Microsoft can refuse the sign-in.")
 	}
 	return out, nil
+}
+
+const noSubscription = "Microsoft lists no subscription for the app of the relay. That doesn't prove that there is none. The app needs the role Reader in each subscription that the relay should see."
+
+// subscriptions are all that the app can see, by their IDs, and whether the relay may use each of them.
+func (q *question) subscriptions(ctx context.Context) ([]Subscription, *rights, error) {
+	all, token, err := list[subscription](ctx, q, subscriptionsPath, url.Values{versionField: {subscriptionsVersion}}, mostSubscriptions)
+	if err != nil {
+		return nil, nil, err
+	}
+	out := []Subscription{}
+	for _, one := range all {
+		s := Subscription{ID: strings.ToLower(one.ID), Name: one.Name, State: notKnown}
+		if slices.Contains(states, one.State) {
+			s.State = one.State
+		}
+		if s.Reason, s.Note, err = q.mayUse(ctx, token.app, one); err != nil {
+			return nil, nil, err
+		}
+		s.Used = s.Reason == ""
+		out = append(out, s)
+	}
+	slices.SortFunc(out, func(a, b Subscription) int { return strings.Compare(a.ID, b.ID) })
+	return out, token, nil
 }
 
 // mayUse says why the relay doesn't use a subscription, or nothing when it does. An error is one that says nothing about
@@ -169,10 +180,15 @@ func (q *question) mayUse(ctx context.Context, app string, s subscription) (reas
 	case err == nil:
 		reason, note = judge(all)
 		return reason, note, nil
-	case ctx.Err() != nil || q.read > maxList || !refused(err) && !errors.Is(err, microsoft.ErrIncomplete):
+	case !q.stays(ctx, err):
 		return "", "", err
 	}
 	return "The relay couldn't read the whole list of the roles that its app has there, so it doesn't know whether the app may do more than read. " + err.Error(), "", nil
+}
+
+// stays reports whether an error is about one subscription, and another try doesn't help.
+func (q *question) stays(ctx context.Context, err error) bool {
+	return ctx.Err() == nil && q.read <= maxList && (refused(err) || errors.Is(err, microsoft.ErrIncomplete))
 }
 
 // refused reports whether Microsoft refuses a list, and another try doesn't help.
@@ -189,5 +205,13 @@ func (c *Connector) Tools() []*sdk.Tool {
 				"The relay uses a subscription only when all roles that it finds for its app there can only read. When relay_may_use is false, reason says why. rights_note says what the relay can't see of the rights of its app. "+
 				"state is Microsoft's word for the subscription, such as Enabled or Disabled. Microsoft may leave out subscriptions in which the app has no role. signed_in_at is the time of the last sign-in. Nothing here says whether Azure or something in a subscription works.",
 			sdk.Read, func(ctx context.Context, a DeviceArg) (any, error) { return c.Status(ctx, a.Device) }),
+		sdk.MustTool("list_firewall_rules", "List firewall rules",
+			"Works for Microsoft Azure. The rules of the network security groups in each subscription that the relay may use, in the order in which Azure looks at them: by group, inbound before outbound, the lowest priority number first. In a group, the first rule that fits decides. "+
+				"A group counts where it hangs: on subnets, on network cards, or on both. For traffic that comes in, Azure looks at the group of the subnet first, then at the one of the network card. For traffic that goes out, it is the other way round. When both have a group, both have to allow the traffic. "+
+				"default_rule marks the rules that Azure made itself. "+
+				"In sources and destinations, * is every address, and a word such as Internet, VirtualNetwork or Storage is a service tag, a list of addresses that Microsoft keeps. A text that begins with /subscriptions/ is the ID of an application security group, a group of network cards. "+
+				"notes, at a rule or a group, say what is odd or not known there: pass them on. The text that somebody wrote about a rule in Azure, its description, is left out. subscriptions says of which ones the rules are missing here, and why. groups are those of the rules in this part of the list. "+
+				"This tool doesn't say what really passed, or which subnets and network cards have no group. It doesn't read the rules of Azure Virtual Network Manager, which come before these, or the rules of an Azure Firewall.",
+			sdk.Read, func(ctx context.Context, a RuleArgs) (any, error) { return c.Rules(ctx, a) }),
 	}
 }
