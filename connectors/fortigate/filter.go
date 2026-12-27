@@ -263,19 +263,23 @@ type network struct {
 	ports  map[string]Interface
 	parts  map[string][]string // the aggregate or redundant interfaces that a port is a part of
 	zones  map[string][]string // "" in a list is an interface that nobody knows the name of
+	sdwan  map[string][]string // of these zones, those of SD-WAN
 	vdom   string              // the one that the relay reads, empty when nobody knows
 	partly bool                // something could not be read, or has no name
 }
 
 func (c *Client) network(ctx context.Context, unread func(string, error) error) (network, error) {
 	n := network{ports: map[string]Interface{}, parts: map[string][]string{}, zones: map[string][]string{}, vdom: c.vdom}
-	for _, read := range []func(context.Context) (map[string][]string, string, error){c.zonesIn, c.sdwanZonesIn} {
+	for i, read := range []func(context.Context) (map[string][]string, string, error){c.zonesIn, c.sdwanZonesIn} {
 		zones, vdom, err := read(ctx)
 		if err := unread("the zones", err); err != nil {
 			return n, err
 		}
 		if n.vdom == "" {
 			n.vdom = vdom
+		}
+		if i == 1 {
+			n.sdwan = zones
 		}
 		for name, members := range zones {
 			n.partly = n.partly || name == ""

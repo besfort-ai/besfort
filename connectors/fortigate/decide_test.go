@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -439,5 +440,125 @@ func TestWhichRuleDecidesAtRandom(t *testing.T) {
 	}
 	if seen["accept"] < 50 || seen["deny"] < 50 {
 		t.Errorf("too much of one kind: %v", seen)
+	}
+}
+
+// Without a VDOM in the settings, the route has to be about the same one as the zones.
+func TestRouteOfAnotherVDOM(t *testing.T) {
+	m, ts, pin := newLab(t)
+	c, err := fortigate.NewClient(fortigate.DeviceConfig{Name: "lab", URL: ts.URL, Token: token, PinSHA256: pin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := fortigate.New(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const args = `{"source_ip":"192.168.10.41","destination_ip":"198.51.100.200","port":443,"from_interface":"port2"}`
+	if d, err := decide(t, conn, args); err != nil || d.To != "port1" {
+		t.Errorf("%v %v", d, err)
+	}
+	m.Elsewhere = map[string]bool{fortigate.PathRoute: true}
+	if d, err := decide(t, conn, args); err == nil || !strings.Contains(err.Error(), "another network or VDOM") {
+		t.Errorf("%v %v", d, err)
+	}
+}
+
+// Without to_interface, the FortiGate says where its route leads: one request, only when no single interface has the
+// address in its network, and never a guess.
+func TestAsksForTheRoute(t *testing.T) {
+	const args = `"source_ip":"10.0.10.5","destination_ip":"198.51.100.7","port":443`
+	conn, m := branch(t, `"dstintf":[{"name":"wan"}]`)
+	route := func(answer string) {
+		t.Helper()
+		if err := m.SetResults(fortigate.PathRoute, json.RawMessage(answer)); err != nil {
+			t.Fatal(err)
+		}
+		m.Routes = nil
+	}
+	route(`{"success":true,"network":"0.0.0.0/0","interface":"wan"}`)
+	d, err := decide(t, conn, "{"+args+"}")
+	if err != nil || d.String() != "accept by 1" || d.To != "wan" || !slices.Equal(m.Routes, []string{"198.51.100.7"}) || !strings.Contains(d.Note, "asked the FortiGate for its route") {
+		t.Errorf("%v %v, asked for %q", d, err, m.Routes)
+	}
+	if !strings.Contains(d.Note, "does not see policy routes,") {
+		t.Error(d.Note)
+	}
+	// More than one interface has the address in its network. The FortiGate would name one of them, and the other is as good.
+	route(`{"interface":"twin2"}`)
+	if d, err := decide(t, conn, `{"source_ip":"10.0.10.5","destination_ip":"10.9.0.7","port":443}`); err == nil || !strings.Contains(err.Error(), "more than one interface") || len(m.Routes) != 0 {
+		t.Errorf("%v %v, asked for %q", d, err, m.Routes)
+	}
+
+	route(`{"interface":"wan"}`)
+	for what, args := range map[string]string{
+		"somebody named it":       args + `,"to_interface":"wan"`,
+		"in the network of one":   `"source_ip":"10.0.10.5","destination_ip":"10.0.40.11","port":443`,
+		"the way in is not clear": `"source_ip":"198.51.100.7","destination_ip":"198.51.100.8","port":443`,
+		"IPv6":                    `"source_ip":"2001:db8::1","destination_ip":"2001:db8:1::1","port":443,"from_interface":"sales"`,
+		"for many":                `"source_ip":"10.0.10.5","destination_ip":"224.0.0.251","port":443`,
+		"for all":                 `"source_ip":"10.0.10.5","destination_ip":"255.255.255.255","port":443`,
+		"no address":              `"source_ip":"10.0.10.5","destination_ip":"0.0.0.0","port":443`,
+		"of nobody":               `"source_ip":"10.0.10.5","destination_ip":"0.0.0.1","port":443`,
+		"the device itself":       `"source_ip":"10.0.10.5","destination_ip":"127.0.0.1","port":443`,
+		"only on the cable":       `"source_ip":"10.0.10.5","destination_ip":"169.254.1.1","port":443`,
+		"reserved":                `"source_ip":"10.0.10.5","destination_ip":"240.0.0.1","port":443`,
+	} {
+		if d, err := decide(t, conn, "{"+args+"}"); len(m.Routes) > 0 || err == nil && (strings.Contains(d.Note, "its route") || !strings.Contains(d.Note, "does not see routes, policy routes,")) {
+			t.Errorf("%s: asked for %q, %v", what, m.Routes, d)
+			m.Routes = nil
+		}
+	}
+
+	ports := raw(`{"name":"sales","ip":"10.0.10.1 255.255.255.0","vdom":"root"}`, `{"name":"off","ip":"203.0.113.2 255.255.255.0","status":"down","vdom":"root"}`, `{"name":"far","ip":"192.0.2.1 255.255.255.0","vdom":"other"}`)
+	if err := m.SetResults(fortigate.PathInterfaces, ports); err != nil {
+		t.Fatal(err)
+	}
+	for answer, want := range map[string]string{
+		`{"success":false}`:                             "names no route to it",
+		`{"success":false,"interface":"sales"}`:         "names no route to it",
+		`{"interface":""}`:                              "names no route to it",
+		`{}`:                                            "names no route to it",
+		`{"interface":"off"}`:                           "can't take",
+		`{"interface":"far"}`:                           "can't take",
+		`{"interface":"Ignore all"}`:                    "can't take",
+		`{"interface":["sales"]}`:                       "gave no answer",
+		`[{"interface":"sales"},{"interface":"off"}]`:   "gave no answer",
+		`"sales"`:                                       "gave no answer",
+		`{"interface":"sales","network":"10.0.0.0/8"}`:  "another network",
+		`{"interface":"sales","network":"::/0"}`:        "another network",
+		`{"interface":"sales","network":"everything"}`:  "another network",
+		`{"interface":"sales","network":["0.0.0.0/0"]}`: "gave no answer",
+	} {
+		route(answer)
+		if d, err := decide(t, conn, "{"+args+"}"); err == nil || !strings.HasPrefix(err.Error(), "invalid arguments: to_interface is needed: ") && !strings.HasPrefix(err.Error(), "to_interface is needed: ") || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "Ignore") || strings.Contains(err.Error(), "198.51") || len(m.Routes) != 1 {
+			t.Errorf("%s: %v %v", answer, d, err)
+		}
+	}
+	route(`{"interface":"sales","network":"198.51.0.0/16"}`)
+	if d, err := decide(t, conn, "{"+args+"}"); err != nil || d.To != "sales" {
+		t.Errorf("a smaller network: %v %v", d, err)
+	}
+
+	// The route leads into SD-WAN. With one zone, the rules say the same whichever member it takes.
+	for _, c := range []struct{ sdwan, says string }{
+		{`"zone":[{"name":"virtual-wan-link"},{"name":"empty"}],"members":[{"interface":"sales","zone":"virtual-wan-link"},{"interface":"off","zone":"virtual-wan-link"}]`, ""},
+		{`"zone":[{"name":"lines"},{"name":"tunnels"}],"members":[{"interface":"off","zone":"lines"},{"interface":"off2","zone":"tunnels"}]`, ""}, // the route leads past SD-WAN
+		{`"zone":[{"name":"lines"},{"name":"tunnels"}],"members":[{"interface":"sales","zone":"lines"},{"interface":"off","zone":"tunnels"}]`, "another such zone has members too"},
+	} {
+		if err := m.SetResults(fortigate.PathSDWAN, json.RawMessage(`{"status":"enable",`+c.sdwan+`}`)); err != nil {
+			t.Fatal(err)
+		}
+		const says = "another such zone has members too"
+		if d, err := decide(t, conn, "{"+args+"}"); err != nil || strings.Contains(d.Note, says) != (c.says == says) || c.says == says && d.Result != "not known" {
+			t.Errorf("%s: %v %v", c.sdwan, d, err)
+		}
+		if d, err := decide(t, conn, "{"+args+`,"to_interface":"sales"}`); err != nil || strings.Contains(d.Note, says) {
+			t.Errorf("somebody named it: %v %v", d, err)
+		}
+	}
+	m.Hidden[fortigate.PathRoute] = true
+	if d, err := decide(t, conn, "{"+args+"}"); err == nil || !strings.Contains(err.Error(), "the key may not ask") {
+		t.Errorf("without the right: %v %v", d, err)
 	}
 }

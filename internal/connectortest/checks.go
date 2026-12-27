@@ -300,7 +300,7 @@ func (s *suite) checkReadOnly() {
 		query, err := url.ParseQuery(r.query)
 		named := err == nil
 		for name := range query {
-			named = named && slices.Contains(s.h.Query, name)
+			named = named && (slices.Contains(s.h.Query, name) || slices.Contains(s.h.Query, r.path+"?"+name))
 		}
 		if !named {
 			s.failf(r.tool, "sends GET %s?%s, but Query does not name all of it", r.path, r.query)

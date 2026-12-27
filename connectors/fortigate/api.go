@@ -50,13 +50,14 @@ const (
 	PathVPNPhase2      = "/api/v2/cmdb/vpn.ipsec/phase2-interface"
 	PathARP            = "/api/v2/monitor/network/arp"
 	PathDHCP           = "/api/v2/monitor/system/dhcp"
+	PathRoute          = "/api/v2/monitor/router/lookup"
 )
 
 // AllPaths lists every path the connector reads, for docs and the mock API.
 var AllPaths = []string{
 	PathSystemStatus, PathInterfaces, PathZones, PathSDWAN, PathAdminRules, PathSettings, PathPolicies, PathPolicyHits,
 	PathAddresses, PathAddrGroups, PathAddresses6, PathAddrGroups6, PathServices, PathServiceGroups, PathSchedules, PathScheduleGroups, PathVPNIPsec, PathVPNPhase1, PathVPNPhase2,
-	PathVIPs, PathVIPGroups, PathIPPools, PathVIPs6, PathVIPGroups6, PathIPPools6, PathARP, PathDHCP,
+	PathVIPs, PathVIPGroups, PathIPPools, PathVIPs6, PathVIPGroups6, PathIPPools6, PathARP, PathDHCP, PathRoute,
 }
 
 type nameRef struct {

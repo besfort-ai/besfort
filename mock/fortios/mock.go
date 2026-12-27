@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strings"
 	"sync"
@@ -55,6 +56,7 @@ var fixtureFiles = map[string]string{
 	"/api/v2/monitor/vpn/ipsec":              "vpn_ipsec.json",
 	"/api/v2/monitor/network/arp":            "network_arp.json",
 	"/api/v2/monitor/system/dhcp":            "system_dhcp.json",
+	"/api/v2/monitor/router/lookup":          "router_lookup.json",
 
 	"/api/v2/cmdb/vpn.ipsec/phase1-interface": "vpn.ipsec_phase1-interface.json",
 	"/api/v2/cmdb/vpn.ipsec/phase2-interface": "vpn.ipsec_phase2-interface.json",
@@ -81,6 +83,10 @@ type Server struct {
 	mu      sync.Mutex
 	results map[string]json.RawMessage
 	hits    func(now time.Time) []map[string]any
+	// Routes are the destinations of the questions for a route, for tests.
+	Routes []string
+	// Elsewhere are the addresses whose answer is about another VDOM, for tests.
+	Elsewhere map[string]bool
 	// Requests counts requests by method, for tests.
 	Requests map[string]int
 
@@ -198,6 +204,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.mu.Lock()
+	if r.URL.Path == "/api/v2/monitor/router/lookup" {
+		to := r.URL.Query().Get("destination")
+		s.Routes = append(s.Routes, to)
+		if _, err := netip.ParseAddr(to); err != nil {
+			s.mu.Unlock()
+			writeStatus(w, http.StatusBadRequest)
+			return
+		}
+	}
 	var results any
 	if r.URL.Path == PathPolicyHits && s.hits != nil {
 		if b, err := json.Marshal(s.hits(s.now())); err == nil {
@@ -240,6 +255,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.Version == "" {
 		delete(env, "build")
+	}
+	if s.Elsewhere[r.URL.Path] {
+		env["vdom"] = "other"
 	}
 	if kind == "cmdb" {
 		list := make([]json.RawMessage, 1) // stays like this for a single object

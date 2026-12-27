@@ -39,7 +39,8 @@ type Harness struct {
 	SignIn SignIn
 	// ReadPaths lists every address the connector may read on the device.
 	ReadPaths []string
-	// Query names what may follow the ? in these addresses, for example "vdom".
+	// Query names what may follow the ? in these addresses, for example "vdom". With an address in front, as in
+	// "/api/route?destination", it is only for that one.
 	Query []string
 	// Local names the tools that answer without asking the device.
 	Local []string

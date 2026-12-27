@@ -250,7 +250,12 @@ func jsonError(err error) error {
 
 // get calls one API path and decodes the envelope. results receives the
 // "results" member when non-nil.
-func (c *Client) get(ctx context.Context, path string, results any) (_ *envelope, err error) {
+func (c *Client) get(ctx context.Context, path string, results any) (*envelope, error) {
+	return c.getAbout(ctx, path, "", results)
+}
+
+// getAbout is get with a question about one destination, for the paths that take one. No error names it.
+func (c *Client) getAbout(ctx context.Context, path, destination string, results any) (_ *envelope, err error) {
 	if c.backup != nil {
 		if err := c.unread[path]; err != nil {
 			return nil, err
@@ -267,7 +272,7 @@ func (c *Client) get(ctx context.Context, path string, results any) (_ *envelope
 	}
 	var a reply
 	defer func() { c.ended(t, err, a.whole) }()
-	if a = c.ask(ctx, t, path); a.crash != nil {
+	if a = c.ask(ctx, t, path, destination); a.crash != nil {
 		panic(a.crash) // as if it had happened here
 	}
 	if a.err != nil {
@@ -294,7 +299,7 @@ type reply struct {
 // ask sends one question and waits for its answer, or for the end of ctx. Whoever stops is free at once.
 // The question itself goes on when the key is on its way already, because a late answer still
 // shows that the key is right. Only one does that at a time, the others end.
-func (c *Client) ask(ctx context.Context, t *try, path string) reply {
+func (c *Client) ask(ctx context.Context, t *try, path, destination string) reply {
 	free, giveUp := context.WithCancel(context.WithoutCancel(ctx))
 	came := make(chan reply, 1)
 	go func() {
@@ -306,7 +311,7 @@ func (c *Client) ask(ctx context.Context, t *try, path string) reply {
 			giveUp()
 			came <- a
 		}()
-		a = c.send(free, t, path)
+		a = c.send(free, t, path, destination)
 	}()
 	select {
 	case a := <-came:
@@ -335,10 +340,13 @@ func (c *Client) ask(ctx context.Context, t *try, path string) reply {
 }
 
 // send is one request and the reading of its answer.
-func (c *Client) send(ctx context.Context, t *try, path string) (a reply) {
+func (c *Client) send(ctx context.Context, t *try, path, destination string) (a reply) {
 	u := *c.base
 	u.Path = path
 	query := url.Values{}
+	if destination != "" {
+		query.Set("destination", destination)
+	}
 	if c.vdom != "" {
 		query.Set("vdom", c.vdom)
 	}

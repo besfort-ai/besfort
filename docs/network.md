@@ -23,7 +23,7 @@ is in the [threat model](threat-model.md).
 
 | To | When | What goes there |
 |---|---|---|
-| Each FortiGate in the config | `check`, `review`, `support`, each call of a tool, and about once a minute with `run` | HTTPS requests that only read, with the key for this FortiGate |
+| Each FortiGate in the config | `check`, `review`, `support`, each call of a tool, and about once a minute with `run` | HTTPS requests that only read, with the key for this FortiGate. `find_deciding_rule` can ask for the route to the address that you or the AI named, and then that address goes there (not in v0.5.0) |
 | Each OPNsense firewall in the config | `check`, `support`, each call of a tool, and about once a minute with `run` | HTTPS requests that only read, with the API key for this firewall |
 | Each Veeam backup server in the config | `check`, `support`, each call of a tool, and about once a minute with `run` | HTTPS: one request to sign in, with the ID and the secret of the relay's application, and otherwise requests that only read, with the token from the sign-in |
 | Each UniFi console in the config | `check`, `support`, each call of a tool, and about once a minute with `run` | HTTPS requests that only read, with the API key for this console. Nothing goes through Ubiquiti's cloud |
@@ -76,7 +76,7 @@ request after the other:
 
 | Device | Requests for one question |
 |---|---|
-| FortiGate | Status, rules, hits of the rules, VPN: 1 each. Addresses, services: 2 each. A hardware address: 2. Interfaces: 3. Address translation: 6. Why a VPN tunnel is down: 7. Which rule decides, where an object is used, and the whole review: 11 each |
+| FortiGate | Status, rules, hits of the rules, VPN: 1 each. Addresses, services: 2 each. A hardware address: 2. Interfaces: 3. Address translation: 6. Why a VPN tunnel is down: 7. Which rule decides: 11. **Not in v0.5.0:** 1 more when it asks for the route. Where an object is used, and the whole review: 11 each |
 | OPNsense | Status, rules, interfaces, addresses, port forwards: 2 each. VPN: 4. Why an IPsec connection is down: 4. Which rule decides: 5, and 2 more when a rule has a gateway |
 | Veeam | Status: 1. Jobs, runs: 2 each, and 1 more for about every further 200 jobs or runs. Machines with their newest copy: 2, 1 more for about every further 200 machines, and 1 for each machine in the answer, which are 50 or up to 200. Storage: 1, and 1 more for about every further 200 places. Which computers have no backup: 1, and 1 more for about every further 200 machines. For all of them 1 more to sign in, at first and then every 14 minutes. The review: 5, 1 more for about every further 200 jobs, runs, places or machines, and 1 for each machine. **Not in v0.5.0:** 1 more for the list of backups, and 1 for about every further 200 of them |
 | UniFi console | Status, devices: 3 each. Networks: 3 or 4. Clients, WiFi: 4 each. The review: 5. That is for one site. Each further one adds 1, 1 or 2 for networks, 2 for clients and WiFi, and 3 for the review. A list with more than 200 entries takes 1 more for about every further 200 |

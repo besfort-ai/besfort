@@ -26,7 +26,7 @@ type TrafficArgs struct {
 	Port          int    `json:"port" jsonschema:"The port that it goes to, such as 443."`
 	Protocol      string `json:"protocol,omitempty" jsonschema:"tcp or udp. Default tcp."`
 	From          string `json:"from_interface,omitempty" jsonschema:"The interface or zone on which it comes in. Leave out when source_ip is in the network of an interface."`
-	To            string `json:"to_interface,omitempty" jsonschema:"The interface or zone on which it goes out. Leave out when destination_ip is in the network of an interface. For the internet, name the interface that leads there. For an address behind a VPN, name its tunnel if list_interfaces shows one. Without one, name the interface that leads there on a FortiGate, and IPsec, OpenVPN or WireGuard on an OPNsense."`
+	To            string `json:"to_interface,omitempty" jsonschema:"The interface or zone on which it goes out. Leave out when destination_ip is in the network of an interface, and for every other IPv4 address behind a FortiGate: the relay then asks it for its route. Otherwise name the interface that leads there, also for the internet. For an address behind a VPN of an OPNsense, take the tunnel if list_interfaces shows one, else IPsec, OpenVPN or WireGuard."`
 }
 
 // Decision is what the rules say about some traffic.

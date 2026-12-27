@@ -22,6 +22,7 @@
 /api/v2/cmdb/vpn.ipsec/phase2-interface
 /api/v2/monitor/firewall/policy
 /api/v2/monitor/network/arp
+/api/v2/monitor/router/lookup
 /api/v2/monitor/system/dhcp
 /api/v2/monitor/system/status
 /api/v2/monitor/vpn/ipsec
@@ -1009,6 +1010,7 @@ time
 times
 tls
 to
+to_interface
 together
 token
 too

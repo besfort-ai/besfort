@@ -12,7 +12,7 @@ Which question goes to which device, and with which versions it was tried: [devi
 | `list_interfaces` | `cmdb/system/interface`, `zone`, `sdwan` | Topology, roles, the zones an interface is in, admin access per interface, also over IPv6 and on second addresses |
 | `list_firewall_rules` | `cmdb/firewall/policy` | The rule base, in evaluation order, whether a rule looks into encrypted traffic, and everything that limits when a rule applies. With filters: which rules are for traffic from or to this address or interface |
 | `get_firewall_rule_hits` | `monitor/firewall/policy` | Which rules are used, and when last |
-| `find_deciding_rule` | the policies, interfaces, zones, addresses, services and virtual IPs of the other tools here, and `cmdb/system/settings` | Which rule decides about traffic from this address to that one, to this port? |
+| `find_deciding_rule` | the policies, interfaces, zones, addresses, services and virtual IPs of the other tools here, `cmdb/system/settings`, and `monitor/router/lookup` when nobody named the way out | Which rule decides about traffic from this address to that one, to this port? |
 | `list_address_objects` | `cmdb/firewall/address`, `addrgrp` | What the names in rules mean, and which members a group leaves out again. With `search`: which object is this computer or this IP address |
 | `list_service_objects` | `cmdb/firewall.service/custom`, `group` | Which ports, IP protocol or ICMP type a service allows, and whether it is only for certain destinations or applications |
 | `list_nat_rules` | `cmdb/firewall/vip`, `vipgrp`, `ippool`, and the same for IPv6: `vip6`, `vipgrp6`, `ippool6` | Where traffic from outside is forwarded to, by address and port, and which outside addresses computers inside can get. Central NAT is not in it |
@@ -41,9 +41,14 @@ or an address by the name of a computer. The result is `accept` or `deny` only w
 that sends the traffic into a VPN. In all other cases, the result is `not known`.
 
 - It takes one IP address on each side, a port, and TCP or UDP. ICMP, such as ping, is not in it.
-- An interface that nobody names is the one with the address in its own network. The relay doesn't read routes, so for the internet
-  or a network behind a VPN somebody has to name the interface.
-- It doesn't see policy routes, central NAT and DoS rules. A security profile can still stop what a rule allows.
+- An interface that nobody names is the one with the address in its own network. When no interface has it on
+  the way out, the relay asks the FortiGate for its route to this one IPv4 address, and says so (not in v0.5.0). The FortiGate only looks it up and
+  sends nothing there. When it names no route, or an interface that the relay doesn't know, somebody has to name the interface. The same when
+  more than one interface has the address in its network.
+- A policy route, a rule of the SD-WAN or a second route that is as good can lead another way than that answer. When it leads into one zone
+  of SD-WAN and another one has members too, the result is `not known`.
+- For the way in, somebody has to name the interface for an address from the internet or behind a VPN. v0.5.0 needs that for the way out, too.
+- It doesn't see central NAT and DoS rules. A security profile can still stop what a rule allows.
 - It says `not known` where other rules can decide: for traffic to or from the FortiGate itself, within one interface or zone, for multicast and broadcast, when a rule
   hands web traffic to the web proxy, and when the FortiGate works with rules by application (NGFW mode).
 - For a server behind a virtual IP it doesn't decide. It says so. `virtual_ip_rules` has the first 20 rules that name this virtual IP and can fit, with the
