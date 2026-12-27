@@ -22,7 +22,7 @@ like the device. It can have the same mistake as the relay, so it proves less th
 - **Network switch:** the relay doesn't look at brand or version. The answer names what a switch gives no data for.
 - **Active Directory:** the relay reads it and doesn't say that the version is untested.
 - **OPNsense:** the relay refuses a version before 26.7. From the next line on, such as 27.1, it says with the answer that the version is untested. With another 26.7 than the tried one it says nothing.
-- **Veeam:** every request names the edition of the API that came with 13.2. What an older server answers to it, nobody has tried. The relay can't see the version, because Veeam tells it only to its administrators.
+- **Veeam:** it needs a paid license of Veeam, because the free Community Edition doesn't let you make the application that the relay signs in with. Every request names the edition of the API that came with 13.2. What an older server answers to it, nobody has tried. The relay can't see the version, because Veeam tells it only to its administrators.
 - **UniFi console:** the relay refuses a version before 10.1. With a newer one it says nothing, and a kind of device or of protection that it doesn't know is `not known`. Other new words go out as UniFi sends them.
 - **Microsoft Entra ID:** there is only one version, and Microsoft can change it on any day. When the relay can no longer read what its app may do, it goes on, and every answer says so.
 - **Microsoft Azure:** there is only one version, and the relay asks for the form of the answers that it was made for. An answer in another form is an error, or the part that the relay can't read is named.

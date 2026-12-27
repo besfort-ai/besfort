@@ -433,7 +433,7 @@ func hint(status int, path string) string {
 	const startAgain = "; then start the relay again if it is running. By itself it tries a refused sign-in at most once more, after 5 minutes"
 	switch {
 	case status == http.StatusBadRequest && signIn:
-		return ": the server doesn't take the sign-in; check the ID and the secret of the application, and whether the server is " + oldest + " or newer" + startAgain
+		return ": the server doesn't take the sign-in; check the ID and the secret of the application, and whether the server is " + oldest + " or newer. An application needs a paid license of Veeam, not the free Community Edition" + startAgain
 	case status == http.StatusBadRequest:
 		return ": the server doesn't take the request. The relay needs " + oldest + " or newer"
 	case signIn && (status == http.StatusUnauthorized || status == http.StatusForbidden):
