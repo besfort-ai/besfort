@@ -88,6 +88,8 @@ Now check:
 besfort check
 ```
 
+**Is a relay running already?** It reads the config only when it starts. So start it again after a change, or the AI client that starts it.
+
 With `systemd:`, this command can't read the secret. Let systemd start the check, for the [service](connect.md#linux) or for
 [an AI client](linux-ai-client.md#2-a-user-for-the-relay). When it says `ok`, delete the key file that you got from OPNsense.
 

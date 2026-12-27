@@ -82,7 +82,7 @@ relay() { docker run --rm --read-only --cap-drop ALL --security-opt no-new-privi
 relay check
 ```
 
-When every device says `ok`, add a relay on the page Relays of your server and take the code:
+When every device says `ok`, click "Connect a relay" on the page "Relay" of your server and take the code:
 
 ```sh
 relay connect --name office --key-in-file https://besfort.example.com CODE
@@ -138,7 +138,7 @@ Compose, which `podman compose` starts, and `systemctl enable --now podman.socke
   docker compose up -d
   ```
 
-- **Remove:** `docker compose down`, then `relay disconnect`. It deletes the relay's key. Remove the relay on the server too, and
+- **Remove:** `docker compose down`, then `relay disconnect`. It deletes the relay's key. Disconnect the relay on the page "Relay" of the server too, and
   the key on each FortiGate. The rest is in `/srv/besfort`.
 
 ## Other ways to give it the keys

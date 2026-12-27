@@ -95,6 +95,8 @@ Then check:
 besfort check
 ```
 
+**Is a relay running already?** It reads the config only when it starts. So start it again after a change, or the AI client that starts it.
+
 `ok` means that the relay can read the sites and the devices of the first one. It doesn't try the clients, the networks and the WiFis. If the key may
 not see these, the answer or the review says so.
 

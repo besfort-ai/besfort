@@ -295,9 +295,9 @@ func cmdDisconnect(ctx context.Context, cfgPath string, stdout io.Writer) error 
 	}
 	// The key goes first: without it nothing can connect any more. Somebody may have copied server.json
 	// from a computer with another system. Then there is no such place here, and nothing to delete.
-	about := "The relay's key is deleted, and a running relay stops within seconds.\nRemove the relay on the server too, so that it leaves the list there."
+	about := "The relay's key is deleted, and a running relay stops within seconds.\nDisconnect it on the page \"Relay\" of the server too."
 	if store, err := keyStore(backend); err != nil {
-		about = "Its key is kept in " + backend + ", which this system doesn't have, so it is on another computer. The relay there keeps working. Disconnect it there, and remove it on the server, only if you no longer need it."
+		about = "Its key is kept in " + backend + ", which this system doesn't have, so it is on another computer. The relay there keeps working. Disconnect it there, and on the page \"Relay\" of the server, only if you no longer need it."
 	} else {
 		there, err := store.Has(ctx, key)
 		if err := store.Delete(ctx, key); onlyRoot(backend, err) {
@@ -308,9 +308,9 @@ func cmdDisconnect(ctx context.Context, cfgPath string, stdout io.Writer) error 
 		switch {
 		case there || err != nil:
 		case backend == "file":
-			about = "But there was no key " + key + " in the folder " + secrets.FileFolder() + ". Is it in another folder? Then delete that file, because it still works.\nRemove the relay on the server too: then no copy of its key works any more."
+			about = "But there was no key " + key + " in the folder " + secrets.FileFolder() + ". Is it in another folder? Then delete that file, because it still works.\nDisconnect it on the page \"Relay\" of the server too: then no copy of its key works any more."
 		default:
-			about = "But there was no key " + key + " in " + backend + " here.\nRemove the relay on the server too: then no copy of its key works any more."
+			about = "But there was no key " + key + " in " + backend + " here.\nDisconnect it on the page \"Relay\" of the server too: then no copy of its key works any more."
 		}
 	}
 	if err := os.Remove(connectionPath(cfgPath)); err != nil {
@@ -361,7 +361,8 @@ func cmdStatus(cfgPath string, stdout io.Writer) error {
 	if !s.Connected {
 		return fmt.Errorf("not connected since %s, trying again: %q", s.Since.Local().Format(time.DateTime), s.Problem)
 	}
-	fmt.Fprintf(stdout, "Connected since %s.\n", s.Since.Local().Format(time.DateTime))
+	// A relay that just crashed can't take this back, so the age of the news stands beside it.
+	fmt.Fprintf(stdout, "Connected since %s. Last sign of the relay: %d s ago.\n", s.Since.Local().Format(time.DateTime), int(time.Since(s.Written).Abs().Seconds()))
 	return nil
 }
 

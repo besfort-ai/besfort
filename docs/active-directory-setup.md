@@ -126,6 +126,8 @@ read -rs AD_PASSWORD && export AD_PASSWORD
 besfort check
 ```
 
+**Is a relay running already?** It reads the config only when it starts. So start it again after a change, or the AI client that starts it.
+
 If your company keeps its secrets in [OpenBao](openbao.md) or [Infisical](infisical.md), the relay can read the
 password from there.
 

@@ -215,6 +215,8 @@ the right password, try AES-128.
 besfort check
 ```
 
+**Is a relay running already?** It reads the config only when it starts. So start it again after a change, or the AI client that starts it.
+
 | Text | What to look at |
 |---|---|
 | there is no secret under this name | the password of the setting in the brackets: store it under the name from the config. The other devices work without it. Start the relay again afterwards |

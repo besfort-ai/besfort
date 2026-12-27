@@ -185,7 +185,8 @@ can read and change what goes through, if the relay trusts that authority.
   change it and compute all later hashes anew. `audit verify` does not notice that.
   If you need that proof, copy the file to another machine, or keep the number of
   events and the last hash there. Later, the event with that `seq` must still have that hash.
-- The audit file has no limit. An AI client that keeps asking with the longest arguments adds about 500 MB
+- **The audit file has no limit, and the relay never deletes anything in it.** It holds the names that somebody asked for, and with a server also who asked, so also
+  those of people who have left. To begin a new one, stop the relay and move the file away. An AI client that keeps asking with the longest arguments adds about 500 MB
   a day. It can be several times as much with more than 10 devices or a higher `calls_per_minute`, or when many secrets in the
   arguments are replaced by a longer note. When the disk is full, the relay gives no more answers from devices.
 - Injection detection is a list of patterns, so it can be bypassed. The tools are

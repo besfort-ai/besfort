@@ -323,6 +323,10 @@ func TestConnectRunDisconnect(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.cli(1, "not running", "status")
+	running := "A relay is running. It read the config when it started"
+	if out, _, code := runCLI(t, "--config", s.cfg, "check"); code != 0 || strings.Contains(out, running) {
+		t.Errorf("check without a running relay: %d %s", code, out)
+	}
 	// A note from the future is left from a relay that ended while the clock was wrong.
 	later := time.Now().Add(time.Hour)
 	if err := os.MkdirAll(filepath.Dir(s.state()), 0o700); err != nil {
@@ -340,6 +344,8 @@ func TestConnectRunDisconnect(t *testing.T) {
 	first := s.start()
 	c := s.next()
 	s.status(0, "Connected since")
+	s.cli(0, " s ago.", "status")
+	s.cli(0, running, "check")
 	state := s.state()
 	if _, err := os.Stat(state); err != nil {
 		t.Errorf("the status file: %v", err)

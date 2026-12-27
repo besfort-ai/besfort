@@ -195,12 +195,15 @@ If the relay ever ends, Windows starts it again within five minutes. While it ru
   `~/Library/Application Support/besfort/relay/relay.log`.
 
 This is not the record of the calls. That one is the audit file.
+The relay never deletes anything in the audit file. It holds what somebody asked for, also names of people, and with a server also who asked.
+That stays when a colleague leaves. To begin a new file, stop the relay, move the old one to a place that only you can open, and start
+the relay again. Delete the old one when your rules say so.
 
 ## 3. Look, move, disconnect
 
 - `besfort status` says whether the relay is connected and since when.
 - On Windows the relay may say that other people could read its key. An older version stored it that
-  way. Then disconnect it, remove it on the server too, and connect it again.
+  way. Then disconnect it here and on the page "Relay" of the server, and connect it again.
 - `besfort status` says that the relay is not running, but its service was started: its
   [log](#where-the-relay-writes-what-happens) says why it stops.
 - On Windows the relay does not use a config in `%ProgramData%\Besfort\relay` that belongs to somebody
@@ -215,7 +218,7 @@ This is not the record of the calls. That one is the audit file.
   can change, also when the same config works in your terminal.
 - Keep the audit file of the service in `%ProgramData%\Besfort\relay`. In another folder the relay doesn't check who
   can change it.
-- `besfort disconnect` deletes the key and forgets the server. Remove the relay on the server too.
+- `besfort disconnect` deletes the key and forgets the server. Disconnect the relay on the page "Relay" of the server too.
 - To take the relay off the computer: [Linux](#4-remove-it-from-linux), [Windows](#5-remove-it-from-windows),
   [macOS](#6-remove-it-from-macos).
 - To move to another server, disconnect and connect again, then restart the service.
@@ -266,7 +269,7 @@ The device tokens are still there. Delete the file of each one, with the NAME fr
 rm /etc/credstore.encrypted/NAME
 ```
 
-Remove the relay on the server too, and delete the account or key that you made for it on each device.
+Disconnect the relay on the page "Relay" of the server too, and delete the account or key that you made for it on each device.
 
 ## 5. Remove it from Windows
 
@@ -298,7 +301,7 @@ It says that a file is in use? Then an AI client still runs the relay. Close it 
 - Did you use the relay with an AI client on this computer too? Then its own config and tokens are in
   `%LOCALAPPDATA%\Besfort`. [Take that out](start.md#remove-it) as well.
 
-Remove the relay on the server too, and delete the account or key that you made for it on each device.
+Disconnect the relay on the page "Relay" of the server too, and delete the account or key that you made for it on each device.
 
 ## 6. Remove it from macOS
 
@@ -319,7 +322,7 @@ rm -r "$HOME/Library/Application Support/besfort"
 sudo rm /usr/local/bin/besfort
 ```
 
-Remove the relay on the server too, and delete the account or key that you made for it on each device.
+Disconnect the relay on the page "Relay" of the server too, and delete the account or key that you made for it on each device.
 
 ## From the relay alone to a server
 

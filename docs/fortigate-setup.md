@@ -179,6 +179,8 @@ read the token, so a pin is safer.
 besfort check
 ```
 
+**Is a relay running already?** It reads the config only when it starts. So start it again after a change, or the AI client that starts it.
+
 With a token stored on Linux as root, only a service can read it. Then
 [let systemd start the check](connect.md#linux).
 

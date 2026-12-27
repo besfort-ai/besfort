@@ -87,6 +87,8 @@ besfort secret set keychain:veeam-backup   # macOS
 besfort check
 ```
 
+**Is a relay running already?** It reads the config only when it starts. So start it again after a change, or the AI client that starts it.
+
 On Linux, to try it in a terminal: write `"credential": "env:VEEAM_SECRET"` into the config. Run this line,
 paste the secret and press Enter. Nothing appears while you paste. Then run `besfort check` in the same terminal. The relay stores the
 secret nowhere, so you enter it again in each new terminal.

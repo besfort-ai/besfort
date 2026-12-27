@@ -1152,6 +1152,11 @@ func cmdCheck(ctx context.Context, cfgPath string, stdout io.Writer) error {
 	for _, d := range slices.Concat(cfg.Entra, cfg.Azure) {
 		report(d.Name, "") // its certificate has an end, which stands there already
 	}
+	if c, noFile := loadConnection(cfgPath); noFile == nil {
+		if _, stopped := readState(cfg, c); stopped == nil {
+			fmt.Fprintln(stdout, "A relay is running. It read the config when it started: start it again after a change.")
+		}
+	}
 	if len(failed) > 0 {
 		err = fmt.Errorf("%d of %d devices failed: %s", len(failed), cfg.Devices(), strings.Join(failed, ", "))
 	}

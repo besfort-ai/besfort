@@ -85,6 +85,8 @@ On Linux, the service also needs its line `LoadCredentialEncrypted=entra-azure`,
 besfort check
 ```
 
+**Is a relay running already?** It reads the config only when it starts. So start it again after a change, or the AI client that starts it.
+
 The relay's computer has to reach `login.microsoftonline.com` and `management.azure.com` at TCP port 443, directly and without a proxy.
 
 ## 4. What the check says
