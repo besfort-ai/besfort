@@ -141,12 +141,12 @@ Linux computer not get the key? Then do it [as in step 1](#1-get-the-new-version
 **Back to v0.5.0?** It doesn't know the part `azure`, and it doesn't know `hide_users_and_public_addresses` for a UniFi console. It doesn't start when
 it finds one of them. So take both out of `config.json` before you go back. From then on, the AI client gets the names of the connected clients again.
 
-**Back to v0.4.0?** It doesn't know the part `entra`, and doesn't start when it finds one. So take it out of `config.json`
-before you go back, and keep a copy of it for later. The key and the certificate that `besfort entra-key` made can stay
-where they are. The old version doesn't use them. It doesn't know `"auth": "sha1"` of a switch either, so take that switch out, too.
+**Back to v0.4.0?** It doesn't know the part `entra` either, and doesn't start when it finds one. So take it out of `config.json`,
+together with what the lines about v0.5.0 name, before you go back. Keep a copy for later. The key and the certificate
+that `besfort entra-key` made can stay where they are. The old version doesn't use them. It doesn't know `"auth": "sha1"` of a switch either, so take that switch out, too.
 
 **Back to v0.3.1 or older?** These versions don't know a UniFi console or a Veeam server, and don't start when they find one. So take the
-parts `entra`, `unifi` and `veeam` out of `config.json` before you go back, and keep a copy of them for later.
+parts `azure`, `entra`, `unifi` and `veeam` out of `config.json` before you go back, and keep a copy of them for later.
 
 **Back to v0.2.0 or older?** These versions don't know the setting `hide_users_and_public_addresses`, and don't start when they
 find it. So take that line out of `config.json` before you go back, for each FortiGate that has it. From then on, the AI client

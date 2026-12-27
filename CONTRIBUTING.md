@@ -54,7 +54,7 @@ git grep -niE 'not in v|v0\.1\.0|newer versions' -- docs internal/checks interna
 
 For the page of the checks, `make docs` does that as soon as the README names the new release. It then writes every check of
 today into `cmd/besfort/testdata/released-checks.txt`. Take out those that came after the release, and run it again.
-`git show v0.5.0:docs/checks.md` shows which ones it has, with its own number.
+`git show v0.6.0:docs/checks.md` shows which ones it has, with its own number.
 
 Run `go generate ./internal/support` too. It collects the words of the relay's messages, because the file from
 `besfort support` shows no others.

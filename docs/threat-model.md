@@ -2,10 +2,7 @@
 
 This page is about the relay as it is in the repository today.
 
-**Not in v0.5.0:** the tool `list_end_dates`, which asks all devices when their certificates end and a FortiGate also about its licenses and other certificates, hiding the names of connected clients of a UniFi console, Microsoft Azure, the list of what is open to the internet in the review of a FortiGate and of an OPNsense, and
-which machines have all their copies in Veeam in one place, with the list of backups that the relay reads for it.
-
-<!-- Is something here newer than the newest release? It belongs into the list above, in the order of the alphabet. Nothing newer? Take the list out. -->
+<!-- Is something here newer than the newest release? It belongs into a list here, in the order of the alphabet, which begins with **Not in** and the version. Nothing newer? Take the list out. -->
 
 Scope: the relay with its read-only tools for FortiGate firewalls, network switches, Active Directory,
 Microsoft Azure, Microsoft Entra ID, OPNsense, UniFi and Veeam, as a local MCP server, and `besfort review` with a connected FortiGate or a

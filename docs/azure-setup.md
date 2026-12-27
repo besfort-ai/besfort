@@ -1,6 +1,6 @@
 # Microsoft Azure setup: an app for the relay
 
-**Not in v0.5.0.** An older relay doesn't start with this in its config.
+**Your relay has to be v0.6.0 or newer.** An older one doesn't start with this in its config. [Update it first](update.md).
 
 The relay can read the network rules in your subscriptions of Microsoft Azure. For example, ask your AI client:
 

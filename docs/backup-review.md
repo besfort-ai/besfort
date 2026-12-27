@@ -28,7 +28,7 @@ Add `--json` for a script. The exit code is 0 when there is a report, and 3
 when the file could not be read completely. Then there is no report at all, and
 the text says why.
 
-The report begins with [what is open to the internet](tools.md#what-is-open-to-the-internet) (not in v0.5.0). Look at these machines first, above all at old ones.
+The report begins with [what is open to the internet](tools.md#what-is-open-to-the-internet). Look at these machines first, above all at old ones.
 
 ## 3. Look at the admins
 

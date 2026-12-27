@@ -241,8 +241,6 @@ No finding about these does not mean that they are fine.
 
 ### AZU-001: A rule lets everything in
 
-**Not in v0.5.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
-
 - Severity: high
 - Example: An inbound rule with the action Allow, source Any, destination Any, protocol Any and destination port *. The service tag Internet as the source counts like Any.
 - Why it matters: Everybody on the internet can try every port of the machines behind it, also those that nobody meant to open.
@@ -253,8 +251,6 @@ No finding about these does not mean that they are fine.
 
 ### AZU-002: A rule opens a risky service to the whole internet
 
-**Not in v0.5.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
-
 - Severity: high
 - Example: An inbound rule with the action Allow, source Any and destination port 3389. A range that holds the port counts, too: FTP, SSH, Telnet, TFTP, NetBIOS, SNMP, LDAP, SMB, MS-SQL, WINS, MySQL, RDP and VNC on their usual ports.
 - Why it matters: RDP, SMB, SSH and Telnet are searched for and attacked all the time. One weak password or missing update lets somebody in.
@@ -264,8 +260,6 @@ No finding about these does not mean that they are fine.
 - [Documentation of the maker](https://learn.microsoft.com/en-us/azure/virtual-network/network-security-groups-overview)
 
 ### AZU-003: A rule is hidden by another one
-
-**Not in v0.5.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
 
 - Severity: medium, high when the other rule does the opposite
 - Example: A rule with priority 100 allows port 443 from Any. A rule with priority 200 denies port 443 from one network. That network still gets in.
@@ -723,8 +717,6 @@ Tried with a test server of our own, version 13.2. VEE-002, VEE-003 and VEE-004 
 - Fine to leave: For a disk that you take out on purpose, so that nobody can delete its copies over the network.
 
 ### VEE-008: Machines with copies in only one place
-
-**Not in v0.5.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
 
 - Severity: medium
 - Example: 42 machines have all their copies only in the storage "Cellar".

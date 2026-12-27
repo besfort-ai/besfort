@@ -7,7 +7,7 @@ Which question goes to which device, and with which versions it was tried: [devi
 | Tool | Reads | Answers |
 |---|---|---|
 | `list_devices` | relay config | Which devices can I ask about, and what are they? |
-| `list_end_dates` | the question of the status, once for each device. For a FortiGate also `monitor/license/status` and `monitor/system/available-certificates` | [When does which certificate end](#when-a-certificate-ends), over all devices, the first one on top? **Not in v0.5.0** |
+| `list_end_dates` | the question of the status, once for each device. For a FortiGate also `monitor/license/status` and `monitor/system/available-certificates` | [When does which certificate end](#when-a-certificate-ends), over all devices, the first one on top? |
 | `get_device_status` | `monitor/system/status` | Model, hostname, firmware, and until when Fortinet makes regular fixes for this line of FortiOS and supports it. These dates come from a list in the relay, not from the FortiGate, and are not about the model. Also [when its certificate ends](#when-a-certificate-ends) |
 | `list_interfaces` | `cmdb/system/interface`, `zone`, `sdwan` | Topology, roles, the zones an interface is in, admin access per interface, also over IPv6 and on second addresses |
 | `list_firewall_rules` | `cmdb/firewall/policy` | The rule base, in evaluation order, whether a rule looks into encrypted traffic, and everything that limits when a rule applies. With filters: which rules are for traffic from or to this address or interface |
@@ -42,12 +42,12 @@ that sends the traffic into a VPN. In all other cases, the result is `not known`
 
 - It takes one IP address on each side, a port, and TCP or UDP. ICMP, such as ping, is not in it.
 - An interface that nobody names is the one with the address in its own network. When no interface has it on
-  the way out, the relay asks the FortiGate for its route to this one IPv4 address, and says so (not in v0.5.0). The FortiGate only looks it up and
+  the way out, the relay asks the FortiGate for its route to this one IPv4 address, and says so. The FortiGate only looks it up and
   sends nothing there. When it names no route, or an interface that the relay doesn't know, somebody has to name the interface. The same when
   more than one interface has the address in its network.
 - A policy route, a rule of the SD-WAN or a second route that is as good can lead another way than that answer. When it leads into one zone
   of SD-WAN and another one has members too, the result is `not known`.
-- For the way in, somebody has to name the interface for an address from the internet or behind a VPN. v0.5.0 needs that for the way out, too.
+- For the way in, somebody has to name the interface for an address from the internet or behind a VPN.
 - It doesn't see central NAT and DoS rules. A security profile can still stop what a rule allows.
 - It says `not known` where other rules can decide: for traffic to or from the FortiGate itself, within one interface or zone, for multicast and broadcast, when a rule
   hands web traffic to the web proxy, and when the FortiGate works with rules by application (NGFW mode).
@@ -222,7 +222,7 @@ address object has. The review doesn't read virtual IPs, so for one of these the
 
 ### What is open to the internet
 
-The review of a FortiGate and of an OPNsense begins with a short list, `open_to_internet` (not in v0.5.0): what the policies,
+The review of a FortiGate and of an OPNsense begins with a short list, `open_to_internet`: what the policies,
 rules and port forwards let everybody on the internet reach. Each entry has the name or the address inside, the services or ports,
 and the policy, rule or port forward that opens it. It is there so that an AI looks at what these machines are before it says what
 to fix first. An old server that is open to the internet comes before everything else, and only the domain knows how old it is.
@@ -301,7 +301,7 @@ one. When the domain doesn't pass on sign-ins, or does so less than once a year,
 number, these checks have no answer. A description that may hold a password is never shown, only the name of the account.
 
 If a computer gets no more free updates, the first of the notes says that one that a firewall opens to the internet comes first, and
-that the review of a FortiGate or an OPNsense [lists what is open](#what-is-open-to-the-internet) (not in v0.5.0).
+that the review of a FortiGate or an OPNsense [lists what is open](#what-is-open-to-the-internet).
 
 ## OPNsense
 
@@ -369,7 +369,7 @@ OPNsense sends at most 9,999 entries of a list. If there are more, the answer is
 
 `besfort review --device NAME` prints the whole review. If something could not be judged, such as a rule with an
 alias whose addresses come from the internet, the report starts with it, and the command ends with exit code 3.
-Then it lists [what is open to the internet](#what-is-open-to-the-internet) (not in v0.5.0).
+Then it lists [what is open to the internet](#what-is-open-to-the-internet).
 
 ## Veeam Backup & Replication
 
@@ -384,7 +384,7 @@ says what we didn't try.
 | `list_backed_up_machines` | `/api/v1/backupObjects`, and `/api/v1/restorePoints` once for each machine in the answer | How old is the newest copy of each machine, is it a good one, and which machine has none? |
 | `list_backup_storage` | `/api/v1/backupInfrastructure/repositories/states` | How full are the places for backups, which of them is offline, and which is part of a larger one? Not external repositories, and not those for backups of applications |
 | `find_machines_without_backup` | `/api/v1/backupObjects` | Which of these computers does Veeam have in no backup? For up to 100 names, for example those of `list_directory_computers` |
-| `review_backups` | the lists of jobs, storage, runs of the last 14 days, `/api/v1/backups`, and machines with the newest copy of each | What should worry me? Eight [checks](checks.md#veeam): machines without a good copy, newest copies that are old or have a malware mark, backups that fail again and again, disabled jobs, storage that is nearly full or offline, and machines whose copies are all in one place. That last one is **not in v0.5.0** |
+| `review_backups` | the lists of jobs, storage, runs of the last 14 days, `/api/v1/backups`, and machines with the newest copy of each | What should worry me? Eight [checks](checks.md#veeam): machines without a good copy, newest copies that are old or have a malware mark, backups that fail again and again, disabled jobs, storage that is nearly full or offline, and machines whose copies are all in one place. |
 
 Before the lists of jobs, runs and machines, the relay reads the clock of the server from `/api/v1/serverTime`.
 
@@ -398,7 +398,7 @@ Veeam's list of runs doesn't name the job. So runs with the same name count toge
 
 **All copies in one place** means one storage of Veeam, or a larger one with all its parts. The relay doesn't see tapes, and no copies that
 another program makes. When a larger storage has a part for older copies, the relay can't tell what is in there, and says so. A second place
-counts only with a good copy there that isn't older than 8 days. **Not in v0.5.0.**
+counts only with a good copy there that isn't older than 8 days.
 
 ## UniFi
 
@@ -427,7 +427,7 @@ relay asks the device nothing more for it.
 **For all devices at once,** `list_end_dates` asks each one and lists the days, the first one on top. For Microsoft Entra ID and Azure it is the
 certificate with which the relay signs in, and the relay asks nobody for that. A device that doesn't answer, and a switch, stand under
 `not_known` with the reason. **Look at each reason:** when the relay knows a device by `ca_file` and its certificate has ended, the relay
-can't connect any more. Then the reason says so, with the day. A relay with nothing but switches doesn't have this tool. **Not in v0.5.0.**
+can't connect any more. Then the reason says so, with the day. A relay with nothing but switches doesn't have this tool.
 
 When 30 days or less are left, `certificate_note` and `besfort check` say so. For a certificate that is made for less than
 120 days, it is when a quarter of its time is left. The note also says what happens then:
@@ -439,7 +439,7 @@ When 30 days or less are left, `certificate_note` and `besfort check` say so. Fo
 This is only about the certificate at the address in `url`. A domain can have several domain controllers, and the relay
 looks at one.
 
-**What else runs out in a FortiGate** stands under `inside` in `list_end_dates` (**not in v0.5.0**): its licenses, its support contract,
+**What else runs out in a FortiGate** stands under `inside` in `list_end_dates`: its licenses, its support contract,
 and the certificates that somebody put there, for example for a VPN. It leaves out those that the FortiGate came with, and the certificates
 of other authorities. With virtual domains (VDOMs) it sees the certificates that the VDOM in the config may use. The
 [admin profile of the guide](fortigate-setup.md#1-admin-profile) is enough: the relay asks for no new right. What the FortiGate
@@ -470,7 +470,7 @@ What Microsoft doesn't say is "not known", and never a no. What the relay can't 
 
 ## Microsoft Azure
 
-[Set up the app](azure-setup.md) first. **Not in v0.5.0. Simulated only.** No real subscription was asked yet.
+[Set up the app](azure-setup.md) first. **Simulated only.** No real subscription was asked yet.
 
 Each tool first reads `subscriptions`, and the `roleAssignments` of the relay's app in each of them.
 
@@ -492,7 +492,7 @@ A device that didn't answer stands in the list with the reason, and the command 
 It reads each device once and keeps nothing, and there is no schedule. The file has names and addresses of your network,
 so think of that before you pass it on.
 
-**What is new since the last time** (not in v0.5.0)? Keep a report as JSON, and give it to the next one:
+**What is new since the last time?** Keep a report as JSON, and give it to the next one:
 
 ```
 besfort review --all --json > january.json
@@ -530,11 +530,11 @@ every other kind the relay can't tell whether another device has the same name i
   can only read, so this list is what keeps the relay from changing anything.
   And for Veeam:
   The relay only reads. To sign in at Veeam it sends one request, everything else are GET requests.
-  The code allows only this one sign-in, with its address and its content, and only seven addresses to read. v0.5.0 reads six, without the list of backups.
+  The code allows only this one sign-in, with its address and its content, and only seven addresses to read.
   For UniFi the requests are GET only, and only for six kinds of addresses. The details of a WiFi, which have its password, are not among them.
   For Microsoft Entra: The relay only reads: one request to sign in, everything else is GET. It doesn't use a directory when it sees that
   the app may write. The code allows six kinds of addresses to read, each with a fixed query or none: the users, the groups, the members of one group, and three lists about admin roles. The one for members goes out with one more fixed header, because Microsoft's guide asks for it.
-  For Microsoft Azure it is the same (**not in v0.5.0**): one request to sign in, and GET for six lists. It uses no subscription in which it sees
+  For Microsoft Azure it is the same: one request to sign in, and GET for six lists. It uses no subscription in which it sees
   that the app has another role than Reader.
 - **Credentials stay local.** Keys and passwords live in the store of the operating system (macOS Keychain,
   Windows DPAPI, systemd credentials), or where you keep them yourself: in a variable, a file, OpenBao or Infisical. The

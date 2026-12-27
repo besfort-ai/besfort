@@ -142,7 +142,7 @@ of connected clients can hold the names of people, for example of their phones, 
 ### Keep names and public addresses in the company
 
 With `"hide_users_and_public_addresses": true` for this console in the config, the name of each connected client gets a text such as
-`user-abc-1` instead (**not in v0.5.0**: that version doesn't start with it). It gets one also when it is the name of a printer, because nobody can tell a thing
+`user-abc-1` instead (from v0.6.0 on: an older version doesn't start with it). It gets one also when it is the name of a printer, because nobody can tell a thing
 from a person by its name. E-mail addresses and public IP addresses in other texts get one, too.
 
 - **A client without a name** has its own IP address or hardware address as its name in UniFi. That one stays, because it stands beside the name anyway.

@@ -332,9 +332,9 @@ public IP addresses get their text for each of these devices. What else stays in
 | Device | What else |
 |---|---|
 | FortiGate | users, groups of users, comments and descriptions |
-| [Microsoft Azure](azure-setup.md#3-the-relay) (**not in v0.5.0**) | nothing |
+| [Microsoft Azure](azure-setup.md#3-the-relay) | nothing |
 | [Microsoft Entra](entra-setup.md#keep-users-and-public-addresses-in-the-company) | names and sign-in names of people, descriptions of groups |
-| [UniFi](unifi-setup.md#keep-names-and-public-addresses-in-the-company) (**not in v0.5.0**) | names of connected clients |
+| [UniFi](unifi-setup.md#keep-names-and-public-addresses-in-the-company) | names of connected clients |
 | [Veeam](veeam-setup.md#keep-users-and-public-addresses-in-the-company) | nothing |
 | Active Directory, OPNsense, switches | They don't have the setting. The relay doesn't start when it finds it there |
 
