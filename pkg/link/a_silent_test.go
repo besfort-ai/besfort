@@ -12,6 +12,9 @@ import (
 	"github.com/besfort-ai/relay/internal/devicetls/silent"
 )
 
+// It runs first, because of the name of this file: a connection that another test has left behind can still read the name server
+// while this one replaces it.
+//
 // The server is not too slow when the name server says nothing. A question has the time of normal.first.
 func TestSilentNameServer(t *testing.T) {
 	silent.NameServer(t)
