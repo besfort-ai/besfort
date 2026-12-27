@@ -5,6 +5,7 @@ and a computer that reaches its admin page. For a [switch](switch-setup.md), an 
 [domain](active-directory-setup.md), do steps 1 and 2 here and go on with its own guide. So it is with a
 [UniFi console](unifi-setup.md) and a [Veeam backup server](veeam-setup.md). To try one on Linux in
 a terminal, run `besfort init` as your normal user, not as root: for root it prepares a service instead.
+A [directory of Microsoft Entra](entra-setup.md) (not in v0.4.0) has its own guide, too.
 
 **No device at hand?** [Try it without one](https://github.com/besfort-ai/besfort/blob/main/docs/try.md): a simulated firewall, this
 relay and a server, all on your own computer with Docker.

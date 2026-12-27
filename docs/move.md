@@ -34,7 +34,8 @@ The old relay runs on during all of this.
    - `audit_file`: on Linux always `/var/lib/besfort/audit.jsonl`, because the service can write nowhere else.
      `besfort check` doesn't notice every wrong place. On Windows and macOS, leave it out or take a path on the new
      computer.
-5. Store the new tokens with `besfort secret set`, under the names in the config.
+5. Store the new tokens with `besfort secret set`, under the names in the config. For a directory of Microsoft Entra, make
+   [a new key](entra-setup.md#7-a-new-key) instead (not in v0.4.0).
 6. Check the devices: `besfort check`. On Linux, set up the service first and
    [let systemd start the check](connect.md#linux). Don't start the service yet.
 
@@ -80,7 +81,7 @@ Do this when the new relay has worked for a day or two.
 3. Now the button on the page is called "Connect a relay". Go through [step 1](#1-make-the-new-computer-ready) and
    [step 2](#2-change-over). Without the old `config.json`, write a new one as in the guide for
    your device: [FortiGate](fortigate-setup.md), [OPNsense](opnsense-setup.md), [switch](switch-setup.md),
-   [Veeam](veeam-setup.md), [UniFi](unifi-setup.md) or [domain](active-directory-setup.md).
+   [Veeam](veeam-setup.md), [UniFi](unifi-setup.md), [Microsoft Entra](entra-setup.md) or [domain](active-directory-setup.md).
 
 ## What was tried
 

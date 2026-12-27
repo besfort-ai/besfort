@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Command besfort runs the Besfort relay: read-only tools for firewalls, network switches,
-// Active Directory and backup servers, for AI clients, as a local MCP server (stdio) or over a connection to a Besfort
+// Active Directory, Microsoft Entra ID and backup servers, for AI clients, as a local MCP server (stdio) or over a connection to a Besfort
 // server, plus a review on the command line.
 package main
 
@@ -10,6 +10,8 @@ import (
 	"bufio"
 	"cmp"
 	"context"
+	"crypto"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -18,6 +20,7 @@ import (
 	"log"
 	"log/slog"
 	"math"
+	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
@@ -32,6 +35,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/besfort-ai/relay/connectors/activedirectory"
+	"github.com/besfort-ai/relay/connectors/entra"
 	"github.com/besfort-ai/relay/connectors/fortigate"
 	"github.com/besfort-ai/relay/connectors/opnsense"
 	"github.com/besfort-ai/relay/connectors/switches"
@@ -377,11 +381,12 @@ type devices struct {
 	opnsense  *opnsense.Connector
 	veeam     *veeam.Connector
 	unifi     *unifi.Connector
+	entra     *entra.Connector
 	broken    []notSetUp
 }
 
 func (d devices) all() []sdk.Connector {
-	return []sdk.Connector{d.fortigate, d.switches, d.directory, d.opnsense, d.veeam, d.unifi}
+	return []sdk.Connector{d.fortigate, d.switches, d.directory, d.opnsense, d.veeam, d.unifi, d.entra}
 }
 
 // loadDevices reads the config and builds the connectors.
@@ -425,7 +430,11 @@ func setUp(ctx context.Context, cfgPath string, cfg *config.Config) (devices, er
 	if err != nil {
 		return devices{}, err
 	}
-	return devices{firewalls, sw, domains, others, backups, consoles, broken}, nil
+	tenants, err := loadEntra(ctx, cfg, res, &broken)
+	if err != nil {
+		return devices{}, err
+	}
+	return devices{firewalls, sw, domains, others, backups, consoles, tenants, broken}, nil
 }
 
 // notSetUp is a device that the relay can't ask, for example because its password is missing. The
@@ -637,6 +646,64 @@ func console(d config.UniFi, key string) unifi.DeviceConfig {
 	return unifi.DeviceConfig{Name: d.Name, URL: d.URL, Key: key, CAFile: d.CAFile, PinSHA256: d.PinSHA256, Timeout: d.Timeout()}
 }
 
+func loadEntra(ctx context.Context, cfg *config.Config, res *secrets.Resolver, broken *[]notSetUp) (*entra.Connector, error) {
+	var clients []*entra.Client
+	for _, d := range cfg.Entra {
+		var cl *entra.Client
+		device, err := tenant(d, storedKey(ctx, res))
+		if err == nil {
+			cl, err = entra.NewClient(device)
+		}
+		if err != nil {
+			*broken = append(*broken, notSetUp{d.Name, err})
+			cl = entra.Unusable(device, notSetUp{d.Name, err})
+		}
+		clients = append(clients, cl)
+	}
+	return entra.New(clients...)
+}
+
+// toMicrosoft is nil. Tests lead the connection to a simulation with it.
+var toMicrosoft func(*http.Transport)
+
+// tenant reads the certificate of a directory, and asks find for its key.
+func tenant(d config.Entra, find func(ref string, c *x509.Certificate) (crypto.Signer, error)) (entra.DeviceConfig, error) {
+	device := entra.DeviceConfig{Name: d.Name, DirectoryID: d.DirectoryID, ApplicationID: d.ApplicationID, Hide: d.HideUsersAndPublicAddresses, Lead: toMicrosoft}
+	b, err := secrets.ReadFile(d.CertificateFile)
+	if errors.Is(err, os.ErrNotExist) {
+		return device, fmt.Errorf("the certificate of the relay is not there: %w. besfort entra-key has written it together with the key. If the file is lost, make both anew under another name", err)
+	}
+	if err == nil {
+		device.Certificate, err = entra.ReadCertificate(b)
+	}
+	if err == nil {
+		device.Key, err = find(d.Credential, device.Certificate)
+	}
+	return device, err
+}
+
+// storedKey gets the key of a directory from where the config says.
+func storedKey(ctx context.Context, res *secrets.Resolver) func(string, *x509.Certificate) (crypto.Signer, error) {
+	return func(ref string, _ *x509.Certificate) (crypto.Signer, error) {
+		text, err := res.Resolve(ctx, ref)
+		if err == nil {
+			return entra.ReadKey(text)
+		}
+		if place, _, _ := strings.Cut(ref, ":"); errors.Is(err, secrets.ErrNotFound) {
+			const other = ". Is the name right? This key comes from besfort entra-key, and not from besfort secret set"
+			switch place { // what the store says is for a key that somebody types
+			case "systemd":
+				return nil, fmt.Errorf("credential in systemd: %w. The relay's service needs the line LoadCredentialEncrypted= with this name%s", secrets.ErrNotFound, other)
+			case "dpapi":
+				return nil, fmt.Errorf("credential in dpapi: %w%s. A terminal opened with \"Run as administrator\" has keys of its own, and only the relay's service uses them, too", secrets.ErrNotFound, other)
+			case "keychain":
+				return nil, fmt.Errorf("credential in keychain: %w%s", secrets.ErrNotFound, other)
+			}
+		}
+		return nil, err
+	}
+}
+
 // storesFor says where the keys of the devices are.
 func storesFor(cfgPath string, cfg *config.Config) (*secrets.Resolver, error) {
 	res, err := openbao.Add(openStores(), cfg)
@@ -751,6 +818,26 @@ func mistakes(cfg *config.Config) (wrong faults) {
 	}
 	for i, d := range cfg.UniFi {
 		overTLS("UniFi", i, &d.Name, &d.URL, new(string), d.Credential, https, func() error { return made(unifi.NewClient(console(d, noKey))) })
+	}
+	for i, d := range cfg.Entra {
+		const id = "00000000-0000-0000-0000-000000000000"
+		d.Name = config.Shown(d.Name, i)
+		d.DirectoryID, d.ApplicationID = cmp.Or(d.DirectoryID, id), cmp.Or(d.ApplicationID, id)
+		_, err := find(d.Credential)
+		directory, unread := tenant(d, func(_ string, c *x509.Certificate) (crypto.Signer, error) { return entra.NoKey(c), nil })
+		look := directory.CheckIDs
+		device("entra", d.Name, err, func() error { return look() }, func() {
+			directory.DirectoryID, directory.ApplicationID = id, id
+			look = func() error {
+				switch {
+				case d.CertificateFile == "":
+					return nil // Validate says it
+				case unread != nil:
+					return fmt.Errorf("entra %s: %w", d.Name, unread)
+				}
+				return made(entra.NewClient(directory))
+			}
+		})
 	}
 	return wrong
 }
@@ -880,6 +967,14 @@ func checkUniFi(ctx context.Context, conn *unifi.Connector, name string) checked
 	return checked{what: fmt.Sprintf("UniFi Network %s, sites: %d", shown(version), sites)}
 }
 
+func checkEntra(ctx context.Context, conn *entra.Connector, name string) checked {
+	st, err := conn.Status(ctx, name)
+	if err != nil {
+		return checked{err: err}
+	}
+	return checked{what: "signed in to Microsoft Entra ID, the certificate of the relay ends on " + st.CertificateEnds, note: strings.TrimSpace(st.RightsNote + " " + strings.Join(st.Notes, " "))}
+}
+
 func cmdCheck(ctx context.Context, cfgPath string, stdout io.Writer) error {
 	fmt.Fprintf(stdout, "besfort %s\n", shownVersion(version))
 	cfg, err := config.Read(cfgPath)
@@ -946,6 +1041,9 @@ func cmdCheck(ctx context.Context, cfgPath string, stdout io.Writer) error {
 	for _, d := range cfg.UniFi {
 		questions = append(questions, func() checked { return checkUniFi(ctx, conn.unifi, d.Name) })
 	}
+	for _, d := range cfg.Entra {
+		questions = append(questions, func() checked { return checkEntra(ctx, conn.entra, d.Name) })
+	}
 	next := askAll(questions)
 	var failed []string
 	report := func(name, key string) {
@@ -987,6 +1085,9 @@ func cmdCheck(ctx context.Context, cfgPath string, stdout io.Writer) error {
 	}
 	for _, d := range cfg.UniFi {
 		report(d.Name, age("on the device", [2]string{"API key", d.Credential}))
+	}
+	for _, d := range cfg.Entra {
+		report(d.Name, "") // its certificate has an end, which stands there already
 	}
 	if len(failed) > 0 {
 		err = fmt.Errorf("%d of %d devices failed: %s", len(failed), cfg.Devices(), strings.Join(failed, ", "))
@@ -1231,6 +1332,15 @@ func (d devices) reviews() (all []*review) {
 
 var errNoReview = errors.New("the config has nothing to review: the review is for a FortiGate, an OPNsense, a switch, an Active Directory, a UniFi console and a Veeam backup server")
 
+// withoutReview names the devices that have none.
+func (d devices) withoutReview() string {
+	var names []string
+	for _, e := range d.entra.Devices() {
+		names = append(names, e.Name+" (Microsoft Entra ID)")
+	}
+	return strings.Join(names, ", ")
+}
+
 // markdown is the report for people.
 func (chosen *review) markdown(found []byte) (string, error) {
 	if err := json.Unmarshal(found, chosen.empty); err != nil {
@@ -1255,6 +1365,9 @@ func (d devices) review(name string) (*review, error) {
 	}
 	if len(all) == 0 {
 		return nil, errNoReview
+	}
+	if slices.ContainsFunc(d.entra.Devices(), func(e sdk.Device) bool { return e.Name == name }) {
+		return nil, fmt.Errorf("there is no review for the directory %s of Microsoft Entra ID; these can be reviewed: %s", name, strings.Join(names, ", "))
 	}
 	if name != "" {
 		return nil, fmt.Errorf("unknown device %q; these can be reviewed: %s", name, strings.Join(names, ", "))

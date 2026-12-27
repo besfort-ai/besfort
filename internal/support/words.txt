@@ -71,6 +71,7 @@ anything
 api
 app
 application
+applications
 applied
 applies
 approle
@@ -117,6 +118,7 @@ besfort
 beside
 better
 between
+bits
 blanks
 block
 blocked
@@ -151,6 +153,7 @@ case
 certain
 certificate
 certificate-----
+certificate_file
 certificates
 certutil
 challenge
@@ -202,6 +205,7 @@ completely
 computer
 computer_name
 computers
+conditional
 config
 configured
 connect
@@ -211,6 +215,7 @@ connections
 connector
 connectors
 connects
+consent
 console
 contain
 container
@@ -269,7 +274,9 @@ differ
 different
 digit
 digits
+direct
 directly
+directories
 directory
 disabled
 disconnect
@@ -311,6 +318,7 @@ ends
 engine
 enough
 enter
+enterprise
 entra
 entra-key
 entries
@@ -366,6 +374,7 @@ fit
 fits
 five
 fix
+fixed
 fixes
 folder
 follow
@@ -425,6 +434,7 @@ hit
 hold
 holds
 hosts
+hour
 hours
 how
 http
@@ -474,6 +484,7 @@ json
 judge
 judged
 just
+kb
 keep
 keeps
 kept
@@ -509,6 +520,7 @@ letter
 letters
 level
 levels
+license
 like
 limit
 limited
@@ -544,6 +556,7 @@ look
 looked
 looking
 looks
+lost
 lower
 lowercase
 mac
@@ -692,6 +705,7 @@ people
 percent
 perhaps
 permission
+permissions
 person
 pick
 piece
@@ -798,6 +812,7 @@ route
 router
 routes
 rows
+rsa
 rule
 rule_id
 rules

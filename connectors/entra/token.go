@@ -197,8 +197,11 @@ func shown(names []string) string {
 	var out []string
 	left := 0
 	for _, name := range names {
-		clean, _ := guard.Line(name) // it has another text for a secret and for an order to an AI
-		if len(out) == mostNames || clean != name || !nameRE.MatchString(name) {
+		if len(out) == mostNames || !nameRE.MatchString(name) { // first, because the guard needs long for a long text
+			left++
+			continue
+		}
+		if clean, _ := guard.Line(name); clean != name { // it has another text for a secret and for an order to an AI
 			left++
 			continue
 		}

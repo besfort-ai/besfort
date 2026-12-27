@@ -144,6 +144,8 @@ type DeviceConfig struct {
 	Timeout     time.Duration
 	// Hide keeps users, e-mail addresses and public IP addresses in the relay.
 	Hide bool
+	// Lead is only for tests: it leads the connection to a simulation. What the relay may send stays the same.
+	Lead func(*http.Transport)
 }
 
 func (cfg DeviceConfig) hide() *sdk.Hide {
@@ -185,15 +187,23 @@ func Unusable(cfg DeviceConfig, why error) *Client {
 	return &Client{name: cfg.Name, directory: strings.ToLower(guidRE.FindString(cfg.DirectoryID)), hide: cfg.hide(), unusable: why}
 }
 
+// CheckIDs says when an ID doesn't have the form of one.
+func (c DeviceConfig) CheckIDs() error {
+	if guidRE.MatchString(c.DirectoryID) && guidRE.MatchString(c.ApplicationID) {
+		return nil
+	}
+	return fmt.Errorf("entra %s: the directory ID and the application ID must be the ones that Microsoft's portal shows, 32 digits and letters from a to f with four dashes. A name such as office.example doesn't work", c.Name)
+}
+
 // NewClient checks the config and builds a client. It does not contact Microsoft.
 func NewClient(cfg DeviceConfig) (*Client, error) {
 	if cfg.Name == "" {
 		return nil, errors.New("entra: device needs a name")
 	}
-	wrong := func(text string) (*Client, error) { return nil, fmt.Errorf("entra %s: %s", cfg.Name, text) }
-	if !guidRE.MatchString(cfg.DirectoryID) || !guidRE.MatchString(cfg.ApplicationID) {
-		return wrong("the directory ID and the application ID must be the ones that Microsoft's portal shows, 32 digits and letters from a to f with four dashes. A name such as office.example doesn't work")
+	if err := cfg.CheckIDs(); err != nil {
+		return nil, err
 	}
+	wrong := func(text string) (*Client, error) { return nil, fmt.Errorf("entra %s: %s", cfg.Name, text) }
 	if key, ok := cfg.Key.(*rsa.PrivateKey); cfg.Key == nil || ok && key == nil || cfg.Certificate == nil {
 		return wrong("it needs a key and its certificate")
 	}
@@ -202,7 +212,7 @@ func NewClient(cfg DeviceConfig) (*Client, error) {
 		return wrong(fmt.Sprintf("the key must be an RSA key with at least %d bits", shortestKey))
 	}
 	if !key.Equal(cfg.Certificate.PublicKey) {
-		return wrong("the certificate doesn't belong to the key")
+		return wrong("the certificate doesn't belong to the key. Both have to come from the same run of besfort entra-key, so look at credential and certificate_file")
 	}
 	check, err := devicetls.Config("", "") // these are public addresses, so the authorities of this computer decide
 	if err != nil {
@@ -213,17 +223,21 @@ func NewClient(cfg DeviceConfig) (*Client, error) {
 		name: cfg.Name, directory: strings.ToLower(cfg.DirectoryID), app: strings.ToLower(cfg.ApplicationID),
 		key: cfg.Key, certificate: cfg.Certificate, hide: cfg.hide(), now: time.Now, turn: make(chan struct{}, 1),
 	}
+	way := &http.Transport{
+		Proxy:               nil, // the token goes to Microsoft and to nobody else
+		DialContext:         devicetls.Dial(cfg.Timeout),
+		TLSClientConfig:     check,
+		TLSHandshakeTimeout: 10 * time.Second,
+		MaxIdleConns:        4,
+		IdleConnTimeout:     60 * time.Second,
+		ForceAttemptHTTP2:   true,
+	}
+	if cfg.Lead != nil {
+		cfg.Lead(way)
+	}
 	c.http = &http.Client{
-		Timeout: cfg.Timeout,
-		Transport: gate{signIn: c.signInPath(), app: c.app, reads: readable, next: &http.Transport{
-			Proxy:               nil, // the token goes to Microsoft and to nobody else
-			DialContext:         devicetls.Dial(cfg.Timeout),
-			TLSClientConfig:     check,
-			TLSHandshakeTimeout: 10 * time.Second,
-			MaxIdleConns:        4,
-			IdleConnTimeout:     60 * time.Second,
-			ForceAttemptHTTP2:   true,
-		}},
+		Timeout:       cfg.Timeout,
+		Transport:     gate{signIn: c.signInPath(), app: c.app, reads: readable, next: way},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	return c, nil

@@ -45,8 +45,7 @@ The key goes into the keychain on macOS, into a file that Windows encrypts, or o
 systemd. It is never shown. The certificate goes into the file entra-NAME.cer next to the config. It is no secret: you
 upload it by hand in Microsoft's portal, to the app that you registered for the relay.
 
-It never replaces a key or a file. For a new key, take another name. This version of the relay has no setting for Microsoft
-Entra, so it doesn't sign in there.
+It never replaces a key or a file. For a new key, take another name.
 
 Examples, for macOS or Windows, and for Linux:
   besfort entra-key office

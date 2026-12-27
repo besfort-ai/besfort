@@ -338,6 +338,14 @@ WiFi for guests, which is one without a password or with a page where a guest si
 that isn't for guests, the access points themselves, or whatever hangs on the default network. `besfort review --device NAME` prints the
 whole review.
 
+## Microsoft Entra ID
+
+**Not in v0.4.0.** [Set up the app](entra-setup.md) first. **Simulated only.** No real directory was asked yet.
+
+| Tool | Reads | Answers |
+|---|---|---|
+| `get_device_status` | only the sign-in | Can the relay sign in, what may its app do there as far as the token says it, and when does its certificate end? Nothing about users or groups, and not whether Microsoft 365 works |
+
 ## All devices in one report
 
 **Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
@@ -362,6 +370,8 @@ has names and addresses of your network, so think of that before you pass it on.
   The relay only reads. To sign in at Veeam it sends one request, everything else are GET requests.
   The code allows only this one sign-in, with its address and its content, and only six addresses to read.
   For UniFi the requests are GET only, and only for six kinds of addresses. The details of a WiFi, which have its password, are not among them.
+  For Microsoft Entra: The relay only reads: one request to sign in, everything else is GET. It doesn't use a directory when it sees that
+  the app may write.
 - **Credentials stay local.** Keys and passwords live in the store of the operating system (macOS Keychain,
   Windows DPAPI, systemd credentials), or where you keep them yourself: in a variable, a file, OpenBao or Infisical. The
   config file only says where. A key pasted into it is rejected.

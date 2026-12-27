@@ -25,7 +25,8 @@ func TestLoad(t *testing.T) {
 		"active_directory":[{"name":"office","url":"ldaps://dc1.example.lan","user":"besfort@example.lan","credential":"env:Y","ca_file":"ad.pem"}],
 		"veeam":[{"name":"backup","url":"https://backup.example.lan:9419","user":"urn:made-up:app","credential":"env:Z","ca_file":"veeam.pem"},
 			{"name":"backup2","url":"https://192.0.2.9:9419","user":"urn:made-up:app","credential":"env:Z","timeout_seconds":7,"hide_users_and_public_addresses":true}],
-		"unifi":[{"name":"home","url":"https://192.0.2.1","credential":"env:U","ca_file":"unifi.pem"},{"name":"shop","url":"https://192.0.2.2","credential":"env:U","timeout_seconds":7}]}`)
+		"unifi":[{"name":"home","url":"https://192.0.2.1","credential":"env:U","ca_file":"unifi.pem"},{"name":"shop","url":"https://192.0.2.2","credential":"env:U","timeout_seconds":7}],
+		"entra":[{"name":"cloud","directory_id":"a","application_id":"b","credential":"env:E","certificate_file":"entra.cer"},{"name":"cloud2","directory_id":"a","application_id":"b","credential":"env:E","certificate_file":"/keys/entra.cer","hide_users_and_public_addresses":true}]}`)
 	c, err := Load(p)
 	if err != nil {
 		t.Fatal(err)
@@ -39,11 +40,14 @@ func TestLoad(t *testing.T) {
 	if ad := c.ActiveDirectory[0]; ad.CAFile != filepath.Join(filepath.Dir(p), "ad.pem") || ad.Timeout() != 20*time.Second {
 		t.Errorf("active directory = %+v", ad)
 	}
-	if v := c.Veeam[0]; v.CAFile != filepath.Join(filepath.Dir(p), "veeam.pem") || v.Timeout() != 20*time.Second || c.Veeam[1].Timeout() != 7*time.Second || c.Devices() != 7 {
+	if v := c.Veeam[0]; v.CAFile != filepath.Join(filepath.Dir(p), "veeam.pem") || v.Timeout() != 20*time.Second || c.Veeam[1].Timeout() != 7*time.Second || c.Devices() != 9 {
 		t.Errorf("veeam = %+v, %d devices", c.Veeam, c.Devices())
 	}
 	if u := c.UniFi[0]; u.CAFile != filepath.Join(filepath.Dir(p), "unifi.pem") || u.Timeout() != 20*time.Second || c.UniFi[1].Timeout() != 7*time.Second {
 		t.Errorf("the consoles: %+v", c.UniFi)
+	}
+	if e := c.Entra[0]; e.CertificateFile != filepath.Join(filepath.Dir(p), "entra.cer") || filepath.IsAbs("/keys") && c.Entra[1].CertificateFile != "/keys/entra.cer" || e.HideUsersAndPublicAddresses || !c.Entra[1].HideUsersAndPublicAddresses {
+		t.Errorf("the directories: %+v", c.Entra)
 	}
 	if c.Veeam[0].HideUsersAndPublicAddresses || !c.Veeam[1].HideUsersAndPublicAddresses {
 		t.Errorf("hidden = %+v", c.Veeam)
@@ -57,6 +61,38 @@ func TestLoad(t *testing.T) {
 func TestAddressInTheName(t *testing.T) {
 	if _, err := Load(write(t, `{"fortigate":[{"name":"fw-198-51-100-7","url":"https://10.0.0.1","credential":"env:X"},{"name":"fw-10-0-0-1","url":"https://10.0.0.1","credential":"env:X","hide_users_and_public_addresses":true}]}`)); err != nil {
 		t.Error(err)
+	}
+}
+
+// What is missing for a directory of Microsoft Entra is named, and so is where it comes from.
+func TestEntra(t *testing.T) {
+	const good = `"name":"cloud","directory_id":"a","application_id":"b","credential":"env:E","certificate_file":"entra.cer"`
+	for _, c := range []struct{ from, to, want string }{
+		{`"directory_id":"a",`, "", `entra "cloud": directory_id is missing: Microsoft's portal shows it`},
+		{`"application_id":"b",`, "", `entra "cloud": application_id is missing: Microsoft's portal shows it`},
+		{`"credential":"env:E",`, "", `entra "cloud": credential is missing: besfort entra-key makes the key`},
+		{`,"certificate_file":"entra.cer"`, "", `entra "cloud": certificate_file is missing: besfort entra-key writes this file`},
+		{"entra.cer", `C:\\new\\test.cer`, `config`},
+		{"entra.cer", `C:\new\test.cer`, `entra "cloud": certificate_file: in a path, \ has to stand twice`},
+		{"env:E", "dpapi:besfort-relay", "is for the relay's own key"},
+		{"env:E", "openbao:entra", `the config has no part "openbao"`},
+		{`"name":"cloud"`, `"name":"c-198-51-100-7","hide_users_and_public_addresses":true`, "name can't have a public address"},
+		{`"name":"cloud"`, `"name":"cloud","url":"https://login.example.com"`, `doesn't know the setting "url"`},
+		{`"name":"cloud"`, `"name":"cloud","client_secret":"zebra"`, `doesn't know the setting "client_secret"`},
+	} {
+		_, err := Load(write(t, `{"entra":[{`+strings.Replace(good, c.from, c.to, 1)+`}]}`))
+		if c.want == "config" {
+			if err != nil {
+				t.Errorf("%s: %v", c.to, err)
+			}
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), c.want) || strings.Contains(err.Error(), "zebra") {
+			t.Errorf("%q in place of %q: %v", c.to, c.from, err)
+		}
+	}
+	if _, err := Load(write(t, `{"entra":[{`+good+`},{`+good+`}]}`)); err == nil || !strings.Contains(err.Error(), "name used twice") {
+		t.Errorf("one name twice: %v", err)
 	}
 }
 
@@ -307,7 +343,7 @@ func TestAFieldThatIsThereTwice(t *testing.T) {
 
 // A key that somebody pasted as the name of a device is in no message, whatever else is missing.
 func TestAKeyInPlaceOfTheName(t *testing.T) {
-	for _, kind := range []string{"fortigate", "switches", "active_directory", "opnsense", "veeam", "unifi"} {
+	for _, kind := range []string{"fortigate", "switches", "active_directory", "opnsense", "veeam", "unifi", "entra"} {
 		_, err := Load(write(t, `{"`+kind+`":[{"name":"Hunter2 Secret\u001b[31m"}]}`))
 		if err == nil || !strings.Contains(err.Error(), "name must be") || strings.Contains(err.Error(), "Hunter2") || strings.Contains(err.Error(), "\x1b") {
 			t.Errorf("%s: %q", kind, err)

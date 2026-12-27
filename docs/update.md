@@ -138,8 +138,12 @@ Linux computer not get the key? Then do it [as in step 1](#1-get-the-new-version
 | Linux and macOS | `tar -xzf FOLDER.tar.gz`, then `sudo install -m 755 FOLDER/besfort /usr/local/bin/besfort-old`. macOS may stop its first start: [step 2 of the start guide](start.md#2-unpack) says what to do |
 | Windows, as Administrator | Tick Unblock in the properties of the zip. Then, in the folder of the download, `Expand-Archive -Force FOLDER.zip -DestinationPath .` and `Copy-Item .\FOLDER\besfort.exe "C:\Program Files\Besfort\besfort-old.exe"` |
 
+**Back to v0.4.0?** It doesn't know the part `entra`, and doesn't start when it finds one. So take it out of `config.json`
+before you go back, and keep a copy of it for later. The key and the certificate that `besfort entra-key` made can stay
+where they are. The old version doesn't use them.
+
 **Back to v0.3.1 or older?** These versions don't know a UniFi console or a Veeam server, and don't start when they find one. So take the
-parts `unifi` and `veeam` out of `config.json` before you go back, and keep a copy of them for later.
+parts `entra`, `unifi` and `veeam` out of `config.json` before you go back, and keep a copy of them for later.
 
 **Back to v0.2.0 or older?** These versions don't know the setting `hide_users_and_public_addresses`, and don't start when they
 find it. So take that line out of `config.json` before you go back, for each FortiGate that has it. From then on, the AI client

@@ -51,8 +51,10 @@ func TestMain(m *testing.M) {
 		if path := os.Getenv("BESFORT_TEST_LOG"); path != "" {
 			logPath = func() string { return path }
 		}
+		toMicrosoft = leadTo(os.Getenv("BESFORT_TEST_MICROSOFT"))
 		os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 	}
+	toMicrosoft = leadTo("")
 	os.Exit(m.Run())
 }
 

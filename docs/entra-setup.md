@@ -1,0 +1,184 @@
+# Microsoft Entra setup: an app for the relay
+
+**Not in v0.4.0.** To use this page now, [build the relay yourself](start.md#newer-than-the-release).
+
+The relay can sign in to a directory of Microsoft Entra ID, the one behind Microsoft 365. There is one question for it:
+**can the relay sign in, what may its app do there, and when does its certificate end?** It says nothing about users, groups
+or whether Microsoft 365 works.
+
+**Simulated only.** We made the simulation from Microsoft's public guide. Nobody has tried the relay or the steps on this page
+with a real directory. If something is different in yours, [please tell us](https://github.com/besfort-ai/relay/issues).
+
+**The relay only reads: one request to sign in, everything else is GET.** This version needs only the sign-in, so it sends no
+GET. The code allows no other request and only two addresses, `login.microsoftonline.com` and `graph.microsoft.com`. No setting
+changes them, so it works only with Microsoft's global cloud, not with the ones for China or the US government.
+
+**What the app may do is up to you.** The relay looks at what Microsoft's token says about the rights of its app, and it doesn't use a directory
+when it sees that the app may write. [It can't always see that](#what-the-relay-cant-see), so give the app no such right.
+
+## 1. The app
+
+Do this in the [Microsoft Entra admin center](https://entra.microsoft.com). Microsoft's guide asks for the role Application
+Developer or a higher one, and has [the same steps with pictures](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app).
+
+1. Open **Entra ID** > **App registrations** and choose **New registration**.
+2. Give it a name, such as `Besfort relay`. Under **Supported account types**, take **Single tenant only**. Then choose
+   **Register**.
+3. The page **Overview** opens. Copy the **Application (client) ID** and the **Directory (tenant) ID**. They are no
+   secrets.
+
+## 2. The key
+
+On the computer with the relay:
+
+| System | Command |
+|---|---|
+| macOS | `besfort entra-key office` |
+| Windows | `besfort entra-key office`. For the relay's service, in a terminal opened with "Run as administrator" |
+| Linux | `sudo /usr/local/bin/besfort entra-key office`. Only the [service](connect.md#linux) can use this key |
+
+`office` is a name of your choice. The command makes a key with 3072 bits and a certificate that is good for 2 years. It needs
+no connection.
+
+- **The key** goes straight into the keychain, into a file that Windows encrypts, or into the credentials of systemd. You never
+  see it, and there is nothing to copy.
+- **The certificate** goes into the file `entra-office.cer` next to the config. The command says where that is. It is no
+  secret.
+
+The command never replaces a key or a file. When something goes wrong in the middle, it takes away what it made, or says what is
+left.
+
+**Not in a container:** nothing there encrypts a key, so the command refuses. It can't store one in OpenBao or Infisical
+either, because the relay only reads there. With a key that you made yourself, the relay takes an RSA key with at least 2048
+bits, in PKCS#8 form and base64, in one line.
+
+## 3. The certificate in Microsoft's portal
+
+Copy the file `entra-office.cer` to the computer with your browser, if that is another one. The folder can be closed: then copy it
+with `sudo` on Linux, or as an Administrator on Windows. Leave the file next to the config, too.
+
+1. Open **Entra ID** > **App registrations** and choose the app.
+2. Choose **Certificates & secrets** > **Certificates** > **Upload certificate**, take the file, and choose **Add**.
+3. The page then shows from when until when the certificate is good. Is the end more than one day away from
+   the one that the command named? Then it is another file.
+
+Don't make a client secret. The relay doesn't use one. Microsoft's guide advises a certificate from a known authority for
+production. This one is signed by itself: what counts is that you uploaded it.
+
+## 4. The permissions
+
+**This version needs none,** because it only signs in. So the safest app has no permission at all.
+
+Microsoft's portal gives a new app the permission `User.Read` by itself. The relay has no use for it. You can take it out under
+**API permissions**.
+
+The relay accepts only these four, all of them as **Application permissions** of Microsoft Graph, and shows which of them the
+app has. All four only read:
+
+- `User.Read.All`
+- `GroupMember.Read.All`
+- `RoleManagement.Read.Directory`
+- `ServiceHealth.Read.All`
+
+With any other permission in Microsoft's token, the relay doesn't use the directory and says which one to take away. The same goes for an
+admin role that the token names. So don't use this app for anything else.
+
+## 5. The relay
+
+`besfort init` makes the config file, if there is none yet, and says where it is. The service has a config of its own. So for the
+service, run this and the check below with `sudo` on Linux, and on Windows in a terminal that you opened with **Run as administrator**.
+The example in the config is a FortiGate: if you have none, take the whole `fortigate` part out.
+
+```json
+{
+  "entra": [
+    {
+      "name": "office",
+      "directory_id": "the Directory (tenant) ID from step 1",
+      "application_id": "the Application (client) ID from step 1",
+      "credential": "dpapi:entra-office",
+      "certificate_file": "entra-office.cer"
+    }
+  ]
+}
+```
+
+| Setting | Value |
+|---|---|
+| `name` | a name of your choice, in lowercase. No other device in the config may have it |
+| `directory_id`, `application_id` | the two IDs from step 1. A name such as `office.example` doesn't work |
+| `credential` | where the key is: `keychain:entra-office` on macOS, `dpapi:entra-office` on Windows, `systemd:entra-office` on Linux |
+| `certificate_file` | the file from step 2. A name without a folder counts from the folder of the config |
+| `hide_users_and_public_addresses` | `true` hides e-mail addresses and public IP addresses in the answers and errors about this directory, as for a [FortiGate](fortigate-setup.md#keep-users-and-public-addresses-in-the-company). Without it: `false` |
+
+On Linux, the service also needs its line `LoadCredentialEncrypted=entra-office`, and
+[systemd starts the check](connect.md#linux). On the other systems:
+
+```sh
+besfort check
+```
+
+The relay's computer has to reach `login.microsoftonline.com` at TCP port 443, directly and without a proxy.
+
+## 6. What the check says
+
+`office: ok, signed in to Microsoft Entra ID, the certificate of the relay ends on 2028-12-26` means that Microsoft took the
+certificate. A line below it says when the token names no permission, when the certificate ends within 30 days, or when the
+clock of this computer is wrong.
+
+| Message | What to do |
+|---|---|
+| `credential in ...: there is no secret under this name` | The name in `credential` is another one than the command named, or the key was made by another user of this computer. On Linux, the line in the service can be missing |
+| `the certificate of the relay is not there` | Put the file back to where `certificate_file` says. If it is lost, make [a new key](#7-a-new-key) |
+| `the certificate doesn't belong to the key` | `credential` and `certificate_file` come from two runs of the command. Take both from the same one |
+| `the certificate of the relay expired` or `is not valid before` | Look at the clock of this computer first. Otherwise make [a new key](#7-a-new-key) |
+| `The clock of the relay's computer is ... minutes` | Set the clock right. With a wrong one, Microsoft can refuse the sign-in |
+| `AADSTS700027` | Microsoft doesn't take the certificate. Upload the right file as in [step 3](#3-the-certificate-in-microsofts-portal) |
+| `AADSTS700016` or `AADSTS90002` | Compare the application ID and the directory ID |
+| `AADSTS7000112` or `AADSTS53003` | Somebody switched the app off, or a rule of Conditional Access blocks it. The message says where to look |
+| `more rights than the relay needs` | Take away from the app what the message names |
+| `the relay can't reach` | Look at the firewall. The way to Microsoft has to be open without a proxy |
+
+When Microsoft refuses the sign-in, a relay that runs tries it only once more by itself, after 5 minutes. After a repair, start it again.
+
+## 7. A new key
+
+**Could somebody have copied the key?** Then a new key is not enough. With a good key, somebody can
+[add another one to the app](https://learn.microsoft.com/en-us/graph/api/application-addkey), and needs no permission for it. That one
+still works when you delete yours. So delete the whole app in Microsoft's portal, and begin again with step 1, under another name in
+step 2. Nobody can sign in as the old app any more. A token from before can stay good until it ends, usually for one to two hours.
+Then delete the old file and the old key as in number 5 below.
+
+**Does the certificate end soon?** Then make a new key. An app can have several certificates at the same time, so nothing stops in
+between.
+
+1. Make a new pair under another name: `besfort entra-key office-2`.
+2. Upload `entra-office-2.cer` as in step 3. Leave the old one there.
+3. Change `credential` and `certificate_file` in the config. On Linux, change the line of the service, too. Run
+   `besfort check`, then start the relay again.
+4. When the check says `ok` with the new date, delete the old certificate in Microsoft's portal.
+   Is there one that you don't know? Then somebody else can have added it: do what stands above for a copied key.
+5. Delete the old file `entra-office.cer`, and the old key:
+
+| System | Command |
+|---|---|
+| macOS | `security delete-generic-password -s besfort -a entra-office` |
+| Windows | delete `entra-office.dpapi` in `%LOCALAPPDATA%\Besfort\relay\secrets`, for the service in `%ProgramData%\Besfort\relay\secrets` |
+| Linux | `sudo rm /etc/credstore.encrypted/entra-office` |
+
+To move the relay to another computer, make a new key there. The old one can't be taken along.
+
+## What the relay can't see
+
+- Microsoft says that only its own services should read the token, so its form can change on any day. When the relay can't read
+  it, it goes on, and every answer about this directory says so.
+- An app can have an admin role that the token doesn't name. Nobody has tried that with a real directory. So look in
+  the portal yourself that the app has none.
+- The relay looks at the rights with every new sign-in, about once an hour. A right that you add now can stay unseen for so long.
+- Microsoft's guide says that an app [can get a token without any permission](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow#controlling-tokens-without-the-roles-claim).
+  Nobody has tried that with the relay and a real directory, and the portal can name its pages in another way than this guide.
+
+Whoever has the key can sign in as this app, also without the relay, do all that the app may do, and add another key to the app.
+So the rights of the app are what counts.
+
+Microsoft and Microsoft Entra are trademarks of Microsoft. This project is not affiliated with or endorsed by Microsoft.

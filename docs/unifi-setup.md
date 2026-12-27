@@ -96,7 +96,7 @@ Connect your AI client as in the [guide for AI clients](claude-desktop.md). Star
 
 What the assistant reads goes to the company that runs its AI model, unless the model runs on your own computer. The list
 of connected clients can hold the names of people, for example of their phones, with the IP address and the hardware address of each device.
-The setting `hide_users_and_public_addresses` is only for a FortiGate and Veeam.
+The setting `hide_users_and_public_addresses` is only for a FortiGate, Veeam and Microsoft Entra (not in v0.4.0).
 
 ## Good to know
 

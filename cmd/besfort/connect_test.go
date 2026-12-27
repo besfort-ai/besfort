@@ -35,6 +35,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/besfort-ai/relay/connectors/entra"
 	"github.com/besfort-ai/relay/internal/audit"
 	"github.com/besfort-ai/relay/internal/config"
 	"github.com/besfort-ai/relay/internal/secrets"
@@ -676,6 +677,17 @@ func TestConnectSparesTheCode(t *testing.T) {
 		}
 		return []byte(text)
 	}
+	_, certificate, _, err := entra.NewKey(time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(s.cfg), "entra.cer"), certificate, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	directory := func(id, credential, file string) string {
+		return fmt.Sprintf(`"entra":[{"name":"cloud","directory_id":%q,"application_id":"0a990000-0000-4000-8000-000000000002","credential":%q,"certificate_file":%q}],`, id, credential, file)
+	}
+	const id = "0d1ec702-0000-4000-8000-000000000001"
 	for want, content := range map[string][]byte{
 		`line 1: the relay doesn't know the setting "fortigates"`: broken(`"fortigate"`, `"fortigates"`),
 		"pin_sha256 must be":               broken(`"pin_sha256":"[^"]*"`, `"pin_sha256":"zz"`),
@@ -683,6 +695,9 @@ func TestConnectSparesTheCode(t *testing.T) {
 		"url must start with https://":     broken(`"url":"[^"]*"`, `"url":"192.0.2.1"`),
 		"no-such-authority.pem":            broken(`^{`, `{"openbao":{"url":"https://192.0.2.1","role_id":"a","credential":"env:B","ca_file":"no-such-authority.pem"},`),
 		"no-such-list.pem":                 broken(`^{`, `{"infisical":{"url":"https://192.0.2.1","client_id":"a","project_id":"b","environment":"c","credential":"env:B","ca_file":"no-such-list.pem"},`),
+		"entra cloud: the credential":      broken(`^{`, "{"+directory(id, "abcdef0123456789", "entra.cer")),
+		"entra cloud: the certificate":     broken(`^{`, "{"+directory(id, "env:A", "no-such.cer")),
+		"entra cloud: the directory ID":    broken(`^{`, "{"+directory("example.com", "env:A", "entra.cer")),
 		"lab: the credential must begin":   broken(`"credential":"[^"]*"`, `"credential":"abcdef0123456789"`),
 		"the server with the keys: the cr": broken(`^{`, `{"openbao":{"url":"https://192.0.2.1","role_id":"a","credential":"vault:b"},`),
 		"with the keys: the credential":    broken(`^{`, `{"infisical":{"url":"https://192.0.2.1","client_id":"a","project_id":"b","environment":"c","credential":"vault:b"},`),
@@ -729,7 +744,7 @@ func TestConnectSparesTheCode(t *testing.T) {
 	}
 	right := broken(`^{`, `{"switches":[{"name":"sw1","address":"192.0.2.7","user":"u","auth_credential":"env:A","priv_credential":"env:B"},{"name":"sw2","address":"192.0.2.8","allow_unencrypted_snmp_v2c":true,"community_credential":"env:C"}],
 		"active_directory":[{"name":"ad","url":"ldaps://dc.example.com","user":"u@example.com","credential":"env:D"}],"opnsense":[{"name":"edge","url":"https://192.0.2.9","user":"k","credential":"env:E"}],
-		"veeam":[{"name":"backup","url":"https://192.0.2.10:9419","user":"k","credential":"env:F"}],"unifi":[{"name":"home","url":"https://192.0.2.11","credential":"env:G"}],`)
+		"veeam":[{"name":"backup","url":"https://192.0.2.10:9419","user":"k","credential":"env:F"}],"unifi":[{"name":"home","url":"https://192.0.2.11","credential":"env:G"}],`+directory(id, "env:H", "entra.cer"))
 	if err := os.WriteFile(s.cfg, right, 0o600); err != nil {
 		t.Fatal(err)
 	}

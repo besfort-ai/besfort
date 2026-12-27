@@ -114,7 +114,7 @@ func (c *Client) status(ctx context.Context) (*Status, error) {
 		}
 	}
 	if s.rights.none {
-		out.Notes = append(out.Notes, "Microsoft's token names no permission for the app of the relay. If nobody has given it one yet, an administrator has to add the ones that the relay needs in Microsoft's portal, as application permissions, and give consent to them.")
+		out.Notes = append(out.Notes, "Microsoft's token names no permission for the app of the relay. If nobody has given it one yet, that is all right: to sign in, the relay needs none. An administrator can add one in Microsoft's portal, as an application permission, and has to give consent to it.")
 	}
 	if left := c.CertificateEnds().Sub(c.now()); left <= warnBefore {
 		out.Notes = append(out.Notes, fmt.Sprintf("The certificate of the relay ends on %s, in %d days. After that the relay can't sign in, so it needs a new one before.", out.CertificateEnds, max(0, int(left/(24*time.Hour)))))

@@ -32,6 +32,7 @@ import (
 	"github.com/besfort-ai/relay/internal/config"
 	"github.com/besfort-ai/relay/internal/devicetls"
 	"github.com/besfort-ai/relay/mock/directory"
+	"github.com/besfort-ai/relay/mock/entra"
 	"github.com/besfort-ai/relay/mock/opnsense"
 	"github.com/besfort-ai/relay/mock/unifi"
 	"github.com/besfort-ai/relay/mock/veeam"
@@ -279,6 +280,24 @@ func addUniFi(t *testing.T, cfg string) string {
 	return srv.Listener.Addr().String()
 }
 
+// addEntra adds a directory of Microsoft Entra to the config, with a key from besfort entra-key, and gives the address of the simulation.
+func addEntra(t *testing.T, cfg, keys string) string {
+	t.Helper()
+	cmd := exec.Command(os.Args[0], "--config", cfg, "entra-key", "cloud")
+	cmd.Env = append(os.Environ(), "BESFORT_RELAY_RUN_MAIN=1", "BESFORT_TEST_KEYS="+keys)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	stored, err := os.ReadFile(filepath.Join(keys, "entra-cloud"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("BESFORT_ENTRA", string(stored)) // not every relay below gets the folder of the keys
+	_, address := microsoft(t, string(stored), filepath.Join(filepath.Dir(cfg), "entra-cloud.cer"))
+	edit(t, cfg, "]}", fmt.Sprintf(`],"entra":[{"name":"cloud","directory_id":%q,"application_id":%q,"credential":"env:BESFORT_ENTRA","certificate_file":"entra-cloud.cer"}]}`, entra.Directory, entra.App))
+	return address
+}
+
 // tooMany reports whether the relay refused a call because of its limit.
 func tooMany(res *mcp.CallToolResult) bool {
 	return res.IsError && len(res.Content) == 1 && strings.HasPrefix(res.Content[0].(*mcp.TextContent).Text, "Too many calls")
@@ -305,7 +324,7 @@ func TestNoOtherConnection(t *testing.T) {
 	for _, d := range cfg.Switches {
 		devices = append(devices, "connect "+d.Address)
 	}
-	devices = append(devices, "connect "+addOPNsense(t, s.cfg), "connect "+addVeeam(t, s.cfg), "connect "+addUniFi(t, s.cfg))
+	devices = append(devices, "connect "+addOPNsense(t, s.cfg), "connect "+addVeeam(t, s.cfg), "connect "+addUniFi(t, s.cfg), "connect "+addEntra(t, s.cfg, s.keys))
 	slices.Sort(devices)
 	backup := filepath.Join(t.TempDir(), "backup.conf")
 	if err := os.WriteFile(backup, []byte("#config-version=FGT60F-7.4.14-FW-build2829-260101:opmode=0:vdom=0:user=admin\nconfig system global\n    set hostname \"fw\"\nend\nconfig system interface\nend\nconfig firewall policy\nend\n"), 0o600); err != nil {
@@ -334,6 +353,7 @@ func TestNoOtherConnection(t *testing.T) {
 	for _, c := range []command{
 		{[]string{"version"}, nil, 0},
 		{[]string{"--config", filepath.Join(t.TempDir(), "config.json"), "init"}, nil, 0},
+		{[]string{"--config", s.cfg, "entra-key", "shop"}, nil, 0},
 		{[]string{"review", "--backup", backup}, nil, 0},
 		{[]string{"compare", backup, backup}, nil, 0},
 		{[]string{"fingerprint", address}, []string{fortigate}, 0},
@@ -357,7 +377,7 @@ func TestNoOtherConnection(t *testing.T) {
 	}
 	for _, tool := range tools.Tools {
 		answered := false
-		for _, device := range []string{"lab", "sw1", "sw2", "office", "edge", "backup", "home"} {
+		for _, device := range []string{"lab", "sw1", "sw2", "office", "edge", "backup", "home", "cloud"} {
 			args := map[string]any{"device": device}
 			switch tool.Name {
 			case "find_machines_without_backup":
@@ -416,8 +436,8 @@ func TestNoOtherConnection(t *testing.T) {
 	for end := time.Now().Add(20 * time.Second); len(told) == 0 && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
 		told, _ = c.Devices()
 	}
-	if len(told) != 7 {
-		t.Errorf("the server hears of %d devices, want 7", len(told))
+	if len(told) != 8 {
+		t.Errorf("the server hears of %d devices, want 8", len(told))
 	}
 	if err := cmd.Process.Kill(); err != nil { // the relay ends with it
 		t.Fatal(err)
@@ -438,6 +458,7 @@ func TestReviewAllKinds(t *testing.T) {
 	addOPNsense(t, cfg)
 	addVeeam(t, cfg)
 	addUniFi(t, cfg)
+	addEntra(t, cfg, t.TempDir())
 	out, errOut, code := runCLI(t, "--config", cfg, "review", "--all")
 	if code != 3 || !strings.HasPrefix(errOut, "note: the report is there, but some checks have no answer") {
 		t.Errorf("%d %s", code, errOut)
@@ -445,7 +466,7 @@ func TestReviewAllKinds(t *testing.T) {
 	if !regexp.MustCompile(`\n\| edge \| OPNsense \|( \d+ \|){4} [1-9]\d* \|\n`).MatchString(out) {
 		t.Errorf("the checks without an answer aren't counted in\n%.900s", out)
 	}
-	for _, want := range []string{" 5 of 5 devices have a report.", "| lab | FortiGate | ", "| edge | OPNsense | ", "| office | Active Directory | ", "| backup | Veeam | ", "\n# Veeam review: backup\n",
+	for _, want := range []string{" 5 of 5 devices have a report.", "| lab | FortiGate | ", "| edge | OPNsense | ", "| office | Active Directory | ", "| backup | Veeam | ", "\n# Veeam review: backup\n", "There is no review for these: cloud (Microsoft Entra ID).\n",
 		"\n# Firewall review: lab\n", "\n# Firewall review: edge\n", "\n# Active Directory review: office\n", "| home | UniFi | ", "\n# UniFi review: home\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("%q is missing in\n%.2500s", want, out)

@@ -80,7 +80,7 @@ func TestReviewAll(t *testing.T) {
 		1: "In what was checked, nothing is high. Look at the findings that are medium: calm: 3.\n",
 		3: "- **bad:** Open (SW-001)\n\nIn what was checked, other devices have nothing high, but findings that are medium. Look at these next: calm: 3.\n",
 	} {
-		if page := pageOfAll(all[:n], done[:n]); !strings.Contains(page, want) {
+		if page := pageOfAll(all[:n], done[:n], ""); !strings.Contains(page, want) {
 			t.Errorf("%q isn't in:\n%s", want, page)
 		}
 	}
@@ -166,9 +166,9 @@ func TestReviewAllWithNamesFromOthers(t *testing.T) {
 	all := []*review{{device: "fw", kind: "FortiGate"}, {device: "sw", kind: "Switch"}}
 	done := []allReviewed{{text: "# Its own report\n"}, {err: errors.New("it says " + name)}}
 	done[0].short.Findings = []checks.Finding{{ID: "X-1", Severity: checks.High, Title: "Title " + name, Object: "Object " + name}}
-	page := pageOfAll(all, done)
-	if n := strings.Count(page, checks.InMarkdown(name)); n != 3 {
-		t.Errorf("the name stands there as a text %d times, want 3:\n%s", n, page)
+	page := pageOfAll(all, done, "other "+name)
+	if n := strings.Count(page, checks.InMarkdown(name)); n != 4 {
+		t.Errorf("the name stands there as a text %d times, want 4:\n%s", n, page)
 	}
 	for _, not := range []string{"](", "*b*", "<img", "https://", "\n## Everything"} {
 		if strings.Contains(page, not) {
@@ -184,11 +184,11 @@ func TestReviewAllWithOneMore(t *testing.T) {
 		done[0].short.Findings = append(done[0].short.Findings, checks.Finding{ID: "X-1", Severity: checks.High, Title: "Open"})
 	}
 	all := []*review{{device: "fw", kind: "FortiGate"}}
-	if page := pageOfAll(all, done); strings.Contains(page, " more, in the reports") {
+	if page := pageOfAll(all, done, ""); strings.Contains(page, " more, in the reports") {
 		t.Errorf("all are there:\n%s", page)
 	}
 	done[0].short.Findings = append(done[0].short.Findings, done[0].short.Findings[0])
-	if page := pageOfAll(all, done); !strings.Contains(page, "\n- And 1 more, in the reports below.\n") {
+	if page := pageOfAll(all, done, ""); !strings.Contains(page, "\n- And 1 more, in the reports below.\n") {
 		t.Errorf("one is missing:\n%s", page)
 	}
 }

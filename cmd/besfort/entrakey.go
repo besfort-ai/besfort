@@ -82,9 +82,11 @@ func cmdEntraKey(ctx context.Context, cfgPath string, args []string, stdout io.W
 	fmt.Fprintf(stdout, "The certificate is in the file %s and ends on %s. It is no secret.\n\nNext:\n"+
 		"  1. In Microsoft's portal, open the app that you registered for the relay, then Certificates & secrets, Certificates,\n"+
 		"     Upload certificate. Choose this file. Leave the file where it is, too.\n", path, ends.Local().Format("2 Jan 2006"))
+	fmt.Fprintf(stdout, "  2. In the config, the part for this directory needs \"credential\": \"%s:%s\" and \"certificate_file\": \"%s\".\n", backend, name, name+".cer")
 	if backend == "systemd" {
-		fmt.Fprintf(stdout, "  2. The relay's service needs the line LoadCredentialEncrypted=%s, see systemctl edit besfort.\n", name)
+		fmt.Fprintf(stdout, "  3. The relay's service needs the line LoadCredentialEncrypted=%s, see systemctl edit besfort.\n", name)
 	}
+	fmt.Fprintln(stdout, "The guide: https://github.com/besfort-ai/relay/blob/main/docs/entra-setup.md")
 	return nil
 }
 

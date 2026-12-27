@@ -3,7 +3,7 @@
 What the relay reads, and on what it was really tried. "Simulated" means a program of ours that answers
 like the device. It can have the same mistake as the relay, so it proves less than a real device.
 
-**Not in v0.4.0:** the hardware address of one computer from a FortiGate, which rule of an OPNsense decides, where one of its aliases is used, the ports of a switch without a link, those with errors now, those slower than both ends can, a switch that has only SHA-1, the review of a UniFi console, and the review of a Veeam backup server.
+**Not in v0.4.0:** the hardware address of one computer from a FortiGate, Microsoft Entra ID, which rule of an OPNsense decides, where one of its aliases is used, the ports of a switch without a link, those with errors now, those slower than both ends can, a switch that has only SHA-1, the review of a UniFi console, and the review of a Veeam backup server.
 
 <!-- Made from the code by: make docs -->
 
@@ -15,6 +15,7 @@ like the device. It can have the same mistake as the relay, so it proves less th
 | [OPNsense](opnsense-setup.md) | OPNsense 26.7 | OPNsense 26.7.11 in a virtual machine, with made-up rules. Checks OPN-001 to OPN-005 of the review in 27 cases: it named what it had to, or said that it can't judge it | a firewall in real use, a VPN that works, OPN-006 and OPN-007 of the review (only simulated), two firewalls that stand in for each other |
 | [Veeam](veeam-setup.md) | Veeam Backup & Replication 13.2 | a simulated server only, made from Veeam's public guide | any real Veeam server |
 | [UniFi console](unifi-setup.md) | UniFi Network 10.1, in your own network | a simulated console only, made from Ubiquiti's description of 10.1.84 | any real console |
+| [Microsoft Entra ID](entra-setup.md) | Microsoft's global cloud, version 1.0 of Microsoft Graph | a simulated sign-in only, made from Microsoft's public guide | any real directory |
 
 ## Another version than the tried ones
 
@@ -24,47 +25,48 @@ like the device. It can have the same mistake as the relay, so it proves less th
 - **OPNsense:** the relay refuses a version before 26.7. From the next line on, such as 27.1, it says with the answer that the version is untested. With another 26.7 than the tried one it says nothing.
 - **Veeam:** every request names the edition of the API that came with 13.2. What an older server answers to it, nobody has tried. The relay can't see the version, because Veeam tells it only to its administrators.
 - **UniFi console:** the relay refuses a version before 10.1. With a newer one it says nothing, and a kind of device or of protection that it doesn't know is `not known`. Other new words go out as UniFi sends them.
+- **Microsoft Entra ID:** there is only one version, and Microsoft can change it on any day. When the relay can no longer read what its app may do, it goes on, and every answer says so.
 
 ## Which question goes to which device
 
 The names of the tools, with what they read, are on the page of [all tools](tools.md).
 
-| Question | FortiGate | Network switch | Active Directory | OPNsense | Veeam | UniFi console |
-|---|---|---|---|---|---|---|
-| Device status | yes | yes | | yes | yes | yes |
-| List interfaces | yes | yes | | yes | | |
-| List firewall rules | yes | | | yes | | |
-| Which rule decides? | yes | | | yes | | |
-| Hit counters of firewall rules | yes | | | | | |
-| List address objects | yes | | | yes | | |
-| List service objects | yes | | | | | |
-| List address translation | yes | | | yes | | |
-| Where is an object used? | yes | | | yes | | |
-| List VPN tunnels | yes | | | yes | | |
-| Find a hardware address | yes | | | | | |
-| Review a firewall | yes | | | yes | | |
-| List ports without a link | | yes | | | | |
-| List ports with errors | | yes | | | | |
-| List VLANs | | yes | | | | yes |
-| List neighbors | | yes | | | | |
-| List hardware addresses | | yes | | | | |
-| Find the port of a device | | yes | | | | |
-| Review a switch | | yes | | | | |
-| List ports with power over Ethernet | | yes | | | | |
-| Active Directory domain and password rules | | | yes | | | |
-| Review an Active Directory domain | | | yes | | | |
-| List Active Directory users | | | yes | | | |
-| List Active Directory groups | | | yes | | | |
-| Members of an Active Directory group | | | yes | | | |
-| Accounts with rights over the domain | | | yes | | | |
-| List Active Directory computers | | | yes | | | |
-| List backup jobs | | | | | yes | |
-| List backup runs | | | | | yes | |
-| List backed up machines | | | | | yes | |
-| Find machines without a backup | | | | | yes | |
-| List backup storage | | | | | yes | |
-| Review backups | | | | | yes | |
-| List network devices | | | | | | yes |
-| List connected clients | | | | | | yes |
-| List WiFi networks | | | | | | yes |
-| Review WiFi and its devices | | | | | | yes |
+| Question | FortiGate | Network switch | Active Directory | OPNsense | Veeam | UniFi console | Microsoft Entra ID |
+|---|---|---|---|---|---|---|---|
+| Device status | yes | yes | | yes | yes | yes | yes |
+| List interfaces | yes | yes | | yes | | | |
+| List firewall rules | yes | | | yes | | | |
+| Which rule decides? | yes | | | yes | | | |
+| Hit counters of firewall rules | yes | | | | | | |
+| List address objects | yes | | | yes | | | |
+| List service objects | yes | | | | | | |
+| List address translation | yes | | | yes | | | |
+| Where is an object used? | yes | | | yes | | | |
+| List VPN tunnels | yes | | | yes | | | |
+| Find a hardware address | yes | | | | | | |
+| Review a firewall | yes | | | yes | | | |
+| List ports without a link | | yes | | | | | |
+| List ports with errors | | yes | | | | | |
+| List VLANs | | yes | | | | yes | |
+| List neighbors | | yes | | | | | |
+| List hardware addresses | | yes | | | | | |
+| Find the port of a device | | yes | | | | | |
+| Review a switch | | yes | | | | | |
+| List ports with power over Ethernet | | yes | | | | | |
+| Active Directory domain and password rules | | | yes | | | | |
+| Review an Active Directory domain | | | yes | | | | |
+| List Active Directory users | | | yes | | | | |
+| List Active Directory groups | | | yes | | | | |
+| Members of an Active Directory group | | | yes | | | | |
+| Accounts with rights over the domain | | | yes | | | | |
+| List Active Directory computers | | | yes | | | | |
+| List backup jobs | | | | | yes | | |
+| List backup runs | | | | | yes | | |
+| List backed up machines | | | | | yes | | |
+| Find machines without a backup | | | | | yes | | |
+| List backup storage | | | | | yes | | |
+| Review backups | | | | | yes | | |
+| List network devices | | | | | | yes | |
+| List connected clients | | | | | | yes | |
+| List WiFi networks | | | | | | yes | |
+| Review WiFi and its devices | | | | | | yes | |

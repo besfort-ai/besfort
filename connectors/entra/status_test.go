@@ -181,6 +181,7 @@ func TestOddTokens(t *testing.T) {
 	for claims, c := range map[string]struct{ tooMany, note, has string }{
 		`"scp":"User.Read.All  Directory.ReadWrite.All",` + wids: {tooMany: "the permissions Directory.ReadWrite.All."}, roles + `"scp":"Mail.Send",` + wids: {tooMany: "the permissions Mail.Send."}, `"scp":["Mail.Send",1],` + wids: {tooMany: "the permissions Mail.Send."},
 		roles + `"scp":"",` + wids: {has: `"User.Read.All":"yes"`}, roles + `"scp":null,` + wids: {has: `"User.Read.All":"yes"`}, `"scp":"User.Read.All",` + wids: {has: `"User.Read.All":"yes"`}, roles + `"scp":{},` + wids: {note: unread},
+		`"scp":["User.Read.All"],` + wids: {note: unread, has: `"User.Read.All":"yes"`}, roles + `"wids":null`: {note: noWids, has: `"User.Read.All":"yes"`},
 		`"permissions":["Mail.ReadWrite"],` + wids: {note: noName, has: "If nobody has given it one yet"},
 		roles + roles + wids:                       {note: unread, has: `"User.Read.All":"not known"`}, roles + wids + "," + wids: {note: unread}, roles + `"aud":"x","aud":"x",` + wids: {note: unread}, roles + `"\u0072oles":[],` + wids: {note: unread},
 		`"roles":["Mail.ReadWrite"],` + roles + wids: {tooMany: "the permissions Mail.ReadWrite."}, roles + `"roles":["Mail.ReadWrite"],` + wids: {tooMany: "the permissions Mail.ReadWrite."}, `"wids":["` + admin + `"],` + roles + wids: {tooMany: "the admin roles with the IDs " + admin},

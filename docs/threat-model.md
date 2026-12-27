@@ -7,7 +7,7 @@ This page is about the relay as it is in the repository today.
 <!-- Is something here newer than the newest release? It belongs into the list above, in the order of the alphabet. Nothing newer? Take the list out. -->
 
 Scope: the relay with its read-only tools for FortiGate firewalls, network switches, Active Directory,
-OPNsense, UniFi and Veeam, as a local MCP server, and `besfort review` with a connected FortiGate or a
+Microsoft Entra ID, OPNsense, UniFi and Veeam, as a local MCP server, and `besfort review` with a connected FortiGate or a
 [backup file](#a-backup-file). [Its files](#the-relays-own-files) and the
 [connection to a server](#connection-to-a-besfort-server) have sections of their own.
 
@@ -18,6 +18,7 @@ OPNsense, UniFi and Veeam, as a local MCP server, and `besfort review` with a co
 | FortiGate API token | Read access to the whole firewall config |
 | Passwords of the SNMP user of a switch | Read access to what the switch tells |
 | Password of the Active Directory account | Sign-in to the domain as an ordinary user |
+| Key for the app in Microsoft Entra, and the token it gives | Everything that you let this app do in the directory. With the key, somebody can also add another key to the app, so [after a theft the app has to go](entra-setup.md#7-a-new-key). The relay needs no permission to sign in |
 | OPNsense API key | Read access to rules, port forwards, gateways, VPNs, aliases with the sign-in of a web page that fills one, and every setting of the interfaces, which can be a secret for the internet line. It can also make the firewall load its saved rules, routes and interfaces again and end VPN connections, because OPNsense has no key that can only read |
 | Secret of the application in Veeam, and the token it gives | With the role Backup Viewer: read access to jobs and backups. By Veeam's guide, an application can also set itself a new secret, and then the relay's own no longer works |
 | UniFi API key | Read access to devices, connected clients, networks, and also to the passwords of the WiFi networks, which the relay never asks for. We don't know whether UniFi refuses changes with a view-only key |
@@ -35,6 +36,7 @@ flowchart LR
   R -->|sign-in and search only| D[Domain controller<br/>output treated as untrusted]
   R -->|GET only| P[OPNsense<br/>output treated as untrusted]
   R -->|one POST to sign in, otherwise GET only| V[Veeam<br/>output treated as untrusted]
+  R -->|one POST to sign in, otherwise GET only| E[Microsoft Entra ID<br/>output treated as untrusted]
   R -->|GET only| U[UniFi console<br/>output treated as untrusted]
   R --- S[(OS credential store)]
   R -->|only at the start, reads| O[(OpenBao or Infisical, if used)]
@@ -54,6 +56,8 @@ not trusted either: a comment field can carry text written for the model.
 | The same for Veeam, where nobody can sign in with GET | The relay only reads. To sign in at Veeam it sends one request, everything else are GET requests. The HTTP transport allows a POST only to the address of the sign-in and only with its one line of content, and otherwise only GET without a body for six addresses, each with a fixed form of what may stand behind the `?`. The role Backup Viewer can only look | `TestOnlyTheSignInAndGET`, `TestConnector` |
 | The token from Veeam leaks, or goes to somebody else | It is in memory only, in no file, log or error. The guard knows it, and the one before, and removes a text that holds one. It goes only to the server in the config: the certificate is pinned, from your own CA or trusted by the computer, with no proxy and no redirects | `TestNothingOfTheSignInIsShown`, `TestOwnToken`, `TestRedirects`, `TestCertificate`, `TestOnlyTheSignInAndGET`, `TestVeeamOnly` |
 | The same for UniFi, and somebody reads the password of a WiFi | The HTTP transport allows only GET without a body, and only the version and five lists with a fixed query. The details of a WiFi, with its password, are refused. Addresses of Ubiquiti's cloud are refused | `TestGate`, `TestConnector`, `TestConfig` |
+| The same for Microsoft Entra, where the app could be allowed to write | The relay only reads: one request to sign in, everything else is GET. The HTTP transport allows a POST only to the address of the sign-in and only with its five fields, and a GET without a body only for a fixed list of addresses, which is empty in this version. Both hosts stand in the code. The relay doesn't use a directory when it sees that the app may write, or may read more than four named permissions, or has an admin role. **It can't always see that:** the form of the token can change, and a role can be missing in it. Then it goes on, and the answer says what it doesn't know | `TestOnlyTheSignInAndGET`, `TestRights`, `TestPermissionsInTheStatus`, `TestOddTokens` |
+| The key or the token for Microsoft Entra leaks, or goes to somebody else | The key only signs and never leaves the computer. A signed text is good for 5 minutes. The token is in memory only. The guard knows all three and removes a text that holds one. They go only to Microsoft's two hosts, with no proxy and no redirects. The certificate of these hosts is checked with the authorities that the computer trusts, so whoever can add one there can get in between | `TestNothingOfTheSignInIsShown`, `TestWhatGoesOut`, `TestRedirects`, `TestCertificateOfMicrosoft`, `TestEntraFromTheKeyToTheAnswer` |
 | Passwords, hashes or recovery keys are read from Active Directory | Only attributes from a fixed list are asked for, the gate refuses others; descriptions that may hold a password are removed, but the relay can miss some | `TestGate`, `TestConnector`, `TestDescriptions` |
 | A name typed by a person or the model changes the search in Active Directory | Text goes into a search only in escaped form | `TestSearchTricks` |
 | Token leaks to the model or logs | Token in the OS store, or in an environment variable for a try in a terminal; config rejects unknown fields; errors never include the token; no token in URLs | `TestBadToken`, config tests |

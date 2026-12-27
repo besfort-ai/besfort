@@ -7,7 +7,9 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/pem"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -47,5 +49,37 @@ func TestNewKey(t *testing.T) {
 	cfg.Key, cfg.Certificate = key, c
 	if _, err := entra.NewClient(cfg); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestReadKeyAndCertificate(t *testing.T) {
+	text, der, _, err := entra.NewKey(time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := must(x509.ParseCertificate(der))
+	for what, stored := range map[string]string{"as it is": text, "with an end of the line": text + "\r\n", "with blanks": " " + text + "\t"} {
+		if key, err := entra.ReadKey(stored); err != nil || !key.Public().(*rsa.PublicKey).Equal(c.PublicKey) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	for what, file := range map[string][]byte{"DER": der, "PEM": pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})} {
+		if got, err := entra.ReadCertificate(file); err != nil || !got.Equal(c) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	for _, wrong := range []string{"", "zebra-secret", text[:1000], base64.StdEncoding.EncodeToString([]byte("zebra")), string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: must(base64.StdEncoding.DecodeString(text))}))} {
+		if key, err := entra.ReadKey(wrong); err == nil || key != nil || !strings.Contains(err.Error(), "besfort entra-key") || strings.Contains(err.Error(), "zebra") || strings.Contains(err.Error(), text[:20]) {
+			t.Errorf("%.20q as a key: %v", wrong, err)
+		}
+		if _, err := entra.ReadCertificate([]byte(wrong)); err == nil || !strings.Contains(err.Error(), "holds no certificate") || strings.Contains(err.Error(), "zebra") {
+			t.Errorf("%.20q as a certificate: %v", wrong, err)
+		}
+	}
+	// Without its key, a certificate only shows whether the settings are right.
+	cfg := usual
+	cfg.Key, cfg.Certificate = entra.NoKey(c), c
+	if err := must(entra.NewClient(cfg)).SignInForTest(t.Context()); err == nil || !strings.Contains(err.Error(), "can't sign with its key") {
+		t.Errorf("a sign-in without a key: %v", err)
 	}
 }
