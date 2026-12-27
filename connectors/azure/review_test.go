@@ -160,7 +160,7 @@ func TestReviewSubscriptions(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(strings.Join(r.Notes, "\n"), "only the subscriptions in which the app of the relay has a role") {
+	if !slices.Contains(r.Notes, onlyWithRole) {
 		t.Errorf("nothing says that subscriptions can be missing: %q", r.Notes)
 	}
 	if !strings.Contains(r.Notes[0], "group (nowhere) in resource group") || strings.Contains(r.Notes[0], "unread") {

@@ -11,8 +11,7 @@ The relay can read the network rules in your subscriptions of Microsoft Azure. F
 
 It doesn't read virtual machines, costs, storage or databases, and it doesn't say whether something in Azure works.
 
-**Simulated only.** We made the simulation from Microsoft's public guide. Nobody has tried the relay or the steps on this page
-with a real subscription. If something is different in yours, [please tell us](https://github.com/besfort-ai/relay/issues).
+**Tried with one small real subscription,** only reading. If something is different in yours, [please tell us](https://github.com/besfort-ai/relay/issues).
 
 **The relay only reads: one request to sign in, everything else is GET.** The code allows no other request and only two hosts,
 `login.microsoftonline.com` and `management.azure.com`. No setting changes them, so it works only with Microsoft's global
@@ -31,20 +30,23 @@ and the key, and then come back:
 3. [Upload the certificate](entra-setup.md#3-the-certificate-in-microsofts-portal), the file `entra-azure.cer`.
 
 **Take an app of its own.** The one for Entra may read all users of the directory. With two apps, each key opens only one of the two.
-This app needs no API permission. Microsoft's portal gives it `User.Read` by itself, and you can take that out.
+This app needs no API permission. Microsoft's portal gives it `User.Read` by itself, and you can take that out: the relay doesn't need it.
 
 ## 2. The role Reader
 
 Do this for each subscription that the relay should see. You need the right to give roles there, for example as User Access
 Administrator. Microsoft has [the same steps with pictures](https://learn.microsoft.com/en-us/azure/role-based-access-control/role-assignments-portal).
 
-1. In the [Azure portal](https://portal.azure.com), search for **Subscriptions** and choose the subscription.
+1. In the [Azure portal](https://portal.azure.com), search for **Subscriptions** and choose the subscription. Do you have several
+   accounts? Then look at the name of the directory at the top right first.
 2. Choose **Access control (IAM)** > **Add** > **Add role assignment**.
 3. On the tab **Role**, take **Reader** under **Job function roles**.
 4. On the tab **Members**, take **User, group, or service principal**, then **Select members**. Search for the name of the app, and
    choose it.
 5. Is there a tab **Assignment type**? Take **Active** and **Permanent**.
-6. Choose **Review + assign**.
+6. Choose **Review + assign**. Wait about ten minutes: a new role doesn't count at once.
+
+The app can also have the role through a group. For more than one subscription, give the role in each of them.
 
 Reader lets the app read far more than the relay asks for: the settings of nearly everything in the subscription. So keep the
 key as safe as the password of a person with this role.
@@ -93,6 +95,8 @@ The relay's computer has to reach `login.microsoftonline.com` and `management.az
 
 `azure: ok, signed in to Microsoft Azure, subscriptions that the relay may use: 2 of 3, the certificate of the relay ends on
 2028-12-26` means that it works. A line below it names each subscription that the relay doesn't use, with the reason.
+**The number counts only what Azure names to the relay.** A subscription in which the app has no role is missing here and in every
+answer. Versions newer than v0.6.0 say so each time. Compare the number with the list in Azure's portal.
 
 | Message | What to do |
 |---|---|
@@ -125,7 +129,7 @@ says [how to change the key](entra-setup.md#7-a-new-key), and what to do when so
   reads neither.
 - **Some rights of its app:** roles that a service provider gave with Azure Lighthouse, access policies of a Key Vault, and admin roles in the
   directory. So look yourself that the app has none.
-- **Subscriptions without a role for the app:** Microsoft may leave them out of the list. The relay can't tell that they are missing.
+- **Subscriptions without a role for the app:** Azure leaves them out of the list, and the relay can't tell that they are missing.
 - More than 100 subscriptions for one app are an error.
 
 All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

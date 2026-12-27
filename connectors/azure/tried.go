@@ -10,7 +10,7 @@ var Tried = tried.Kind{
 	Name:     "Microsoft Azure",
 	Guide:    "azure-setup.md",
 	MadeFor:  "Microsoft's global cloud, Azure Resource Manager",
-	Tried:    "simulated subscriptions only, made from Microsoft's public guide",
-	NotTried: "any real subscription",
+	Tried:    "one small real subscription, only reading",
+	NotTried: "a subscription in real use, and more than one at a time",
 	Others:   "there is only one version, and the relay asks for the form of the answers that it was made for. An answer in another form is an error, or the part that the relay can't read is named.",
 }

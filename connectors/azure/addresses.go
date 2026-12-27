@@ -37,7 +37,7 @@ type AddressPage struct {
 	Offset        int             `json:"offset"`
 	More          bool            `json:"more"`
 	Items         []PublicAddress `json:"items"`
-	Notes         []string        `json:"notes,omitempty"`
+	Notes         []string        `json:"notes"`
 }
 
 // AddressSource is a subscription, and whether its addresses are in the list.
@@ -148,6 +148,7 @@ func (c *Connector) Addresses(ctx context.Context, a AddressArgs) (*AddressPage,
 	if len(subscriptions) == 0 {
 		out.Notes = append(out.Notes, noSubscription)
 	}
+	out.Notes = append(out.Notes, onlyWithRole)
 	var all []PublicAddress
 	for _, s := range subscriptions {
 		from := AddressSource{ID: s.ID, Name: s.Name, Reason: s.Reason, Note: s.Note}

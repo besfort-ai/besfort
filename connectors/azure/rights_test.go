@@ -57,11 +57,14 @@ func TestConnector(t *testing.T) {
 // unseen is in the answer whenever the relay looked at roles.
 const unseen = "describes that only for users, not for apps. The list has no role that a service provider gave with Azure Lighthouse. There are more rights that the relay doesn't look at, for example those given inside a service, such as the access policies of a Key Vault"
 
+// onlyWithRole stands in every answer: the relay can't know whether there are more subscriptions.
+const onlyWithRole = "Only subscriptions in which the app has a role are in here. Azure doesn't tell the relay about others."
+
 func TestStatus(t *testing.T) {
 	l := start(t)
 	a := l.must()
 	if want := []azure.Subscription{{ID: mock.ID(1), Name: "Production", State: "Enabled", Used: true}}; !slices.Equal(a.Subscriptions, want) || a.Device != "cloud" || !strings.Contains(a.RightsNote, unseen) ||
-		a.CertificateEnds != to.UTC().Format("2006-01-02") || a.SignedInAt != l.Now().UTC().Format(time.RFC3339) || a.Notes != nil || l.reads.Load() != 3 || l.Wrong() != 0 {
+		a.CertificateEnds != to.UTC().Format("2006-01-02") || a.SignedInAt != l.Now().UTC().Format(time.RFC3339) || !slices.Equal(a.Notes, []string{onlyWithRole}) || l.reads.Load() != 3 || l.Wrong() != 0 {
 		t.Errorf("%d requests, %s", l.reads.Load(), a.text)
 	}
 	if checked := must(guard.Check(json.RawMessage(a.text), 0)); len(checked.Warnings) > 0 {
@@ -71,16 +74,16 @@ func TestStatus(t *testing.T) {
 	if version, err := d.Check(t.Context()); err != nil || version != "" || !strings.Contains(d.Note(""), unseen) || d.Type != "Microsoft Azure" || d.Address != entra.Directory || d.Hide != nil {
 		t.Errorf("%+v, %q, %v", d, version, err)
 	}
-	for left, notes := range map[time.Duration]int{20*24*time.Hour + time.Hour: 1, 31 * 24 * time.Hour: 0} {
+	for left, notes := range map[time.Duration]int{20*24*time.Hour + time.Hour: 2, 31 * 24 * time.Hour: 1} {
 		l.now.Store(to.Add(-left).Unix())
-		if a := l.must(); len(a.Notes) != notes || notes == 1 && !strings.Contains(a.Notes[0], "in 20 days") {
+		if a := l.must(); len(a.Notes) != notes || a.Notes[notes-1] != onlyWithRole || notes == 2 && !strings.Contains(a.Notes[0], "in 20 days") {
 			t.Error(a.text)
 		}
 	}
 	l.now.Store(to.Add(-time.Hour).Unix())
 	l.Header = map[string]string{"Date": l.Now().Add(12 * time.Minute).UTC().Format(http.TimeFormat)}
 	l.Subscriptions = nil
-	if a := l.must(); a.Subscriptions == nil || len(a.Notes) != 3 || !strings.Contains(a.Notes[0], "lists no subscription for the app of the relay. That doesn't prove that there is none") || !strings.Contains(a.Notes[1], "in 0 days") || !strings.Contains(a.Notes[2], "12 minutes behind Microsoft's") {
+	if a := l.must(); a.Subscriptions == nil || len(a.Notes) != 4 || a.Notes[3] != onlyWithRole || !strings.Contains(a.Notes[0], "lists no subscription for the app of the relay. That doesn't prove that there is none") || !strings.Contains(a.Notes[1], "in 0 days") || !strings.Contains(a.Notes[2], "12 minutes behind Microsoft's") {
 		t.Error(a.text)
 	}
 }
@@ -116,6 +119,7 @@ func TestRoles(t *testing.T) {
 		"Owner from above":       {[]entra.Object{readerToo, with(mock.Owner, "scope", above)}, tooMany + "Owner (from above the subscription).", ""},
 		"Owner from the top":     {[]entra.Object{readerToo, with(mock.Owner, "scope", "/")}, tooMany + "Owner (from above the subscription).", ""},
 		"Owner by a group":       {[]entra.Object{readerToo, with(mock.Owner, group...)}, tooMany + "Owner (for the subscription, through a group).", ""},
+		"Monitoring Reader":      {[]entra.Object{readerToo, with("43d0d8ad-25c7-4714-9337-8ba259a9fe05")}, tooMany + "Monitoring Reader (for the subscription). Take them away", ""},
 		"an unknown role":        {[]entra.Object{with(custom), readerToo}, tooMany + "the role with the ID " + custom + " (for the subscription).", ""},
 		"one with a condition":   {[]entra.Object{readerToo, with(mock.Owner, "condition", "made-up")}, tooMany + "Owner", ""},
 		"no name of a role":      {[]entra.Object{readerToo, with("quoted")}, odd, ""},

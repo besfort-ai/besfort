@@ -14,7 +14,7 @@ like the device. It can have the same mistake as the relay, so it proves less th
 | [Veeam](veeam-setup.md) | Veeam Backup & Replication 13.2 | a test server of our own with Veeam Backup & Replication 13.2.0.193, only reading | a server in real use, virtual machines on VMware or Hyper-V, a malware mark, an old copy, and a backup that fails again and again |
 | [UniFi console](unifi-setup.md) | UniFi Network 10.1, in your own network | UniFi Network 11.1.65 on a Cloud Key Gen2 Plus with two access points: the lists, and the review, which had nothing to find there. Its findings only on a simulated console, made from Ubiquiti's description of 10.1.84 | switches, gateways, clients on a cable and guests, open WiFis, WiFis with an account for each person, devices that are off, several sites |
 | [Microsoft Entra ID](entra-setup.md) | Microsoft's global cloud, version 1.0 of Microsoft Graph | a simulated directory only, made from Microsoft's public guide | any real directory |
-| [Microsoft Azure](azure-setup.md) | Microsoft's global cloud, Azure Resource Manager | simulated subscriptions only, made from Microsoft's public guide | any real subscription |
+| [Microsoft Azure](azure-setup.md) | Microsoft's global cloud, Azure Resource Manager | one small real subscription, only reading | a subscription in real use, and more than one at a time |
 
 ## Another version than the tried ones
 

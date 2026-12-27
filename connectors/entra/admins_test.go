@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -295,6 +296,58 @@ func TestAdminsWithoutPermissions(t *testing.T) {
 	}
 	_, err = l.asks(adminsTool, `{}`)
 	l.fails("no groups", err, "GET /v1.0/groups: HTTP 500")
+}
+
+// Microsoft may leave out with the roles whether somebody is a guest or switched off. Then the list of the users has it.
+func TestAdminsAskForTheUsers(t *testing.T) {
+	l := start(t, usual)
+	l.Users = []mock.Object{mock.User(3, "Gina Gast", "userType", "Guest"), mock.User(4, "Olaf Off", "accountEnabled", false)}
+	l.Assignments = []mock.Object{mock.Assignment(3, 3, 303), mock.Assignment(4, 4, 303), mock.Assignment(5, 3, 302)}
+	l.Eligible = nil
+	refuse, whole := 0, false
+	l.spoil = func(w http.ResponseWriter, r *http.Request) bool {
+		if refuse != 0 && r.URL.Path == "/v1.0/users" {
+			w.WriteHeader(refuse)
+			return true
+		}
+		if whole || !strings.HasSuffix(r.URL.Path, "/roleAssignments") {
+			return false
+		}
+		var out mock.List
+		for _, a := range l.Assignments {
+			one := maps.Clone(a)
+			one["principal"] = mock.Object{"@odata.type": "#microsoft.graph.user", "id": a["principalId"], "displayName": "Somebody"}
+			out = append(out, one)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(mock.Object{"value": out}); err != nil {
+			t.Error(err)
+		}
+		return true
+	}
+	check := func(what string, requests int32, gina, olaf string) {
+		t.Helper()
+		before := l.asked.Load()
+		a := l.admins(`{}`)
+		if n := l.asked.Load() - before; n != requests || len(a.Items) != 3 {
+			t.Errorf("%s: %d requests, %s", what, n, a.text)
+		}
+		for _, one := range a.Items {
+			if got, want := one.Guest+", "+one.Enabled, map[string]string{mock.ID(3): gina, mock.ID(4): olaf}[one.ID]; got != want {
+				t.Errorf("%s: %s is %s, want %s", what, one.ID, got, want)
+			}
+		}
+	}
+	l.admins(`{}`) // signs in
+	check("left out", 4, "yes, yes", "no, no")
+	refuse = 403
+	check("refused", 4, "not known, not known", "not known, not known")
+	refuse = 500
+	if _, err := l.asks(adminsTool, `{}`); err == nil || !strings.Contains(err.Error(), "/users: HTTP 500") {
+		t.Errorf("a problem of Microsoft: %v", err)
+	}
+	refuse, whole = 0, true
+	check("Microsoft said it", 3, "yes, yes", "no, no")
 }
 
 func TestAdminGroupsThatHide(t *testing.T) {

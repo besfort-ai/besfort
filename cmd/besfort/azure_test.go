@@ -47,12 +47,15 @@ func TestAzureFromTheKeyToTheAnswer(t *testing.T) {
 	_, c := pairOf(t, stored, filepath.Join(filepath.Dir(cfg), "entra-office.cer"))
 	ends := c.NotAfter.UTC().Format("2006-01-02")
 	out, errOut, code := runCLI(t, "--config", cfg, "check")
-	if code != 0 || !strings.Contains(out, "  office: ok, signed in to Microsoft Azure, subscriptions that the relay may use: 1 of 1, the certificate of the relay ends on "+ends+"\n") || strings.Contains(out, "stored on") {
+	if code != 0 || !strings.Contains(out, "  office: ok, signed in to Microsoft Azure, subscriptions that the relay may use: 1 of 1, the certificate of the relay ends on "+ends+"\n    Only subscriptions in which the app has a role are in here. Azure doesn't tell the relay about others. ") || strings.Contains(out, "stored on") {
 		t.Errorf("check: %d %s%s", code, out, errOut)
 	}
 	cs := overStdio(t, cfg)
 	list, _ := answerOf(t, cs, "list_devices")
 	answer := call(t, cs, "get_device_status", "office") + call(t, cs, "list_firewall_rules", "office") + call(t, cs, "list_public_addresses", "office") + call(t, cs, "review_firewall", "office") + list
+	if n := strings.Count(answer, "Azure doesn't tell the relay about others."); n != 4 {
+		t.Errorf("%d of 4 answers say that subscriptions can be missing", n)
+	}
 	for _, want := range []string{`"certificate_ends":"` + ends + `"`, "Microsoft Azure", mock.ID(1), `"remote"`, `"AZU-002"`} {
 		if !strings.Contains(answer, want) {
 			t.Errorf("%s is missing in %s", want, answer)
@@ -101,7 +104,7 @@ func TestAzureCheckSaysWhatIsWrong(t *testing.T) {
 		{"another app", entra.App, entra.Directory, nil, 1, []string{"office: FAILED: ", "AADSTS700016"}},
 		{"no subscription", "", "", func() { sim.Subscriptions = nil }, 1, []string{"office: FAILED: azure office: Microsoft took the sign-in, but there is no subscription that the relay may use. Microsoft lists no subscription for the app"}},
 		{"an app that may write", "", "", func() { sim.Assignments[mock.ID(1)] = []entra.Object{mock.Assignment(1, 1, mock.Owner)} }, 1, []string{"office: FAILED: azure office: ", "Not used: subscription " + mock.ID(1) + ". "}},
-		{"one of two", "", "", func() { sim.Subscriptions = append(sim.Subscriptions, mock.Subscription(2, "Test")) }, 0, []string{"office: ok, signed in to Microsoft Azure, subscriptions that the relay may use: 1 of 2, ", "\n    Not used: subscription " + mock.ID(2) + ". "}},
+		{"one of two", "", "", func() { sim.Subscriptions = append(sim.Subscriptions, mock.Subscription(2, "Test")) }, 0, []string{"office: ok, signed in to Microsoft Azure, subscriptions that the relay may use: 1 of 2, ", "\n    Not used: subscription " + mock.ID(2) + ". ", " Azure doesn't tell the relay about others. "}},
 	} {
 		sim.Subscriptions, sim.Assignments[mock.ID(1)] = []entra.Object{mock.Subscription(1, "Production")}, right
 		writeText(t, cfg, "{"+strings.Replace(part, c.from, c.to, 1)+"}")

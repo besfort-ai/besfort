@@ -89,7 +89,7 @@ type Status struct {
 	SignedInAt      string         `json:"signed_in_at"`
 	CertificateEnds string         `json:"certificate_ends"`
 	Subscriptions   []Subscription `json:"subscriptions"`
-	Notes           []string       `json:"notes,omitempty"`
+	Notes           []string       `json:"notes"`
 }
 
 // Subscription is one that the app of the relay can see.
@@ -141,8 +141,12 @@ func (c *Connector) Status(ctx context.Context, device string) (*Status, error) 
 	if wrong := session.WrongClock(); wrong != "" {
 		out.Notes = append(out.Notes, wrong+". With a larger difference, Microsoft can refuse the sign-in.")
 	}
+	out.Notes = append(out.Notes, onlyWithRole)
 	return out, nil
 }
+
+// onlyWithRole stands in every answer and in the check, because the relay can't know whether there are others.
+const onlyWithRole = "Only subscriptions in which the app has a role are in here. Azure doesn't tell the relay about others."
 
 const noSubscription = "Microsoft lists no subscription for the app of the relay. That doesn't prove that there is none. The app needs the role Reader in each subscription that the relay should see."
 

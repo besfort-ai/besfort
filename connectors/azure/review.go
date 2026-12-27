@@ -151,7 +151,7 @@ func (c *Connector) Review(ctx context.Context, device string) (*Report, error) 
 		r.Notes = append(r.Notes, "Not looked at, because Microsoft names no subnet and no network card for them, so their rules have no effect: "+some(idle)+".")
 	}
 	r.Notes = append(r.Notes, "When the subnet and the network card both have a group, both have to allow the traffic. The relay looks at each group by itself.",
-		"The review covers only the subscriptions in which the app of the relay has a role.",
+		onlyWithRole,
 		"The relay only read what Azure says about itself. No finding does not mean that everything is fine.")
 
 	slices.SortStableFunc(r.Findings, func(a, b checks.Finding) int {

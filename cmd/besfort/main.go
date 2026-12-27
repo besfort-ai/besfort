@@ -1018,7 +1018,7 @@ func checkAzure(ctx context.Context, conn *azure.Connector, name string) checked
 	if err != nil {
 		return checked{err: err}
 	}
-	used, notes := 0, append([]string{}, st.Notes...)
+	used, notes := 0, []string{}
 	for _, s := range st.Subscriptions {
 		if s.Used {
 			used++
@@ -1029,6 +1029,7 @@ func checkAzure(ctx context.Context, conn *azure.Connector, name string) checked
 			notes = append(notes, fmt.Sprintf("Subscription %s: %s", s.ID, s.Note))
 		}
 	}
+	notes = append(notes, st.Notes...)
 	if used == 0 {
 		return checked{err: fmt.Errorf("azure %s: Microsoft took the sign-in, but there is no subscription that the relay may use. %s", name, strings.Join(notes, " "))}
 	}

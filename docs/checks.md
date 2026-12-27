@@ -283,6 +283,7 @@ No finding about these does not mean that they are fine.
 - Whether a public address leads to the machines behind a rule. A rule can be open and lead nowhere today.
 - Both groups together, when the subnet and the network card have one. AZU-001 and AZU-002 can name a rule in one of them although the other one keeps the traffic out.
 - Subnets and network cards without a group.
+- Rules of a group that hangs at no subnet and no network card. They have no effect, and a note names the group.
 - Inbound rules for a service tag of Microsoft, such as AzureFrontDoor.Backend or AzureLoadBalancer. They are no finding, and the relay doesn't look at what others can send through such a service. AzureCloud is different: it holds machines that anybody can rent, so the review names a rule for it as not judged.
 - What several earlier rules together keep out, or one of them only in part. AZU-001 and AZU-002 leave a rule out only when one earlier rule keeps the whole internet out.
 - Outbound rules that allow everything. A default rule of Azure does that anyway.

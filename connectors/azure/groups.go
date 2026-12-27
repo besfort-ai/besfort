@@ -40,7 +40,7 @@ type RulePage struct {
 	Offset        int          `json:"offset"`
 	More          bool         `json:"more"`
 	Items         []Rule       `json:"items"`
-	Notes         []string     `json:"notes,omitempty"`
+	Notes         []string     `json:"notes"`
 }
 
 // RuleSource is a subscription, and whether its rules are in the list.
@@ -172,6 +172,7 @@ func (c *Connector) Rules(ctx context.Context, a RuleArgs) (*RulePage, error) {
 	if len(subscriptions) == 0 {
 		out.Notes = append(out.Notes, noSubscription)
 	}
+	out.Notes = append(out.Notes, onlyWithRole)
 	end := min(a.Offset, math.MaxInt32) + min(cmp.Or(a.Limit, 100), 500)
 	for _, s := range subscriptions {
 		from := RuleSource{ID: s.ID, Name: s.Name, Reason: s.Reason, Note: s.Note}

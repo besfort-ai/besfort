@@ -6,6 +6,7 @@ package entra
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"net/url"
@@ -13,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/besfort-ai/relay/internal/devicejson"
+	"github.com/besfort-ai/relay/internal/microsoft"
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
 
@@ -272,6 +274,15 @@ func (c *Client) admins(ctx context.Context, a AdminArgs) (*Page[Admin], error) 
 			notes = append(notes, fmt.Sprintf("Entries of groups whose members are not all here: %d. The search left out the ones whose own name doesn't fit, and they have the role, too. To see them, ask without search, or ask get_entra_group_members for the group.", len(left)))
 		}
 	}
+	var people []*Member
+	for i := range all {
+		if all[i].Kind == "user" {
+			people = append(people, &all[i].Member)
+		}
+	}
+	if err := q.complete(ctx, people); err != nil {
+		return nil, err
+	}
 	notes = append(notes, about(all)...)
 	if len(all) == 0 {
 		notes = append(notes, "No admin fits. That doesn't prove that there is none: a name can be written in another way, and Microsoft shows changes late.")
@@ -296,6 +307,38 @@ func (c *Client) admins(ctx context.Context, a AdminArgs) (*Page[Admin], error) 
 		out.Eligible = notKnown
 	}
 	return out, nil
+}
+
+// complete asks for the users once more when Microsoft didn't say with the roles whether somebody is a guest or switched off.
+func (q *question) complete(ctx context.Context, people []*Member) error {
+	missing := map[string][]*Member{} // by ID, because somebody can have several roles
+	for _, m := range people {
+		if m.Guest == notKnown || m.Enabled == notKnown {
+			id := strings.ToLower(m.ID)
+			missing[id] = append(missing[id], m)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	users, err := list[account](ctx, q, usersPath, userFields)
+	if err != nil {
+		if refused(err) != 0 || errors.Is(err, microsoft.ErrIncomplete) {
+			return nil // what is missing stays "not known", and the answer says how often
+		}
+		return err
+	}
+	for _, u := range users {
+		for _, m := range missing[strings.ToLower(u.ID)] {
+			if m.Guest == notKnown {
+				m.Guest = yesNo(u.guest())
+			}
+			if m.Enabled == notKnown {
+				m.Enabled = yesNo(u.Enabled)
+			}
+		}
+	}
+	return nil
 }
 
 // everybody are all who have one of these roles, also through groups. The notes say whom the relay couldn't find.

@@ -183,7 +183,7 @@ func TestPartsOfTheAddresses(t *testing.T) {
 		}
 	}
 	l.Subscriptions = nil
-	if p, text, err := l.addressesOf(`{}`); err != nil || len(p.Notes) != 1 || !strings.Contains(text, `"items":[]`) {
+	if p, text, err := l.addressesOf(`{}`); err != nil || len(p.Notes) != 2 || p.Notes[1] != onlyWithRole || !strings.Contains(text, `"items":[]`) {
 		t.Errorf("%v, %s", err, text)
 	}
 }
