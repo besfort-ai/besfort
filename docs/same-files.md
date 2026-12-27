@@ -4,7 +4,7 @@ Anybody can check that the files of a release come from the code you can read he
 from the same commit, and you get the same files, to the last byte.
 
 It shows that the files were made from this commit, the libraries in `go.mod` and `go.sum`, and Go, and from nothing
-else. It says nothing about whether this code, the libraries or Go itself are good.
+else.
 
 ## What you need
 
@@ -57,13 +57,3 @@ For another release, write its number instead of `v0.2.0` everywhere.
 
 `gh attestation verify` from the [start guide](start.md#1-download) is the faster check. It shows that GitHub built the file
 from this repository. When you build it yourself, you don't have to rely on GitHub's computers for that.
-
-## What was tried
-
-On Linux with an Intel processor, on 25 December 2026:
-
-- **v0.2.0:** all eleven files were the same as the published ones: the archives, the Linux packages and the extension for Claude
-  Desktop.
-- **v0.1.0:** all six archives were the same, with empty caches and in a folder with another name.
-
-Not tried: a Mac or Windows.

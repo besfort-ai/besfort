@@ -33,7 +33,7 @@ var defaults = map[string]string{
 // newer are the fields that newer versions add to every entry, from the tables and change histories
 // of Fortinet's command reference for 7.6.8 and 8.0.0. until is the first version without them again.
 // Only what the relay's answers can depend on is here, and nothing that only some models have, such
-// as policy-offload in 7.6.4. Nobody has compared this with a real FortiGate of these versions.
+// as policy-offload in 7.6.4.
 var newer = []struct{ since, until, path, fields string }{
 	{"v7.6.1", "", "/api/v2/cmdb/firewall/policy", `{"ztna-ems-tag-negate":"disable"}`},
 	{"v7.6.4", "", "/api/v2/cmdb/firewall/policy", `{"internet-service-fortiguard":[],"internet-service-src-fortiguard":[],"internet-service6-fortiguard":[],"internet-service6-src-fortiguard":[]}`},

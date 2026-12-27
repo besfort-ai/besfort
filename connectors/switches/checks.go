@@ -26,7 +26,7 @@ var (
 		Repair:  "The [switch guide](switch-setup.md) shows the user and the entry in the config.",
 		Leave:   "When the switch can't do SNMPv3. Then let the community only read, and only from the address of the relay, over a network for management."}
 	checkOldSignIn = &checks.Check{ID: "SW-004", Title: "The relay signs in to this switch with SHA-1", Severity: checks.Low,
-		Reason:  "SHA-1 is an old method. We know of no attack on the way SNMPv3 uses it, but NIST, the office for standards of the USA, wants it gone by the end of 2030.",
+		Reason:  "SHA-1 is an old method. NIST, the office for standards of the USA, wants it gone by the end of 2030.",
 		Fix:     "Look whether a newer software of the switch has SHA-256 for SNMPv3. Then make the user again with it, and take `auth` out of the entry in the config of the relay.",
 		Example: "The entry of the switch in the config of the relay has `\"auth\": \"sha1\"`.",
 		Repair:  "The [switch guide](switch-setup.md#a-switch-that-has-only-sha-1) shows the entry in the config.",

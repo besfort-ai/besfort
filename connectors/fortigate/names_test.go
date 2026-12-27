@@ -17,7 +17,7 @@ import (
 )
 
 // A name of several MB is left out of the sentences, and the findings stay. Looking for secrets in
-// it, in each sentence, took 43 seconds.
+// it, in each sentence, takes too long.
 func TestVeryLongNames(t *testing.T) {
 	const words = "ab cd "
 	conn, m := lab(t, time.Now())

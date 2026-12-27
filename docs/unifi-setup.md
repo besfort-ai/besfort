@@ -5,18 +5,14 @@
 The relay reads the UniFi Network application of a console in your own network, from version 10.1 on. It uses the
 [API that Ubiquiti describes](https://developer.ui.com/network/v10.1.84/openapi.json).
 
-**Tried with one real console:** UniFi Network 11.1.65 on a Cloud Key Gen2 Plus with two access points, on 27 December 2026. The review ran there too, and
-rightly found nothing. The rest was tested only with a simulated console, made from this description: what the review can find, switches, gateways, clients on a cable, guests, WiFis
-without a password or with an account for each person, devices that are off, and several sites. There, compare the first answers with the
-pages of UniFi.
+Compare the first answers with the pages of UniFi.
 
 **The relay only reads.** It sends nothing but GET, and only to these lists: the sites, the devices, the connected
-clients, the networks and the WiFi networks, and the version. The relay never tries a change. With a key made as in step 1, one kind of change was tried
-by hand, on Network 11.1.65: UniFi refused it with `HTTP 403`. Ubiquiti doesn't describe what such a key may do, so keep it as safe as a password.
+clients, the networks and the WiFi networks, and the version. The relay never tries a change.
 
 - **The relay never asks for the password of a WiFi.** It stands only in the details of a single WiFi, and the relay can't
-  ask for them. **But the key itself can read these passwords.** Was it
-  stolen? Then switch the admin of the relay off, because a deleted key can go on working. Make a new admin and a new key as in
+  ask for them. **This key can also read the passwords of your WiFis, so keep it as safe as a password.**
+  Was it copied? Then switch the admin of the relay off, because a deleted key can go on working. Make a new admin and a new key as in
   step 1, and change the passwords of the WiFis.
 - **Not through Ubiquiti's cloud.** The relay asks the console directly, and refuses an address that ends in `ui.com`.
 

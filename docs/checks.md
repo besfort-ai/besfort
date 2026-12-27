@@ -52,7 +52,7 @@ An ID never gets another meaning. "Why it matters" and "What to do" are the same
 - Severity: low
 - Example: A policy from `lan` to `wan1` without antivirus, web filter, IPS or another security profile. Or one with profiles and with SSL inspection set to `no-inspection`. With `certificate-inspection` there is a note and no finding.
 - Why it matters: Without a security profile the firewall looks at addresses and ports only, so it lets known malware and attacks through. And with a profile it sees what is inside encrypted traffic, such as HTTPS, only when the policy also has an SSL inspection profile that decrypts it, such as deep-inspection.
-- What to do: Apply at least IPS and web filtering if the license includes them, together with an SSL inspection profile.
+- What to do: Apply at least IPS and web filtering, if your FortiGate has them, together with an SSL inspection profile.
 - Where: Policy & Objects > Firewall Policy, edit the policy: Security Profiles, and SSL Inspection below them. Try `deep-inspection` with a few computers first: each needs the FortiGate's certificate, and some programs refuse it.
 - Fine to leave: For devices that take no foreign certificate, such as payment terminals, when their policy allows only the addresses they need. Or when something else inspects the same traffic, such as a web proxy.
 - [Documentation of the maker](https://docs.fortinet.com/document/fortigate/7.4.0/best-practices/889496/security-profiles)
@@ -109,7 +109,7 @@ An ID never gets another meaning. "Why it matters" and "What to do" are the same
 - Severity: low
 - Example: A policy from `wan1` to `Web-Server` with source `all` and service `HTTPS`, without IPS and without a web application firewall. Antivirus or a web filter alone doesn't count.
 - Why it matters: Everybody on the internet can reach this server, and the firewall looks only at addresses and ports. IPS looks inside the traffic for known attacks and can stop them. In encrypted traffic it sees little, as long as the FortiGate doesn't look into it.
-- What to do: Choose an IPS profile in the policy, if the license includes it. Keep the server up to date in any case.
+- What to do: Choose an IPS profile in the policy, if your FortiGate has one. Keep the server up to date in any case.
 - Where: Policy & Objects > Firewall Policy, edit the policy: Security Profiles, IPS. For HTTPS also SSL Inspection: a profile that is set to `Protecting SSL Server` and has the certificate of your server. Do it at a quiet hour, and then try whether the server still answers.
 - Fine to leave: When the policy leads to something that protects the server itself, such as a web proxy of your own. A protection service on the internet is no reason: whoever knows the address of your server goes past it. Allow only the addresses of that service as the source, then this finding goes away too.
 - [Documentation of the maker](https://docs.fortinet.com/document/fortigate/7.4.4/administration-guide/55107/protecting-an-ssl-server)
@@ -318,7 +318,7 @@ No finding about these does not mean that they are fine.
 
 - Severity: low
 - Example: The entry of the switch in the config of the relay has `"auth": "sha1"`.
-- Why it matters: SHA-1 is an old method. We know of no attack on the way SNMPv3 uses it, but NIST, the office for standards of the USA, wants it gone by the end of 2030.
+- Why it matters: SHA-1 is an old method. NIST, the office for standards of the USA, wants it gone by the end of 2030.
 - What to do: Look whether a newer software of the switch has SHA-256 for SNMPv3. Then make the user again with it, and take `auth` out of the entry in the config of the relay.
 - Where: The [switch guide](switch-setup.md#a-switch-that-has-only-sha-1) shows the entry in the config.
 - Fine to leave: When the switch has nothing better. It is still much safer than SNMPv2c, which protects nothing.
@@ -485,7 +485,7 @@ Ideas for these checks come from [Maester](https://github.com/maester365/maester
 
 - Severity: medium, high for a server that already gets none
 - Example: A file server that runs Windows Server 2012 R2, or one with a version whose free updates end within half a year.
-- Why it matters: New security holes in it stay open, and they are public. Microsoft sells updates for some versions for a while longer; the directory does not say who bought them.
+- Why it matters: New security holes in it stay open, and they are public. The directory does not say whether a computer still gets updates in another way.
 - What to do: Install a newer Windows, for Windows 11 its next version, or replace the computer. If an old one has to stay, keep it away from the rest of the network.
 - Where: On the computer itself. Settings > System > About shows its version.
 - Fine to leave: When you buy Microsoft's longer updates for it, or when it can't be replaced, such as the computer of a machine, and it reaches nothing but that machine.
@@ -588,8 +588,6 @@ No finding about these does not mean that they are fine.
 
 ## UniFi
 
-The review ran on one real console that had nothing to find. Its findings were only tried with a simulated one so far.
-
 ### UNI-001: A WiFi without a password
 
 - Severity: medium, low when a page comes first where a guest signs in
@@ -650,8 +648,6 @@ No finding about these does not mean that they are fine.
 - Since when a device is away.
 
 ## Veeam
-
-Tried with a test server of our own, version 13.2. VEE-002, VEE-003 and VEE-004 only with a simulated one: a malware mark, an old copy, and a backup that fails again and again.
 
 ### VEE-001: A machine in a backup, but without a good copy
 

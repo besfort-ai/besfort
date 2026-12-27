@@ -12,10 +12,9 @@ devices, take the config from [their guides](devices.md) and give each key a fil
 this page protects nothing. `sudo -k; sudo -n true` should end with "a password is required". And whoever knows your password
 can become root, so never type it into the AI client.
 
-**The key is not encrypted here.** It is in a file that only root and `_besfort` can open. Somebody who gets at the disk
-itself can read it, unless [FileVault](https://support.apple.com/guide/mac-help/protect-data-on-your-mac-with-filevault-mh11785/mac)
-is on. A backup has the key too: Time Machine copies this folder. So encrypt the backup disk, or leave the folder out
-in System Settings > General > Time Machine > Options.
+**The key is not encrypted here.** It is in a file that only root and `_besfort` can open. So turn
+[FileVault](https://support.apple.com/guide/mac-help/protect-data-on-your-mac-with-filevault-mh11785/mac) on.
+A backup has the key too: Time Machine copies this folder. So encrypt the backup disk, or leave the folder out in System Settings > General > Time Machine > Options.
 
 **Quit the AI client before you begin,** use a terminal of its own for these steps, and close it afterwards. `sudo` doesn't ask again for some minutes, and a
 command of the client must not be able to use that.
@@ -56,8 +55,7 @@ Give it that, and type the two lines again. Take the access away when you are do
 that. Then begin the new one as above, before you type `sudo`.
 
 See that it worked: `dscl . -authonly _besfort ""` has to say `eDSAuthMethodNotSupported`. **Is that word not there? Then stop here,**
-because the password can still be empty. Do this check once more after a big update of macOS. We don't know whether one can change
-this account.
+because the password can still be empty. Do this check once more after a big update of macOS.
 
 ## 2. The program, the config and the key
 
@@ -230,6 +228,3 @@ sudo sysadminctl -deleteUser _besfort -keepHome
 take the access away.
 
 Then delete the API admin on the FortiGate.
-
-For each new version, a test runs these commands on a Mac of GitHub, with a simulated FortiGate. Nobody has tried them with a
-real AI client.

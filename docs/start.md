@@ -7,12 +7,11 @@ and a computer that reaches its admin page. For a [switch](switch-setup.md), an 
 a terminal, run `besfort init` as your normal user, not as root: for root it prepares a service instead.
 A [directory of Microsoft Entra](entra-setup.md) and [Microsoft Azure](azure-setup.md) have their own guides, too.
 
-**No device at hand?** [Try it without one](https://github.com/besfort-ai/besfort/blob/main/docs/try.md): a simulated firewall, this
+**No device at hand?** [Try it without one](https://github.com/besfort-ai/besfort/blob/main/docs/try.md): an example firewall, this
 relay and a server, all on your own computer with Docker.
 
 **One FortiGate, and you want to ask in Claude Desktop** on a Mac or on Windows? Then there is a shorter way,
-[the extension](claude-desktop-extension.md). It needs no config file and no program to install. Nobody has tried it in Claude Desktop
-yet. Choose before step 3, because both ways need the key, and the FortiGate shows it once.
+[the extension](claude-desktop-extension.md). It needs no config file and no program to install. Choose before step 3, because both ways need the key, and the FortiGate shows it once.
 
 ## 1. Download
 
@@ -200,8 +199,7 @@ Claude Desktop, runs them as you. What you can read, they can read:
   program that you start from the terminal with the key has it, and while one of them runs, your other programs can read it
   too.
 
-The key can only read, and only from the address in its trusted host. But whoever has it reads the FortiGate past the relay:
-nothing is hidden then, and nothing is written down.
+The key can only read, and only from the address in its trusted host.
 
 If you don't want an assistant to be able to read the key, don't run it under the account that has the key. To stop here, close
 the terminal and everything you started from it on Linux. On macOS and Windows, [delete the stored key](#remove-it).

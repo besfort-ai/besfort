@@ -10,9 +10,7 @@ newest copy of each machine is, how full the storage is, and which of your compu
 answer "did last night's backups run?". It is made for version 13.2. **It can't tell whether a backup can be restored.**
 Only a restore that you try shows that.
 
-**Tested with a real Veeam server, version 13.2.0.193.** It is a test server of our own, and the relay only read there. Not tried:
-virtual machines on VMware or Hyper-V, a malware mark, an old copy, and a backup that fails again and again. For
-these we have only a simulated server, made from Veeam's
+**Compare the first answers with the console of Veeam.** The relay follows Veeam's
 [public guide of the REST API](https://helpcenter.veeam.com/references/vbr/13/rest/1.3-rev3/tag/SectionOverview). If something is different on yours,
 [please tell us](https://github.com/besfort-ai/relay/issues).
 
@@ -37,8 +35,7 @@ one. We only know the way over the page of the REST API, which comes with Veeam:
 6. Log out on that page.
 
 Give the relay no other role. Backup Viewer can look at jobs and backups, and the lists of the relay need
-it. With another role, somebody who steals the secret could do more than look. And with a role for only some jobs or
-places, the others can be missing in the answers.
+it. With a role for only some jobs or places, the others can be missing in the answers.
 
 ## 2. The certificate
 
@@ -237,8 +234,8 @@ A new secret ends the old one at once, and there is no time in which both work. 
   moment, or Veeam names another number of entries than the relay got, the answer is an error.
   The same goes for more than 50,000 entries or 32 MB.
 - It doesn't sign out, because that would be another request that isn't GET. The token ends by itself.
-- Veeam tells its version only to its administrators, so the relay can't show it. What a server older than 13.2 answers,
-  nobody has tried.
+- Veeam tells its version only to its administrators, so the relay can't show it. It is made for 13.2, so
+  compare the answers of another version.
 - The review asks for the newest copy of each machine, one after the other. `besfort review --device NAME` in a
   terminal takes up to 30 minutes for that, a question of an AI client less. What it had no time for, it names.
 

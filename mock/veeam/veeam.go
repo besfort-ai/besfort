@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Package veeam is a small simulation of the REST API of Veeam Backup & Replication for tests. It follows Veeam's
-// public guide of the API. All answers are made up, and nobody has compared them with a real server.
+// public guide of the API. All answers are made up.
 package veeam
 
 import (

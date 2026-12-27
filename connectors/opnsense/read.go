@@ -23,7 +23,7 @@ type Status struct {
 	Device      string `json:"device"`
 	Name        string `json:"name"`
 	Version     string `json:"version"`
-	VersionNote string `json:"version_note,omitempty"` // nobody tried this version
+	VersionNote string `json:"version_note,omitempty"` // the relay was not tested with this version
 	Note        string `json:"note,omitempty"`
 	devicetls.Certificate
 	Gateways []Gateway `json:"gateways"` // nil when they could not be read

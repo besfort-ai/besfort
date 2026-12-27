@@ -86,7 +86,7 @@
       "policy_id": 2,
       "title": "Internet traffic in policy 2 (Guest Internet) is not inspected",
       "detail": "No antivirus, web filter, IPS or application control profile is applied.",
-      "recommendation": "Apply at least IPS and web filtering if the license includes them, together with an SSL inspection profile."
+      "recommendation": "Apply at least IPS and web filtering, if your FortiGate has them, together with an SSL inspection profile."
     },
     {
       "rule": "unused_policy",

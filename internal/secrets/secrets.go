@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT
 
 // Package secrets resolves device credentials on the relay's own machine.
-// Credentials never leave the customer network and never reach the model.
 //
 // A credential reference in the config names a backend and a key:
 //

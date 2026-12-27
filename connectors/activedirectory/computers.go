@@ -136,7 +136,7 @@ type ComputerArgs struct {
 // listComputers is the tool for them.
 func (c *Connector) listComputers() *sdk.Tool {
 	return sdk.MustTool("list_directory_computers", "List Active Directory computers",
-		forDirectories+"Lists computers with their Windows and last sign-in, sorted by name, in pages. support_ended is the last day with free updates from Microsoft, and support_ends the same when it comes within 180 days; paid ones can go on longer. For Windows 11 it depends on the version and the edition. For Windows 10 it is that of its last version; older versions ended earlier. support_unknown: the relay can't tell. Filters: text, old systems, inactive for some days.",
+		forDirectories+"Lists computers with their Windows and last sign-in, sorted by name, in pages. support_ended is the last day with free updates from Microsoft, and support_ends the same when it comes within 180 days. For Windows 11 it depends on the version and the edition. For Windows 10 it is that of its last version; older versions ended earlier. support_unknown: the relay can't tell. Filters: text, old systems, inactive for some days.",
 		sdk.Read, func(ctx context.Context, a ComputerArgs) (any, error) {
 			if err := tooManyDays(a.InactiveDays); err != nil {
 				return nil, err

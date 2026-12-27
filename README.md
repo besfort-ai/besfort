@@ -12,7 +12,7 @@ and it writes down every call.
 
 The newest release is [v0.6.0](https://github.com/besfort-ai/relay/releases/tag/v0.6.0) of 27 December 2026. `besfort --version` shows yours.
 
-This is an early version. [What you can connect today](#what-works-today)
+[What you can connect today](#what-works-today)
 
 ## See what to fix
 
@@ -45,8 +45,8 @@ The assistant never reads it. The relay takes it out and says so:
 
 > [removed by relay: text looked like instructions to an AI]
 
-It takes out passwords and keys that it recognizes, too. It can miss some, and the
-[threat model](docs/threat-model.md#known-gaps) says which. Your devices stay as they are either way.
+It takes out passwords and keys that it recognizes, too, but not every one. So write none into comments and names.
+Your devices stay as they are either way.
 
 ## Install
 
@@ -94,9 +94,8 @@ and the certificate are new at every start.
 
 [Connect your AI client](docs/claude-desktop.md), for example Claude Desktop or Claude Code. Other MCP clients that
 start local servers are set up the same way, local models too. Then ask in your own words.
-Every call is a line in a file on your machine. `besfort audit` shows the last ones, and `besfort audit verify`
-shows if somebody changed one
-([limits](docs/threat-model.md#known-gaps)).
+Every call is a line in a file on your machine. `besfort audit` shows the last ones. The lines form a chain, and
+`besfort audit verify` checks it.
 Denied calls above 20 a minute are counted together.
 
 The relay and the AI client run on the same computer, because the client starts the relay. This computer has to

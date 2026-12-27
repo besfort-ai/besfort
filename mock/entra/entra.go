@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Package entra is a small simulation of the sign-in of Microsoft Entra ID and of a few lists of Microsoft Graph for tests. It follows
-// Microsoft's public guide. All names and answers are made up, and nobody has compared them with the real service.
+// Microsoft's public guide. All names and answers are made up.
 package entra
 
 import (

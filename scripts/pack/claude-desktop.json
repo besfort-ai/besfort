@@ -4,7 +4,7 @@
   "display_name": "Besfort for FortiGate",
   "version": "VERSION",
   "description": "Ask Claude about your FortiGate. Read-only: it changes nothing on the firewall.",
-  "long_description": "Besfort reads one FortiGate and answers questions about it: rules, VPN tunnels, interfaces, and a review of the whole firewall. It can only read. What you ask for goes to Claude as part of your chat. Secrets are taken out before. A record of every call stays on this computer.\n\nBefore you start, make a read-only profile and a key on the FortiGate. The documentation shows how.",
+  "long_description": "Besfort reads one FortiGate and answers questions about it: rules, VPN tunnels, interfaces, and a review of the whole firewall. It can only read. What you ask for goes to Claude as part of your chat. Passwords and keys that the relay recognizes are taken out before. A record of every call stays on this computer.\n\nBefore you start, make a read-only profile and a key on the FortiGate. The documentation shows how.",
   "author": {
     "name": "Besfort",
     "url": "https://github.com/besfort-ai"

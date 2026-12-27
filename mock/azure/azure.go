@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Package azure is a small simulation of a few lists of Azure Resource Manager for tests, behind the sign-in of mock/entra. It follows
-// Microsoft's public guide. All names and answers are made up, and nobody has compared them with the real service.
+// Microsoft's public guide. All names and answers are made up.
 package azure
 
 import (

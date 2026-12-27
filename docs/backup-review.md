@@ -40,8 +40,8 @@ sign-on, and the keys for programs. For each it says:
   set on the FortiGate or an SSH key is a further way in. With an SSH key it asks for nothing else
 - whether it asks for a second factor
 - from how many networks the account may sign in, for IPv4 and IPv6. "No limit" means that none is set. FortiOS
-  has separate settings for the two, so most accounts have no limit for IPv6. We have not tried how a FortiGate
-  treats an account with a limit for only one of them
+  has separate settings for the two, so most accounts have no limit for IPv6. So look at
+  both
 
 The list has only the accounts that exist already. A FortiGate can get further ones:
 
@@ -92,13 +92,10 @@ Files with many thousands of differences can take some minutes. Ctrl+C ends it.
 The report has names and addresses of your network, those of admins, and the comments that people wrote in rules and
 objects. If somebody wrote a password into a comment, it can stand in the report, so read it before you pass it on. The
 exit code is 0 when there is a report, also with differences, and 3 when a file could not be opened or read completely.
-Tried with made-up files, and with two backups of a FortiGate 7.4.14 between which nothing had changed.
 
 ## 5. Delete the files
 
-A backup holds everything somebody needs to attack your network: password
-hashes, VPN keys and certificates. Even with a password mask, it still shows
-your whole network. Delete it when you are done, also from the downloads folder.
+A backup holds passwords, keys and a picture of your whole network. Delete it when you are done, also from the downloads folder.
 
 ## What the relay does with the file
 

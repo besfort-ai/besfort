@@ -41,7 +41,7 @@ besfort connect https://besfort.example.com CODE
 
 The certificate is always checked. Behind a company proxy, read [this](#behind-a-company-proxy) first. An address with
 `http://localhost` works only for a server on the same computer, and there is no certificate then. Use it only on a
-computer that nobody else uses, because another user could take the server's place while it is down.
+computer that nobody else uses.
 
 | System | Where the relay's key is kept | Run `connect` as |
 |---|---|---|
@@ -52,8 +52,7 @@ computer that nobody else uses, because another user could take the server's pla
 ### Behind a company proxy
 
 Best is a rule that lets this computer reach the address of your Besfort server directly, or at least a proxy that
-doesn't open this traffic. A proxy that opens it can read all questions and answers, and can ask questions itself.
-Your devices' tokens don't go this way, and the tools only read.
+doesn't open this traffic. Your devices' tokens don't go this way.
 
 **1. Name the proxy.** The relay takes it from `HTTPS_PROXY`, the command `connect` as well as the service. On Linux,
 put it into a file that only root can read, because it can hold a password. `besfort init` has made the folder:
@@ -352,15 +351,6 @@ device stays.
 
 The calls you made before stay in the audit file of the relay. They are not copied to the server.
 
-## What was tried
+## When a step doesn't work
 
-On Ubuntu 26.04, with encrypted systemd credentials and a FortiGate virtual machine (7.4.14): the
-service, `connect`, `check`, `run` and `status`. Then all steps for Linux up to the removal, with another
-user name for the service, a simulated FortiGate and a small test server.
-Behind a company proxy: `connect`, `run` and `status` with simulated proxies on one computer. They opened the traffic,
-wanted a sign-in, blocked the address, passed no WebSocket or cut the connection. Not with a real proxy or the service.
-On Windows Server 2025, a test runs the commands for PowerShell from this guide: `connect`, the service, a relay that ends and
-starts again, what another user of the computer can open, and the removal. The FortiGate and the server are simulated. It
-doesn't try a sleeping computer, a restart of Windows or a proxy there.
-Not tried: everything on macOS. If a step doesn't work, please
-[open an issue](https://github.com/besfort-ai/relay/issues).
+Please [open an issue](https://github.com/besfort-ai/relay/issues) and say which step it was.

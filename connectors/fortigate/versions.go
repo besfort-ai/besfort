@@ -12,7 +12,7 @@ import (
 )
 
 // The relay is made for this line of FortiOS, and these versions of it were read on a real
-// device. docs/real-device-tests.md has the tests.
+// device. docs/devices.md names them.
 const madeFor = "7.4"
 
 var testedOn = []string{"7.4.14"}

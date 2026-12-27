@@ -205,7 +205,7 @@ func TestOpenToInternetIsShort(t *testing.T) {
 	if len(list) != 20 || r.OpenMore != 4 || list[0] != "|192.0.2.80|||TCP 3389 (RDP)|port forward 1" || !strings.HasSuffix(list[1], "|rule 1") || !strings.HasSuffix(list[19], "|rule 19") {
 		t.Errorf("%d more, %q", r.OpenMore, list)
 	}
-	const note = "The rules and port forwards let everybody on the internet through to these. Nobody tried whether that works. An earlier rule can still block some sources, such as a country or a list from the internet. " +
+	const note = "The rules and port forwards let everybody on the internet through to these. That doesn't say whether anything answers there. An earlier rule can still block some sources, such as a country or a list from the internet. " +
 		"For a rule, the relay didn't look at how traffic gets there: it needs a route or a port forward, and that one can be off or let in only some sources and ports. list_nat_rules has it. " +
 		"This is no list of open work: it stays the same when somebody accepted a finding in Besfort. " +
 		"Before you say what to fix first, look at what these machines are, for example their system in the domain: an old one comes before everything else. " + scope

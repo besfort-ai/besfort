@@ -90,7 +90,7 @@ func (o *Opened) List(ctx context.Context, words OpenWords, gaps []string) OpenL
 	}
 	var says []string
 	if o.total > 0 {
-		says = append(says, "The "+words.Rules+" let everybody on the internet through to these. Nobody tried whether that works.", words.NotLooked,
+		says = append(says, "The "+words.Rules+" let everybody on the internet through to these. That doesn't say whether anything answers there.", words.NotLooked,
 			"This is no list of open work: it stays the same when somebody accepted a finding in Besfort.",
 			"Before you say what to fix first, look at what these machines are, for example their system in the domain: an old one comes before everything else.")
 	} else if o.doubts > 0 || o.blocked { // not "found nothing" when a finding can name one of them

@@ -83,10 +83,6 @@ Do this when the new relay has worked for a day or two.
    your device: [FortiGate](fortigate-setup.md), [OPNsense](opnsense-setup.md), [switch](switch-setup.md),
    [Veeam](veeam-setup.md), [UniFi](unifi-setup.md), [Microsoft Entra](entra-setup.md), [Microsoft Azure](azure-setup.md) or [domain](active-directory-setup.md).
 
-## What was tried
+## When a step doesn't work
 
-On one Linux computer, with two separate sets of system folders in place of two computers, a simulated FortiGate and a
-small test server: step 1 and step 2, going back to the old relay, and from step 3 `audit verify` and `disconnect`. The
-old token, copied to the new computer, did not open there. Both sides used the same API token. Not tried: two real
-computers, the service itself during the move, Windows and macOS. If a step doesn't work, please
-[open an issue](https://github.com/besfort-ai/relay/issues).
+Please [open an issue](https://github.com/besfort-ai/relay/issues) and say which step it was.

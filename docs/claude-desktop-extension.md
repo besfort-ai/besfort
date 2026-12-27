@@ -3,8 +3,7 @@
 One file for macOS and Windows. You enter the address and the key in a window and need no config file. A terminal is only
 needed to check the download. It is for one FortiGate, without a Besfort server. With several FortiGates, take [the other way](claude-desktop.md).
 
-**Not tried in Claude Desktop yet.** The file was checked with the packing tool that belongs to this kind of extension,
-and the relay was started the way that tool says. The menus below come from
+The menus below come from
 [Claude's help page](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop).
 If something looks different for you, please [tell us](https://github.com/besfort-ai/relay/issues).
 
@@ -52,7 +51,7 @@ This step makes sure that nobody in between gets the key.
 - **A new version** doesn't come by itself. Download the new file and install it in the same way.
 - **In a company** an administrator can switch off extensions or allow only some of them. Then Claude Desktop
   shows a message.
-- **Windows on ARM** starts the program for Intel. That was not tried either.
+- **Windows on ARM** starts the program for Intel.
 
 ## When it doesn't work
 

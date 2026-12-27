@@ -48,7 +48,7 @@ var (
 		Leave:   "For much traffic that nobody will ever look up, such as the nightly backup between two servers of your own, when the logs would get too large."}
 	notInspected = &checks.Check{ID: "FGT-005", Title: "Internet traffic is not inspected", Severity: checks.Low,
 		Reason:  "Without a security profile the firewall looks at addresses and ports only, so it lets known malware and attacks through. And with a profile it sees what is inside encrypted traffic, such as HTTPS, only when the policy also has an SSL inspection profile that decrypts it, such as deep-inspection.",
-		Fix:     "Apply at least IPS and web filtering if the license includes them, together with an SSL inspection profile.",
+		Fix:     "Apply at least IPS and web filtering, if your FortiGate has them, together with an SSL inspection profile.",
 		Docs:    docsProfiles,
 		Example: "A policy from `lan` to `wan1` without antivirus, web filter, IPS or another security profile. Or one with profiles and with SSL inspection set to `no-inspection`. With `certificate-inspection` there is a note and no finding.",
 		Repair:  "Policy & Objects > Firewall Policy, edit the policy: Security Profiles, and SSL Inspection below them. Try `deep-inspection` with a few computers first: each needs the FortiGate's certificate, and some programs refuse it.",
@@ -89,7 +89,7 @@ var (
 		Leave:   "For HTTPS, SSH and SNMP, when every admin has trusted hosts, for IPv6 too if the interface has it. The review doesn't judge them, so the finding stays. A connected FortiGate doesn't show them to the relay. The review of a backup file lists how many each admin has. Never for HTTP and Telnet: trusted hosts don't keep anybody from reading the password on its way."}
 	unprotected = &checks.Check{ID: "FGT-011", LeavesTo: []string{"FGT-001", "FGT-003"}, Title: "A server open to the internet has no protection against attacks", Severity: checks.Low,
 		Reason:  "Everybody on the internet can reach this server, and the firewall looks only at addresses and ports. IPS looks inside the traffic for known attacks and can stop them. In encrypted traffic it sees little, as long as the FortiGate doesn't look into it.",
-		Fix:     "Choose an IPS profile in the policy, if the license includes it. Keep the server up to date in any case.",
+		Fix:     "Choose an IPS profile in the policy, if your FortiGate has one. Keep the server up to date in any case.",
 		Docs:    docsServer,
 		Example: "A policy from `wan1` to `Web-Server` with source `all` and service `HTTPS`, without IPS and without a web application firewall. Antivirus or a web filter alone doesn't count.",
 		Repair:  "Policy & Objects > Firewall Policy, edit the policy: Security Profiles, IPS. For HTTPS also SSL Inspection: a profile that is set to `Protecting SSL Server` and has the certificate of your server. Do it at a quiet hour, and then try whether the server still answers.",

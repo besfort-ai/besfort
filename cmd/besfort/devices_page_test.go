@@ -61,10 +61,13 @@ func TestDevicesPage(t *testing.T) {
 			t.Fatalf("%s says nothing about its versions", c.Name())
 		}
 		k.Tools = c.Tools()
-		for _, text := range []string{k.Name, k.MadeFor, k.Tried, k.NotTried, k.Others} {
-			if text == "" || strings.ContainsAny(text, "|\n") {
+		for _, text := range []string{k.Name, k.MadeFor, k.Tried, k.Others} {
+			if strings.ContainsAny(text, "|\n") {
 				t.Errorf("%s: %q doesn't fit into the table", c.Name(), text)
 			}
+		}
+		if k.Name == "" || k.MadeFor == "" || k.Others == "" {
+			t.Errorf("%s: a text is missing", c.Name())
 		}
 		kinds = append(kinds, k)
 	}

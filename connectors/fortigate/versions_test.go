@@ -33,7 +33,7 @@ func TestVersionNote(t *testing.T) {
 		}
 	}
 	// The pages name the same versions as the code.
-	for _, page := range []string{"fortigate-setup.md", "real-device-tests.md"} {
+	for _, page := range []string{"fortigate-setup.md"} {
 		b, err := os.ReadFile("../../docs/" + page)
 		if err != nil {
 			t.Fatal(err)

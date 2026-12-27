@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 // Package guard checks every text before it leaves the relay: it strips
-// secrets, removes text that looks like instructions to an AI and caps the size,
-// so device output cannot leak credentials or steer the model.
+// secrets that it recognizes, removes text that looks like instructions to an AI
+// and caps the size.
 //
 // The order is always the same: first a text is cleaned of characters nobody
 // sees, then it is checked. A text that is too long is cut after that, and what

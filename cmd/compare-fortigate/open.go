@@ -266,7 +266,7 @@ func addressOf(e entry) (text string, known bool) {
 // noteFits reports whether the note has only the sentences that belong there, about policies that are there.
 func noteFits(note string, some bool, policies map[string]entry) bool {
 	const (
-		open = "The policies let everybody on the internet through to these. Nobody tried whether that works. The relay didn't look at what a virtual IP limits itself, and an earlier policy can still block some sources, such as a country. " +
+		open = "The policies let everybody on the internet through to these. That doesn't say whether anything answers there. The relay didn't look at what a virtual IP limits itself, and an earlier policy can still block some sources, such as a country. " +
 			"This is no list of open work: it stays the same when somebody accepted a finding in Besfort. Before you say what to fix first, look at what these machines are, for example their system in the domain: an old one comes before everything else."
 		nothing = "The relay found nothing behind the firewall that the policies surely open to everybody on the internet."
 		unnamed = "The relay can't name anything behind the firewall that the policies surely open to everybody on the internet."

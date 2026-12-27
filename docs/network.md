@@ -16,8 +16,8 @@ The answers of [the tools](tools.md): names, addresses, firewall rules, VPN tunn
 switch, and the accounts and groups of a domain or of Microsoft Entra. That is the picture of your network and of the people in it, so choose
 the AI client as you would choose somebody who may see it.
 
-The relay removes passwords, keys and tokens before an answer leaves it. How it finds them, and where that has limits,
-is in the [threat model](threat-model.md).
+The relay removes passwords, keys and tokens that it recognizes before an answer leaves it. The filter doesn't recognize every
+password, so write none into comments and names on your devices.
 
 ## Every connection of the relay
 
@@ -107,8 +107,7 @@ and at Microsoft Entra and Azure it does the same.
 **An AI often asks more than one question** before it answers you. The relay lets 60 of them through in a minute, or more
 when it has many devices. Another number goes into [`calls_per_minute`](problems.md#the-answers-look-odd) in the config.
 
-These numbers come from simulated devices. A real one can need a few more requests, for example when it has several pages of
-addresses.
+A device can need a few more requests, for example when it has several pages of addresses.
 
 ## What a Besfort server gets
 
@@ -118,7 +117,7 @@ You host the server yourself, so this goes to a computer of yours.
   `--name`, the relay's name is that of the computer.
 - At the start of each connection, also after a cut: the relay's version, and the list of its tools.
 - About once a minute: the name, type, address and software version of each device, whether it answers, since when, if not,
-  why, and a note, for example that this version is not a tested one.
+  why, and a note, for example that the relay is not made for this version.
 - For each question: the name of the device, whether the question failed, and the answer of the tool, after the relay has
   removed secrets.
 - When the server asks what a finding is about, in the review of a firewall, a switch or a domain: its name, such as
@@ -137,16 +136,11 @@ you decide who gets it.
 ## How we know
 
 A test starts the relay on Linux and watches which addresses the program asks the system for, also those of the libraries in
-it and of programs that it starts. It runs most of the commands and every tool for some seconds, with a FortiGate, an
+it and of programs that it starts. It runs most of the commands and every tool for some seconds, with test servers in place of a FortiGate, an
 OPNsense firewall, a UniFi console, two switches, a domain, a Veeam backup server, a directory of Microsoft Entra and a Besfort server on the same
-computer, all simulated. For Microsoft, the test leads the connection to the simulation, and it fails when the relay asks for
-another address than Microsoft's two. An address that isn't in the
+computer. It also fails when the relay asks for another address of Microsoft than `login.microsoftonline.com` and `graph.microsoft.com`. An address that isn't in the
 config makes the test fail:
 [`TestNoOtherConnection`](../cmd/besfort/connections_linux_amd64_test.go).
-
-Not watched: Windows, macOS, OpenBao, Infisical, the company proxy, the name server, `secret`, `audit`, `extension`, and
-what the relay would do only after a longer time. What this page says about them comes from the code and from what
-Microsoft and Apple write.
 
 Would you rather see it yourself? On Linux, this shows every connection of a check:
 

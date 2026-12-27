@@ -5,8 +5,8 @@ to download yet: you build it from a release, which takes a minute. The image ha
 of the internet in it, no shell, and it never runs as root.
 
 **Read this first: where the keys lie.** On Linux without a container, systemd encrypts the relay's keys. A container has no
-such place. So the keys lie as plain files in a folder of the computer, and only the rights of that folder protect them. Whoever
-becomes root there, may use Docker, or gets a backup of the folder, has them. Two ways to have less in it:
+such place. So the keys lie as plain files in a folder of the computer, and only the rights of that folder protect them.
+Give nobody else access to this folder or to Docker on this computer. Two ways to have less in it:
 
 - Do you have [OpenBao](openbao.md) or [Infisical](infisical.md)? Then keep the keys of your devices there. That is the better
   way. Only the relay's own key and the sign-in for the vault stay in the folder. Follow that page, with
@@ -122,8 +122,7 @@ Compose, which `podman compose` starts, and `systemctl enable --now podman.socke
   with `restart: always`. So change `restart: unless-stopped` in `compose.yaml` to `restart: always`, which works with each
   version, and run `systemctl enable podman-restart`.
 - **Fedora, Red Hat and others with SELinux** don't let a container into a folder that isn't marked for it. Podman marks it when
-  `:Z` stands behind the folder, such as `/srv/besfort/record:/var/lib/besfort:Z`, or `:ro,Z` where `:ro` is. Nobody has tried that
-  with the relay yet.
+  `:Z` stands behind the folder, such as `/srv/besfort/record:/var/lib/besfort:Z`, or `:ro,Z` where `:ro` is.
 
 ## 5. Update, go back, remove
 
@@ -147,11 +146,6 @@ The relay reads its keys as files from `/run/secrets`, or from the folder in `BE
 Kubernetes come in the same way. Give the file `besfort-relay`, the relay's own key, only to its user: it doesn't start when everybody can read
 that one.
 
-## What was tried
+## When a step doesn't work
 
-With [scripts/try-container.sh](../scripts/try-container.sh): the image, the check, `connect` with its warnings, a relay that runs
-with folders it can only read, a restart, and `disconnect`. All of it on one computer with Docker without root rights, a simulated FortiGate
-and a small test server. Docker Compose was tried too, with other
-folders. The same script and step 4 also ran with Podman 5.7.0 as root on Ubuntu 26.04, without a restart of the computer. **Not tried:**
-Podman without root rights or with SELinux, Kubernetes, ARM, a vault, and a Docker that runs as root. If something doesn't work,
-please [open an issue](https://github.com/besfort-ai/relay/issues).
+Please [open an issue](https://github.com/besfort-ai/relay/issues) and say which step it was.

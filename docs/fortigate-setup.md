@@ -5,6 +5,7 @@ and were compared with the admin pages of 7.4.14.
 
 Made for FortiOS 7.4 and tested on 7.4.14. Other versions are untested. On those, the relay says so in every answer, in the review and
 in `besfort check`. It still works, but values can be missing or wrong, so compare them with the firewall.
+[A small program](compare-fortigate.md), which you build with Go, compares the lists of the relay with your FortiGate.
 
 Do you come from [the start page](start.md) or from [the extension](claude-desktop-extension.md)? Then go on with section 1. Otherwise first write an
 example config with `besfort init`. It says where the file is and what to do next. The steps below give you what belongs in it.
@@ -29,10 +30,8 @@ four to Read:
 | WAN Opt & Cache | None |
 | WiFi & Switch | None |
 
-Leave "Permit usage of CLI commands" below the areas as it is. It is on in a new profile, seen on 7.4.14. Fortinet describes
-it for the [command line of the FortiGate](https://docs.fortinet.com/document/fortigate/7.4.5/administration-guide/294491/administrator-profiles)
-and writes that these options are off by default. So a profile that you make with the commands below probably
-has them off. The relay does not use the command line, but it was not tried with this switched off.
+Leave "Permit usage of CLI commands" below the areas as it is. The relay does not use the
+[command line of the FortiGate](https://docs.fortinet.com/document/fortigate/7.4.5/administration-guide/294491/administrator-profiles).
 
 CLI:
 
@@ -57,7 +56,7 @@ System > Administrators > Create New > REST API Admin:
 - CORS Allow Origin: off, as it is by default
 - **Trusted Hosts, under "Restrict login to trusted hosts": the IP address of the machine that runs
   the relay.** Required. It is off by default: switch it on and enter the address in the form
-  `192.0.2.10/32`. A stolen token is then useless from anywhere else. `ipconfig` on Windows and `ip addr` on Linux
+  `192.0.2.10/32`. Then the token works only from there. `ipconfig` on Windows and `ip addr` on Linux
   show the address of a computer, on macOS it is in System Settings > Network, in the details of the connection. Over a
   VPN the FortiGate can see another one.
 - Virtual domains: the VDOM to read (usually `root`). Only there when the FortiGate has virtual domains
@@ -221,12 +220,10 @@ client sees the names and says which one it asks.
   minute, 100 at once. `calls_per_minute` at the top of the config sets another number. Through a Besfort
   server it stays at 16 at once, together with the calls that wait for their turn.
 
-Tried with 50 simulated FortiGates, among them slow and silent ones, one with a wrong certificate and one that was gone.
-
 ### How much computer it needs
 
-A small one is enough. Tried with simulated FortiGates and one core of a desktop processor from 2017 (Intel i7-8700K). Memory
-is the most that the relay had in use:
+A small one is enough. The table is for one core of an older desktop computer, and for the relay alone. Memory is the most
+that it had in use:
 
 | | 500 rules each | 5,000 rules each |
 |---|---|---|
@@ -265,10 +262,8 @@ CA, use `ca_file` instead of a pin.
 
 ## What the relay doesn't see: the admins
 
-The relay can't tell you who may sign in to the FortiGate. On a FortiGate 7.4.14 that we tried, the question
-for its admins got an empty list, although it has some. A key sees only admins with the same rights as itself or fewer, said
-Fortinet's staff [in 2020](https://community.fortinet.com/t5/Support-Forum/Using-the-API-to-retrieve-admin-accounts/m-p/3777).
-Don't give the key more rights for it.
+The relay can't tell you who may sign in to the FortiGate. The answer to that question can be an empty list, although there
+are admins. Don't give the key more rights for it.
 
 To check your admins, look under System > Administrators on the FortiGate. The
 [review of a backup file](backup-review.md#3-look-at-the-admins) lists them.

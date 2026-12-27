@@ -171,9 +171,8 @@ next sign-in on, which is about an hour away at the most.
 
 ## 7. A new key
 
-**Could somebody have copied the key?** Then a new key is not enough. With a good key, somebody can
-[add another one to the app](https://learn.microsoft.com/en-us/graph/api/application-addkey), and needs no permission for it. That one
-still works when you delete yours. So delete the whole app in Microsoft's portal, and begin again with step 1, under another name in
+**Could somebody have copied the key?** Then a new key is not enough, because somebody can have added
+[another one](https://learn.microsoft.com/en-us/graph/api/application-addkey) that still works when you delete yours. So delete the whole app in Microsoft's portal, and begin again with step 1, under another name in
 step 2. Nobody can sign in as the old app any more. A token from before can stay good until it ends, usually for one to two hours.
 Then delete the old file and the old key as in number 5 below.
 
@@ -255,7 +254,6 @@ with such a text, but it finds nobody by a real name.
 - Microsoft's guide says that an app [can get a token without any permission](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow#controlling-tokens-without-the-roles-claim).
 - The portal can name its pages in another way than this guide.
 
-Whoever has the key can sign in as this app, also without the relay, do all that the app may do, and add another key to the app.
-So the rights of the app are what counts.
+Give the app only the rights that it needs, and keep the key safe.
 
 All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

@@ -100,7 +100,7 @@ var (
 		Repair:  "Active Directory Users and Computers: turn on View, Advanced Features, or krbtgt stays hidden. Then Users: right-click krbtgt, Reset Password. What you type there doesn't matter, Windows makes its own.",
 		Leave:   "Never for long. But don't change it twice in a hurry: that breaks all sign-ins until people and services sign in again."}
 	checkOldWindows = &checks.Check{ID: "AD-014", Title: "A computer runs a Windows without free updates, or soon without", Severity: checks.Medium, Unless: "high for a server that already gets none", Docs: docsSupport,
-		Reason:  "New security holes in it stay open, and they are public. Microsoft sells updates for some versions for a while longer; the directory does not say who bought them.",
+		Reason:  "New security holes in it stay open, and they are public. The directory does not say whether a computer still gets updates in another way.",
 		Fix:     "Install a newer Windows, for Windows 11 its next version, or replace the computer. If an old one has to stay, keep it away from the rest of the network.",
 		Example: "A file server that runs Windows Server 2012 R2, or one with a version whose free updates end within half a year.",
 		Repair:  "On the computer itself. Settings > System > About shows its version.",

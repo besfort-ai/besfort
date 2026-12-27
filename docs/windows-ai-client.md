@@ -206,6 +206,3 @@ Remove-Item -Recurse -Force "C:\Program Files\Besfort", C:\ProgramData\Besfort
 ```
 
 Then delete the API admin on the FortiGate.
-
-For each new version, a test runs these commands on a Windows Server 2025 of GitHub, with a simulated FortiGate. Nobody has tried
-them on Windows 11 or with a real AI client.

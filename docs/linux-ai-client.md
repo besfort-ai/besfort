@@ -245,13 +245,3 @@ getent passwd "$SERVICE_USER" | grep ':Besfort relay:' && sudo userdel "$SERVICE
 ```
 
 Delete the API admin on the FortiGate too.
-
-## What was tried
-
-On Ubuntu 26.04 with systemd 259 and a simulated FortiGate: the steps with an unpacked program, also with another name for
-the user, and the removal. The same with the lines for an OPNsense, for a switch and for a domain, all simulated, with a small
-client written for it in place of Claude Code, and with the two service files from `curl`. The lines of "The program" ran by
-themselves, in a folder for the test.
-While a relay ran, a program of the same person could open neither its memory and variables nor the config, the stored key
-and the record. A second person got no answer. That was with builds from December 2026. Not tried: the
-lines for a package, `sudo -k`, a `ca_file`, Claude Code itself on that computer, a restart of the computer, and other systems.

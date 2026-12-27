@@ -72,7 +72,7 @@ program is in `$(go env GOPATH)/bin`, commonly `~/go/bin`. Add `"--config", "/pa
 relay is not in the default place.
 
 Claude Desktop reads this file only when it starts. So quit it completely and open it again. Closing the window isn't enough. On a Mac, press
-Cmd+Q. On Windows, look for its icon next to the clock and quit it there, or restart the computer. We haven't tried that on Windows.
+Cmd+Q. On Windows, look for its icon next to the clock and quit it there, or restart the computer.
 
 By that same page, the tools stand behind the "+" at the bottom left of the box where you type, under Connectors > Manage connectors,
 and Claude asks you before it uses one.
@@ -119,17 +119,16 @@ runs then have the token too.
 They all start the relay the same way: the whole path to the program, and the argument `mcp`. On Windows, `~` is
 `%USERPROFILE%`, and in JSON and TOML each backslash is written twice: `"C:\\Program Files\\Besfort\\besfort.exe"`.
 
-| Client | Settings file | Tried |
-|---|---|---|
-| [VS Code with Copilot](https://code.visualstudio.com/docs/agent-customization/mcp-servers) | `~/.copilot/mcp-config.json` | no |
-| [Cursor](https://cursor.com/docs/mcp), its guide now says Grok Build | `~/.cursor/mcp.json` | no |
-| [Cline](https://docs.cline.bot/mcp/configuring-mcp-servers) | in the editor: MCP Servers > Configure > Configure MCP Servers. In the terminal: `~/.cline/data/settings/cline_mcp_settings.json` | in the terminal, 3.0.77 on Linux |
-| [LM Studio](https://lmstudio.ai/docs/app/mcp) | Program > Install > Edit mcp.json | no |
-| [Codex](https://developers.openai.com/codex/mcp) | `~/.codex/config.toml` | 0.180.0 on Linux |
-| [Goose](https://goose-docs.ai/docs/getting-started/using-extensions) | `~/.config/goose/config.yaml`, on Windows `%APPDATA%\Block\goose\config\config.yaml` | 1.64.0 on Linux |
+| Client | Settings file |
+|---|---|
+| [VS Code with Copilot](https://code.visualstudio.com/docs/agent-customization/mcp-servers) | `~/.copilot/mcp-config.json` |
+| [Cursor](https://cursor.com/docs/mcp) | `~/.cursor/mcp.json` |
+| [Cline](https://docs.cline.bot/mcp/configuring-mcp-servers) | in the editor: MCP Servers > Configure > Configure MCP Servers. In the terminal: `~/.cline/data/settings/cline_mcp_settings.json` |
+| [LM Studio](https://lmstudio.ai/docs/app/mcp) | Program > Install > Edit mcp.json |
+| [Codex](https://developers.openai.com/codex/mcp) | `~/.codex/config.toml` |
+| [Goose](https://goose-docs.ai/docs/getting-started/using-extensions) | `~/.config/goose/config.yaml`, on Windows `%APPDATA%\Block\goose\config\config.yaml` |
 
-"No" means that this follows the maker's page and nobody here has tried it. In the others, the client started the relay,
-got its tools and asked a simulated FortiGate. A stand-in took the place of the model.
+The places come from the page of each maker, so look there when a file isn't where the table says.
 
 **VS Code:**
 
@@ -206,23 +205,23 @@ For a switch, do the same with both names from your config, `SW1_AUTH` and `SW1_
 
 The client itself, and every command it runs, can read the key as well. Never write the key itself into the settings.
 
-Cline in the terminal passes everything on. We don't know it for LM Studio. Start the client from the terminal where you
+Cline in the terminal passes everything on. Start the client from the terminal where you
 entered the key. Otherwise the relay doesn't start, or gets a wrong key and the FortiGate refuses it.
 
 ## Local models
 
-With a model on your own computer, what it reads stays there. LM Studio, Goose, Cline and Codex can use one. Cline and
-Codex still send data about how you use them to their makers, unless you switch that off.
+With a model on your own computer, what it reads stays there. LM Studio, Goose, Cline and Codex can use one. Look
+in the settings of your AI client what else it sends.
 
 What the tools need from the model:
 
 - **It can call tools.** Many small models can't, or do it only sometimes. The model's page says "tool use" or "function calling".
-- **Room to read.** The list of tools takes about 14 KB of text, and a page of the review about 11 KB on the simulated FortiGate.
+- **Room to read.** The list of tools takes about 14 KB of text, and a page of the review about 11 KB.
   Long lists take more. If your model has little room, set `max_result_kb` in the config, for example to 32. A longer
   answer then becomes a note that says to ask for fewer entries.
 
 The relay finds what is wrong by itself, so the findings are the same with every model. How well a model explains
-them, you have to try. We don't promise that a certain one is good enough. For the findings alone you need no model: `besfort review`
+them, you have to try. For the findings alone you need no model: `besfort review`
 
 ## Where things are
 

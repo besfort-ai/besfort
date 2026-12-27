@@ -40,7 +40,7 @@ var (
 )
 
 // Checks are all checks of the UniFi review.
-var Checks = checks.System{Name: "UniFi", Note: "The review ran on one real console that had nothing to find. Its findings were only tried with a simulated one so far.", Checks: []*checks.Check{checkOpen, checkGuests, checkAway, checkFirmware, checkUnsupported}, NotLookedAt: []string{
+var Checks = checks.System{Name: "UniFi", Checks: []*checks.Check{checkOpen, checkGuests, checkAway, checkFirmware, checkUnsupported}, NotLookedAt: []string{
 	"The rules of the gateway, port forwards and VPNs. So the review doesn't know whether a network for guests is really kept apart.",
 	"How long or how good the password of a WiFi is. The relay never asks for it.",
 	"What hangs on a cable in a network for guests. The review only sees where the WiFis lead, and which network is the default one.",

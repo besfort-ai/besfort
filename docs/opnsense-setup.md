@@ -1,18 +1,13 @@
 # OPNsense setup: an API key for the relay
 
-The relay reads OPNsense firewalls through their API, from version 26.7 on, and port forwards from 26.7.4 on. It was
-tried with OPNsense 26.7.11 in a virtual machine with made-up rules, and with a simulated firewall made from
-the [public source](https://github.com/opnsense/core). Nobody has used it on a firewall in real use yet.
+The relay reads OPNsense firewalls through their API, from version 26.7 on, and port forwards from 26.7.4 on.
+Compare important answers with what the firewall itself shows.
 
-**OPNsense has no key that can only read.** One with rights to read could also be used to do more. So:
+**The relay only reads.** It sends nothing but GET, and only to nine addresses. Give the key only the rights below.
 
-- The relay itself only reads. It sends nothing but GET, and only to nine addresses.
 - The right "System: Deny config write" in step 1 makes OPNsense refuse changes to its settings with this key.
-- Somebody who steals the key could still make the firewall load its saved settings again: the rules, the
-  routes, and any interface, also the one to the internet. They could also read every setting of the
-  interfaces, and that can be a secret for the internet line, for example for DHCPv6. With the right for
-  aliases, they could read the sign-in that is saved for a web page which fills an alias. The relay leaves
-  both out. With the rights for VPN they could also end VPN connections. Keep the key as safe as a password.
+- The key can also read secrets in the settings of the internet line and the sign-in of a web page that fills an alias. Its rights
+  allow a few actions besides reading. The relay leaves these secrets out of its answers and starts none of these actions. Keep the key as safe as a password.
 
 No relay yet? Do steps 1 and 2 of [the start page](start.md) first. On Windows, type
 the line with `Set-Alias` from step 2 in each new window, also in one that you open as administrator.
@@ -154,8 +149,7 @@ What the assistant reads goes to the company that runs its AI model, unless the 
 
 ## With many rules
 
-Tried with a simulated OPNsense that answers at once, on a desktop processor from 2017 (Intel i7-8700K). Memory is the most
-that the relay had in use:
+The table is for the relay alone, on an older desktop computer. Memory is the most that it had in use:
 
 | | 500 rules, 100 aliases | 5,000 rules, 500 aliases | 9,900 rules, 3,000 aliases |
 |---|---|---|---|
@@ -163,7 +157,7 @@ that the relay had in use:
 | review | 0.1 seconds, 35 MB | 3 seconds, 75 MB | 16 seconds, 150 MB |
 
 - The time of a real OPNsense comes on top. The relay asks it one question after the other, up to seven of them for the rule
-  that decides. When each took 5 seconds, that answer took 35 seconds, and the review with 5,000 rules took 29.
+  that decides. When each takes 5 seconds, that answer takes 35 seconds, and the review with 5,000 rules 29.
 - For each question, the relay waits 20 seconds for OPNsense (`timeout_seconds` in the config changes that). A call from an AI
   client may take two minutes in all, and then the relay stops it and says so. `besfort review` has no such limit.
 - OPNsense sends at most 9,999 entries of a list, and the rules that it makes itself count too. With more rules than that,

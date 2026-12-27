@@ -145,7 +145,7 @@ func TestOpenToInternetTexts(t *testing.T) {
 		t.Fatal(err)
 	}
 	const scope = " Only interfaces with the role WAN and SD-WAN count, and the firewall itself is not in the list, so not its admin access and not its VPN."
-	const note = "The policies let everybody on the internet through to these. Nobody tried whether that works. The relay didn't look at what a virtual IP limits itself, and an earlier policy can still block some sources, such as a country. " +
+	const note = "The policies let everybody on the internet through to these. That doesn't say whether anything answers there. The relay didn't look at what a virtual IP limits itself, and an earlier policy can still block some sources, such as a country. " +
 		"This is no list of open work: it stays the same when somebody accepted a finding in Besfort. Before you say what to fix first, look at what these machines are, for example their system in the domain: an old one comes before everything else." + scope
 	r, text := openPage(t, conn, `{}`)
 	if r.OpenNote != note {

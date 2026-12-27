@@ -76,7 +76,7 @@ var (
 )
 
 // Checks are all checks of the Veeam review.
-var Checks = checks.System{Name: "Veeam", Note: "Tried with a test server of our own, version 13.2. VEE-002, VEE-003 and VEE-004 only with a simulated one: a malware mark, an old copy, and a backup that fails again and again.", Checks: []*checks.Check{checkNoCopy, checkBadCopy, checkOldCopy, checkFails, checkDisabled, checkSpace, checkOffline, checkOnePlace}, NotLookedAt: []string{
+var Checks = checks.System{Name: "Veeam", Checks: []*checks.Check{checkNoCopy, checkBadCopy, checkOldCopy, checkFails, checkDisabled, checkSpace, checkOffline, checkOnePlace}, NotLookedAt: []string{
 	"Whether a copy can be restored. Only a trial shows that.",
 	"Machines that nobody added to a job. Your AI client can ask for a list of names, such as those of your domain, whether they are in a backup.",
 	"Which job a run belongs to. Veeam's list of runs doesn't say it, so runs with the same name count together, also when two jobs or two machines have this name. When some go well and others fail on several days, the report says under not checked that it can't tell.",

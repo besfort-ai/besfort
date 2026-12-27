@@ -238,16 +238,6 @@ From `v0.3.0` on, the notes of every release begin with **What you have to do**.
 A step is needed, for example, when a setting, a command or a tool gets another name or goes away, when the key on a
 device needs another right, or when an older system or device version no longer works.
 
-## What was tried
+## When a step doesn't work
 
-On Ubuntu 26.04 with systemd, on 25 December 2026: the commands of steps 2 and 5 for the service, from the released v0.1.0
-to a build of that day, back to v0.1.0, and forward again. The relay was connected to a small test server and read a
-simulated FortiGate. It stayed connected without a new code, and the record of calls was complete each time. The service had
-another user name than `besfort`. On Windows Server 2025,
-a test runs the commands of steps 3 and 5 for the service, with a simulated FortiGate and a test server.
-
-On Linux without a service, on the same day: from the released v0.2.0 to a build of that day, back to v0.2.0, and
-forward again, with a simulated FortiGate. v0.2.0 could read the record of calls that the newer version had written, and
-the newer one all of them. Not tried: step 4, the commands for a missing `besfort-old`, the way back from keys in
-OpenBao, Infisical or a file, and everything on macOS. If a step doesn't work, please
-[open an issue](https://github.com/besfort-ai/relay/issues).
+Please [open an issue](https://github.com/besfort-ai/relay/issues) and say which step it was.

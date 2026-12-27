@@ -16,12 +16,12 @@ Microsoft Azure, Microsoft Entra ID, OPNsense, UniFi and Veeam, as a local MCP s
 | FortiGate API token | Read access to the whole firewall config |
 | Passwords of the SNMP user of a switch | Read access to what the switch tells |
 | Password of the Active Directory account | Sign-in to the domain as an ordinary user |
-| Key for the app in Microsoft Azure, and the token it gives | Everything that the role Reader shows in the subscriptions, far more than the relay asks for. A stolen key is handled [as for Entra](entra-setup.md#7-a-new-key) |
-| Key for the app in Microsoft Entra, and the token it gives | Everything that you let this app do in the directory. With the key, somebody can also add another key to the app, so [after a theft the app has to go](entra-setup.md#7-a-new-key). The relay needs no permission to sign in |
-| OPNsense API key | Read access to rules, port forwards, gateways, VPNs, aliases with the sign-in of a web page that fills one, and every setting of the interfaces, which can be a secret for the internet line. It can also make the firewall load its saved rules, routes and interfaces again and end VPN connections, because OPNsense has no key that can only read |
-| Secret of the application in Veeam, and the token it gives | With the role Backup Viewer: read access to jobs and backups. By Veeam's guide, an application can also set itself a new secret, and then the relay's own no longer works |
-| UniFi API key | Read access to devices, connected clients, networks, and also to the passwords of the WiFi networks, which the relay never asks for. We don't know whether UniFi refuses changes with a view-only key |
-| Device config and state | Network layout, rules, VPN peers: useful to an attacker |
+| Key for the app in Microsoft Azure, and the token it gives | Everything that the role Reader shows in the subscriptions, far more than the relay asks for. If the key was copied, [do the same as for Entra](entra-setup.md#7-a-new-key) |
+| Key for the app in Microsoft Entra, and the token it gives | Everything that you let this app do in the directory. It can also add another key to the app. If it was copied, [do this](entra-setup.md#7-a-new-key). The relay needs no permission to sign in |
+| OPNsense API key | Read access to rules, port forwards, gateways, VPNs, aliases and the settings of the interfaces. It can also read secrets in the settings of the internet line and the sign-in of a web page that fills an alias, and its rights allow a few actions besides reading. The relay leaves these secrets out of its answers and starts none of these actions. Keep the key as safe as a password |
+| Secret of the application in Veeam, and the token it gives | With the role Backup Viewer: read access to jobs and backups. Keep it as safe as a password |
+| UniFi API key | Read access to devices, connected clients, networks, and also to the passwords of the WiFi networks, which the relay never asks for. Keep it as safe as a password |
+| Device config and state | Network layout, rules, VPN peers |
 | The audit file | Proof of what the AI read, for the customer and auditors |
 | The firewall itself | Must never change because of the relay |
 
@@ -75,7 +75,7 @@ not trusted either: a comment field can carry text written for the model.
 | Somebody between relay and switch reads or changes the answers | SNMPv3 with sign-in (SHA-2, or SHA-1 when the config says so for a switch) and encryption (AES). Wrongly signed, old and foreign answers are not used. SNMPv2c only with a setting for each switch, and `check` and the status say that it is readable. A config with a field twice is refused, because one switch could get the settings of another | `TestForgedAnswers`, `TestSwitches`, `TestCheckOfSwitches`, `TestAFieldThatIsThereTwice` |
 | A switch sends endless, huge or broken answers | At most 250,000 rows and 32 MB for one call, where a row with a long name counts as several. Only two calls at a time work on more than 10,000 rows, and a search over all switches on two such tables. A time limit, no table read in circles. What is not complete is an error, never a shorter list | `TestBrokenDevices`, `TestTheSameRowsForEveryTime`, `FuzzReadPDU`, `FuzzReadV3` |
 | Model floods the device with calls | Rate limit (60 a minute, up to 600 with many devices), paging with a cap of 500 items, a cap for one answer of 32 MB, 50,000 entries, 300,000 objects and 1,500,000 values, work on two large answers at the same time, no name of more than 1,000 bytes in a finding, result cap 256 KB, error messages cut at 2,000 bytes, a minute to look for secrets in one answer | `TestRateLimit`, `TestToolsLargeConfigPaging`, `TestIncompleteAnswer`, `TestTooMany`, `TestAnswersFullOfEntries`, `TestError`, `TestTheCheckHasALimit`, `TestVeryLongNames`, `TestRoomForLargeAnswers` |
-| Audit lines edited, extended or deleted afterwards | Hash chain over RFC 8785 JSON; a line may hold nothing besides its event; relay refuses to append to a broken chain; `audit verify`. See the known gaps for what it cannot show | `TestTamper` |
+| Audit lines edited, extended or deleted afterwards | Hash chain over RFC 8785 JSON; a line may hold nothing besides its event; relay refuses to append to a broken chain; `audit verify`. If you need proof, [copy the file to another machine](#what-is-your-part) | `TestTamper` |
 | An answer comes from another FortiGate than the one that was meant | With more than one in the config, a tool asks for the name and never guesses. Each has its own address, token and pin or CA. The answer and the audit line name it | `TestNoToolGuessesTheDevice`, `TestTheRecordNamesTheDevice` |
 | A refused token, asked again and again, makes the FortiGate block the relay's address | The relay tries a refused token at most once more by itself, after 5 minutes | `TestRefusedKeyIsNotAskedAgain`, `TestTwoQuestionsWithARefusedKey`, `TestAStoppedQuestionGoesOn`, `TestStoppedQuestionsThatEnd` |
 | Veeam refuses the sign-in, or doesn't take the token it gave | The relay tries a refused sign-in only once more by itself, after 5 minutes, and then not until it is started again. A refusal counts also when the call that asked has ended before it came. When a token is no longer taken, it signs in once more for this question, and then stops | `TestRefusedSignIn`, `TestSlowRefusal`, `TestRepairedInVeeam`, `TestTokenThatIsNeverTaken` |
@@ -135,7 +135,7 @@ Nothing proves that a backup is complete or comes from your FortiGate. The revie
 | A tool that changes something is offered or called | The relay does not start with one, and the server refuses a relay that offers one. Both ends refuse a call to a tool that was not offered or does not only read | `TestTheListOfTools`, `TestNothingThatWrites`, `TestOnlyOfferedToolsThatRead` |
 | Broken, huge or endless messages | 4 KB before the relay is known, 465 KB to the relay, 2 MB to the server, 500 tools, 500 devices, 1 MB and 100 texts in a result. A message or a first request that does not end is cut off. A relay has one connection at a time: a new one ends the one before, and the relay's log says so | `TestBrokenMessages`, `TestBrokenAnswersEndTheCalls`, `TestSilence`, `TestManyEmptyEntriesTakeNoMemory`, `TestAnEndlessFirstRequest`, `TestARefusedConnectionEnds`, `TestARelayHasOneConnection`, `TestARelayHearsThatAnotherTookItsPlace`, `TestAConnectionThatHangsMakesRoom`, `FuzzParse` |
 | Too many or endless calls | 16 calls at a time and 2 minutes for a call. Each end keeps these limits by itself. On the relay, a call counts until it has stopped and its result is sent | `TestTheRelayKeepsTheLimits`, `TestACallKeepsItsPlace`, `TestTheServerKeepsTheLimits` |
-| An AI client asks for a device that the server doesn't let it read | The server names the allowed devices with the call. The relay checks them before any connector gets the call, fills in the device when only one is possible, never names another one, and withholds a result when a tool asks another device all the same. A tool that has no argument for the device is refused, except `list_devices` and `list_end_dates`: these two leave out every other device by themselves, and ask none of them. The server sends such a call only to a relay that says it can do this, and drops an answer about another device. Who controls the server can still ask for every device | `TestOnlySomeDevices`, `TestAToolThatAsksAnotherDevice`, `TestACallForSomeDevices`, `TestAnOlderRelayGetsNoCallForSomeDevices` |
+| An AI client asks for a device that the server doesn't let it read | The server names the allowed devices with the call. The relay checks them before any connector gets the call, fills in the device when only one is possible, never names another one, and withholds a result when a tool asks another device all the same. A tool that has no argument for the device is refused, except `list_devices` and `list_end_dates`: these two leave out every other device by themselves, and ask none of them. The server sends such a call only to a relay that says it can do this, and drops an answer about another device. | `TestOnlySomeDevices`, `TestAToolThatAsksAnotherDevice`, `TestACallForSomeDevices`, `TestAnOlderRelayGetsNoCallForSomeDevices` |
 | Someone guesses settings from what the relay says about a finding | For a review, a server can ask what each finding is about, such as `policy 3` or `user anna`, and gets a fingerprint of the settings that the check looked at. A secret is mixed in that only this relay has, so nobody can try out values against it. An AI client on this computer never gets these fields, and through a server only when that server passes them on | `TestFindingsWithTheirObjects`, `TestObjectsOnlyForAServer`, `TestConnectASecondRelay`, `TestFingerprint` |
 | An old call runs, or an old result arrives, after a cut | The relay cancels its calls when the connection ends and sends no late result. For each FortiGate, at most one question whose call was stopped goes on, only reading and only up to its time limit. No stopped call gets its answer. It shows the relay whether the key is right, and a question for the status that comes meanwhile can wait for it. A sign-in at Veeam goes on in the same way. The server keeps no calls for later | `TestALostConnectionEndsTheCalls`, `TestTheEndOfACallReachesTheDevice`, `TestAStoppedQuestionGoesOn` |
 
@@ -157,72 +157,29 @@ there is only one, and when the call fails (`TestTheRecordNamesTheDevice`). A ca
 single device names none, and so does one the relay refuses.
 
 The person and the connection in a call are what the server says, and so are they in the audit
-line. They are no proof: who controls the server can name anyone. The relay checks and cuts these
+line. The relay checks and cuts these
 texts like the name of a local AI client (`TestNamesFromAServerAreChecked`).
 
 While it is connected, the relay checks its devices about once a minute and tells the server their name,
-type, address and software version, since when each one answers or not, why it doesn't, and whether its version is a tested one. The reason is the text that an
+type, address and software version, since when each one answers or not, why it doesn't, and a note if there is one, for example about its version. The reason is the text that an
 AI client gets for the same error. It sends no credentials
 and nothing else about a device. The checks are no calls, so they have no audit line. The texts pass the output guard
 (`TestDevicesAndSinceWhen`, `TestABrokenListOfDevicesEndsTheConnection`).
 
-A company proxy that opens HTTPS connections and signs them with its own certificate authority
-can read and change what goes through, if the relay trusts that authority.
+Does a company proxy open HTTPS connections? Then [let the address of your server past it](connect.md#behind-a-company-proxy).
 
-## Known gaps
+## What is your part
 
-- An AI client that runs commands runs them as the person who started it. On Linux, a relay with
-  [a user of its own](linux-ai-client.md) keeps the token away from them, and also [on a Mac](mac-ai-client.md) and [on Windows](windows-ai-client.md). Without that, a token in an environment variable goes
-  to the client and to all its commands, and while one of these programs runs, every other program of that person can read it.
-  The macOS Keychain and DPAPI give a token to every program of that person that asks
-  for it. Whoever has the token can read the device without the guard and without the audit file. The profile on the device
-  still allows only reading, and only from its trusted hosts.
-- Someone with admin rights on the relay machine can read the token from the OS
-  store. Whoever can write the audit file can delete it, cut off events at the end, or
-  change it and compute all later hashes anew. `audit verify` does not notice that.
-  If you need that proof, copy the file to another machine, or keep the number of
-  events and the last hash there. Later, the event with that `seq` must still have that hash.
-- **The audit file has no limit, and the relay never deletes anything in it.** It holds the names that somebody asked for, and with a server also who asked, so also
-  those of people who have left. To begin a new one, stop the relay and move the file away. An AI client that keeps asking with the longest arguments adds about 500 MB
-  a day. It can be several times as much with more than 10 devices or a higher `calls_per_minute`, or when many secrets in the
-  arguments are replaced by a longer note. When the disk is full, the relay gives no more answers from devices.
-- Injection detection is a list of patterns, so it can be bypassed. The tools are
-  read-only, so the worst case is a misleading explanation, not a change.
-- A field called just `key` stays, because it mostly holds the name or number of an entry.
-- The guard knows a secret by its field name, by its form, or by a name in front of it, such as
-  `password=...`, `psk: ...` or `set passwd ...`. Inside a text these look like ordinary words and
-  are passed on:
-  - a password in a sentence, as in "the password is hunter2" or `set password correct horse`, and
-    one behind a word such as "on" or "none", as in `password: on hunter2`
-  - an ordinary word behind a name that is also used for other things: `community: corpnet`,
-    `token: corpnet`, `API key: corpnet`, `private key: corpnet`. It goes when it has 6 characters
-    or more and one of them is a digit, when a machine seems to have made it, or behind a `=`
-  - the same behind a name that doesn't end like that of a field, as in `password-manager: corpnet`,
-    and behind the name of a policy, a rule, an interface, a zone or a device, as in
-    `Policy vpn-psk: corpnet`
-  - an ordinary word in a line of a configuration that also reads like a sentence, as in
-    `enable password corpnet`, one in the middle of a text, and one behind an option such as
-    `--password corpnet`
-  - a number behind the name of a computer in an address, which is a port, as in
-    `https://password:12345/`, and what follows the name of a file, as in `/etc/ipsec.secrets: x`
-  - a bearer token under 20 characters that looks like a word with a number, as in
-    `bearer abc123def456`
-  - a password in an address that begins like a port, as in `https://user:1234/x@host`, or behind a
-    user name with a comma or an apostrophe
-  - what follows a name that reads like that of a computer, as in `secrets.example.com: hunter2`
-  - an `ENC` value under 16 characters inside a longer text
-- On Windows the relay asks who owns a file and who can change it. For a file on a share, the server of
-  the share gives the answer, and a removable drive can come from another computer where somebody else is the
-  Administrator. Keep the config and `ca_file` on a drive of the computer itself.
-- The one-time code is an argument of `besfort connect`, so other users of the same computer can
-  see it while the command runs. It works once and only for a few minutes.
-- With a server at `http://localhost`, nothing proves to the relay that it is the server. Another user
-  of the same computer could take its place while it is down, and call the read-only tools.
-- SNMPv3 has no certificate. The relay knows a switch only by the two passwords, and takes its id and
-  clock from its first answer. Who records the traffic can try out passwords on it afterwards, so
-  they have to be long and random. The same passwords on several switches make one of them speak for
-  all.
-- With SNMPv2c, everybody on the way can read the community and all answers, and can fake them.
-- Shadow detection compares object names, not IP ranges.
-- The stdio path trusts the local user who starts the relay; there is no sign-in.
-  That is the same trust as the AI client running as that user.
+- **The relay's computer:** let only administrators you trust sign in there, and keep the config and `ca_file` on a drive
+  of the computer itself. Does your AI client run commands? Then give the relay a user of its own, on
+  [Linux](linux-ai-client.md), [a Mac](mac-ai-client.md) or [Windows](windows-ai-client.md), so that the client can't read
+  the keys.
+- **The audit file:** the relay never deletes anything in it. It holds the names that somebody asked for, and with a
+  server also who asked. To begin a new one, stop the relay and move the file away. When the disk is full, the relay gives
+  no more answers from devices.
+- **Do you need the audit file as proof?** Then copy it to another machine, or keep the number of events and the last hash
+  there. Later, the event with that `seq` must still have that hash.
+- **Comments and names on your devices:** write no passwords into them. The filter doesn't recognize every password.
+- **Answers:** text from a device can still try to influence the AI. So compare important answers with the device.
+- **Switches:** use SNMPv3 where the switch has it, because SNMPv2c is not encrypted. Give each switch
+  [long random passwords of its own](switch-setup.md).

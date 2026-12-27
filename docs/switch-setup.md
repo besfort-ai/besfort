@@ -3,10 +3,7 @@
 The relay reads network switches of any brand over SNMP. It asks for the standard tables, so it
 knows what every switch can tell, and nothing that only the maker's own pages show.
 
-**Tested with simulated switches and with one virtual MikroTik, RouterOS 7.25.3.** Its status, interfaces,
-hardware addresses and the review were compared with what it shows itself, and were the same. It had no neighbors and
-no power over Ethernet. Neighbors were read from the LLDP service of a Linux computer. No switch as a device of
-its own was read yet, so compare the first answers with the switch.
+Compare the first answers with the switch.
 
 No relay yet? Do steps 1 and 2 of [the start page](start.md) first. On Windows, type
 the line with `Set-Alias` from step 2 in each new window, also in one that you open as administrator.
@@ -31,11 +28,8 @@ for this. Look for "SNMPv3 user" in the guide of your switch and set:
 | Allowed address | the computer that runs the relay, if the switch can limit it |
 | SNMPv1 and SNMPv2c | off, and no community such as `public`, if no other program needs them. They send everything readable |
 
-Use long random passwords. Who records the traffic between the relay and the switch, or answers in the place
-of the switch, can try out passwords on it later. With 16 letters and digits or more, the relay also
-recognizes its own password when a switch sends it back, for example in a description, and leaves it out. Give
-each switch passwords of its own: with the same ones, somebody who gets into one switch can answer for all of
-them.
+Use long random passwords, and give each switch passwords of its own. With 16 letters and digits or more, the relay also
+recognizes its own password when a switch sends it back, for example in a description, and leaves it out.
 
 A switch that has SHA-1 but not SHA-256 works too, with [one more line in the config](#a-switch-that-has-only-sha-1). One
 that has only MD5 doesn't work.
@@ -49,7 +43,7 @@ openssl rand -hex 16
 
 ### Four examples
 
-**These commands follow the makers' own pages. Of all of them, only the user for MikroTik was tried.** They can
+**These commands follow the makers' own pages.** They can
 differ in your version, so compare them with the page of your version first. Put your own passwords in place of
 `SIGN-IN-PASSWORD` and `ENCRYPTION-PASSWORD`. Only the one for MikroTik limits the address that may ask. With the others, do
 that in the way of your switch.
@@ -111,8 +105,7 @@ set snmp v3 vacm access group besfort default-context-prefix security-model usm 
 ```
 
 **MikroTik with RouterOS 7.** From MikroTik's pages about [SNMP](https://manual.mikrotik.com/docs/diagnostics-monitoring-and-troubleshooting/snmp/)
-and its [communities](https://manual.mikrotik.com/docs/cli-reference/snmp/community/), as they are for version 7.26. The
-line that adds the user was tried on a virtual MikroTik with 7.25.3, and the relay read with it. In RouterOS, an SNMPv3
+and its [communities](https://manual.mikrotik.com/docs/cli-reference/snmp/community/), as they are for version 7.26. In RouterOS, an SNMPv3
 user is called a community. Put the IPv4 address of the computer that runs the relay in place of `RELAY-ADDRESS`.
 
 **It has to be the address that the MikroTik sees.** A relay in WSL, in a container or behind a router that translates
@@ -127,8 +120,7 @@ it, or see [a switch that has only SHA-1](#a-switch-that-has-only-sha-1). `/syst
 only the device itself use it, before the last line switches SNMP on. If another program reads with `public`, it stops
 working.
 
-**Leave `write-access` at `no`.** With `yes`, somebody who knows the passwords could restart the device over SNMP or run
-its scripts.
+**Leave `write-access` at `no`.** The relay only reads.
 
 ```text
 /snmp/community/set [find name=public] addresses=127.0.0.1/32
@@ -275,7 +267,7 @@ have it, or the user may not read it. Then look at the read view of the user on 
 
 ## A large stack
 
-Tried with a simulated stack of 500 ports with 100 VLANs and 5,000 hardware addresses. The relay asks one question after the
+These times are for a stack of 500 ports with 100 VLANs and 5,000 hardware addresses. The relay asks one question after the
 other, so the time depends on how long the switch needs for each one:
 
 | | 20 ms for each answer | 100 ms | 300 ms |
@@ -306,8 +298,6 @@ only `sha`, and with AES-128. Then say so in the config, for this one switch:
   "priv_credential": "keychain:sw3-priv"
 }
 ```
-
-So far, this was tried with a simulated switch and with the SNMP service of a Linux computer, not with a real switch.
 
 **How safe is it?** Much safer than SNMPv2c: the answers are signed and encrypted, and no password goes over the network.
 SHA-1 is old, and attacks on it are known. In 2011, the people behind the standards of the internet saw

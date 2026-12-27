@@ -7,10 +7,9 @@ import "github.com/besfort-ai/relay/internal/tried"
 
 // Tried is for docs/devices.md.
 var Tried = tried.Kind{
-	Name:     "Active Directory",
-	Guide:    "active-directory-setup.md",
-	MadeFor:  "a domain controller with LDAPS",
-	Tried:    "one domain on Windows Server 2025. Large domains only simulated",
-	NotTried: "an older Windows Server, more than one domain controller, Samba",
-	Others:   "the relay reads it and doesn't say that the version is untested.",
+	Name:    "Active Directory",
+	Guide:   "active-directory-setup.md",
+	MadeFor: "a domain controller with LDAPS",
+	Tried:   "Windows Server 2025",
+	Others:  "the relay reads each version in the same way, so compare important answers with the domain controller.",
 }

@@ -29,8 +29,8 @@ const (
 	maxVersion = 1 << 20
 )
 
-// The addresses the relay may read. OPNsense has no key that can only read: with the rights for these, one
-// can also load the rules, the routes and the interfaces again. So nothing else than these is ever sent.
+// The addresses the relay may read. The rights for them allow more than reading, so nothing else than these
+// is ever sent.
 const (
 	systemPath    = "diagnostics/system/system_information"
 	gatewaysPath  = "routes/gateway/status"

@@ -1,6 +1,6 @@
 # Tools and checks
 
-Which question goes to which device, and with which versions it was tried: [devices and versions](devices.md).
+Which question goes to which device, and which versions it is made for: [devices and versions](devices.md).
 
 ## FortiGate firewalls
 
@@ -73,7 +73,7 @@ that sends the traffic into a VPN. In all other cases, the result is `not known`
 | `list_power_ports` | POWER-ETHERNET-MIB | Which ports give power over Ethernet? |
 
 `not_offered` names what the switch gave no data for. It is not 0 and not empty: the switch doesn't
-have it, or the relay's user may not read it. **Tested with simulated switches and one virtual MikroTik**, see the
+have it, or the relay's user may not read it. More in the
 [switch guide](switch-setup.md).
 
 **`list_ports_without_link` can't say that a port is free.** A computer that is off, a laptop that is away and a spare cable to another
@@ -229,7 +229,7 @@ to fix first. An old server that is open to the internet comes before everything
 
 Everything here about policies goes for the rules of an OPNsense, too.
 
-- It says what the policies allow. Nobody tried whether anything answers.
+- It says what the policies allow. It doesn't look whether anything answers.
 - **Earlier policies count.** When one of them blocks all of an entry, or several do so together, the entry is not there. When they
   block a part, the entry has the services and machines that are left, or a note that a part is blocked. The relay compares
   addresses, groups, ports and interfaces for this.
@@ -305,7 +305,7 @@ that the review of a FortiGate or an OPNsense [lists what is open](#what-is-open
 
 ## OPNsense
 
-[Set up the API key](opnsense-setup.md) first. Tried with OPNsense 26.7.11 in a virtual machine.
+[Set up the API key](opnsense-setup.md) first.
 
 | Tool | Reads | Answers |
 |---|---|---|
@@ -363,7 +363,7 @@ hold it, the answer has three of them, and `uses_total` counts all.
 too, and OPNsense doesn't send rules in the old form that are switched off. So an empty list doesn't mean that the alias is unused.
 `uses_note` says this in every answer.
 
-If nobody tried the relay with your version of OPNsense, `version_note` says so in each of these answers, and it stands first.
+If the relay isn't made for your version of OPNsense, `version_note` says so in each of these answers, and it stands first.
 
 OPNsense sends at most 9,999 entries of a list. If there are more, the answer is an error and not a shorter list.
 
@@ -373,8 +373,7 @@ Then it lists [what is open to the internet](#what-is-open-to-the-internet).
 
 ## Veeam Backup & Replication
 
-[Set up the application](veeam-setup.md) first. **Tested with a test server of our own**, version 13.2.0.193. The guide
-says what we didn't try.
+[Set up the application](veeam-setup.md) first.
 
 | Tool | Reads | Answers |
 |---|---|---|
@@ -402,7 +401,7 @@ counts only with a good copy there that isn't older than 8 days.
 
 ## UniFi
 
-[Set up the API key](unifi-setup.md) first. The lists were tried with one real console. The review ran there too and had nothing to find, so its findings were only tried with a simulated one.
+[Set up the API key](unifi-setup.md) first.
 
 | Tool | Reads | Answers |
 |---|---|---|
@@ -443,9 +442,7 @@ looks at one.
 and the certificates that somebody put there, for example for a VPN. It leaves out those that the FortiGate came with, and the certificates
 of other authorities. With virtual domains (VDOMs) it sees the certificates that the VDOM in the config may use. The
 [admin profile of the guide](fortigate-setup.md#1-admin-profile) is enough: the relay asks for no new right. What the FortiGate
-doesn't say stands under `not_known`, for example when it names no license with an end date. **Tried only in part:** a real FortiGate
-with 7.4.14 sent its certificates and their end dates the way the relay reads them. It named no license with an end date.
-How the relay reads one is only tried with a simulated FortiGate.
+doesn't say stands under `not_known`, for example when it names no license with an end date.
 
 **Not for the other devices.** On an OPNsense, the right to read the certificates also gives out their private keys. So the relay
 doesn't ask for it.
@@ -526,8 +523,8 @@ every other kind the relay can't tell whether another device has the same name i
   Use a FortiGate API admin with a read-only profile as the third layer.
   For Active Directory a gate on the connection lets only sign-in, search and sign-out
   through, and only searches for attributes from a fixed list.
-  For OPNsense, too, the requests are GET only, and only for nine addresses. OPNsense has no key that
-  can only read, so this list is what keeps the relay from changing anything.
+  For OPNsense, too, the requests are GET only, and only for nine addresses. This list
+  is what keeps the relay from changing anything.
   And for Veeam:
   The relay only reads. To sign in at Veeam it sends one request, everything else are GET requests.
   The code allows only this one sign-in, with its address and its content, and only seven addresses to read.
@@ -546,8 +543,8 @@ every other kind the relay can't tell whether another device has the same name i
 - **Output guard.** Secrets (`ENC` values, keys, passwords) and text that looks
   like instructions to an AI are removed from every result. Error messages are
   checked for `ENC` values, private keys, tokens and such instructions. Both are
-  size-capped. Invisible characters are removed from every text. The [threat model](threat-model.md) says what the guard can't
-  recognize.
+  size-capped. Invisible characters are removed from every text. The guard doesn't recognize every password, so
+  [write none into comments and names](threat-model.md#what-is-your-part).
 - **Audit or nothing.** Every call that reaches a tool is a line in a hash-chained audit file. If
   the line cannot be written, the result is withheld. A call that was canceled
   has a line too, with the outcome `canceled`, also when its question to a FortiGate still goes on. The decision `denied`
