@@ -455,6 +455,7 @@ func (r *Report) finish() {
 		r.Counts[string(f.Severity)]++
 		r.CountsByID[f.ID]++
 	}
+	r.Notes = append(r.Notes, "The review covers only what the relay's account may see in the domain.")
 	r.Checks = checks.Used(Checks.Checks, r.Findings, func(f checks.Finding) string { return f.ID })
 }
 

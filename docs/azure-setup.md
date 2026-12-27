@@ -116,7 +116,8 @@ says [how to change the key](entra-setup.md#7-a-new-key), and what to do when so
   doesn't see when another machine comes into one of these subnets or into an application security group,
   or when an earlier rule is gone that kept a part of the traffic out.
 - **Service tags** such as `Internet` or `Storage` are lists that Microsoft keeps. The relay doesn't read what is in them.
-- What the relay can't read as a whole is an error or named as missing, and not a shorter list.
+- What the relay can't read as a whole is an error or named as missing, and not a shorter list. It sees only
+  the subscriptions in which its app has a role: `get_device_status` lists them.
 
 ## What the relay can't see
 

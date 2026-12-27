@@ -37,7 +37,8 @@ one. We only know the way over the page of the REST API, which comes with Veeam:
 6. Log out on that page.
 
 Give the relay no other role. Backup Viewer can look at jobs and backups, and the lists of the relay need
-it. With another role, somebody who steals the secret could do more than look.
+it. With another role, somebody who steals the secret could do more than look. And with a role for only some jobs or
+places, the others can be missing in the answers.
 
 ## 2. The certificate
 

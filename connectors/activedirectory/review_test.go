@@ -261,6 +261,9 @@ func TestReviewSaysWhatItCouldNotCheck(t *testing.T) {
 	}
 	l.dir.Set(directory.UserDN(14), "primaryGroupID", "513")
 	r := review(t, l)
+	if !strings.Contains(strings.Join(r.Notes, "\n"), "covers only what the relay's account may see") {
+		t.Errorf("nothing says that something can be missing: %q", r.Notes)
+	}
 	if notes := strings.Join(r.Notes, "\n"); ids(r) != perAdmin || !strings.HasPrefix(r.NotChecked[0].Reason, "Nobody was found in Domain Admins and Administrators.") || !strings.Contains(notes, "the relay looked at Domain Admins, ") || !strings.Contains(notes, "Not found in this domain: Key Admins") {
 		t.Errorf("the members of the main groups are hidden, not checked: %+v, notes %s", r.NotChecked, notes)
 	}

@@ -164,6 +164,7 @@ func fewer(text string) string {
 // ReviewInput is everything the review looks at.
 type ReviewInput struct {
 	VDOM       string  // the one that is read, empty on a FortiGate without them
+	readVDOM   string  // the one that the policies are from, as the FortiGate says it
 	FromBackup bool    // the input is from a backup file, not from the device
 	Admins     *Admins // only in a backup file
 	Device     string
@@ -631,6 +632,9 @@ func review(ctx context.Context, in ReviewInput) (*Report, error) {
 	if r.Admins = in.Admins; in.FromBackup && r.Admins == nil {
 		r.Notes = append(r.Notes, "The backup says nothing about the admins of the FortiGate. That is normal for the backup of a single VDOM, because they belong to the whole FortiGate.")
 	}
+	if note := in.otherVDOMs(); note != "" {
+		r.Notes = append(r.Notes, note)
+	}
 	if len(zones) > 0 {
 		slices.Sort(zones)
 		r.Notes = append(r.Notes, "Zones with such an interface count too: "+strings.Join(checks.Names(zones), ", ")+".")
@@ -1077,6 +1081,32 @@ func (in ReviewInput) policyLabel(i int) string {
 		label += " " + checks.Bracketed(p.Name)
 	}
 	return label
+}
+
+// otherVDOMs says that there are more than the one that was read, as far as the interfaces name them. The status doesn't
+// count: it belongs to the whole device, and can name another one than that of the key.
+func (in ReviewInput) otherVDOMs() string {
+	if in.FromBackup {
+		return ""
+	}
+	var all []string
+	for _, i := range in.Interfaces {
+		if i.VDOM != "" && !strings.HasPrefix(i.VDOM, "vsys_") { // FortiOS makes these for itself
+			all = append(all, i.VDOM)
+		}
+	}
+	slices.Sort(all)
+	all = slices.Compact(all)
+	const more = "This FortiGate has more virtual domains (VDOMs), and each has rules of its own. The review read only one of them"
+	read := cmp.Or(in.VDOM, in.readVDOM)
+	if read == "" && len(all) > 1 {
+		return more + "."
+	}
+	others := slices.DeleteFunc(all, func(name string) bool { return name == read })
+	if read == "" || len(others) == 0 {
+		return ""
+	}
+	return more + ", and not: " + strings.Join(checks.Names(others), ", ") + "."
 }
 
 // Markdown renders the report for people, for the command-line review.

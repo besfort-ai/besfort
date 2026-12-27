@@ -558,10 +558,16 @@ type rawPolicy struct {
 
 // Policies lists firewall policies in evaluation order.
 func (c *Client) Policies(ctx context.Context) ([]Policy, error) {
+	policies, _, err := c.policiesIn(ctx)
+	return policies, err
+}
+
+// policiesIn is Policies, with the VDOM that they are from.
+func (c *Client) policiesIn(ctx context.Context) (all []Policy, vdom string, err error) {
 	var raw []entry[rawPolicy]
 	env, err := c.get(ctx, PathPolicies, &raw)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	needed := slices.Concat(matchFields, showFields, LimitFields(env.Version))
 	out := make([]Policy, 0, len(raw))
@@ -615,7 +621,7 @@ func (c *Client) Policies(ctx context.Context) ([]Policy, error) {
 		}
 		out = append(out, p)
 	}
-	return out, nil
+	return out, env.VDOM, nil
 }
 
 // PolicyHits are the counters of one policy since the last counter reset.

@@ -271,3 +271,31 @@ func TestFewerNumbers(t *testing.T) {
 		}
 	}
 }
+
+// Each virtual domain has rules of its own. The review names those that it didn't read, as far as the interfaces show them.
+func TestOtherVDOMs(t *testing.T) {
+	seen := []Interface{{Name: "port1", VDOM: "root"}, {Name: "port5", VDOM: "shop"}, {Name: "port6", VDOM: "guests"}, {Name: "port7", VDOM: "shop"}, {Name: "port8"}, {Name: "ha", VDOM: "vsys_ha"}}
+	root := &SystemStatus{VDOM: "root"}
+	for name, x := range map[string]struct {
+		in   ReviewInput
+		want string
+	}{
+		"the one in the config": {ReviewInput{VDOM: "shop", readVDOM: "shop", Status: root, Interfaces: seen}, "read only one of them, and not: guests, root."},
+		"the one of the key":    {ReviewInput{readVDOM: "shop", Status: root, Interfaces: seen}, "read only one of them, and not: guests, root."},
+		"nobody says which":     {ReviewInput{Status: root, Interfaces: seen}, "read only one of them."},
+		"only one":              {ReviewInput{readVDOM: "root", Status: root, Interfaces: seen[:1]}, ""},
+		"one, nobody says it":   {ReviewInput{Status: root, Interfaces: seen[:1]}, ""},
+		"one of FortiOS itself": {ReviewInput{readVDOM: "root", Status: root, Interfaces: []Interface{seen[0], seen[5]}}, ""},
+		"a backup":              {ReviewInput{FromBackup: true, Status: root, Interfaces: seen}, ""},
+	} {
+		x.in.Now = time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+		r, err := review(t.Context(), x.in)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		notes := strings.Join(r.Notes, "\n")
+		if x.want == "" && strings.Contains(notes, "more virtual domains") || !strings.Contains(notes, x.want) {
+			t.Errorf("%s: %s", name, notes)
+		}
+	}
+}

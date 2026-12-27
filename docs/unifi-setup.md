@@ -161,6 +161,7 @@ The FortiGate guide says
 - A client that is switched off or away is not in the list.
 - With several sites, every answer is for all of them. Ask for one site by its name to get only this one. With more than 50 sites, every
   answer except the review needs the name of one. The review is always for all of them, or for the first 50, and then it says so.
+- Give the admin of the key all sites that the relay should read.
 - UniFi sends long lists in parts. The relay reads all of them, or the answer is an error. If a list changes in the
   meantime, the relay reads it once more. If it changes again, the error says so: ask again.
 - A kind of device, or of protection for a WiFi, that the relay doesn't know is `not known`. Other words that are new go out as UniFi sends them.
