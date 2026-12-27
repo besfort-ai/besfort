@@ -17,6 +17,7 @@ Which question goes to which device, and with which versions it was tried: [devi
 | `list_nat_rules` | `cmdb/firewall/vip`, `vipgrp`, `ippool`, and the same for IPv6: `vip6`, `vipgrp6`, `ippool6` | Where traffic from outside is forwarded to, by address and port, and which outside addresses computers inside can get. Central NAT is not in it |
 | `find_object_uses` | `cmdb/firewall/policy`, and the names in `address`, `addrgrp`, `vip`, `vipgrp`, the same for IPv6, `cmdb/firewall.service/custom` and `group` | Which rules, groups and virtual IPs use this address object, service, virtual IP or group, also through other groups? It only reads and deletes nothing |
 | `list_vpn_tunnels` | `monitor/vpn/ipsec` | Which tunnels are down? |
+| `explain_vpn_tunnel` | `monitor/vpn/ipsec`, some fields of `cmdb/vpn.ipsec/phase1-interface` and `phase2-interface`, the policies, interfaces and zones | Why is this tunnel down, or why does nothing come through? **Not in v0.4.0** |
 | `find_hardware_address` | `monitor/network/arp`, `monitor/system/dhcp` | Which hardware address (MAC address) belongs to this IP address or this computer? **Not in v0.4.0** |
 | `review_firewall` | the status, interfaces, policies, hits, addresses and services above, `cmdb/firewall/address6`, `addrgrp6` when a policy names one, `cmdb/system/zone`, `cmdb/system/sdwan`, `cmdb/system/password-policy`, `cmdb/firewall.schedule/onetime`, `group`. The virtual IPs of `list_nat_rules` only when a Besfort server asks what a finding is about | The firewall review (below). With `check`: only one kind of finding, such as `FGT-006`. Without it, a long list of policies in `notes` or `not_checked` has the first 20 and how many more there are. |
 
@@ -24,6 +25,14 @@ Which question goes to which device, and with which versions it was tried: [devi
 switch port it is. The FortiGate knows only computers in networks that are connected to it directly and that sent something through
 it in the last minutes. It has names only of computers that get their IP address from it (DHCP), and a question needs the whole name. So "not found" doesn't mean that
 the computer isn't there. It only works for IPv4.
+
+**`explain_vpn_tunnel` sees one side of the tunnel.** It looks at its settings, the interface it goes out on, the rules in both directions
+and the connection, and says of each whether it is fine. Then it lists what has to be the same on the other side, so that two people can
+compare it on the phone: encryption, groups, networks. When no rule names the tunnel, that comes
+first, because a FortiGate then doesn't build it up. It reads no log, so it doesn't know at which step the two sides stopped, and no routes.
+The key of a tunnel stands in the same place on the FortiGate as its settings. So the relay asks for each field by its name, and never for the key. A tunnel can be down only because nobody sends anything
+through it, so the tool then says to send something first. Of a tunnel with many networks (phase 2), the answer has 50, those that are down first.
+It knows only tunnels with an interface of their own. The older kind, where a rule with the action IPSEC sends traffic into the tunnel, is in the list of tunnels but not explained. For a tunnel that is part of an aggregate, it can't say whether a rule is missing.
 
 **`find_deciding_rule` reads the rules, not the traffic.** It goes through the rules in the order of the FortiGate and names the
 first one that fits for sure. Rules above it that can fit too are in `may_come_first`, each with what the relay can't tell: a rule for users, a schedule,

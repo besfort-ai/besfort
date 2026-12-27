@@ -1338,6 +1338,9 @@ func argsOf(tool string, more ...string) json.RawMessage {
 	if tool == "find_object_uses" {
 		more = append(more, `"name":"all"`)
 	}
+	if tool == "explain_vpn_tunnel" {
+		more = append(more, `"tunnel":"to_branch"`)
+	}
 	if tool == "find_hardware_address" {
 		more = append(more, `"ip_address":"192.168.10.47"`)
 	}

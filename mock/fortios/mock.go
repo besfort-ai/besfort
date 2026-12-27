@@ -11,7 +11,9 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -53,6 +55,9 @@ var fixtureFiles = map[string]string{
 	"/api/v2/monitor/vpn/ipsec":              "vpn_ipsec.json",
 	"/api/v2/monitor/network/arp":            "network_arp.json",
 	"/api/v2/monitor/system/dhcp":            "system_dhcp.json",
+
+	"/api/v2/cmdb/vpn.ipsec/phase1-interface": "vpn.ipsec_phase1-interface.json",
+	"/api/v2/cmdb/vpn.ipsec/phase2-interface": "vpn.ipsec_phase2-interface.json",
 }
 
 // PathPolicyHits is generated, not read from a fixture, so "last used" stays relative to now.
@@ -202,6 +207,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		results = complete(r.URL.Path, s.Version, raw, s.LeaveOut[r.URL.Path])
 	}
 	s.mu.Unlock()
+	if raw, ok := results.(json.RawMessage); ok {
+		results = onlyAsked(raw, r.URL.Query().Get("format"))
+	}
 	if raw, ok := results.(json.RawMessage); ok && s.NoNetwork {
 		results = withoutNetwork(r.URL.Path, raw)
 	}
@@ -318,6 +326,23 @@ func GeneratePolicies(n int) []map[string]any {
 			"service": []map[string]string{{"name": "HTTPS"}}, "schedule": "always", "nat": "disable",
 			"logtraffic": "all", "utm-status": "disable", "comments": strings.Repeat("x", 40),
 		})
+	}
+	return out
+}
+
+// onlyAsked leaves out all fields that the question doesn't name, as FortiOS does with format. Without it all come.
+func onlyAsked(raw json.RawMessage, format string) json.RawMessage {
+	var all []map[string]json.RawMessage
+	if format == "" || json.Unmarshal(raw, &all) != nil {
+		return raw
+	}
+	asked := strings.Split(format, "|")
+	for _, one := range all {
+		maps.DeleteFunc(one, func(name string, _ json.RawMessage) bool { return !slices.Contains(asked, name) })
+	}
+	out, err := json.Marshal(all)
+	if err != nil {
+		return raw
 	}
 	return out
 }

@@ -18,6 +18,8 @@
 /api/v2/cmdb/system/sdwan
 /api/v2/cmdb/system/settings
 /api/v2/cmdb/system/zone
+/api/v2/cmdb/vpn.ipsec/phase1-interface
+/api/v2/cmdb/vpn.ipsec/phase2-interface
 /api/v2/monitor/firewall/policy
 /api/v2/monitor/network/arp
 /api/v2/monitor/system/dhcp
@@ -131,6 +133,8 @@ bridge
 broke
 broken
 browser
+build
+builds
 built
 built-in
 busy
@@ -264,6 +268,7 @@ delete
 deleted
 deletes
 denied
+deny
 depends
 descriptions
 desktop
@@ -273,6 +278,7 @@ details
 device
 devices
 dhcp
+dial
 did
 didn
 differ
@@ -349,6 +355,7 @@ expected
 expired
 expires
 explain
+explains
 explorer
 export
 extension
@@ -369,6 +376,7 @@ files
 filter
 filters
 find
+find_deciding_rule
 findings
 finds
 fingerprint
@@ -454,6 +462,7 @@ identities
 identity
 ids
 if
+ike
 in
 inactive_days
 incomplete
@@ -543,6 +552,7 @@ list_interfaces
 list_nat_rules
 list_neighbors
 list_service_objects
+list_vpn_tunnels
 listed
 listens
 lists
@@ -713,8 +723,11 @@ perhaps
 permission
 permissions
 person
+pfs
+phase
 pick
 piece
+ping
 pinned
 place
 places
@@ -731,6 +744,7 @@ portal
 ports
 possible
 pppoe
+pre-shared
 prev_hash
 print
 prints
@@ -762,6 +776,7 @@ rare
 rarely
 reach
 reached
+reaches
 read
 read-only
 readable
@@ -814,6 +829,7 @@ role_id
 roles
 room
 root
+round
 route
 router
 routes
@@ -859,6 +875,7 @@ session
 set
 setting
 settings
+settings_to_compare
 several
 share
 shares
@@ -870,6 +887,7 @@ showed
 shown
 shows
 side
+sides
 sign
 sign-in
 sign-ins
@@ -913,6 +931,7 @@ status
 stay
 stays
 step
+steps
 still
 stop
 stopped
@@ -1023,6 +1042,7 @@ user
 users
 uses
 usual
+usually
 utc
 valid
 value

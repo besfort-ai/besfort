@@ -295,6 +295,16 @@ func (c *Connector) Tools() []*sdk.Tool {
 				}
 				return notedPage(d, all, a.Offset, a.Limit)
 			}),
+		sdk.MustTool("explain_vpn_tunnel", "Explain a VPN tunnel",
+			forFortiGates+"Why is this IPsec VPN tunnel down, or why does nothing come through? It looks at one tunnel step by step: its settings, the interface it goes out on, the rules that let traffic in and out of it, and the connection. result of each step is fine, problem or not known. "+
+				"It sees only this side, no log and no routes, and never the key. So it often can't name one reason for sure: say so, and do what next says. settings_to_compare and networks are what somebody has to compare with the other side. "+readNotes,
+			sdk.Read, func(ctx context.Context, a TunnelArgs) (any, error) {
+				d, err := c.ask(ctx, a.Device)
+				if err != nil {
+					return nil, err
+				}
+				return d.ExplainTunnel(ctx, a)
+			}),
 		sdk.MustTool("find_hardware_address", "Find a hardware address",
 			forFortiGates+"Which hardware address (MAC address) belongs to this IP address or this computer? Use it for questions such as where a computer is plugged in: find_device_port, if there is such a tool, finds the switch port for a hardware address. It is for one computer, and there is no list of all. "+
 				"The FortiGate has names only of computers that get their IP address from it, and it takes only a whole name. When it doesn't find one, try it with the domain or without it, or look for the IP address, for example with list_address_objects and search, and ask with that. "+

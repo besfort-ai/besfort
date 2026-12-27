@@ -338,9 +338,14 @@ func (c *Client) ask(ctx context.Context, t *try, path string) reply {
 func (c *Client) send(ctx context.Context, t *try, path string) (a reply) {
 	u := *c.base
 	u.Path = path
+	query := url.Values{}
 	if c.vdom != "" {
-		u.RawQuery = url.Values{"vdom": {c.vdom}}.Encode()
+		query.Set("vdom", c.vdom)
 	}
+	if fields := onlyFields[path]; fields != "" {
+		query.Set("format", fields)
+	}
+	u.RawQuery = query.Encode()
 	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { t.sent.Store(true) }})
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {

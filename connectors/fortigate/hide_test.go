@@ -117,9 +117,9 @@ func TestNobodyLeavesTheRelay(t *testing.T) {
 	for hide := range found {
 		tools, all := peopledTools(t, hide)
 		for _, tool := range all {
-			for _, args := range []string{`{}`, `{"source_ip":"10.20.1.1","destination_ip":"192.168.10.50"}`, `{"name":"all"}`, `{"ip_address":"192.168.10.47"}`, aim} {
+			for _, args := range []string{`{}`, `{"source_ip":"10.20.1.1","destination_ip":"192.168.10.50"}`, `{"name":"all"}`, `{"ip_address":"192.168.10.47"}`, `{"tunnel":"to_branch"}`, aim} {
 				res := tools.RunLink(t.Context(), link.Call{Tool: tool.Name, Args: json.RawMessage(args)})
-				if res.Failed && args == `{}` && !slices.Contains([]string{"find_object_uses", "find_deciding_rule", "find_hardware_address"}, tool.Name) { // these need more
+				if res.Failed && args == `{}` && !slices.Contains([]string{"find_object_uses", "find_deciding_rule", "find_hardware_address", "explain_vpn_tunnel"}, tool.Name) { // these need more
 					t.Errorf("%s: %v", tool.Name, res.Texts)
 				}
 				if res.Failed && args == aim && tool.Name == "find_deciding_rule" {

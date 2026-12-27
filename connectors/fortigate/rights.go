@@ -35,7 +35,7 @@ func area(path string) string {
 		return "System"
 	case strings.Contains(path, "/firewall"):
 		return "Firewall"
-	case strings.Contains(path, "/vpn/"):
+	case strings.Contains(path, "/vpn"):
 		return "VPN"
 	}
 	return "Network"

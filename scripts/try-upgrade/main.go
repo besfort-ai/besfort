@@ -338,6 +338,8 @@ func (l *lab) ask(program string) (*asked, error) {
 				if device == "edge" {
 					args["name"] = "Web_servers"
 				}
+			case "explain_vpn_tunnel":
+				args["tunnel"] = "to_branch"
 			case "find_hardware_address":
 				args["ip_address"] = "192.168.10.47"
 			case "find_deciding_rule":

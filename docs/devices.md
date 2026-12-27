@@ -3,13 +3,13 @@
 What the relay reads, and on what it was really tried. "Simulated" means a program of ours that answers
 like the device. It can have the same mistake as the relay, so it proves less than a real device.
 
-**Not in v0.4.0:** the hardware address of one computer from a FortiGate, Microsoft Entra ID, which rule of an OPNsense decides, where one of its aliases is used, the ports of a switch without a link, those with errors now, those slower than both ends can, a switch that has only SHA-1, the review of a UniFi console, and the review of a Veeam backup server.
+**Not in v0.4.0:** the hardware address of one computer from a FortiGate, why one of its VPN tunnels is down, Microsoft Entra ID, which rule of an OPNsense decides, where one of its aliases is used, the ports of a switch without a link, those with errors now, those slower than both ends can, a switch that has only SHA-1, the review of a UniFi console, and the review of a Veeam backup server.
 
 <!-- Made from the code by: make docs -->
 
 | Device | Made for | Tried on | Not tried |
 |---|---|---|---|
-| [FortiGate](fortigate-setup.md) | FortiOS 7.4 | FortiOS 7.4.14 on a virtual FortiGate with a trial license, so with at most three policies: [all runs](real-device-tests.md). Large rule sets only simulated | a FortiGate as a device of its own, more than one VDOM, a VPN tunnel that is up, address translation (the tried one had no such rules), names from its DHCP server (only simulated) |
+| [FortiGate](fortigate-setup.md) | FortiOS 7.4 | FortiOS 7.4.14 on a virtual FortiGate with a trial license, so with at most three policies: [all runs](real-device-tests.md). Large rule sets only simulated | a FortiGate as a device of its own, more than one VDOM, a VPN tunnel that is up, why one is down (only simulated), address translation (the tried one had no such rules), names from its DHCP server (only simulated) |
 | [Network switch](switch-setup.md) | any brand, with SNMPv3 or with SNMPv2c and the standard tables | a virtual MikroTik with RouterOS 7.25.3: status, interfaces, hardware addresses and the review. Status, interfaces and neighbors also with the SNMP and LLDP services of a Linux computer. All else only simulated | a switch as a device of its own, any other brand |
 | [Active Directory](active-directory-setup.md) | a domain controller with LDAPS | one domain on Windows Server 2025. Large domains only simulated | an older Windows Server, more than one domain controller, Samba |
 | [OPNsense](opnsense-setup.md) | OPNsense 26.7 | OPNsense 26.7.11 in a virtual machine, with made-up rules. Checks OPN-001 to OPN-005 of the review in 27 cases: it named what it had to, or said that it can't judge it | a firewall in real use, a VPN that works, OPN-006 and OPN-007 of the review (only simulated), two firewalls that stand in for each other |
@@ -43,6 +43,7 @@ The names of the tools, with what they read, are on the page of [all tools](tool
 | List address translation | yes | | | yes | | | |
 | Where is an object used? | yes | | | yes | | | |
 | List VPN tunnels | yes | | | yes | | | |
+| Explain a VPN tunnel | yes | | | | | | |
 | Find a hardware address | yes | | | | | | |
 | Review a firewall | yes | | | yes | | | |
 | List ports without a link | | yes | | | | | |

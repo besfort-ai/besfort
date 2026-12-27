@@ -1,0 +1,53 @@
+[
+  {
+    "name": "to_branch",
+    "type": "static",
+    "interface": "port1",
+    "ike-version": "2",
+    "mode": "main",
+    "authmethod": "psk",
+    "peertype": "any",
+    "ip-version": "4",
+    "aggregate-member": "disable",
+    "remote-gw": "198.51.100.200",
+    "remotegw-ddns": "",
+    "proposal": "aes256-sha256 aes128-sha256",
+    "dhgrp": "14 5",
+    "psksecret": "ENC made-up-and-never-asked-for",
+    "comments": ""
+  },
+  {
+    "name": "to_datacenter",
+    "type": "static",
+    "interface": "port1",
+    "ike-version": "1",
+    "mode": "main",
+    "authmethod": "psk",
+    "peertype": "any",
+    "ip-version": "4",
+    "aggregate-member": "disable",
+    "remote-gw": "192.0.2.50",
+    "remotegw-ddns": "",
+    "proposal": "aes256-sha256 aes128-sha256",
+    "dhgrp": "14 5",
+    "psksecret": "ENC made-up-and-never-asked-for",
+    "comments": ""
+  },
+  {
+    "name": "to_partner",
+    "type": "static",
+    "interface": "port1",
+    "ike-version": "2",
+    "mode": "main",
+    "authmethod": "signature",
+    "peertype": "any",
+    "ip-version": "4",
+    "aggregate-member": "disable",
+    "remote-gw": "192.0.2.77",
+    "remotegw-ddns": "",
+    "proposal": "aes256-sha256 aes128-sha256",
+    "dhgrp": "14 5",
+    "psksecret": "ENC made-up-and-never-asked-for",
+    "comments": ""
+  }
+]

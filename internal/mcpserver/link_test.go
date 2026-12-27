@@ -105,7 +105,7 @@ func TestCallsFromAServerPassTheSameSteps(t *testing.T) {
 	log := &memAudit{}
 	opts := mcpserver.Options{Version: "test", Audit: log}
 	c := linked(t, opts, labConnector(t))
-	if len(c.Tools) != 13 || !strings.Contains(string(c.Tools[0].InputSchema), `"type"`) {
+	if len(c.Tools) != 14 || !strings.Contains(string(c.Tools[0].InputSchema), `"type"`) {
 		t.Errorf("the server sees %+v", c.Tools)
 	}
 
