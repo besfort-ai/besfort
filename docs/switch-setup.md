@@ -223,6 +223,7 @@ besfort check
 | did not answer in time | the address, a firewall in between, or the list of allowed addresses on the switch. With a community: it is wrong, or the switch only takes SNMPv3. When the text goes on with "It told its id before": the second password and `priv`, or the allowed addresses |
 | the name ... is not known, or the name server could not say where it is. In v0.3.1: the address of the device can't be found or reached | the name in `address`, or the name server of this computer. The IP address works without one |
 | the relay can't reach ..., or the address in the settings can't be used | the network of this computer, and the address and the port in the config. In v0.3.1 it is the same text as in the row above |
+| did not give the whole answer in time. In v0.5.0: context deadline exceeded | the switch answers, but slowly, or it is [very large](#a-large-stack). Ask again when it is less busy |
 | nothing answers at this address and port | SNMP is off on the switch, or the address or the port in the config is wrong |
 | does not know this user | the user name |
 | refuses the sign-in | the first password and `auth` |
@@ -271,6 +272,24 @@ have it, or the user may not read it. Then look at the read view of the user on 
   the name of one port as the description of another one. The answer then has "the descriptions of some interfaces" in
   `not_offered`, and the review says so at the ports with many devices.
 - neighbors that don't use LLDP. On some switches LLDP is off at first
+
+## A large stack
+
+Tried with a simulated stack of 500 ports with 100 VLANs and 5,000 hardware addresses. The relay asks one question after the
+other, so the time depends on how long the switch needs for each one:
+
+| | 20 ms for each answer | 100 ms | 300 ms |
+|---|---|---|---|
+| VLANs, or neighbors | 2 seconds | 11 seconds | 32 seconds |
+| ports | 8 seconds | 38 seconds | almost 2 minutes |
+| ports with errors, which it reads twice, 10 seconds apart | 19 seconds | 55 seconds | not in time |
+| hardware addresses | 10 seconds | 50 seconds | not in time |
+| port of one device | 11 seconds | 53 seconds | not in time |
+| review | 22 seconds | 107 seconds | not in time |
+
+- The relay waits 2 minutes at most. After that there is no answer, but an error that says so. The search for the port of one
+  device gives each switch half of the time, so that the others get their turn, too.
+- A list shows 100 lines at once. When there are more, the answer says so and how many there are in all.
 
 ## A switch that has only SHA-1
 

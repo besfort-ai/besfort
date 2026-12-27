@@ -398,8 +398,12 @@ func TestAQuestionEnds(t *testing.T) {
 		all.ServeHTTP(w, r)
 	}), snmp.Config{Community: "made-up"})
 	d.SetLimit(50 * time.Millisecond)
-	if _, err := d.Interfaces(t.Context(), "", 0, 0); !errors.Is(err, context.DeadlineExceeded) {
-		t.Errorf("got %v", err)
+	_, err := d.Interfaces(t.Context(), "", 0, 0)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("got %v", err)
+	}
+	if got := err.Error(); !strings.Contains(got, "did not give the whole answer in time") || !strings.Contains(got, "Ask again when it is less busy") || strings.Contains(got, "deadline") {
+		t.Errorf("the message doesn't say what to do: %s", got)
 	}
 }
 

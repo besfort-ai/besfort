@@ -110,6 +110,15 @@ func (r *reading) grows(bytes int) error {
 // readTime ends a question to a switch that goes on answering, also when the caller has no limit.
 const readTime = 2 * time.Minute
 
+// tooLong is a switch that still answered when the time for the whole question was over.
+type tooLong struct{ error }
+
+func (tooLong) Error() string {
+	return "it did not give the whole answer in time. A large or busy switch can need longer than the relay waits, which is 2 minutes at most. Ask again when it is less busy"
+}
+
+func (t tooLong) Unwrap() error { return t.error }
+
 func (c *Client) read(ctx context.Context, run func(*reading) error) (missing []string, err error) {
 	ctx, stop := context.WithTimeout(ctx, c.limit)
 	defer stop()
@@ -120,6 +129,9 @@ func (c *Client) read(ctx context.Context, run func(*reading) error) (missing []
 	defer s.Close()
 	r := &reading{Session: s, ctx: ctx}
 	if err := run(r); err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			err = tooLong{err}
+		}
 		return nil, fmt.Errorf("switch %s: %w", c.name, err)
 	}
 	return r.missing, nil
