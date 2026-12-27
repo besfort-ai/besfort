@@ -38,6 +38,8 @@ type Server struct {
 	Assignments   map[string][]entra.Object // the roles, by the ID of a subscription. They can be from above it, too
 	Networks      map[string][]entra.Object // the network security groups, by the ID of a subscription
 	Apps          map[string][]entra.Object // the application security groups, by the ID of a subscription
+	Addresses     map[string][]entra.Object // the public addresses, by the ID of a subscription
+	Cards         map[string][]entra.Object // the network cards, by the ID of a subscription
 	Refused       map[string]int            // the code of the answer to a question about the roles, by the ID of a subscription. With / and the name of another list behind it, for that one
 	PageSize      int                       // the most entries in a page
 	NoFilter      bool                      // leaves the filter out of the address of the next page
@@ -53,6 +55,7 @@ func New(certificate *x509.Certificate) *Server {
 	s.Subscriptions = []entra.Object{Subscription(1, "Production")}
 	s.Assignments = map[string][]entra.Object{ID(1): {Assignment(1, 1, Reader)}}
 	s.Networks, s.Apps = map[string][]entra.Object{}, map[string][]entra.Object{}
+	s.Addresses, s.Cards = map[string][]entra.Object{}, map[string][]entra.Object{}
 	return s
 }
 
@@ -114,6 +117,33 @@ func AppGroup(subscription int, name string) entra.Object {
 	return entra.Object{"id": NetworkID(subscription, "applicationSecurityGroups/"+name), "name": name, "type": "Microsoft.Network/applicationSecurityGroups", "location": "made-up", "properties": entra.Object{"provisioningState": "Succeeded"}}
 }
 
+// PublicAddress is a public address of the kind Standard. usedBy is the ID of the IP configuration that has it, and empty when
+// nothing uses it. Each change is a field of its properties and the value.
+func PublicAddress(subscription int, name, address, usedBy string, changes ...any) entra.Object {
+	p := entra.Object{"provisioningState": "Succeeded", "publicIPAddressVersion": "IPv4", "publicIPAllocationMethod": "Static", "idleTimeoutInMinutes": 4, "ipAddress": address}
+	if usedBy != "" {
+		p["ipConfiguration"] = entra.Object{"id": usedBy}
+	}
+	return entra.Object{"id": NetworkID(subscription, "publicIPAddresses/"+name), "name": name, "type": "Microsoft.Network/publicIPAddresses", "location": "made-up", "sku": entra.Object{"name": "Standard", "tier": "Regional"}, "properties": change(p, changes)}
+}
+
+// CardID is the ID of the only IP configuration of a network card.
+func CardID(subscription int, name string) string {
+	return NetworkID(subscription, "networkInterfaces/"+name+"/ipConfigurations/ipconfig1")
+}
+
+// Card is the network card of the machine with the same name, on the subnet with this name. Each change is a field of its
+// properties and the value.
+func Card(subscription int, name, subnet string, changes ...any) entra.Object {
+	return entra.Object{"id": NetworkID(subscription, "networkInterfaces/"+name), "name": name, "type": "Microsoft.Network/networkInterfaces", "location": "made-up", "properties": change(entra.Object{
+		"provisioningState": "Succeeded", "macAddress": "00-0D-3A-00-00-00", "primary": true,
+		"virtualMachine": entra.Object{"id": "/subscriptions/" + ID(subscription) + "/resourceGroups/made-up/providers/Microsoft.Compute/virtualMachines/" + name},
+		"ipConfigurations": entra.List{entra.Object{"id": CardID(subscription, name), "name": "ipconfig1", "properties": entra.Object{
+			"primary": true, "privateIPAddress": "10.0.0.4", "subnet": entra.Object{"id": NetworkID(subscription, "virtualNetworks/office/subnets/"+subnet)},
+		}}},
+	}, changes)}
+}
+
 func change(o entra.Object, changes []any) entra.Object {
 	for i := 0; i < len(changes); i += 2 {
 		o[changes[i].(string)] = changes[i+1]
@@ -123,11 +153,11 @@ func change(o entra.Object, changes []any) entra.Object {
 
 var (
 	rolesOf  = regexp.MustCompile(`^/subscriptions/([0-9a-f-]{36})/providers/Microsoft\.Authorization/roleAssignments$`)
-	groupsOf = regexp.MustCompile(`^/subscriptions/([0-9a-f-]{36})/providers/Microsoft\.Network/(networkSecurityGroups|applicationSecurityGroups)$`)
+	groupsOf = regexp.MustCompile(`^/subscriptions/([0-9a-f-]{36})/providers/Microsoft\.Network/(networkSecurityGroups|applicationSecurityGroups|publicIPAddresses|networkInterfaces)$`)
 	filterRE = regexp.MustCompile(`^(?:principalId eq '([0-9a-f-]{36})'|assignedTo\('([0-9a-f-]{36})'\))$`)
 )
 
-// read answers a question about the subscriptions, or about the roles or the security groups in one.
+// read answers a question about the subscriptions, or about the roles or a part of the network in one.
 func (s *Server) read(u *url.URL) (int, entra.Object) {
 	no := func(code int, text string) (int, entra.Object) {
 		return code, entra.Object{"error": entra.Object{"code": "MadeUp", "message": "Made up: " + text}}
@@ -142,7 +172,7 @@ func (s *Server) read(u *url.URL) (int, entra.Object) {
 		if !slices.ContainsFunc(s.Subscriptions, func(o entra.Object) bool { return o["subscriptionId"] == groups[1] }) {
 			return no(http.StatusNotFound, "no such subscription")
 		}
-		version, rows = "2026-03-01", map[string]map[string][]entra.Object{"networkSecurityGroups": s.Networks, "applicationSecurityGroups": s.Apps}[groups[2]][groups[1]]
+		version, rows = "2026-03-01", map[string]map[string][]entra.Object{"networkSecurityGroups": s.Networks, "applicationSecurityGroups": s.Apps, "publicIPAddresses": s.Addresses, "networkInterfaces": s.Cards}[groups[2]][groups[1]]
 	case roles != nil:
 		if s.Refused[roles[1]] != 0 {
 			return no(s.Refused[roles[1]], "not now")

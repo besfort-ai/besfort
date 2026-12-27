@@ -24,9 +24,11 @@ const (
 	rolesPath            = "/providers/Microsoft.Authorization/roleAssignments" // behind the subscription
 	subscriptionsVersion = "2022-12-01"
 	rolesVersion         = "2022-04-01"
-	networkPath          = "/providers/Microsoft.Network/" // behind the subscription, and one of the next two behind it
+	networkPath          = "/providers/Microsoft.Network/" // behind the subscription, and one of the next four behind it
 	securityGroups       = "networkSecurityGroups"
 	appGroups            = "applicationSecurityGroups"
+	publicAddresses      = "publicIPAddresses"
+	networkCards         = "networkInterfaces"
 	networkVersion       = "2026-03-01"
 
 	guid = microsoft.GUID
@@ -34,13 +36,13 @@ const (
 	nextPage = `(?:%24skip[tT]oken=(?:[0-9A-Za-z._~-]|%2[1BCF]|%3[ABD])+&)?`
 )
 
-// readable are the only addresses the relay reads: the subscriptions, the roles that one app has in one of them, and the two
-// kinds of security groups there. The first filter is for the roles of the app itself, the second one is also for those of
+// readable are the only addresses the relay reads: the subscriptions, the roles that one app has in one of them, and there
+// the two kinds of security groups, the public addresses and the network cards. The first filter is for the roles of the app itself, the second one is also for those of
 // its groups.
 var readable = []microsoft.Address{
 	{Path: regexp.MustCompile(`^subscriptions$`), Query: regexp.MustCompile(`^` + nextPage + `api-version=2022-12-01$`)},
 	{Path: regexp.MustCompile(`^subscriptions/` + guid + `/providers/Microsoft\.Authorization/roleAssignments$`), Query: regexp.MustCompile(`^%24filter=(?:principalId\+eq\+%27` + guid + `%27|assignedTo%28%27` + guid + `%27%29)&` + nextPage + `api-version=2022-04-01$`)},
-	{Path: regexp.MustCompile(`^subscriptions/` + guid + `/providers/Microsoft\.Network/(?:networkSecurityGroups|applicationSecurityGroups)$`), Query: regexp.MustCompile(`^` + nextPage + `api-version=2026-03-01$`)},
+	{Path: regexp.MustCompile(`^subscriptions/` + guid + `/providers/Microsoft\.Network/(?:networkSecurityGroups|applicationSecurityGroups|publicIPAddresses|networkInterfaces)$`), Query: regexp.MustCompile(`^` + nextPage + `api-version=2026-03-01$`)},
 }
 
 // manager is Azure Resource Manager, as far as the relay reads it. Its name in a sign-in ends with a slash, and Microsoft's

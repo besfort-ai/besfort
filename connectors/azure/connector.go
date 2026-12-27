@@ -213,5 +213,12 @@ func (c *Connector) Tools() []*sdk.Tool {
 				"notes, at a rule or a group, say what is odd or not known there: pass them on. The text that somebody wrote about a rule in Azure, its description, is left out. subscriptions says of which ones the rules are missing here, and why. groups are those of the rules in this part of the list. "+
 				"This tool doesn't say what really passed, or which subnets and network cards have no group. It doesn't read the rules of Azure Virtual Network Manager, which come before these, or the rules of an Azure Firewall.",
 			sdk.Read, func(ctx context.Context, a RuleArgs) (any, error) { return c.Rules(ctx, a) }),
+		sdk.MustTool("list_public_addresses", "List public addresses",
+			"Works for Microsoft Azure. The public IP addresses in each subscription that the relay may use, what uses each of them, and which network security groups stand in front of it. "+
+				"For a network card, machine is the virtual machine that has the card, and security_groups are the groups of its subnet and of the card itself. inbound says in a sentence what that means for traffic from the internet. Ask list_firewall_rules for the rules of a group. "+
+				"For everything else, such as a load balancer, the relay doesn't know what gets in, and inbound says so. "+
+				"notes say what is odd or not known: pass them on. subscriptions says of which ones the addresses are missing here, and why. "+
+				"This tool doesn't try to reach an address. So this list is not everything that can be reached from the internet: machines behind a load balancer are not named, and the addresses of single machines in a scale set may be missing. It doesn't read the rules of Azure Virtual Network Manager, which come before those of the groups.",
+			sdk.Read, func(ctx context.Context, a AddressArgs) (any, error) { return c.Addresses(ctx, a) }),
 	}
 }

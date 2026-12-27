@@ -121,9 +121,9 @@ type (
 	}
 )
 
-var groupRE = regexp.MustCompile(`(?i)^/subscriptions/(` + guid + `)/resourceGroups/([^/]+)/providers/Microsoft\.Network/(networkSecurityGroups|applicationSecurityGroups)/([^/]+)$`)
+var groupRE = regexp.MustCompile(`(?i)^/subscriptions/(` + guid + `)/resourceGroups/([^/]+)/providers/Microsoft\.Network/(networkSecurityGroups|applicationSecurityGroups|publicIPAddresses|networkInterfaces)/([^/]+)$`)
 
-// parts returns the subscription, the resource group and the name of a group of this kind.
+// parts returns the subscription, the resource group and the name of something of this kind.
 func (r resource) parts(kind string) (n GroupName, ok bool) {
 	p := groupRE.FindStringSubmatch(r.ID)
 	if p == nil || !strings.EqualFold(p[3], kind) || len(r.ID) > longestID {
