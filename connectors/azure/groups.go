@@ -103,6 +103,7 @@ type (
 	securityRule struct {
 		Name       string `json:"name"`
 		Properties struct {
+			State     string     `json:"provisioningState"`
 			Direction string     `json:"direction"`
 			Priority  *int       `json:"priority"`
 			Access    string     `json:"access"`
@@ -145,7 +146,9 @@ func (g appGroup) id() string      { return g.known(appGroups) }
 // group is a network security group with its rules in the order in which Azure looks at them.
 type group struct {
 	Group
-	rules []*rule
+	rules  []*rule
+	idle   bool // it hangs nowhere, so its rules have no effect
+	unsure bool // Azure doesn't say that its last change has succeeded
 }
 
 // Rules lists the rules of all network security groups in the subscriptions that the relay may use.
@@ -248,11 +251,12 @@ func (g securityGroup) read(apps map[string]bool) (out *group, wrong string) {
 	note := func(text string, args ...any) { out.Notes = append(out.Notes, fmt.Sprintf(text, args...)) }
 	switch {
 	case len(p.Subnets)+len(p.Cards) == 0:
+		out.idle = true
 		note("Microsoft names no subnet and no network card for this group. A group that hangs nowhere has no effect.")
 	case more[0]+more[1] > 0:
 		note("%d more subnets and %d more network cards have this group. They are not shown here, or Microsoft sends no ID that the relay can read.", more[0], more[1])
 	}
-	if !strings.EqualFold(p.State, "Succeeded") {
+	if out.unsure = !strings.EqualFold(p.State, "Succeeded"); out.unsure {
 		note("Azure doesn't say that the last change of this group has succeeded. So other rules may be in force than these.")
 	}
 	for i, all := range [][]securityRule{*p.Own, p.Default} {

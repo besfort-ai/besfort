@@ -83,6 +83,7 @@ type rule struct {
 	fromPorts, toPorts []rules.Ports // those that the relay can read
 	portsUnread        bool          // one of the destination ports is not in there
 	unread             []string      // what nobody knows of who gets where
+	unsure             bool          // Azure doesn't say that its last change has succeeded
 	tied               bool          // nobody knows whether it comes before another one
 }
 
@@ -111,6 +112,9 @@ func (s securityRule) read(byAzure bool, apps map[string]bool) (*rule, bool) {
 		return nil, false
 	}
 	r.Priority = *p.Priority
+	if r.unsure = !strings.EqualFold(p.State, "Succeeded"); r.unsure {
+		r.note("Azure doesn't say that the last change of this rule has succeeded. So it may not be in force like this.")
+	}
 	if r.Name == "" || len(r.Name) > longestName {
 		r.Name = ""
 		r.note("Microsoft sends no name for this rule, or one with more than %d characters, which is more than its guide allows.", longestName)

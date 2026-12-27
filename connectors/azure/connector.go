@@ -220,5 +220,11 @@ func (c *Connector) Tools() []*sdk.Tool {
 				"notes say what is odd or not known: pass them on. subscriptions says of which ones the addresses are missing here, and why. "+
 				"This tool doesn't try to reach an address. So this list is not everything that can be reached from the internet: machines behind a load balancer are not named, and the addresses of single machines in a scale set may be missing. It doesn't read the rules of Azure Virtual Network Manager, which come before those of the groups.",
 			sdk.Read, func(ctx context.Context, a AddressArgs) (any, error) { return c.Addresses(ctx, a) }),
+		sdk.MustTool("review_firewall", "Review a firewall",
+			"Works for Microsoft Azure. Reviews the rules of the network security groups in each subscription that the relay may use: inbound rules that let everything in or open a risky service to the internet, and rules that never apply. "+
+				"It looks at each group by itself. So when a subnet and a network card both have one, a rule can be a finding although the other group keeps the traffic out. "+
+				"Findings come worst first; why each matters and how to fix it stands once for each check. When there are many, ask for one check at a time with check: total, findings, checks and not_checked are only about that one then, and the counts still about all. not_checked names what could not be judged: tell the user. "+
+				"This tool doesn't say which subnets and network cards have no group. It doesn't read the rules of Azure Virtual Network Manager, which come before these, or the rules of an Azure Firewall.",
+			sdk.Read, func(ctx context.Context, a ReviewArgs) (any, error) { return c.reviewed(ctx, a) }),
 	}
 }

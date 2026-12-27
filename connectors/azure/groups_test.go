@@ -152,6 +152,9 @@ func TestOddRules(t *testing.T) {
 			t.Errorf("%v: %+v", c.changes, r)
 		}
 	}
+	if r := l.one("provisioningState", "Updating"); len(r.Notes) != 1 || !strings.HasSuffix(r.Notes[0], "So it may not be in force like this.") {
+		t.Errorf("a rule that is being changed: %q", r.Notes)
+	}
 	if r := l.one("access", "quoted", "protocol", nil, froms, entra.List{"192.0.2.7"}); r.Access != "not known" || r.Protocol != "not known" || !slices.Equal(r.Sources, []string{"*", "192.0.2.7"}) || len(r.Notes) != 3 {
 		t.Errorf("%+v", r)
 	}

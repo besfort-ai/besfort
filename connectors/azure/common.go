@@ -109,7 +109,7 @@ func (t *translator) rule(r *rule) rules.Rule {
 	// the names of its services.
 	out.Limited = !everyPort(r.fromPorts) || !allPorts(r.fromPorts) && r.Protocol != every && !slices.Contains(withPorts, strings.ToUpper(r.Protocol))
 	// The word Internet is everybody out there, but nobody inside. So there is a path for the internet and one for all
-	// the rest, each for IPv4 and for IPv6. A network can lie in both.
+	// the rest, each for IPv4 and for IPv6. A network can lie in both. onlyOutside counts on this order.
 	for _, outside := range []bool{true, false} {
 		for _, six := range []bool{false, true} {
 			out.Paths = append(out.Paths, rules.Path{From: t.side(r.from, in, outside, six), To: t.side(r.to, !in, outside, six)})
@@ -119,12 +119,23 @@ func (t *translator) rule(r *rule) rules.Rule {
 	return out
 }
 
+// onlyOutside is the part of a rule that is for the internet.
+func onlyOutside(r *rules.Rule) *rules.Rule {
+	out := *r
+	out.Paths = r.Paths[:2]
+	return &out
+}
+
 // side is one side of a rule on one path. far: it is the other end of the traffic, not where the group hangs.
 func (t *translator) side(all []address, far, outside, six bool) (l rules.List) {
 	var ranges []rules.Range
 	var shown []string
 	for _, a := range all {
-		shown = append(shown, a.shown)
+		if a.name == every {
+			shown = append(shown, "any address")
+		} else {
+			shown = append(shown, a.shown)
+		}
 		switch {
 		case a.net.IsValid():
 			if a.net.Addr().Is6() == six {
@@ -143,8 +154,11 @@ func (t *translator) side(all []address, far, outside, six bool) (l rules.List) 
 			l.All = true
 		case !a.known, a.name == internet, a.name == nearby: // Microsoft's guide: the last one can have default routes in it
 			l.Unclear = true
-		case six && (a.name == "azurecloud" || strings.HasPrefix(a.name, "azurecloud.")):
-			continue // it has no IPv6, says the guide
+		case a.name == "azurecloud" || strings.HasPrefix(a.name, "azurecloud."):
+			if six {
+				continue // it has no IPv6, says the guide
+			}
+			l.Unclear = true // it holds the addresses of machines that anybody can rent
 		}
 		l.Names = append(l.Names, a.name)
 	}
@@ -219,8 +233,8 @@ func (t *translator) services(r *rule, out *rules.Rule) {
 	}
 	l.Shown = strings.Join(shown, ", ")
 	if out.EveryPort {
-		l.Unclear, l.Shown = true, "every port"
-		out.Risky = []rules.Service{{Name: l.Names[0], Shown: l.Shown}}
+		l.Unclear, l.Shown = true, "any protocol"
+		out.Risky = []rules.Service{{Name: l.Names[0], Shown: "every port"}}
 	}
 	for _, p := range t.ports {
 		if len(rules.PortsWithout([]rules.Ports{p.Ports}, r.toPorts)) > 0 {
