@@ -8,8 +8,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
 	"slices"
+	"strings"
 
+	"github.com/besfort-ai/relay/internal/devicejson"
 	"github.com/besfort-ai/relay/internal/guard"
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
@@ -20,6 +24,18 @@ type UserArgs struct {
 	Search   string `json:"search,omitempty" jsonschema:"Only users with this text in the display name or the sign-in name, upper or lower case. A name that the relay hides can't be found."`
 	Disabled *bool  `json:"disabled,omitempty" jsonschema:"true: only disabled users. false: only enabled ones."`
 	Guests   *bool  `json:"guests,omitempty" jsonschema:"true: only guests. false: only members."`
+}
+
+// GroupArgs filter the groups.
+type GroupArgs struct {
+	PageArgs
+	Search string `json:"search,omitempty" jsonschema:"Only groups with this text in the name, upper or lower case. A name that the relay hides can't be found."`
+}
+
+// MemberArgs name one group.
+type MemberArgs struct {
+	PageArgs
+	Group string `json:"group" jsonschema:"Name or ID of the group, as list_entra_groups gives it."`
 }
 
 // User is an account of the directory. Every text that isn't about its name can be "not known".
@@ -35,9 +51,36 @@ type User struct {
 	Invitation string `json:"invitation,omitempty"` // only of guests
 }
 
-// account is a user as Microsoft sends it.
+// Group is one group, without its members.
+type Group struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Kind        string `json:"kind"`
+	AdminRoles  string `json:"may_have_admin_roles"`
+	ByRule      string `json:"members_by_rule"`
+	Hidden      string `json:"members_hidden"`
+	FromDomain  string `json:"from_domain"`
+}
+
+// Member is somebody or something in a group.
+type Member struct {
+	ID         string `json:"id"`
+	Kind       string `json:"kind"`
+	Group      string `json:"name,omitempty"` // of a group
+	Name       string `json:"display_name,omitempty"`
+	SignInName string `json:"sign_in_name,omitempty"`
+	NoName     bool   `json:"name_not_readable,omitempty"`
+	Enabled    string `json:"enabled,omitempty"` // of a user, and Guest too
+	Guest      string `json:"guest,omitempty"`
+	// Through are the groups in between, from the outside to the inside.
+	Through []string `json:"through,omitempty"`
+}
+
+// account is a user, or a member of a group, as Microsoft sends it.
 type account struct {
 	ID         string `json:"id"`
+	Type       string `json:"@odata.type"` // only of a member
 	Name       string `json:"displayName"`
 	SignInName string `json:"userPrincipalName"`
 	Enabled    *bool  `json:"accountEnabled"`
@@ -71,6 +114,48 @@ func (a account) user() User {
 		u.Invitation = cmp.Or(map[string]string{"Accepted": "accepted", "PendingAcceptance": "not accepted yet"}[a.Invitation], notKnown)
 	}
 	return u
+}
+
+// group is one as Microsoft sends it.
+type group struct {
+	ID          string   `json:"id"`
+	Name        string   `json:"displayName"`
+	Description string   `json:"description"`
+	Types       []string `json:"groupTypes"` // nil when Microsoft didn't send it
+	Security    *bool    `json:"securityEnabled"`
+	Mail        *bool    `json:"mailEnabled"`
+	AdminRoles  *bool    `json:"isAssignableToRole"`
+	Visibility  string   `json:"visibility"`
+	// FromDomain is null when the group never came from a domain. The guide says so.
+	FromDomain json.RawMessage `json:"onPremisesSyncEnabled"`
+}
+
+func (g group) id() string { return g.ID }
+
+func (g group) hides() string {
+	return cmp.Or(map[string]string{"HiddenMembership": "yes", "Private": "no", "Public": "no"}[g.Visibility], notKnown)
+}
+
+func (g group) shown() Group {
+	out := Group{ID: g.ID, Name: g.Name, Description: guard.Description(g.Description), Kind: notKnown, AdminRoles: yesNo(g.AdminRoles), ByRule: notKnown, Hidden: g.hides()}
+	if g.Types != nil {
+		byRule := slices.Contains(g.Types, "DynamicMembership")
+		out.ByRule = yesNo(&byRule)
+		switch security, mail := yesNo(g.Security), yesNo(g.Mail); {
+		case slices.Contains(g.Types, "Unified"):
+			out.Kind = "Microsoft 365"
+		case security == "yes" && mail == "yes":
+			out.Kind = "security and mail"
+		case security == "no" && mail == "no":
+			out.Kind = "other"
+		case security == "yes" && mail == "no":
+			out.Kind = "security"
+		case security == "no" && mail == "yes":
+			out.Kind = "mail"
+		}
+	}
+	out.FromDomain = cmp.Or(map[string]string{"true": "yes", "false": "not any more", "null": "no"}[string(g.FromDomain)], notKnown)
+	return out
 }
 
 func (c *Client) users(ctx context.Context, a UserArgs) (*Page[User], error) {
@@ -121,9 +206,192 @@ func (c *Client) aboutSearch(ctx context.Context, search string, people bool) (n
 	return notes
 }
 
+func (c *Client) groups(ctx context.Context, a GroupArgs) (*Page[Group], error) {
+	q := &question{c: c}
+	all, err := list[group](ctx, q, groupsPath, groupFields)
+	if err != nil {
+		return nil, err
+	}
+	if a.Search != "" {
+		all = slices.DeleteFunc(all, func(g group) bool {
+			name, ok := c.shown(ctx, g.Name)
+			return !ok || !c.has(ctx, strings.ToLower(name), strings.ToLower(a.Search))
+		})
+	}
+	missing := unknown{}
+	groups := make([]Group, len(all))
+	for i, one := range sorted(all, func(g group) string { return c.groupOrder(ctx, g.Name) }) {
+		g := one.shown()
+		for field, value := range map[string]string{"kind": g.Kind, "may_have_admin_roles": g.AdminRoles, "members_by_rule": g.ByRule, "members_hidden": g.Hidden, "from_domain": g.FromDomain} {
+			missing.look(field, value)
+		}
+		groups[i] = g
+	}
+	notes := missing.note()
+	if len(all) == 0 {
+		notes = append(notes, "No group fits. That doesn't prove that there is none: the name can be written in another way, and Microsoft shows new groups and changes late.")
+	}
+	return page(q, groups, a.PageArgs, append(notes, c.aboutSearch(ctx, a.Search, false)...)), nil
+}
+
+func (c *Client) groupOrder(ctx context.Context, name string) string {
+	name, _ = c.shown(ctx, name)
+	return strings.ToLower(name)
+}
+
+// mostGroups is into how many groups the relay looks for one question, on all levels. Each one is a question to Microsoft.
+const mostGroups = 200
+
+// appsMissing is a known problem that Microsoft's guide names.
+const appsMissing = "Microsoft's guide says that this list leaves out apps (service principals). So an app can be a member and is not here."
+
+// membersLate is what Microsoft's guide says about the header that this list needs.
+const membersLate = "A change of the last minutes may not show here yet: somebody who was just added can be missing, and somebody who was just taken out can still be here."
+
+func (c *Client) members(ctx context.Context, a MemberArgs) (*Page[Member], error) {
+	q := &question{c: c}
+	groups, err := list[group](ctx, q, groupsPath, groupFields)
+	if err != nil {
+		return nil, err
+	}
+	same := slices.DeleteFunc(slices.Clone(groups), func(g group) bool { return !strings.EqualFold(g.ID, a.Group) })
+	if len(same) == 0 {
+		same = slices.DeleteFunc(slices.Clone(groups), func(g group) bool {
+			name, ok := c.shown(ctx, g.Name)
+			return !ok || !strings.EqualFold(name, a.Group)
+		})
+	}
+	if len(same) != 1 {
+		// The name itself is not here, because an error is no place for it.
+		text := fmt.Sprintf("%d groups have this name. Look them up with list_entra_groups and pass the id of the right one", len(same))
+		if len(same) == 0 {
+			text = "no group has this name or ID. That doesn't prove that there is none: Microsoft shows new groups late. Look it up with list_entra_groups. " + strings.Join(c.aboutSearch(ctx, a.Group, false), " ")
+		}
+		return nil, fmt.Errorf("entra %s: %s", c.name, text)
+	}
+	all, notes, err := q.walk(ctx, same[0], groups)
+	if err != nil {
+		return nil, err
+	}
+	top := same[0].shown()
+	if len(all) == 0 {
+		notes = append([]string{"Microsoft names no member. That doesn't prove that the group is empty."}, notes...)
+	}
+	if top.Hidden == "yes" {
+		notes = append([]string{"This group hides its members, and the relay doesn't ask for the permission to see them. So an empty or a short list proves nothing."}, notes...)
+	}
+	all = sorted(all, func(m Member) string {
+		switch {
+		case m.NoName:
+			return "\U0010FFFF" // behind all names
+		case m.Kind == kindGroup:
+			return c.groupOrder(ctx, m.Group)
+		}
+		return c.order(ctx, cmp.Or(m.Name, m.SignInName))
+	})
+	out := page(q, all, a.PageArgs, notes)
+	out.Group = &top
+	return out, nil
+}
+
+const kindGroup = "group"
+
+// kinds are the names of Microsoft for what can be in a group.
+var kinds = map[string]string{
+	"#microsoft.graph.user": "user", "#microsoft.graph.group": kindGroup, "#microsoft.graph.device": "device",
+	"#microsoft.graph.servicePrincipal": "app", "#microsoft.graph.orgContact": "contact",
+}
+
+// walk finds everybody in a group through all levels, each member once with its shortest way.
+func (q *question) walk(ctx context.Context, top group, groups []group) (all []Member, notes []string, err error) {
+	type step struct {
+		group   group
+		through []string
+	}
+	known := map[string]group{}
+	for _, g := range groups {
+		known[strings.ToLower(g.ID)] = g
+	}
+	seen, next := map[string]bool{strings.ToLower(top.ID): true}, []step{{group: top}}
+	missing, noName, hidden, unsure, odd := unknown{}, map[string]int{}, 0, 0, 0
+	for n := 0; len(next) > 0; n++ {
+		at := next[0]
+		next = next[1:]
+		path := groupsPath + "/" + at.group.ID + "/members"
+		switch {
+		case n == mostGroups:
+			return nil, nil, q.incomplete(groupsPath, "this group has more than %d groups inside, the most the relay looks into", mostGroups-1)
+		case !guidRE.MatchString(at.group.ID):
+			return nil, nil, q.incomplete(groupsPath, "the ID of a group has another form than Microsoft's")
+		case at.group.hides() == notKnown:
+			unsure++
+		case n > 0 && at.group.hides() == "yes":
+			hidden++
+		}
+		found, err := list[account](ctx, q, path, memberFields)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, one := range found {
+			id := strings.ToLower(one.ID)
+			if seen[id] {
+				continue
+			}
+			if len(all) == devicejson.MostEntries {
+				return nil, nil, q.incomplete(path, "the group has more than %d members, %s", devicejson.MostEntries, devicejson.TheMost)
+			}
+			seen[id] = true
+			m := Member{ID: one.ID, Kind: cmp.Or(kinds[one.Type], "other"), Name: one.Name, SignInName: one.SignInName, Through: at.through}
+			g, isGroup := known[id]
+			switch {
+			case isGroup || m.Kind == kindGroup:
+				g.ID = one.ID
+				m.Kind, m.Name, m.SignInName, m.Group = kindGroup, "", "", cmp.Or(one.Name, g.Name)
+				next = append(next, step{g, append(slices.Clone(at.through), cmp.Or(m.Group, m.ID))})
+			case m.Kind == "user" || one.SignInName != "":
+				m.Kind, m.Enabled, m.Guest = "user", yesNo(one.Enabled), yesNo(one.guest())
+				missing.look("enabled", m.Enabled)
+				missing.look("guest", m.Guest)
+			}
+			if m.Kind == "other" {
+				odd++
+			}
+			if m.NoName = m.Group+m.Name+m.SignInName == ""; m.NoName {
+				noName[m.Kind]++
+			}
+			all = append(all, m)
+		}
+	}
+	if len(noName) > 0 {
+		var each []string
+		for _, kind := range slices.Sorted(maps.Keys(noName)) {
+			each = append(each, plural(noName[kind], kind))
+		}
+		notes = append(notes, "Members whose names this app may not read: "+strings.Join(each, ", ")+". They have name_not_readable. The names of users need the permission User.Read.All, and the relay doesn't ask for the names of devices, apps and contacts.")
+	}
+	if odd > 0 {
+		notes = append(notes, fmt.Sprintf("Members of a kind that the relay doesn't know: %d. One of them can be a new group, and then the people in it are missing here.", odd))
+	}
+	if hidden > 0 {
+		notes = append(notes, fmt.Sprintf("Groups inside that hide their members: %d. The relay doesn't ask for the permission to see them, so somebody can be missing here.", hidden))
+	}
+	if unsure > 0 {
+		notes = append(notes, fmt.Sprintf("Groups of which Microsoft doesn't say whether they hide their members: %d. If one does, somebody can be missing here.", unsure))
+	}
+	return all, append(append(notes, missing.note()...), membersLate, appsMissing), nil
+}
+
+// plural is "1 device" or "2 devices".
+func plural(n int, kind string) string {
+	if n == 1 || kind == "other" {
+		return fmt.Sprintf("%d %s", n, kind)
+	}
+	return fmt.Sprintf("%d %ss", n, kind)
+}
+
 const forEntra = "Works for Microsoft Entra ID. "
 
-// people are the tools about users.
+// people are the tools about users and groups.
 func (c *Connector) people() []*sdk.Tool {
 	return []*sdk.Tool{
 		sdk.MustTool("list_entra_users", "List Microsoft Entra users",
@@ -138,6 +406,32 @@ func (c *Connector) people() []*sdk.Tool {
 					return nil, err
 				}
 				return cl.users(ctx, a)
+			}),
+		sdk.MustTool("list_entra_groups", "List Microsoft Entra groups",
+			forEntra+"Lists the groups of the directory behind Microsoft 365 with name, description and kind (security, Microsoft 365, mail), sorted by name, in pages. "+
+				"may_have_admin_roles: the group can carry admin roles. That doesn't say that it has one. members_by_rule: a rule decides who is in it, and nobody adds members by hand. "+
+				"members_hidden: the relay can't see who is in it. from_domain: the group comes from the office's own domain. \"not known\" is not a no. "+
+				"Groups of Exchange whose members a rule finds (dynamic distribution groups) are missing. Use get_entra_group_members to see who is in one.",
+			sdk.Read, func(ctx context.Context, a GroupArgs) (any, error) {
+				cl, err := c.ready(ctx, a.PageArgs)
+				if err != nil {
+					return nil, err
+				}
+				return cl.groups(ctx, a)
+			}),
+		sdk.MustTool("get_entra_group_members", "Members of a Microsoft Entra group",
+			forEntra+"Lists everybody in a group, also through other groups, in pages. through names the groups in between; without it the member is in the group itself. Each member appears once. "+
+				"With name_not_readable, the app of the relay may not read the name, for example of a device. Always tell the user what stands in notes about members that are missing or hidden. "+
+				"A change of the last minutes may not show yet, in both directions. Apps can be missing, and an empty list doesn't prove that nobody is in the group.",
+			sdk.Read, func(ctx context.Context, a MemberArgs) (any, error) {
+				if strings.TrimSpace(a.Group) == "" {
+					return nil, &sdk.ArgError{Err: errors.New("group must not be empty")}
+				}
+				cl, err := c.ready(ctx, a.PageArgs)
+				if err != nil {
+					return nil, err
+				}
+				return cl.members(ctx, a)
 			}),
 	}
 }

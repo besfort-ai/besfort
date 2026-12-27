@@ -72,3 +72,5 @@ The names of the tools, with what they read, are on the page of [all tools](tool
 | List WiFi networks | | | | | | yes | |
 | Review WiFi and its devices | | | | | | yes | |
 | List Microsoft Entra users | | | | | | | yes |
+| List Microsoft Entra groups | | | | | | | yes |
+| Members of a Microsoft Entra group | | | | | | | yes |

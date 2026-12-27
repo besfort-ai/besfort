@@ -38,7 +38,7 @@ func (c *Client) SwapForTest(simulation string, tlsConfig *tls.Config) {
 // AllowForTest puts one more address on the list of those that the relay may read. It returns how many there were.
 func (c *Client) AllowForTest(path, query string) int {
 	g := c.http.Transport.(gate)
-	g.reads = append(slices.Clone(g.reads), address{regexp.MustCompile(path), regexp.MustCompile(query)})
+	g.reads = append(slices.Clone(g.reads), address{regexp.MustCompile(path), regexp.MustCompile(query), false})
 	c.http.Transport = g
 	return len(g.reads) - 1
 }

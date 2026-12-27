@@ -6,15 +6,16 @@ The relay can read a directory of Microsoft Entra ID, the one behind Microsoft 3
 
 - "Which guests haven't accepted their invitation yet?"
 - "Is the account of Anna disabled?"
+- "Who is in the group VPN Users, also through other groups?"
 - "Can the relay sign in to Microsoft Entra, and when does its certificate end?"
 
-It doesn't say when somebody last signed in, who is in a group, or whether Microsoft 365 works.
+It doesn't say when somebody last signed in, or whether Microsoft 365 works.
 
 **Simulated only.** We made the simulation from Microsoft's public guide. Nobody has tried the relay or the steps on this page
 with a real directory. If something is different in yours, [please tell us](https://github.com/besfort-ai/relay/issues).
 
-**The relay only reads: one request to sign in, everything else is GET.** It reads the users.
-The code allows no other request and only two hosts, `login.microsoftonline.com` and `graph.microsoft.com`. No setting
+**The relay only reads: one request to sign in, everything else is GET.** It reads the users, the groups, and the members of a
+group. The code allows no other request and only two hosts, `login.microsoftonline.com` and `graph.microsoft.com`. No setting
 changes them, so it works only with Microsoft's global cloud, not with the ones for China or the US government.
 
 **What the app may do is up to you.** The relay looks at what Microsoft's token says about the rights of its app, and it doesn't use a directory
@@ -71,19 +72,21 @@ production. This one is signed by itself: what counts is that you uploaded it.
 
 ## 4. The permissions
 
-To sign in, the app needs none. So give it one only when you want to ask about users:
+To sign in, the app needs none. So give it only the ones for your questions:
 
 | Question | Permission |
 |---|---|
 | Can the relay sign in, and when does its certificate end? | none |
 | Users | `User.Read.All` |
+| Groups | `GroupMember.Read.All` |
+| Members of a group | `GroupMember.Read.All`, and `User.Read.All` for the names of the people |
 
 1. In the app, choose **API permissions** > **Add a permission** > **Microsoft Graph** > **Application permissions**.
-2. Take the one from the table, and choose **Add permissions**.
+2. Take the ones from the table, and choose **Add permissions**.
 3. Choose **Grant admin consent**. That needs an administrator who may give consent for the whole directory. Without it, the
-   permission doesn't count.
+   permissions don't count.
 
-It lets the app read more than the relay asks for: `User.Read.All` is for whole profiles, also with phone numbers. The relay asks
+Both let the app read more than the relay asks for: `User.Read.All` is for whole profiles, also with phone numbers. The relay asks
 only for [the fields below](#what-the-answers-say).
 
 Microsoft's portal gives a new app the permission `User.Read` by itself. The relay has no use for it. You can take it out under
@@ -97,7 +100,7 @@ app has. All four only read:
 - `RoleManagement.Read.Directory`
 - `ServiceHealth.Read.All`
 
-This version has a question only for `User.Read.All`, so leave the others out. With any other permission in Microsoft's token, the relay
+This version has no question for the last two, so leave them out. With any other permission in Microsoft's token, the relay
 doesn't use the directory and says which one to take away. The same goes for an admin role that the token names. So don't use this app for anything else.
 
 ## 5. The relay
@@ -198,18 +201,29 @@ To move the relay to another computer, make a new key there. The old one can't b
   domain it can be much older.
 - **The last sign-in is not there.** Microsoft gives it only with the permission `AuditLog.Read.All` and a license for Entra ID P1
   or P2. So nobody can tell from this list which account is unused.
-- **"not known" is not a no.** Microsoft sent no value or one that the relay doesn't know, and the answer counts how often. A filter leaves out the accounts where the answer is not known, and says so.
+- **Groups:** name, description, ID, the kind (security, Microsoft 365, mail), whether a group may have admin roles, whether a rule decides who is
+  in it, whether it hides its members, and whether it comes from the domain. A description that may hold a password is left out.
+- **Members of a group:** everybody, also through other groups, and `through` names the groups in between. The relay looks into at
+  most 200 groups for one question.
+- **Members can be behind.** A change of the last minutes may not show yet: somebody who was just added can be missing, and somebody
+  who was just taken out can still be there. Microsoft's guide says so, and the answer does, too.
+- **"not known" is not a no.** Microsoft sent no value or one that the relay doesn't know, and the answer counts how often. For groups that is
+  normal: the example in Microsoft's guide has no value for admin roles and hidden members, too. A filter leaves out the accounts where the answer is not known, and says so.
+- **Members without a name:** the app may not read the names of devices and contacts, so they are in the list with
+  their kind and their ID.
+- **Members that are missing:** some Microsoft 365 groups hide their members, and then an empty list proves nothing. And by Microsoft's guide, this list
+  [leaves out apps](https://learn.microsoft.com/en-us/graph/known-issues). The answer says both.
 - **Nobody found is no proof.** Microsoft shows new accounts and changes late.
 - The relay reads up to 50,000 entries of a list and 32 MB for one question. More, or a page that is missing, is an error and not a shorter list.
 
 ### Keep users and public addresses in the company
 
 With `"hide_users_and_public_addresses": true` for this directory in the config, the names and sign-in names of people get a text such
-as `user-abc-1` or `mail-abc-1` instead. E-mail addresses and public IP addresses in other
+as `user-abc-1` or `mail-abc-1` instead, and descriptions of groups are left out. E-mail addresses and public IP addresses in other
 texts get one, too. The people are then sorted by their ID, because the order would tell something about the names. The AI can ask
 with such a text, but it finds nobody by a real name.
 
-**The IDs of the accounts and the dates still go out.** The FortiGate guide says
+**Names of groups still go out,** also when somebody put the name of a person in one. So do the IDs of the accounts and the dates. The FortiGate guide says
 [what such a text is and which ones can be missed](fortigate-setup.md#keep-users-and-public-addresses-in-the-company).
 
 ## What the relay can't see

@@ -1,7 +1,7 @@
 // Copyright 2026 The Besfort Relay Authors
 // SPDX-License-Identifier: MIT
 
-// Package entra is a small simulation of the sign-in of Microsoft Entra ID and of the list of users of Microsoft Graph for tests. It follows
+// Package entra is a small simulation of the sign-in of Microsoft Entra ID and of a few lists of Microsoft Graph for tests. It follows
 // Microsoft's public guide. All names and answers are made up, and nobody has compared them with the real service.
 package entra
 
@@ -64,8 +64,9 @@ type Server struct {
 	Now            func() time.Time  // is its clock
 	Answers        map[string]Object // of Microsoft Graph, by the address behind /v1.0/ with the query. They come before what follows
 
-	Users    []Object // with all their fields. An answer leaves out one that isn't there
-	PageSize int      // the most entries in a page. 0: as many as the question wants
+	Users, Groups, Others []Object            // with all their fields. An answer leaves out one that isn't there
+	Members               map[string][]string // the IDs of who is in a group, by its ID
+	PageSize              int                 // the most entries in a page. 0: as many as the question wants
 }
 
 // New builds a directory whose app has this certificate, and all permissions that the relay needs.
@@ -143,7 +144,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case s.token == "" || r.Header.Get("Authorization") != "Bearer "+s.token:
 		say(http.StatusUnauthorized, Object{"error": Object{"message": "Made up: no token"}})
 	case answer == nil:
-		say(s.graph(r.URL))
+		say(s.graph(r.URL, r.Header.Get("ConsistencyLevel") == "eventual"))
 	default:
 		say(http.StatusOK, answer)
 	}

@@ -371,8 +371,10 @@ domain can have several domain controllers. The relay doesn't look at those.
 
 | Tool | Reads | Answers |
 |---|---|---|
-| `get_device_status` | only the sign-in | Can the relay sign in, what may its app do there as far as the token says it, and when does its certificate end? Nothing about groups, and not whether Microsoft 365 works |
+| `get_device_status` | only the sign-in | Can the relay sign in, what may its app do there as far as the token says it, and when does its certificate end? Not whether Microsoft 365 works |
 | `list_entra_users` | `users` | Who is disabled, a guest, or hasn't accepted an invitation? When did somebody last change the password? Does the account come from the office's own domain? |
+| `list_entra_groups` | `groups` | Which groups are there, of which kind, and which may have admin roles or get their members by a rule? |
+| `get_entra_group_members` | `groups`, and `groups/{id}/members` for the group and each group inside | Who is in a group, also through other groups? |
 
 **The last sign-in of a user is not there.** Microsoft gives it only with one more permission and a license. For accounts of a
 domain, `list_directory_users` has it.
@@ -405,7 +407,7 @@ has names and addresses of your network, so think of that before you pass it on.
   The code allows only this one sign-in, with its address and its content, and only six addresses to read.
   For UniFi the requests are GET only, and only for six kinds of addresses. The details of a WiFi, which have its password, are not among them.
   For Microsoft Entra: The relay only reads: one request to sign in, everything else is GET. It doesn't use a directory when it sees that
-  the app may write. The code allows one address to read, with a fixed query: the users.
+  the app may write. The code allows three kinds of addresses to read, each with a fixed query: the users, the groups, and the members of one group. The last one goes out with one more fixed header, because Microsoft's guide asks for it.
 - **Credentials stay local.** Keys and passwords live in the store of the operating system (macOS Keychain,
   Windows DPAPI, systemd credentials), or where you keep them yourself: in a variable, a file, OpenBao or Infisical. The
   config file only says where. A key pasted into it is rejected.

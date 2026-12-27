@@ -114,7 +114,7 @@ func (c *Client) status(ctx context.Context) (*Status, error) {
 		}
 	}
 	if s.rights.none {
-		out.Notes = append(out.Notes, "Microsoft's token names no permission for the app of the relay. If nobody has given it one yet, that is all right: to sign in, the relay needs none. For users it needs User.Read.All. An administrator can add one in Microsoft's portal, as an application permission, and has to give consent to it.")
+		out.Notes = append(out.Notes, "Microsoft's token names no permission for the app of the relay. If nobody has given it one yet, that is all right: to sign in, the relay needs none. For users it needs User.Read.All, for groups GroupMember.Read.All, and for the members of a group both. An administrator can add one in Microsoft's portal, as an application permission, and has to give consent to it.")
 	}
 	if left := c.CertificateEnds().Sub(c.now()); left <= warnBefore {
 		out.Notes = append(out.Notes, fmt.Sprintf("The certificate of the relay ends on %s, in %d days. After that the relay can't sign in, so it needs a new one before.", out.CertificateEnds, max(0, int(left/(24*time.Hour)))))
@@ -131,7 +131,7 @@ func (c *Connector) Tools() []*sdk.Tool {
 		sdk.MustTool("get_device_status", "Device status",
 			forEntra+"Whether the relay can sign in to the directory, which of the permissions that it has a use for its app has there, and when its certificate ends. "+
 				"signed_in_at is the time of the last sign-in. The relay signs in about once an hour, so it can take so long until a change in Microsoft's portal shows here. "+
-				"With rights_note, the relay couldn't see what its app may do. admin_roles is no proof that the app has none. It says nothing about users: the tool list_entra_users does. Nothing here says whether Microsoft 365 works.",
+				"With rights_note, the relay couldn't see what its app may do. admin_roles is no proof that the app has none. It says nothing about users and groups: the tools list_entra_users, list_entra_groups and get_entra_group_members do. Nothing here says whether Microsoft 365 works.",
 			sdk.Read, func(ctx context.Context, a DeviceArg) (any, error) { return c.Status(ctx, a.Device) }),
 	}, c.people()...)
 }

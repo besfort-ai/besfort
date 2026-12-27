@@ -52,9 +52,9 @@ func TestConnector(t *testing.T) {
 					return entra.New(cl)
 				},
 				SignIn:    connectortest.SignIn{Path: "/" + mock.Directory + "/oauth2/v2.0/token", Matches: form.MatchString},
-				ReadPaths: []string{"/v1.0/users"},
-				Query:     []string{"$select", "$top", "$skiptoken"},
-				Args:      map[string][]string{"list_entra_users": {`{}`, `{"search":"anna","guests":false}`}},
+				ReadPaths: []string{"/v1.0/users", "/v1.0/groups", "/v1.0/groups/" + mock.ID(102) + "/members", "/v1.0/groups/" + mock.ID(103) + "/members", "/v1.0/groups/" + mock.ID(104) + "/members"},
+				Query:     []string{"$count", "$select", "$top", "$skiptoken"},
+				Args:      map[string][]string{"list_entra_users": {`{}`, `{"search":"anna","guests":false}`}, "get_entra_group_members": {`{"group":"VPN Users"}`}},
 			})
 		})
 	}

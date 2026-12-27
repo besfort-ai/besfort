@@ -20,15 +20,19 @@ import (
 )
 
 const (
-	usersPath = "users"
+	usersPath  = "users"
+	groupsPath = "groups"
 
 	// The fields that the relay asks for. The gate has them once more.
-	userFields = "id,displayName,userPrincipalName,accountEnabled,userType,createdDateTime,lastPasswordChangeDateTime,onPremisesSyncEnabled,externalUserState"
+	userFields   = "id,displayName,userPrincipalName,accountEnabled,userType,createdDateTime,lastPasswordChangeDateTime,onPremisesSyncEnabled,externalUserState"
+	groupFields  = "id,displayName,description,groupTypes,securityEnabled,mailEnabled,isAssignableToRole,visibility,onPremisesSyncEnabled"
+	memberFields = "id,displayName,userPrincipalName,accountEnabled,userType"
 
-	atOnce    = "999"    // entries in one page, the most Microsoft gives
-	mostPages = 600      // of one list. Microsoft may send fewer entries in a page
-	maxList   = 32 << 20 // the most the relay reads for one question, in all its lists together
-	nextField = "$skiptoken"
+	atOnce     = "999"    // entries in one page, the most Microsoft gives
+	mostPages  = 600      // of one list. Microsoft may send fewer entries in a page
+	maxList    = 32 << 20 // the most the relay reads for one question, in all its lists together
+	nextField  = "$skiptoken"
+	countField = "$count"
 )
 
 // pageRE is the form of the text that says where the next page begins. The guide doesn't describe it. These are the
@@ -54,6 +58,9 @@ func (q *question) incomplete(path, format string, args ...any) error {
 func list[T interface{ id() string }](ctx context.Context, q *question, path, fields string) ([]T, error) {
 	all, seen, pages := []T{}, map[string]bool{}, map[string]bool{}
 	query := url.Values{"$select": {fields}, "$top": {atOnce}}
+	if fields == memberFields {
+		query.Set(countField, "true")
+	}
 	for {
 		var answer struct {
 			Value *[]T    `json:"value"`
@@ -123,7 +130,10 @@ func nextToken(link, path string, query url.Values) (string, bool) {
 	token := fields[nextField][0]
 	want := maps.Clone(query)
 	want.Set(nextField, token)
-	return token, len(want.Encode()) <= maxQuery && fields.Encode() == want.Encode()
+	if !fields.Has(countField) { // the guide doesn't say whether it stands there again, and the relay sends it anyway
+		delete(want, countField)
+	}
+	return token, len(want.Encode()) <= maxQuery-len("%24count=true&") && fields.Encode() == want.Encode()
 }
 
 // PageArgs are the arguments every list has.
@@ -136,6 +146,7 @@ type PageArgs struct {
 // Page is a part of a longer list.
 type Page[T any] struct {
 	About
+	Group  *Group   `json:"group,omitempty"` // whose members they are
 	Total  int      `json:"total"`
 	Offset int      `json:"offset"`
 	More   bool     `json:"more"`
@@ -157,6 +168,33 @@ const (
 	standIns   = " This directory hides the names of people. The search finds somebody only by the whole text that stands for the name, such as user-abc-1."
 	oldStandIn = "The question has a text like user-abc-1 that this relay didn't give since it started. After a restart all of them are different, so ask for the list again."
 )
+
+// shown is a text the way an answer shows it. ok: it isn't removed.
+func (c *Client) shown(ctx context.Context, text string) (string, bool) {
+	clean, reason := guard.Text(ctx, text)
+	return guard.HideIn(ctx, c.hide).Text(clean), reason == ""
+}
+
+// has reports whether a text has the search in it. Both are lower case. A search that ends with a text for a hidden name
+// finds only the whole one: mail-abc-1 is not in mail-abc-10.
+func (c *Client) has(ctx context.Context, text, search string) bool {
+	h, start := guard.HideIn(ctx, c.hide), strings.TrimRight(search, "0123456789")
+	part := start[strings.LastIndex(strings.TrimSuffix(start, "-"), "-")+1:]
+	if h == nil || start == search || !h.StandIns.In([]byte("-"+part)) {
+		return strings.Contains(text, search)
+	}
+	for from := 0; ; {
+		at := strings.Index(text[from:], search)
+		if at < 0 {
+			return false
+		}
+		end := from + at + len(search)
+		if end == len(text) || text[end] < '0' || text[end] > '9' {
+			return true
+		}
+		from += at + 1
+	}
+}
 
 // finds reports whether a search finds a person with these names.
 func (c *Client) finds(ctx context.Context, search string, names ...string) bool {

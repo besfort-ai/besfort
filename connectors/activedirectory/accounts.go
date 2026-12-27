@@ -9,12 +9,10 @@ import (
 	"encoding/hex"
 	"fmt"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/go-ldap/ldap/v3"
 
@@ -115,7 +113,7 @@ func (s *session) account(e *ldap.Entry) (Account, error) {
 	text := e.GetEqualFoldAttributeValue
 	a := Account{
 		Name: strings.TrimSuffix(text("sAMAccountName"), "$"), DisplayName: text("displayName"), SignInName: text("userPrincipalName"), DN: e.DN,
-		Description: description(text("description")), DNSName: text("dNSHostName"), System: text("operatingSystem"),
+		Description: guard.Description(text("description")), DNSName: text("dNSHostName"), System: text("operatingSystem"),
 		SystemVersion: text("operatingSystemVersion"), sid: e.GetEqualFoldRawAttributeValue("objectSid"),
 		service: text("servicePrincipalName") != "",
 	}
@@ -162,7 +160,7 @@ func (s *session) account(e *ldap.Entry) (Account, error) {
 		return a, err
 	}
 	a.flags = flags
-	if a.passwordInText = tellsPassword(text("description")); a.passwordInText {
+	if a.passwordInText = guard.TellsPassword(text("description")); a.passwordInText {
 		sum := sha256.Sum256([]byte(text("description")))
 		a.textMark = hex.EncodeToString(sum[:])
 	}
@@ -227,40 +225,6 @@ func firstName(dn string) string {
 	return d.RDNs[0].Attributes[0].Value
 }
 
-var aboutPassword = regexp.MustCompile(`(?i)\bpass\b|passw|passcode|passphrase|pwd|\bpw\b|\bpw[_\d]|_pw\b|\bpin\b|\bsecret\b|credential|login\s*[:=]|` +
-	`kennwort|geheim\b|zugangsdaten|mot de passe|\bmdp\b|contrase(ñ|n)a|\bsenha\b|\bparola\b|wachtwoord|(ö|o)senord|adgangskode|salasana|has(ł|l)o\b|\bheslo\b|jelsz(ó|o)|пароль`)
-
-// description leaves out a description that may hold a password. Admins often write one there,
-// and every account of the domain can read it. Better one text too many than one password. It
-// doesn't find all of them.
-func description(s string) string {
-	clean := guard.Visible(s)
-	words := strings.Fields(clean)
-	alone := len(words) == 1 && strings.ContainsFunc(clean, func(r rune) bool { return unicode.IsDigit(r) || strings.ContainsRune(special, r) })
-	if alone || aboutPassword.MatchString(clean) || slices.ContainsFunc(words, looksLikePassword) {
-		return guard.DescriptionLeftOut()
-	}
-	return s
-}
-
-// tellsPassword is for a finding, so a room or a phone number must not be enough: only words around a
-// password, and words such as Winter2026! or x7Kp9wQz.
-func tellsPassword(s string) bool {
-	clean := guard.Visible(s)
-	return aboutPassword.MatchString(clean) || slices.ContainsFunc(strings.Fields(clean), func(word string) bool {
-		has := func(is func(rune) bool) bool { return strings.ContainsFunc(word, is) }
-		lower, upper := has(unicode.IsLower), has(unicode.IsUpper)
-		return looksLikePassword(word) && (lower && upper || strings.ContainsAny(word, special))
-	})
-}
-
-const special = "!@#$%^&*?+=~§€"
-
-// looksLikePassword finds words such as Winter2026!, x7Kp9wQz or summer26.
-func looksLikePassword(word string) bool {
-	return len(word) >= 6 && strings.ContainsFunc(word, unicode.IsDigit) && strings.ContainsFunc(word, unicode.IsLetter)
-}
-
 // accounts reads all accounts that match the filter, sorted by name. finds says which of them belong to the
 // answer, by their names and their system only. Nothing of the others counts, not even what can't be read. nil
 // takes all.
@@ -290,7 +254,7 @@ func (s *session) groups(filter string, finds func(Group) bool) ([]Group, error)
 		if err != nil || !ok {
 			return broken("groupType")
 		}
-		g.Description, g.Security = description(e.GetEqualFoldAttributeValue("description")), kind&0x80000000 != 0
+		g.Description, g.Security = guard.Description(e.GetEqualFoldAttributeValue("description")), kind&0x80000000 != 0
 		switch {
 		case kind&2 != 0:
 			g.Scope = "global"

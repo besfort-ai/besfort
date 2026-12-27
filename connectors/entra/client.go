@@ -53,18 +53,28 @@ const (
 )
 
 // address is one the relay may read: its path behind /v1.0/, and all that may stand behind the ? there. Both forms
-// describe the whole text, from ^ to $.
-type address struct{ path, query *regexp.Regexp }
+// describe the whole text, from ^ to $. eventual: it needs the header of that name, see eventualHeader.
+type address struct {
+	path, query *regexp.Regexp
+	eventual    bool
+}
 
-// readable are the only addresses the relay reads: the users.
+// readable are the only addresses the relay reads: the users, the groups, and who is in one group itself.
 var readable = []address{
-	{regexp.MustCompile(`^users$`), regexp.MustCompile(`^%24select=id%2CdisplayName%2CuserPrincipalName%2CaccountEnabled%2CuserType%2CcreatedDateTime%2ClastPasswordChangeDateTime%2ConPremisesSyncEnabled%2CexternalUserState` + nextPage + `&%24top=999$`)},
+	{regexp.MustCompile(`^users$`), regexp.MustCompile(`^%24select=id%2CdisplayName%2CuserPrincipalName%2CaccountEnabled%2CuserType%2CcreatedDateTime%2ClastPasswordChangeDateTime%2ConPremisesSyncEnabled%2CexternalUserState` + nextPage + `&%24top=999$`), false},
+	{regexp.MustCompile(`^groups$`), regexp.MustCompile(`^%24select=id%2CdisplayName%2Cdescription%2CgroupTypes%2CsecurityEnabled%2CmailEnabled%2CisAssignableToRole%2Cvisibility%2ConPremisesSyncEnabled` + nextPage + `&%24top=999$`), false},
+	{regexp.MustCompile(`^groups/` + guid + `/members$`), regexp.MustCompile(`^%24count=true&%24select=id%2CdisplayName%2CuserPrincipalName%2CaccountEnabled%2CuserType` + nextPage + `&%24top=999$`), true},
 }
 
 const (
+	guid = `[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}`
 	// nextPage is the place in a list where the next page begins. It is a text from Microsoft, see pageRE.
 	nextPage = `(?:&%24skiptoken=(?:[0-9A-Za-z._~-]|%2[1789ABCF]|%3[ABD])+)?`
 	maxQuery = 5 << 10 // bytes behind the ?
+
+	// Microsoft's guide says that the list of members takes a query only with this header and $count, also for each next
+	// page. The answer can then be some moments behind a change.
+	eventualHeader, eventual = "Consistencylevel", "eventual"
 )
 
 // The fields of the sign-in besides the ID of the app and the signed text.
@@ -82,7 +92,7 @@ var (
 	// ErrIncomplete means that Microsoft sent less than a whole answer.
 	ErrIncomplete = errors.New("the answer is not complete")
 
-	guidRE      = regexp.MustCompile(`^[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$`)
+	guidRE      = regexp.MustCompile(`^` + guid + `$`)
 	assertionRE = regexp.MustCompile(`^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$`)
 	// tokenRE is the form of a bearer token, by RFC 6750. It needs so many letters and digits that the guard looks for it.
 	tokenRE = regexp.MustCompile(`^([._~+/-]*[A-Za-z0-9]){16}[A-Za-z0-9._~+/-]*=*$`)
@@ -118,10 +128,16 @@ func (g gate) RoundTrip(r *http.Request) (*http.Response, error) {
 		r.Body, _ = r.GetBody()
 		r.ContentLength = int64(len(body))
 		return g.next.RoundTrip(r)
-	case r.Method == http.MethodGet && u.Host == readHost && r.Body == nil && len(r.Header) == 2 && len(r.Header["Authorization"]) == 1 &&
+	case r.Method == http.MethodGet && u.Host == readHost && r.Body == nil && len(r.Header["Authorization"]) == 1 &&
 		strings.HasPrefix(r.Header["Authorization"][0], "Bearer "):
 		path, ok := strings.CutPrefix(u.Path, base)
-		if ok && len(u.RawQuery) <= maxQuery && slices.ContainsFunc(g.reads, func(a address) bool { return a.path.MatchString(path) && a.query.MatchString(u.RawQuery) }) {
+		if ok && len(u.RawQuery) <= maxQuery && slices.ContainsFunc(g.reads, func(a address) bool {
+			headers := len(r.Header) == 2
+			if a.eventual {
+				headers = len(r.Header) == 3 && fixed(r.Header, eventualHeader, eventual)
+			}
+			return headers && a.path.MatchString(path) && a.query.MatchString(u.RawQuery)
+		}) {
 			return g.next.RoundTrip(r)
 		}
 	}
@@ -158,7 +174,8 @@ type DeviceConfig struct {
 
 func (cfg DeviceConfig) hide() *sdk.Hide {
 	if cfg.Hide {
-		return &sdk.Hide{Users: []string{"display_name", "sign_in_name"}}
+		// A description of a group can name anybody.
+		return &sdk.Hide{Users: []string{"display_name", "sign_in_name"}, Comments: []string{"description"}}
 	}
 	return nil
 }
@@ -360,6 +377,9 @@ func (c *Client) get(ctx context.Context, path string, query url.Values, most in
 			return 0, nil, err
 		}
 		req.Header.Set("Authorization", "Bearer "+s.token)
+		if query.Has(countField) {
+			req.Header.Set(eventualHeader, eventual)
+		}
 		res, err := c.send(req, most, into)
 		switch {
 		case err != nil:
@@ -378,8 +398,13 @@ func (c *Client) get(ctx context.Context, path string, query url.Values, most in
 
 // needs says which permission is behind the answer to an address.
 func needs(path string) string {
-	if path == usersPath {
+	switch {
+	case path == usersPath:
 		return ". The users need the permission User.Read.All"
+	case path == groupsPath:
+		return ". The groups need the permission GroupMember.Read.All"
+	case strings.HasPrefix(path, groupsPath+"/"):
+		return ". The members of a group need the permission GroupMember.Read.All. Maybe Microsoft also says no when a group hides its members"
 	}
 	return ""
 }

@@ -386,6 +386,8 @@ func TestNoOtherConnection(t *testing.T) {
 				args = nil
 			case "get_directory_group_members":
 				args["group"] = "Administrators"
+			case "get_entra_group_members":
+				args["group"] = "VPN Users"
 			case "find_object_uses":
 				args["name"] = "all"
 			case "explain_vpn_tunnel":
