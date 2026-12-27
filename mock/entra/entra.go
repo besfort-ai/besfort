@@ -66,6 +66,9 @@ type Server struct {
 
 	Users, Groups, Others []Object            // with all their fields. An answer leaves out one that isn't there
 	Members               map[string][]string // the IDs of who is in a group, by its ID
+	Definitions           []Object            // the admin roles
+	Assignments, Eligible []Object            // who has one, and who may switch one on
+	NoLicense             int                 // the code of the answer when the directory has no license for Eligible. The guide doesn't name one
 	PageSize              int                 // the most entries in a page. 0: as many as the question wants
 }
 

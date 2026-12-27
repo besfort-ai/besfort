@@ -6,6 +6,7 @@ package entra
 import (
 	"encoding/base64"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -46,6 +47,19 @@ func Other(n int, kind, name string) Object {
 	return Object{"@odata.type": "#microsoft.graph." + kind, "id": ID(n), "displayName": name}
 }
 
+// Role is an admin role that Microsoft made and calls privileged.
+func Role(n int, name string, changes ...any) Object {
+	return change(Object{
+		"id": ID(n), "displayName": name, "isBuiltIn": true, "isEnabled": true, "isPrivileged": true, "templateId": ID(n), "version": "1",
+		"rolePermissions": List{Object{"allowedResourceActions": List{"made.up/everything/read"}, "condition": nil}},
+	}, changes)
+}
+
+// Assignment gives a role to somebody, for the whole directory. In a list of Eligible, that one may switch it on.
+func Assignment(n, who, role int, changes ...any) Object {
+	return change(Object{"id": fmt.Sprintf("Made-Up_%d-1", n), "principalId": ID(who), "roleDefinitionId": ID(role), "directoryScopeId": "/", "appScopeId": nil, "memberType": "Direct"}, changes)
+}
+
 func change(o Object, changes []any) Object {
 	for i := 0; i < len(changes); i += 2 {
 		o[changes[i].(string)] = changes[i+1]
@@ -81,11 +95,19 @@ func (s *Server) fill() {
 		ID(105): {ID(1)},
 		ID(106): {ID(4), ID(5)},
 	}
+	s.Definitions = []Object{
+		Role(301, "Global Administrator"), Role(302, "Helpdesk Administrator"), Role(303, "Reports Reader", "isPrivileged", false), Role(304, "Printer Helper", "isBuiltIn", false, "isPrivileged", nil),
+	}
+	s.Assignments = []Object{
+		Assignment(1, 1, 301), Assignment(2, 1, 303), Assignment(3, 103, 302), Assignment(4, 203, 303),
+		Assignment(5, 3, 302, "directoryScopeId", "/administrativeUnits/"+ID(401)), Assignment(6, 4, 304, "directoryScopeId", "/"+ID(402)),
+	}
+	s.Eligible = []Object{Assignment(7, 2, 301)}
 }
 
 var membersOf = regexp.MustCompile(`^/v1\.0/groups/([0-9a-f-]{36})/members$`)
 
-// graph answers a question about users, groups and members. eventual: it came with the header of that name. By Microsoft's
+// graph answers a question about users, groups, members and admin roles. eventual: it came with the header of that name. By Microsoft's
 // guide, the list of members takes a query only with it and with $count.
 func (s *Server) graph(u *url.URL, eventual bool) (int, Object) {
 	no := func(code int, text string) (int, Object) {
@@ -97,7 +119,14 @@ func (s *Server) graph(u *url.URL, eventual bool) (int, Object) {
 	}
 	var rows []Object
 	needs, members := "GroupMember.Read.All", membersOf.FindStringSubmatch(u.Path)
+	about, admins := strings.CutPrefix(u.Path, "/v1.0/roleManagement/directory/")
 	switch {
+	case admins:
+		needs = "RoleManagement.Read.Directory"
+		var there bool
+		if rows, there = map[string][]Object{"roleDefinitions": s.Definitions, "roleAssignments": s.Assignments, "roleEligibilityScheduleInstances": s.Eligible}[about]; !there {
+			return no(http.StatusNotFound, "not there")
+		}
 	case u.Path == "/v1.0/users":
 		needs, rows = "User.Read.All", s.Users
 	case u.Path == "/v1.0/groups":
@@ -117,11 +146,23 @@ func (s *Server) graph(u *url.URL, eventual bool) (int, Object) {
 	}
 	q.Del("$count")
 	top, err := strconv.Atoi(q.Get("$top"))
-	if err != nil || top < 1 || top > 999 || !q.Has("$select") || len(q) > 3 || len(q) == 3 && !q.Has("$skiptoken") {
+	if admins {
+		top = 500 // the guide names no number
+		fields := map[bool]int{true: 0, false: 1}[about == "roleDefinitions"]
+		if q.Has("$skiptoken") {
+			fields++
+		}
+		if len(q) != fields || about != "roleDefinitions" && q.Get("$expand") != "principal" {
+			return no(http.StatusBadRequest, "wrong query")
+		}
+	} else if err != nil || top < 1 || top > 999 || !q.Has("$select") || len(q) > 3 || len(q) == 3 && !q.Has("$skiptoken") {
 		return no(http.StatusBadRequest, "wrong query")
 	}
 	if !may(needs) {
 		return no(http.StatusForbidden, "not allowed")
+	}
+	if about == "roleEligibilityScheduleInstances" && s.NoLicense != 0 {
+		return no(s.NoLicense, "no license")
 	}
 	if s.PageSize > 0 {
 		top = min(top, s.PageSize)
@@ -137,6 +178,17 @@ func (s *Server) graph(u *url.URL, eventual bool) (int, Object) {
 	page := List{}
 	for _, row := range rows[min(from, len(rows)):min(from+top, len(rows))] {
 		out := Object{}
+		if admins {
+			out = maps.Clone(row)
+			if _, there := out["principal"]; !there && about != "roleDefinitions" {
+				out["principal"] = s.seen(row["principalId"], may)
+			}
+			if about == "roleAssignments" {
+				delete(out, "memberType") // the guide names it only for the others
+			}
+			page = append(page, out)
+			continue
+		}
 		for _, field := range strings.Split(q.Get("$select"), ",") {
 			if v, there := row[field]; there {
 				out[field] = v
@@ -156,7 +208,11 @@ func (s *Server) graph(u *url.URL, eventual bool) (int, Object) {
 		}
 	}
 	if from+top < len(rows) {
-		answer["@odata.nextLink"] = "https://" + ReadHost + u.Path + "?" + again + "$select=" + q.Get("$select") + "&$top=" + q.Get("$top") + "&$skiptoken=" + s.place(u.Path, from+top)
+		link := "?" + again + "$select=" + q.Get("$select") + "&$top=" + q.Get("$top") + "&"
+		if admins {
+			link = map[bool]string{true: "?", false: "?$expand=principal&"}[about == "roleDefinitions"]
+		}
+		answer["@odata.nextLink"] = "https://" + ReadHost + u.Path + link + "$skiptoken=" + s.place(u.Path, from+top)
 	}
 	return http.StatusOK, answer
 }
@@ -164,6 +220,26 @@ func (s *Server) graph(u *url.URL, eventual bool) (int, Object) {
 // place is the text that says where a page begins.
 func (s *Server) place(path string, from int) string {
 	return "p~" + base64.RawURLEncoding.EncodeToString(fmt.Appendf(nil, "%d %s", from, path))
+}
+
+// limited is all of it when the app may read this type, and otherwise only the ID and the type.
+func limited(o Object, may func(string) bool) Object {
+	if kind, _ := o["@odata.type"].(string); !may(types[kind]) {
+		return Object{"@odata.type": o["@odata.type"], "id": o["id"], "displayName": nil, "userPrincipalName": nil, "accountEnabled": nil, "userType": nil}
+	}
+	return o
+}
+
+// seen is who has a role, as the app sees it. The guide doesn't say what comes for an ID that isn't there any more.
+func (s *Server) seen(id any, may func(string) bool) any {
+	for _, all := range [][]Object{s.Users, s.Groups, s.Others} {
+		for _, o := range all {
+			if o["id"] == id {
+				return limited(o, may)
+			}
+		}
+	}
+	return nil
 }
 
 // in are the members of a group. The app sees only the ID and the type of what it may not read, and no apps: Microsoft's guide says so.
@@ -183,10 +259,8 @@ func (s *Server) in(group string, may func(string) bool) []Object {
 			kind, _ := o["@odata.type"].(string)
 			switch {
 			case !member[o["id"]] || kind == "#microsoft.graph.servicePrincipal":
-			case may(types[kind]):
-				rows = append(rows, o)
 			default:
-				rows = append(rows, Object{"@odata.type": kind, "id": o["id"], "displayName": nil, "userPrincipalName": nil, "accountEnabled": nil, "userType": nil})
+				rows = append(rows, limited(o, may))
 			}
 		}
 	}

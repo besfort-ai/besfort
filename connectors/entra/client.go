@@ -59,17 +59,21 @@ type address struct {
 	eventual    bool
 }
 
-// readable are the only addresses the relay reads: the users, the groups, and who is in one group itself.
+// readable are the only addresses the relay reads: the users, the groups, who is in one group itself, the admin roles,
+// who has one, and who may switch one on.
 var readable = []address{
 	{regexp.MustCompile(`^users$`), regexp.MustCompile(`^%24select=id%2CdisplayName%2CuserPrincipalName%2CaccountEnabled%2CuserType%2CcreatedDateTime%2ClastPasswordChangeDateTime%2ConPremisesSyncEnabled%2CexternalUserState` + nextPage + `&%24top=999$`), false},
 	{regexp.MustCompile(`^groups$`), regexp.MustCompile(`^%24select=id%2CdisplayName%2Cdescription%2CgroupTypes%2CsecurityEnabled%2CmailEnabled%2CisAssignableToRole%2Cvisibility%2ConPremisesSyncEnabled` + nextPage + `&%24top=999$`), false},
 	{regexp.MustCompile(`^groups/` + guid + `/members$`), regexp.MustCompile(`^%24count=true&%24select=id%2CdisplayName%2CuserPrincipalName%2CaccountEnabled%2CuserType` + nextPage + `&%24top=999$`), true},
+	{regexp.MustCompile(`^roleManagement/directory/roleDefinitions$`), regexp.MustCompile(`^(?:` + place + `)?$`), false},
+	{regexp.MustCompile(`^roleManagement/directory/(?:roleAssignments|roleEligibilityScheduleInstances)$`), regexp.MustCompile(`^%24expand=principal` + nextPage + `$`), false},
 }
 
 const (
 	guid = `[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}`
-	// nextPage is the place in a list where the next page begins. It is a text from Microsoft, see pageRE.
-	nextPage = `(?:&%24skiptoken=(?:[0-9A-Za-z._~-]|%2[1789ABCF]|%3[ABD])+)?`
+	// place is where the next page of a list begins. It is a text from Microsoft, see pageRE.
+	place    = `%24skiptoken=(?:[0-9A-Za-z._~-]|%2[1789ABCF]|%3[ABD])+`
+	nextPage = `(?:&` + place + `)?`
 	maxQuery = 5 << 10 // bytes behind the ?
 
 	// Microsoft's guide says that the list of members takes a query only with this header and $count, also for each next
@@ -388,13 +392,21 @@ func (c *Client) get(ctx context.Context, path string, query url.Values, most in
 		case res.status == http.StatusUnauthorized && !again: // Microsoft can end a token before its time
 			continue
 		case res.status == http.StatusForbidden:
-			err = errors.New(hint(res, c.now()) + needs(path))
+			err = saysNo{res.status, hint(res, c.now()) + needs(path)}
 		default:
-			err = errors.New(hint(res, c.now()))
+			err = saysNo{res.status, hint(res, c.now())}
 		}
 		return 0, nil, c.failed("GET "+base+path, err)
 	}
 }
+
+// saysNo is an answer of Microsoft Graph that isn't 200.
+type saysNo struct {
+	status int
+	text   string
+}
+
+func (e saysNo) Error() string { return e.text }
 
 // needs says which permission is behind the answer to an address.
 func needs(path string) string {
@@ -405,6 +417,8 @@ func needs(path string) string {
 		return ". The groups need the permission GroupMember.Read.All"
 	case strings.HasPrefix(path, groupsPath+"/"):
 		return ". The members of a group need the permission GroupMember.Read.All. Maybe Microsoft also says no when a group hides its members"
+	case strings.HasPrefix(path, rolesPath):
+		return ". The admin roles need the permission RoleManagement.Read.Directory"
 	}
 	return ""
 }

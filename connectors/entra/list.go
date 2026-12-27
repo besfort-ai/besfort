@@ -22,6 +22,7 @@ import (
 const (
 	usersPath  = "users"
 	groupsPath = "groups"
+	rolesPath  = "roleManagement/directory/"
 
 	// The fields that the relay asks for. The gate has them once more.
 	userFields   = "id,displayName,userPrincipalName,accountEnabled,userType,createdDateTime,lastPasswordChangeDateTime,onPremisesSyncEnabled,externalUserState"
@@ -56,11 +57,16 @@ func (q *question) incomplete(path, format string, args ...any) error {
 
 // list reads a whole list, page by page, and sorts it by ID. What it can't read as a whole is an error, never a shorter list.
 func list[T interface{ id() string }](ctx context.Context, q *question, path, fields string) ([]T, error) {
-	all, seen, pages := []T{}, map[string]bool{}, map[string]bool{}
 	query := url.Values{"$select": {fields}, "$top": {atOnce}}
 	if fields == memberFields {
 		query.Set(countField, "true")
 	}
+	return listWith[T](ctx, q, path, query)
+}
+
+// listWith does the same with another query, which is its own from then on.
+func listWith[T interface{ id() string }](ctx context.Context, q *question, path string, query url.Values) ([]T, error) {
+	all, seen, pages := []T{}, map[string]bool{}, map[string]bool{}
 	for {
 		var answer struct {
 			Value *[]T    `json:"value"`

@@ -280,18 +280,20 @@ func (c *Client) members(ctx context.Context, a MemberArgs) (*Page[Member], erro
 	if top.Hidden == "yes" {
 		notes = append([]string{"This group hides its members, and the relay doesn't ask for the permission to see them. So an empty or a short list proves nothing."}, notes...)
 	}
-	all = sorted(all, func(m Member) string {
-		switch {
-		case m.NoName:
-			return "\U0010FFFF" // behind all names
-		case m.Kind == kindGroup:
-			return c.groupOrder(ctx, m.Group)
-		}
-		return c.order(ctx, cmp.Or(m.Name, m.SignInName))
-	})
+	all = sorted(all, func(m Member) string { return c.memberOrder(ctx, m) })
 	out := page(q, all, a.PageArgs, notes)
 	out.Group = &top
 	return out, nil
+}
+
+func (c *Client) memberOrder(ctx context.Context, m Member) string {
+	switch {
+	case m.NoName:
+		return "\U0010FFFF" // behind all names
+	case m.Kind == kindGroup:
+		return c.groupOrder(ctx, m.Group)
+	}
+	return c.order(ctx, cmp.Or(m.Name, m.SignInName))
 }
 
 const kindGroup = "group"
@@ -308,10 +310,7 @@ func (q *question) walk(ctx context.Context, top group, groups []group) (all []M
 		group   group
 		through []string
 	}
-	known := map[string]group{}
-	for _, g := range groups {
-		known[strings.ToLower(g.ID)] = g
-	}
+	known := byID(groups)
 	seen, next := map[string]bool{strings.ToLower(top.ID): true}, []step{{group: top}}
 	missing, noName, hidden, unsure, odd := unknown{}, map[string]int{}, 0, 0, 0
 	for n := 0; len(next) > 0; n++ {
@@ -333,6 +332,7 @@ func (q *question) walk(ctx context.Context, top group, groups []group) (all []M
 			return nil, nil, err
 		}
 		for _, one := range found {
+			one.Name, one.SignInName = named(one.Name), named(one.SignInName)
 			id := strings.ToLower(one.ID)
 			if seen[id] {
 				continue
@@ -363,11 +363,7 @@ func (q *question) walk(ctx context.Context, top group, groups []group) (all []M
 		}
 	}
 	if len(noName) > 0 {
-		var each []string
-		for _, kind := range slices.Sorted(maps.Keys(noName)) {
-			each = append(each, plural(noName[kind], kind))
-		}
-		notes = append(notes, "Members whose names this app may not read: "+strings.Join(each, ", ")+". They have name_not_readable. The names of users need the permission User.Read.All, and the relay doesn't ask for the names of devices, apps and contacts.")
+		notes = append(notes, "Members whose names this app may not read: "+counted(noName)+". They have name_not_readable. The names of users need the permission User.Read.All, and the relay doesn't ask for the names of devices, apps and contacts.")
 	}
 	if odd > 0 {
 		notes = append(notes, fmt.Sprintf("Members of a kind that the relay doesn't know: %d. One of them can be a new group, and then the people in it are missing here.", odd))
@@ -379,6 +375,33 @@ func (q *question) walk(ctx context.Context, top group, groups []group) (all []M
 		notes = append(notes, fmt.Sprintf("Groups of which Microsoft doesn't say whether they hide their members: %d. If one does, somebody can be missing here.", unsure))
 	}
 	return all, append(append(notes, missing.note()...), membersLate, appsMissing), nil
+}
+
+// byID are the groups by their ID in lower case.
+func byID(groups []group) map[string]group {
+	known := map[string]group{}
+	for _, g := range groups {
+		g.Name = named(g.Name)
+		known[strings.ToLower(g.ID)] = g
+	}
+	return known
+}
+
+// named is a name as Microsoft sends it, or nothing when nobody can see one there.
+func named(name string) string {
+	if strings.TrimSpace(guard.Visible(name)) == "" {
+		return ""
+	}
+	return name
+}
+
+// counted names how many there are of each kind.
+func counted(kinds map[string]int) string {
+	var each []string
+	for _, kind := range slices.Sorted(maps.Keys(kinds)) {
+		each = append(each, plural(kinds[kind], kind))
+	}
+	return strings.Join(each, ", ")
 }
 
 // plural is "1 device" or "2 devices".

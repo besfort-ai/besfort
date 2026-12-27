@@ -362,6 +362,19 @@ func TestOddMembers(t *testing.T) {
 	l.fails("an ID that is none", err, "the answer is not complete: the ID of a group has another form")
 }
 
+// A name of which nobody sees anything is none.
+func TestBlankNames(t *testing.T) {
+	l := start(t, usual)
+	l.Members[mock.ID(106)], l.Members[mock.ID(104)] = []string{mock.ID(1), mock.ID(104)}, []string{mock.ID(3)}
+	for _, blank := range []string{" ", "\u200b\u2800\n", "\u3164"} {
+		l.Users[1]["displayName"], l.Users[1]["userPrincipalName"], l.Groups[3]["displayName"] = blank, blank, blank
+		a := l.must(membersTool, `{"group":"Partners"}`)
+		if a.Total != 3 || strings.Count(a.text, `"name_not_readable":true`) != 2 || !strings.Contains(a.text, `"through":["`+mock.ID(104)+`"]`) || !strings.Contains(a.notes(), "may not read: 1 group, 1 user.") {
+			t.Errorf("%q: %s", blank, a.text)
+		}
+	}
+}
+
 func TestGroupsWithOneName(t *testing.T) {
 	l := start(t, usual)
 	l.Groups = append(l.Groups, mock.Group(110, "vpn users"), mock.Group(111, mock.ID(106)))
