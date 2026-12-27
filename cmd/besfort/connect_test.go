@@ -301,12 +301,19 @@ func (s *besfortServer) cli(code int, says string, args ...string) {
 // status waits until besfort status says something, because the program writes it down now and then.
 func (s *besfortServer) status(code int, says string) {
 	s.t.Helper()
+	s.waits(code, says, "status")
+}
+
+// waits asks again until a command says something. On Windows the relay can't replace its status file while somebody reads it,
+// and here a relay without news counts as stopped after 0.3 seconds. So one question alone doesn't tell.
+func (s *besfortServer) waits(code int, says, command string) {
+	s.t.Helper()
 	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
-		if out, errOut, got := runCLI(s.t, "--config", s.cfg, "status"); got == code && strings.Contains(out+errOut, says) {
+		if out, errOut, got := runCLI(s.t, "--config", s.cfg, command); got == code && strings.Contains(out+errOut, says) {
 			return
 		}
 	}
-	s.cli(code, says, "status")
+	s.cli(code, says, command)
 }
 
 func TestConnectRunDisconnect(t *testing.T) {
@@ -344,8 +351,8 @@ func TestConnectRunDisconnect(t *testing.T) {
 	first := s.start()
 	c := s.next()
 	s.status(0, "Connected since")
-	s.cli(0, " s ago.", "status")
-	s.cli(0, running, "check")
+	s.status(0, " s ago.")
+	s.waits(0, running, "check")
 	state := s.state()
 	if _, err := os.Stat(state); err != nil {
 		t.Errorf("the status file: %v", err)
