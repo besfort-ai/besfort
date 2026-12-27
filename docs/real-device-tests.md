@@ -14,7 +14,7 @@ Made for FortiOS 7.4 and tested on 7.4.14. Other versions are untested. For the 
 | 23 Dec 2026, first run | FortiGate-VM | 7.4.14 | 72a2143 | Claude Code 2.1.354 on Linux, through a Besfort server | 988 fields, none different. Error texts to fix |
 | 21 Dec 2026 | FortiGate-VM | 7.4.14 | not noted | Claude Desktop on macOS | Pass |
 
-The device has a trial license: at most three policies, three interfaces and three routes.
+The device takes at most three policies, three interfaces and three routes.
 
 ## 27 Dec 2026
 

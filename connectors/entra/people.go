@@ -439,7 +439,7 @@ func (c *Connector) people() []*sdk.Tool {
 			forEntra+"Lists the users of the directory behind Microsoft 365, sorted by name, or by ID when the relay hides the names, in pages: total counts all matches, and more says whether another page follows. Use it to find an account, or for who is disabled or a guest. "+
 				"kind is member or guest. created is when the account came into this directory. For an account from the office's own domain, that can be long after it was made there, so never call it the age of the account. pwd_last_set is the last change of the password, or when it was first set. from_domain says whether the office's own domain keeps the account up to date now. invitation is there for guests. "+
 				"\"not known\" means that Microsoft sent no value, so never read it as no. "+
-				"The last sign-in is not here: Microsoft gives it only with one more permission (AuditLog.Read.All) and a license for Entra ID P1 or P2. So never say from this list that nobody uses an account. "+
+				"The last sign-in is not here: the relay doesn't ask Microsoft for it. So never say from this list that nobody uses an account. "+
 				"When no user is found, that doesn't prove that there is none.",
 			sdk.Read, func(ctx context.Context, a UserArgs) (any, error) {
 				cl, err := c.ready(ctx, a.PageArgs)

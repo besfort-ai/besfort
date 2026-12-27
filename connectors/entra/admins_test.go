@@ -197,7 +197,7 @@ func TestEligibleAdmins(t *testing.T) {
 		l := start(t, usual)
 		l.NoLicense = code
 		a := l.admins(`{"role":"global"}`)
-		if a.lines() != "Global Administrator: Anna Albers" || a.Eligible != "not known" || !strings.Contains(a.Notes[0], fmt.Sprintf("never say that nobody can: Microsoft refused that list with HTTP %d.", code)) || !strings.Contains(a.Notes[0], "the license") || !strings.Contains(a.Notes[0], "the permission RoleManagement.Read.Directory") {
+		if a.lines() != "Global Administrator: Anna Albers" || a.Eligible != "not known" || !strings.Contains(a.Notes[0], fmt.Sprintf("never say that nobody can: Microsoft refused that list with HTTP %d.", code)) || !strings.Contains(a.Notes[0], "or the directory doesn't offer this list") || !strings.Contains(a.Notes[0], "the permission RoleManagement.Read.Directory") {
 			t.Errorf("%d: %s", code, a.text)
 		}
 	}
@@ -251,7 +251,7 @@ func TestAdminsWithoutPermissions(t *testing.T) {
 	}
 	l := without("RoleManagement.Read.Directory")
 	_, err := l.asks(adminsTool, `{}`)
-	l.fails("roles", err, "GET /v1.0/roleManagement/directory/roleDefinitions: HTTP 403", "need the permission RoleManagement.Read.Directory", "lacks the license")
+	l.fails("roles", err, "GET /v1.0/roleManagement/directory/roleDefinitions: HTTP 403", "need the permission RoleManagement.Read.Directory", "or the directory doesn't offer it")
 
 	l = without("User.Read.All")
 	if a := l.admins(`{"role":"global"}`); a.lines() != "Global Administrator: user?\nGlobal Administrator: user?, eligible" || a.Items[0].ID != mock.ID(1) || a.Items[0].Enabled != "not known" || !strings.Contains(a.notes(), "Without a name here: 2 users.") || !strings.Contains(a.notes(), "need the permission User.Read.All") || !strings.Contains(a.notes(), "enabled 2, guest 2") {
@@ -262,7 +262,7 @@ func TestAdminsWithoutPermissions(t *testing.T) {
 	}
 	l = without("GroupMember.Read.All")
 	a := l.admins(`{"role":"helpdesk"}`)
-	if a.Total != 2 || l.asked.Load() != 1+3+1 || !strings.Contains(a.lines(), "Helpdesk Administrator: group?, members not known") || !strings.Contains(a.Notes[0], "members the relay can't see: 1. Everybody in them has the role, too, so people are missing here, and also in each group that has one of them inside. Microsoft refused such a list with HTTP 403") || !strings.Contains(a.Notes[0], "GroupMember.Read.All") || !strings.Contains(a.Notes[0], "a license") || strings.Contains(a.notes(), "A change of the last minutes") {
+	if a.Total != 2 || l.asked.Load() != 1+3+1 || !strings.Contains(a.lines(), "Helpdesk Administrator: group?, members not known") || !strings.Contains(a.Notes[0], "members the relay can't see: 1. Everybody in them has the role, too, so people are missing here, and also in each group that has one of them inside. Microsoft refused such a list with HTTP 403") || !strings.Contains(a.Notes[0], "GroupMember.Read.All") || !strings.Contains(a.Notes[0], "or the directory doesn't offer the list") || strings.Contains(a.notes(), "A change of the last minutes") {
 		t.Error(a.text)
 	}
 	if a := l.admins(`{"search":"zebra"}`); !strings.Contains(a.Notes[0], "members the relay can't see: 1.") { // also when nobody is found

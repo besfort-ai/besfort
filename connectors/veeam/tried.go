@@ -11,6 +11,6 @@ var Tried = tried.Kind{
 	Guide:    "veeam-setup.md",
 	MadeFor:  "Veeam Backup & Replication 13.2",
 	Tried:    "a test server of our own with Veeam Backup & Replication 13.2.0.193, only reading",
-	NotTried: "a server in real use, virtual machines on VMware or Hyper-V, a malware mark, an old copy, a backup that fails again and again, and Veeam Essentials",
+	NotTried: "a server in real use, virtual machines on VMware or Hyper-V, a malware mark, an old copy, and a backup that fails again and again",
 	Others:   "the relay signs in with an application that you create in Veeam. If your Veeam doesn't offer that, the relay can't connect. Every request names the edition of the API that came with 13.2. What an older server answers to it, nobody has tried. The relay can't see the version, because Veeam tells it only to its administrators.",
 }

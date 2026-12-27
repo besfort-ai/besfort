@@ -117,7 +117,7 @@ func refused(err error) int {
 
 // forbidden is what stands behind "HTTP 403" when Microsoft refuses an address.
 func forbidden(path string) string {
-	return ": the app of the relay lacks a permission for this, or the directory lacks the license. An administrator has to give consent to a new permission, and it counts from the next sign-in on, which is about an hour away at the most, or when the relay starts again" + needs(path)
+	return ": the app of the relay lacks a permission for this, or the directory doesn't offer it. An administrator has to give consent to a new permission, and it counts from the next sign-in on, which is about an hour away at the most, or when the relay starts again" + needs(path)
 }
 
 // needs says which permission is behind the answer to an address.

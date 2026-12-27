@@ -243,9 +243,9 @@ func (c *Client) admins(ctx context.Context, a AdminArgs) (*Page[Admin], error) 
 		return nil, err
 	}
 	if code != 0 {
-		notes = append([]string{fmt.Sprintf("Who may switch on a role for a time (eligible, in Privileged Identity Management) is not known, so never say that nobody can: Microsoft refused that list with HTTP %d. The directory can lack the license for it, Microsoft Entra ID P2 or ID Governance, or the app of the relay the permission RoleManagement.Read.Directory.", code)}, notes...)
+		notes = append([]string{fmt.Sprintf("Who may switch on a role for a time (eligible, in Privileged Identity Management) is not known, so never say that nobody can: Microsoft refused that list with HTTP %d. The app of the relay can lack the permission RoleManagement.Read.Directory, or the directory doesn't offer this list.", code)}, notes...)
 	} else if len(possible) == 0 {
-		notes = append(notes, "Microsoft names nobody who may switch on a role for a time (eligible). That is no proof: its guide doesn't say what a directory without the license for Privileged Identity Management answers.")
+		notes = append(notes, "Microsoft names nobody who may switch on a role for a time (eligible). That is no proof that nobody can.")
 	}
 	if noRole > 0 {
 		notes = append(notes, fmt.Sprintf("Left out by the filter role, because the name of their role is not known: %d. Each of them can be one that you look for. Ask without role to see them.", noRole))
@@ -423,7 +423,7 @@ func (q *question) everybody(ctx context.Context, given []assignment, roles map[
 	if len(closed) > 0 {
 		text := fmt.Sprintf("Groups with an admin role whose members the relay can't see: %d. Everybody in them has the role, too, so people are missing here, and also in each group that has one of them inside. ", len(closed))
 		if code != 0 {
-			text += fmt.Sprintf("Microsoft refused such a list with HTTP %d: the app of the relay can lack the permission GroupMember.Read.All, or the directory a license. A group can also hide its members, or be new.", code)
+			text += fmt.Sprintf("Microsoft refused such a list with HTTP %d: the app of the relay can lack the permission GroupMember.Read.All, or the directory doesn't offer the list. A group can also hide its members, or be new.", code)
 		} else {
 			text += "These groups hide their members, and the relay doesn't ask for the permission to see them."
 		}

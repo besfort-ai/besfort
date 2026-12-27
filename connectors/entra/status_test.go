@@ -270,7 +270,7 @@ func TestSeveralDirectories(t *testing.T) {
 
 // What a person sees of an error of the sign-in's package, from the first word to the last.
 func TestWholeErrors(t *testing.T) {
-	const lacks = "entra office: GET /v1.0/roleManagement/directory/roleDefinitions: HTTP 403: the app of the relay lacks a permission for this, or the directory lacks the license. An administrator has to give consent to a new permission, and it counts from the next sign-in on, which is about an hour away at the most, or when the relay starts again. The admin roles need the permission RoleManagement.Read.Directory"
+	const lacks = "entra office: GET /v1.0/roleManagement/directory/roleDefinitions: HTTP 403: the app of the relay lacks a permission for this, or the directory doesn't offer it. An administrator has to give consent to a new permission, and it counts from the next sign-in on, which is about an hour away at the most, or when the relay starts again. The admin roles need the permission RoleManagement.Read.Directory"
 	l := start(t, usual)
 	l.Roles = nil
 	for path, want := range map[string]string{"nothing": "entra office: GET /v1.0/nothing: entra: only the sign-in and reading a fixed list of addresses are allowed (read-only connector)", "roleManagement/directory/roleDefinitions": lacks} {

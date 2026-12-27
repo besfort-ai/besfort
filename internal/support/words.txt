@@ -320,7 +320,6 @@ each
 earlier
 earliest
 edit
-edition
 eight
 either
 eligible
@@ -433,7 +432,6 @@ goes
 gone
 good
 got
-governance
 group
 groups
 guess
@@ -447,7 +445,6 @@ happens
 hardware
 has
 hash
-hasn
 have
 hello
 help
@@ -554,7 +551,6 @@ letter
 letters
 level
 levels
-license
 licenses
 like
 limit
@@ -728,11 +724,9 @@ output
 outside
 over
 own
-p2
 package
 page
 pages
-paid
 part
 parts
 pass

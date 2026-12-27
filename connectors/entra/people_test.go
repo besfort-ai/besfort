@@ -592,7 +592,7 @@ func TestTokenEndsInTheMiddle(t *testing.T) {
 	}
 }
 
-// A no from Microsoft names the permission that the question needs. A license can be missing, too.
+// A no from Microsoft names the permission that the question needs. The directory can lack what it asks for, too.
 func TestMissingPermission(t *testing.T) {
 	for _, c := range []struct{ role, tool, args, want string }{
 		{"GroupMember.Read.All", usersTool, `{}`, "GET /v1.0/users: HTTP 403: |The users need the permission User.Read.All"},
@@ -613,7 +613,7 @@ func TestMissingPermission(t *testing.T) {
 			return no
 		}
 		_, err := l.asks(c.tool, c.args)
-		l.fails(c.tool, err, append(strings.Split(c.want, "|"), "or the directory lacks the license")...)
+		l.fails(c.tool, err, append(strings.Split(c.want, "|"), "or the directory doesn't offer it")...)
 	}
 }
 
@@ -826,7 +826,7 @@ func TestWhatTheToolsSay(t *testing.T) {
 		if !strings.HasPrefix(tool.Description, "Works for Microsoft Entra ID. ") || tool.Access != sdk.Read {
 			t.Errorf("%s: %s", tool.Name, tool.Description)
 		}
-		if tool.Name == usersTool && (!strings.Contains(tool.Description, "The last sign-in is not here") || !strings.Contains(tool.Description, "AuditLog.Read.All") || !strings.Contains(tool.Description, "a license for Entra ID P1 or P2")) {
+		if tool.Name == usersTool && (!strings.Contains(tool.Description, "The last sign-in is not here") || !strings.Contains(tool.Description, "the relay doesn't ask Microsoft for it")) {
 			t.Error(tool.Description)
 		}
 		if tool.Name == usersTool && !strings.Contains(tool.Description, "never call it the age of the account") {
