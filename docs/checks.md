@@ -656,7 +656,7 @@ No finding about these does not mean that they are fine.
 
 ## Veeam
 
-Only tried with a simulated server so far.
+Tried with a test server of our own, version 13.2. VEE-002, VEE-003 and VEE-004 only with a simulated one: a malware mark, an old copy, and a backup that fails again and again.
 
 ### VEE-001: A machine in a backup, but without a good copy
 

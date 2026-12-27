@@ -116,7 +116,7 @@ Should your colleagues ask too, but without a key to your devices on every compu
 | Microsoft Azure | the rules of network security groups, public addresses and what stands in front of them, and the review. Not the rules of an Azure Firewall or of Azure Virtual Network Manager | [simulated only, not in v0.5.0](docs/azure-setup.md) |
 | OPNsense firewall, from version 26.7 on | rules, port forwards (from 26.7.4 on), aliases, interfaces, gateways and VPNs, and the review | [26.7.11 in a virtual machine](docs/opnsense-setup.md) |
 | UniFi console in your own network, from Network 10.1 on | access points, switches and gateways, connected clients, networks and WiFi networks, and the review | [the lists with one real console, the findings of the review with a simulated one](docs/unifi-setup.md) |
-| Veeam Backup & Replication 13.2 | jobs, their runs in the last days, the newest copy of each machine, how full the storage is, which of your computers have no backup there, whether the backup server answers, and the review | [with a simulated server only](docs/veeam-setup.md) |
+| Veeam Backup & Replication 13.2 | jobs, their runs in the last days, the newest copy of each machine, how full the storage is, which of your computers have no backup there, whether the backup server answers, and the review | [a test server with 13.2.0.193](docs/veeam-setup.md) |
 
 Yours is another device? [Tell us which one](https://github.com/besfort-ai/relay/issues), or
 [add it yourself](docs/add-a-device.md).

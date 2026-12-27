@@ -373,8 +373,8 @@ Then it lists [what is open to the internet](#what-is-open-to-the-internet) (not
 
 ## Veeam Backup & Replication
 
-[Set up the application](veeam-setup.md) first. **Tested with a simulated server only.** No real Veeam server
-was read yet.
+[Set up the application](veeam-setup.md) first. **Tested with a test server of our own**, version 13.2.0.193. The guide
+says what we didn't try.
 
 | Tool | Reads | Answers |
 |---|---|---|

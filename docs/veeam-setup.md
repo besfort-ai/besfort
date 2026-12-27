@@ -13,9 +13,10 @@ newest copy of each machine is, how full the storage is, and which of your compu
 answer "did last night's backups run?". It is made for version 13.2. **It can't tell whether a backup can be restored.**
 Only a restore that you try shows that.
 
-**Tested with a simulated server only.** We made it from Veeam's
-[public guide of the REST API](https://helpcenter.veeam.com/references/vbr/13/rest/1.3-rev3/tag/SectionOverview). Nobody
-has tried the relay or the steps on this page with a real Veeam server. If something is different on yours,
+**Tested with a real Veeam server, version 13.2.0.193.** It is a test server of our own, and the relay only read there. Not tried:
+virtual machines on VMware or Hyper-V, a malware mark, an old copy, a backup that fails again and again, and Veeam Essentials. For
+these we have only a simulated server, made from Veeam's
+[public guide of the REST API](https://helpcenter.veeam.com/references/vbr/13/rest/1.3-rev3/tag/SectionOverview). If something is different on yours,
 [please tell us](https://github.com/besfort-ai/relay/issues).
 
 **The relay only reads. To sign in at Veeam it sends one request, everything else are GET requests.** The sign-in gives it
