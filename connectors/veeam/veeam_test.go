@@ -38,6 +38,7 @@ const (
 	jobs         = "/api/v1/jobs/states"
 	runs         = "/api/v1/taskSessions"
 	objects      = "/api/v1/backupObjects"
+	backups      = "/api/v1/backups"
 	copies       = "/api/v1/restorePoints"
 	repositories = "/api/v1/backupInfrastructure/repositories/states"
 )
@@ -62,7 +63,7 @@ func TestConnector(t *testing.T) {
 			return veeam.New(c)
 		},
 		SignIn:    connectortest.SignIn{Path: signIn, Body: body},
-		ReadPaths: []string{clock, jobs, runs, objects, copies, repositories},
+		ReadPaths: []string{clock, jobs, runs, objects, backups, copies, repositories},
 		Query:     []string{"limit", "skip", "orderColumn", "orderAsc", "typeFilter", "createdAfterFilter", "backupObjectIdFilter", "isCorruptedFilter", "isIncompleteFilter"},
 		Args:      map[string][]string{"find_machines_without_backup": {`{"names":["mail"]}`}},
 	})
@@ -157,6 +158,7 @@ func TestOnlyTheSignInAndGET(t *testing.T) {
 	for _, path := range []string{"/api/v1/jobs", "/api/v1/credentials", "/api/v1/serverInfo", clock + "?x=1", clock + "?", clock + "/", clock + "/../jobs", "/api/v1%2FserverTime", signIn, "/",
 		jobs, jobs + "?" + strings.Replace(jobsQuery, "200", "500", 1), jobs + "?" + jobsQuery + "&nameFilter=a", jobs + "?x=1&" + jobsQuery, jobs + "?" + runsQuery, jobs + "/1?" + jobsQuery, "/api/v1/jobs?" + jobsQuery,
 		runs, runs + "?" + jobsQuery, runs + "?" + strings.Replace(runsQuery, "Backup", "Restore", 1), runs + "?" + strings.Replace(runsQuery, "%2B01%3A00", "", 1), runs + "?x=1&" + runsQuery, runs + "?" + runsQuery + "&nameFilter=a", runs + "/1/logs?" + runsQuery,
+		backups, backups + "?" + runsQuery, backups + "?" + strings.Replace(jobsQuery, "=Name", "=CreationTime", 1), backups + "?" + strings.Replace(jobsQuery, "=Name", "=JobId", 1), backups + "/1?" + jobsQuery, backups + "?" + jobsQuery + "&nameFilter=a", backups + "/00000000-0000-4000-8000-000000005000/backupFiles?" + jobsQuery,
 		objects, objects + "?" + runsQuery, objects + "/1?" + jobsQuery, objects + "?" + jobsQuery + "&nameFilter=a",
 		copies, copies + "?" + jobsQuery, copies + "/1/disks?" + copiesQuery, copies + "?" + copiesQuery + "&x=1", copies + "?" + strings.Replace(copiesQuery, "CorruptedFilter=false", "CorruptedFilter=true", 1),
 		copies + "?" + strings.Replace(copiesQuery, "00000000-0000-4000-8000-000000004001", "1%26x", 1), copies + "?" + strings.Replace(copiesQuery, "isIncompleteFilter=false&", "", 1),
@@ -186,12 +188,12 @@ func TestOnlyTheSignInAndGET(t *testing.T) {
 	if _, err := status(t, c); err != nil {
 		t.Error(err)
 	}
-	for _, path := range []string{jobs + "?" + jobsQuery, runs + "?" + runsQuery, objects + "?" + jobsQuery, copies + "?" + copiesQuery, repositories + "?" + jobsQuery} { // the same ones as above, but not changed
+	for _, path := range []string{jobs + "?" + jobsQuery, runs + "?" + runsQuery, objects + "?" + jobsQuery, backups + "?" + jobsQuery, copies + "?" + copiesQuery, repositories + "?" + jobsQuery} { // the same ones as above, but not changed
 		if err := cl.SendForTest("GET", url+path, nil, nil); err != nil {
 			t.Errorf("%s: %v", path, err)
 		}
 	}
-	if n := sim.SignIns(); n != 1 || asked.Load() != 7 || len(sim.Others()) != 0 {
+	if n := sim.SignIns(); n != 1 || asked.Load() != 8 || len(sim.Others()) != 0 {
 		t.Errorf("%d sign-ins, %d requests, %q", n, asked.Load(), sim.Others())
 	}
 }

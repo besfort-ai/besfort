@@ -223,7 +223,7 @@ A new secret ends the old one at once, and there is no time in which both work. 
 
 - To sign in, the relay sends `POST /api/oauth2/token` with the one line `grant_type=client_credentials`. Everything else is
   `GET`, for `/api/v1/serverTime`, `/api/v1/jobs/states`, `/api/v1/taskSessions`, `/api/v1/backupObjects`,
-  `/api/v1/restorePoints` and `/api/v1/backupInfrastructure/repositories/states`. It refuses every other request
+  `/api/v1/backups` (**not in v0.5.0**), `/api/v1/restorePoints` and `/api/v1/backupInfrastructure/repositories/states`. It refuses every other request
   before it leaves the computer, and it follows no redirect.
 - It reads a list in parts of 200, and each part begins with the last entry of the one before. When the list moves in that
   moment, or Veeam names another number of entries than the relay got, the answer is an error.

@@ -323,7 +323,7 @@ was read yet.
 | `list_backed_up_machines` | `/api/v1/backupObjects`, and `/api/v1/restorePoints` once for each machine in the answer | How old is the newest copy of each machine, is it a good one, and which machine has none? |
 | `list_backup_storage` | `/api/v1/backupInfrastructure/repositories/states` | How full are the places for backups, which of them is offline, and which is part of a larger one? Not external repositories, and not those for backups of applications |
 | `find_machines_without_backup` | `/api/v1/backupObjects` | Which of these computers does Veeam have in no backup? For up to 100 names, for example those of `list_directory_computers` |
-| `review_backups` | the lists of jobs, storage, runs of the last 14 days, and machines with the newest copy of each | What should worry me? Seven [checks](checks.md#veeam): machines without a good copy, newest copies that are old or have a malware mark, backups that fail again and again, disabled jobs, and storage that is nearly full or offline. |
+| `review_backups` | the lists of jobs, storage, runs of the last 14 days, `/api/v1/backups`, and machines with the newest copy of each | What should worry me? Eight [checks](checks.md#veeam): machines without a good copy, newest copies that are old or have a malware mark, backups that fail again and again, disabled jobs, storage that is nearly full or offline, and machines whose copies are all in one place. That last one is **not in v0.5.0** |
 
 Before the lists of jobs, runs and machines, the relay reads the clock of the server from `/api/v1/serverTime`.
 
@@ -334,6 +334,10 @@ found" doesn't mean that there is no backup. Space that Veeam doesn't name is "n
 **`review_backups` asks for the newest copy of each machine, one after the other.** With many machines, the time for a call can be over
 before it has asked for all. Then the answer says for how many it had no time. `besfort review --device NAME` has more time.
 Veeam's list of runs doesn't name the job. So runs with the same name count together, and the notes say when some went well and others failed.
+
+**All copies in one place** means one storage of Veeam, or a larger one with all its parts. The relay doesn't see tapes, and no copies that
+another program makes. When a larger storage has a part for older copies, the relay can't tell what is in there, and says so. A second place
+counts only with a good copy there that isn't older than 8 days. **Not in v0.5.0.**
 
 ## UniFi
 
@@ -407,7 +411,7 @@ has names and addresses of your network, so think of that before you pass it on.
   can only read, so this list is what keeps the relay from changing anything.
   And for Veeam:
   The relay only reads. To sign in at Veeam it sends one request, everything else are GET requests.
-  The code allows only this one sign-in, with its address and its content, and only six addresses to read.
+  The code allows only this one sign-in, with its address and its content, and only seven addresses to read. v0.5.0 reads six, without the list of backups.
   For UniFi the requests are GET only, and only for six kinds of addresses. The details of a WiFi, which have its password, are not among them.
   For Microsoft Entra: The relay only reads: one request to sign in, everything else is GET. It doesn't use a directory when it sees that
   the app may write. The code allows six kinds of addresses to read, each with a fixed query or none: the users, the groups, the members of one group, and three lists about admin roles. The one for members goes out with one more fixed header, because Microsoft's guide asks for it.

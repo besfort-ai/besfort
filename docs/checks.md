@@ -668,6 +668,17 @@ Only tried with a simulated server so far.
 - Where: At the computer or the disk itself. The Veeam console shows the state in the list of repositories.
 - Fine to leave: For a disk that you take out on purpose, so that nobody can delete its copies over the network.
 
+### VEE-008: Machines with copies in only one place
+
+**Not in v0.5.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
+
+- Severity: medium
+- Example: 42 machines have all their copies only in the storage "Cellar".
+- Why it matters: When this one place burns, breaks or gets encrypted, all copies of these machines are gone at once.
+- What to do: Add a backup copy job that saves these machines to a second storage, best in another building and where nobody can change or delete the copies.
+- Where: In the Veeam console, with a new job of the kind Backup Copy.
+- Fine to leave: When there is a second copy that the relay doesn't see, for example on tape, or one that another program makes of the whole storage. An accepted finding opens again when its list changes: a machine is added or gone, or one is in one more or one fewer backup.
+
 ### What the Veeam review does not look at
 
 No finding about these does not mean that they are fine.
@@ -676,7 +687,7 @@ No finding about these does not mean that they are fine.
 - Machines that nobody added to a job. Your AI client can ask for a list of names, such as those of your domain, whether they are in a backup.
 - Which job a run belongs to. Veeam's list of runs doesn't say it, so runs with the same name count together, also when two jobs or two machines have this name. When some go well and others fail on several days, the report says under not checked that it can't tell.
 - Whether a copy holds the whole machine, or only some disks or folders.
-- Whether there are copies in a second place, and whether one of them is out of reach for somebody who breaks in.
+- Whether two places are really apart, or two disks in one computer, and whether one of them is out of reach for somebody who breaks in.
 - Whether the backups are encrypted, and where the password for them is.
 - Whether a part of a larger place is in maintenance or sealed.
 - Storage that Veeam has in other lists, such as external repositories, and tapes.

@@ -47,7 +47,9 @@ type Report struct {
 	Offset     int              `json:"offset"`
 	More       bool             `json:"more"`
 
-	labels map[string]int // how many findings have this name
+	places  []repository      // the list of storage, or nil when the relay doesn't have it
+	backups map[string]string // the storage of each backup, or nil when the relay doesn't have the list
+	labels  map[string]int    // how many findings have this name
 }
 
 // Review runs all checks on one server and returns every finding.
@@ -116,13 +118,17 @@ func (c *Client) review(ctx context.Context) (*Report, error) {
 	}{
 		{"jobs", c.reviewJobs, []*checks.Check{checkDisabled}},
 		{"storage", c.reviewStorage, []*checks.Check{checkSpace, checkOffline}},
+		{"backups", c.reviewBackups, []*checks.Check{checkOnePlace}},
 		{"runs", c.reviewRuns, []*checks.Check{checkFails}},
-		{"machines", c.reviewMachines, []*checks.Check{checkNoCopy, checkBadCopy, checkOldCopy}},
+		{"machines", c.reviewMachines, []*checks.Check{checkNoCopy, checkBadCopy, checkOldCopy, checkOnePlace}},
 	} {
 		if err = part.read(ctx, k, r); err == nil {
 			continue
 		}
-		if failed++; ctx.Err() != nil || failed == 4 {
+		if part.what != "backups" { // that list alone says nothing
+			failed++
+		}
+		if ctx.Err() != nil || failed == 4 {
 			return nil, err
 		}
 		r.gap("The list of "+part.what+" could not be read: "+err.Error(), part.checks...)
@@ -205,6 +211,7 @@ func (c *Client) reviewStorage(ctx context.Context, _ *clock, r *Report) error {
 	if err != nil {
 		return err
 	}
+	r.places = append([]repository{}, all...)
 	if r.Storage = len(all); r.Storage == 0 {
 		r.gap("The server names no storage for backups. Maybe the application of the relay may not see it.", checkSpace, checkOffline)
 	}
@@ -411,7 +418,7 @@ func (c *Client) reviewMachines(ctx context.Context, k *clock, r *Report) error 
 		return err
 	}
 	if len(all) == 0 {
-		r.gap("The server names no machine with a backup. Maybe the application of the relay may not see it.", checkNoCopy, checkBadCopy, checkOldCopy)
+		r.gap("The server names no machine with a backup. Maybe the application of the relay may not see it.", checkNoCopy, checkBadCopy, checkOldCopy, checkOnePlace)
 	}
 	slices.SortStableFunc(all, func(a, b object) int { return a.urgent() - b.urgent() })
 	machines, err := c.newestOf(ctx, k, all, c.reviewFor, true)
@@ -429,6 +436,7 @@ func (c *Client) reviewMachines(ctx context.Context, k *clock, r *Report) error 
 	}
 	r.Machines = len(order)
 	var late, unclear, noAge, shares, behind []string
+	var each []machine
 	for _, key := range order {
 		first := all[together[key][0]]
 		name := cmp.Or(checks.Name(strings.TrimSpace(first.Name)), "a machine without a name")
@@ -471,6 +479,7 @@ func (c *Client) reviewMachines(ctx context.Context, k *clock, r *Report) error 
 		if id = strings.Join(ids, " "); slices.Contains(ids, "") {
 			id = "" // then nobody can accept it
 		}
+		each = append(each, machine{name, first.Name, id, together[key]})
 		if len(bad) > 0 {
 			severity, rest := checkBadCopy.Severity, " The relay didn't look for an older one."
 			if marked {
@@ -545,6 +554,7 @@ func (c *Client) reviewMachines(ctx context.Context, k *clock, r *Report) error 
 	if all := slices.Compact(shares); len(all) > 0 {
 		r.Notes = append(r.Notes, "Shares, or maybe one: "+some(all)+". For them, Veeam doesn't say whether a copy is corrupted.")
 	}
+	r.reviewPlaces(k, all, machines, each)
 	return nil
 }
 
@@ -565,7 +575,7 @@ func some(all []string) string {
 
 func (c *Connector) reviewTool() *sdk.Tool {
 	return sdk.MustTool("review_backups", "Review backups",
-		forVeeam+"What should worry me? Looks for machines without a good copy, newest copies that are old or have a malware mark, backups that fail again and again, disabled jobs, and storage that is nearly full or offline. "+
+		forVeeam+"What should worry me? Looks for machines without a good copy, newest copies that are old or have a malware mark, backups that fail again and again, disabled jobs, storage that is nearly full or offline, and machines whose copies are all in one place. "+
 			"Findings come worst first; why each matters and how to fix it stands once for each check. not_checked names what could not be looked at: tell the user, and also what notes says about backups, jobs and machines. "+noProof,
 		sdk.Read, func(ctx context.Context, a JobArgs) (any, error) {
 			if a.Offset < 0 || a.Limit < 0 {

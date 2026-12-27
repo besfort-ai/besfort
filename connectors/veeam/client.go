@@ -50,6 +50,7 @@ const (
 	jobsPath    = "/api/v1/jobs/states"
 	runsPath    = "/api/v1/taskSessions"
 	objectsPath = "/api/v1/backupObjects"
+	backupsPath = "/api/v1/backups"
 	copiesPath  = "/api/v1/restorePoints"
 	storagePath = "/api/v1/backupInfrastructure/repositories/states"
 )
@@ -60,6 +61,7 @@ var readPaths = map[string]*regexp.Regexp{
 	jobsPath:    regexp.MustCompile(`^limit=200&orderAsc=true&orderColumn=Name&skip=[0-9]{1,5}$`),
 	runsPath:    regexp.MustCompile(`^createdAfterFilter=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}%3A[0-9]{2}%3A[0-9]{2}(%2B|-)[0-9]{2}%3A[0-9]{2}&limit=200&orderAsc=true&orderColumn=CreationTime&skip=[0-9]{1,5}&typeFilter=Backup$`),
 	objectsPath: regexp.MustCompile(`^limit=200&orderAsc=true&orderColumn=Name&skip=[0-9]{1,5}$`),
+	backupsPath: regexp.MustCompile(`^limit=200&orderAsc=true&orderColumn=Name&skip=[0-9]{1,5}$`),
 	copiesPath:  regexp.MustCompile(`^backupObjectIdFilter=` + uuidForm + `&isCorruptedFilter=false&isIncompleteFilter=false&limit=1&orderAsc=false&orderColumn=CreationTime&skip=0$`),
 	storagePath: regexp.MustCompile(`^limit=200&orderAsc=true&orderColumn=Name&skip=[0-9]{1,5}$`),
 }
@@ -72,7 +74,7 @@ const (
 
 var (
 	// ErrNotReadOnly means that something else than the sign-in or reading was about to be sent to the server.
-	ErrNotReadOnly = fmt.Errorf("%s: only the sign-in and reading the clock, the jobs, their runs, the copies and the storage are allowed (read-only connector)", product)
+	ErrNotReadOnly = fmt.Errorf("%s: only the sign-in and reading the clock, the jobs, their runs, the backups with their copies, and the storage are allowed (read-only connector)", product)
 	// ErrIncomplete means that the server sent less than a whole answer.
 	ErrIncomplete = errors.New("the answer is not complete")
 

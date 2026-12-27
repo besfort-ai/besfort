@@ -4,6 +4,7 @@
 package veeam
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"time"
@@ -48,3 +49,18 @@ func (c *Client) UsesProxyForTest() bool {
 }
 
 func (c *Client) SetHideForTest(cfg DeviceConfig) { c.hide = cfg.hide() }
+
+// PlacesForTest gives the titles about n machines with one name and one storage.
+func PlacesForTest(n int) (titles []string) {
+	r := &Report{labels: map[string]int{}, places: []repository{{ID: "p", Name: "Cellar"}}, backups: map[string]string{"b": "p"}}
+	all, found, machines := make([]object, n), make([]Machine, n), make([]machine, n)
+	for i := range n {
+		all[i], found[i] = object{Backup: "b"}, Machine{State: goodCopy}
+		machines[i] = machine{shown: "mail", name: "mail", id: fmt.Sprint(i), entries: []int{i}}
+	}
+	r.reviewPlaces(&clock{at: time.Now()}, all, found, machines)
+	for _, f := range r.Findings {
+		titles = append(titles, f.Title)
+	}
+	return titles
+}

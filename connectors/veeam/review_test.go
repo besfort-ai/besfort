@@ -23,8 +23,20 @@ import (
 // theirTime is the clock of the simulated server.
 var theirTime = time.Date(2026, 12, 25, 7, 30, 15, 0, time.UTC)
 
-// reviewed asks as a server does that wants fingerprints, and gives the findings as "ID severity object".
+// reviewed is a review without the check for machines in one place, for tests that have a machine in one backup and look
+// for something else. TestReview, TestReviewWithGaps and TestOnlyOnePlace look at everything.
 func reviewed(t *testing.T, c *veeam.Connector, args string) (r veeam.Report, found []string) {
+	t.Helper()
+	const place = "VEE-008"
+	r, found = reviewedWhole(t, c, args)
+	r.Findings = slices.DeleteFunc(r.Findings, func(f checks.Finding) bool { return f.ID == place })
+	r.NotChecked = slices.DeleteFunc(r.NotChecked, func(g checks.Gap) bool { return g.ID == place })
+	r.Checks = slices.DeleteFunc(r.Checks, func(c *checks.Check) bool { return c.ID == place })
+	return r, slices.DeleteFunc(found, func(one string) bool { return strings.HasPrefix(one, place) })
+}
+
+// reviewedWhole asks as a server does that wants fingerprints, and gives the findings as "ID severity object".
+func reviewedWhole(t *testing.T, c *veeam.Connector, args string) (r veeam.Report, found []string) {
 	t.Helper()
 	for _, tool := range c.Tools() {
 		if tool.Name != "review_backups" {
@@ -68,6 +80,14 @@ func allFine(t *testing.T, spoil func(http.ResponseWriter, *http.Request) bool) 
 	return sim, c
 }
 
+// inTwoPlaces adds a second backup with the same machine in another storage.
+func inTwoPlaces(sim *mock.Server) {
+	sim.Backups = append(sim.Backups, mock.Backup(1, 1, "Second building", nil))
+	sim.Storage = append(sim.Storage, mock.Place(1, "Second building", 1000, 500, nil))
+	sim.Objects = append(sim.Objects, mock.Machine(2, "mail", 1, mock.Object{"objectId": mock.ObjectID(2001), "backupId": mock.BackupID(1)}))
+	sim.Copies[mock.ObjectID(2)] = []mock.Object{mock.Copy(2, ago(1), mock.Object{"backupId": mock.BackupID(1)})}
+}
+
 func ago(days int) string {
 	return theirTime.Add(-time.Duration(days) * 24 * time.Hour).Format(time.RFC3339)
 }
@@ -75,12 +95,12 @@ func ago(days int) string {
 func TestReview(t *testing.T) {
 	sim, c, cl, _ := start(t, nil)
 	cl.SetNowForTest(func() time.Time { return theirTime })
-	r, found := reviewed(t, c, `{}`)
+	r, found := reviewedWhole(t, c, `{}`)
 	want := []string{
 		"VEE-001 high backup of archive", "VEE-001 high backup of intranet", "VEE-002 high backup of printserver", "VEE-007 high storage Old disk",
-		"VEE-006 medium storage Second building", "VEE-005 low job Old intranet",
+		"VEE-006 medium storage Second building", "VEE-008 medium storage Storage in the cellar", "VEE-005 low job Old intranet",
 	}
-	if !slices.Equal(found, want) || r.Machines != 6 || r.Jobs != 5 || r.Storage != 4 || r.Total != 6 || r.Counts["high"] != 4 || r.CountsByID["VEE-001"] != 2 || len(r.Checks) != 5 {
+	if !slices.Equal(found, want) || r.Machines != 6 || r.Jobs != 5 || r.Storage != 4 || r.Total != 7 || r.Counts["high"] != 4 || r.CountsByID["VEE-001"] != 2 || len(r.Checks) != 6 {
 		t.Errorf("%q\n%+v", found, r)
 	}
 	if want := []string{"VEE-006: Veeam sends no number for the free space, or one that can't be right. For storage in a cloud that may be normal: Far away."}; !slices.Equal(gaps(r), want) {
@@ -91,7 +111,8 @@ func TestReview(t *testing.T) {
 		"# Veeam review: backup\n\nGenerated ", " Machines and shares: 6. Jobs: 5. Storage: 4.\n",
 		"There is no good copy of archive (VEE-001)\n\nVeeam has no copy of it.", "There is no good copy of intranet (VEE-001)\n\nCopies: 1. Veeam calls each of them corrupted or incomplete.",
 		"The newest copy of printserver is not a good one (VEE-002)\n\nNewest copy: marked as Suspicious, from 24 Dec 2026. The relay didn't look for an older one.",
-		"The storage Second building is nearly full (VEE-006)\n\nFree: 5.0 percent of 2000 GB.", "The job Old intranet is disabled (VEE-005)\n\nKind: HyperVBackup.",
+		"The storage Second building is nearly full (VEE-006)\n\nFree: 5.0 percent of 2000 GB.", "4 machines have all their copies only in the storage Storage in the cellar (VEE-008)\n\nVeeam's lists name no copy anywhere else for: ledger, mail, plans on the file server, printserver.",
+		"The job Old intranet is disabled (VEE-005)\n\nKind: HyperVBackup.",
 		"Jobs whose last run failed: Accounting.", "Shares, or maybe one: plans on the file server.", "No finding doesn't prove that a restore works",
 	} {
 		if !strings.Contains(text, want) {
@@ -101,7 +122,7 @@ func TestReview(t *testing.T) {
 	if strings.Contains(text, "not-asked-for") {
 		t.Errorf("the name of an account or a host:\n%s", text)
 	}
-	if r, found := reviewed(t, c, `{"offset":1,"limit":2}`); !slices.Equal(found, want[1:3]) || !r.More || r.Offset != 1 || r.Total != 6 {
+	if r, found := reviewedWhole(t, c, `{"offset":1,"limit":2}`); !slices.Equal(found, want[1:3]) || !r.More || r.Offset != 1 || r.Total != 7 {
 		t.Errorf("a page: %q %+v", found, r)
 	}
 	for _, args := range []string{`{"offset":-1}`, `{"limit":-1}`, `{"device":"other"}`} {
@@ -112,8 +133,9 @@ func TestReview(t *testing.T) {
 	if n := sim.Others(); len(n) != 0 {
 		t.Errorf("requests that could change something: %q", n)
 	}
-	if _, c := allFine(t, nil); true {
-		if r, found := reviewed(t, c, `{}`); len(found)+len(r.NotChecked) != 0 {
+	if sim, c := allFine(t, nil); true {
+		inTwoPlaces(sim)
+		if r, found := reviewedWhole(t, c, `{}`); len(found)+len(r.NotChecked) != 0 {
 			t.Errorf("everything is fine: %q %q", found, gaps(r))
 		}
 	}
@@ -406,6 +428,9 @@ func TestReviewOfStorageAndJobs(t *testing.T) {
 	if r, found := reviewed(t, c, `{}`); len(found) != 0 || len(r.NotChecked) != 6 || !strings.Contains(gaps(r)[0], "The server names no machine with a backup. Maybe ") {
 		t.Errorf("nothing at all: %q %q", found, gaps(r))
 	}
+	if r, _ := reviewedWhole(t, c, `{}`); !strings.Contains(strings.Join(gaps(r), "\n"), "VEE-008: The server names no machine with a backup.") {
+		t.Errorf("nothing about the places: %q", gaps(r))
+	}
 }
 
 // What can't be read is named, and the rest is still there. Nothing at all is an error, and so is a stop.
@@ -415,11 +440,13 @@ func TestReviewWithGaps(t *testing.T) {
 		ids     string
 	}{
 		{[]string{jobs}, "VEE-005"},
-		{[]string{repositories}, "VEE-006 VEE-007"},
+		{[]string{repositories}, "VEE-006 VEE-007 VEE-008"},
 		{[]string{runs}, "VEE-004"},
-		{[]string{objects}, "VEE-001 VEE-002 VEE-003"},
+		{[]string{objects}, "VEE-001 VEE-002 VEE-003 VEE-008"},
+		{[]string{backups}, "VEE-008"},
 		{[]string{copies}, "VEE-001 VEE-002 VEE-003"},
-		{[]string{jobs, repositories, runs}, "VEE-004 VEE-005 VEE-006 VEE-007"},
+		{[]string{jobs, repositories, runs}, "VEE-004 VEE-005 VEE-006 VEE-007 VEE-008"},
+		{[]string{jobs, repositories, backups, runs}, "VEE-004 VEE-005 VEE-006 VEE-007 VEE-008"},
 		{[]string{jobs, repositories, runs, objects}, "error"},
 		{[]string{clock}, "error"},
 	} {
@@ -436,16 +463,19 @@ func TestReviewWithGaps(t *testing.T) {
 			}
 			continue
 		}
-		r, _ := reviewed(t, c, `{}`)
+		r, _ := reviewedWhole(t, c, `{}`)
 		var ids []string
 		for _, g := range r.NotChecked {
 			ids = append(ids, g.ID)
+		}
+		if slices.Contains(tt.refused, repositories) && !slices.Contains(tt.refused, backups) && !strings.HasPrefix(r.NotChecked[len(r.NotChecked)-1].Reason, "The relay doesn't have the list of storage") {
+			t.Errorf("%q: %q", tt.refused, gaps(r))
 		}
 		if strings.Join(ids, " ") != tt.ids {
 			t.Errorf("%q: %q", tt.refused, gaps(r))
 		}
 	}
-	for _, at := range []string{jobs, objects, copies} {
+	for _, at := range []string{jobs, objects, copies, backups} {
 		ctx, stop := context.WithCancel(t.Context())
 		_, c := allFine(t, func(_ http.ResponseWriter, r *http.Request) bool {
 			if r.URL.Path == at {
@@ -485,7 +515,7 @@ func TestReviewWithGaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(r.NotChecked) != 3 || !strings.HasPrefix(r.NotChecked[0].Reason, "Only in part: the time was over before the relay had asked for ") || !strings.Contains(r.NotChecked[0].Reason, " of 40. ") || len(r.Findings) != 0 {
+	if len(r.NotChecked) != 3 || !strings.HasPrefix(r.NotChecked[0].Reason, "Only in part: the time was over before the relay had asked for ") || !strings.Contains(r.NotChecked[0].Reason, " of 40. ") || len(r.Findings) != 1 || r.CountsByID["VEE-008"] != 1 {
 		t.Errorf("%d findings, %q", len(r.Findings), gaps(*r))
 	}
 }
@@ -528,7 +558,7 @@ func TestWhatOpensAnAcceptedFindingAgain(t *testing.T) {
 		return out
 	}
 	before := prints(func(*mock.Server) {})
-	if len(before) != len(veeam.Checks.Checks) {
+	if len(before) != len(veeam.Checks.Checks)-1 { // the other one is in TestWhatOpensOnePlaceAgain
 		t.Fatalf("not every check has something to accept: %v", before)
 	}
 	for what, tt := range map[string]struct {
