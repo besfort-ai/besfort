@@ -1,9 +1,10 @@
 # Besfort relay
 
-**Ask an AI assistant about your IT infrastructure. It can look, but it can't touch.**
+**Connect AI assistants to your IT, with you in control.**
 
-The relay is a small program on your own computer or network. It reads your devices, hands the answer
-to the assistant and keeps the credentials to itself. There is no tool in it that changes anything.
+The relay is a small program on your own computer or network. Your own AI assistant, for example Claude, asks it
+about your firewalls, network, users and backups. You choose the devices, the relay keeps the credentials to itself,
+and it writes down every call.
 
 - "Is anything down in our network?"
 - "Can somebody reach our admin pages from the internet?"
@@ -11,7 +12,7 @@ to the assistant and keeps the credentials to itself. There is no tool in it tha
 
 The newest release is [v0.5.0](https://github.com/besfort-ai/relay/releases/tag/v0.5.0) of 27 December 2026. `besfort --version` shows yours.
 
-This is an early version. [Which devices it reads today](#what-works-today)
+This is an early version. [What you can connect today](#what-works-today)
 
 ## See what to fix
 
@@ -91,8 +92,8 @@ and the certificate are new at every start.
 
 ## Ask your assistant
 
-[Connect your AI client](docs/claude-desktop.md): Claude Desktop, Claude Code and other MCP clients,
-local models too. Then ask in your own words.
+[Connect your AI client](docs/claude-desktop.md), for example Claude Desktop or Claude Code. Other MCP clients that
+start local servers are set up the same way, local models too. Then ask in your own words.
 Every call is a line in a file on your machine. `besfort audit` shows the last ones, and `besfort audit verify`
 shows if somebody changed one
 ([limits](docs/threat-model.md#known-gaps)).
@@ -106,6 +107,8 @@ Should your colleagues ask too, but without a key to your devices on every compu
 [What you get with and without it](https://github.com/besfort-ai/besfort#with-the-server-or-without-it)
 
 ## What works today
+
+The relay reads from these devices. There is no tool in it that changes anything on them.
 
 | Device | What it reads | Tested |
 |---|---|---|
@@ -134,5 +137,4 @@ MIT, see [LICENSE](LICENSE). `pkg/sdk` and `internal/mcpserver` are under Apache
 The [Besfort name and logo](TRADEMARKS.md) are not included.
 [Contributing](CONTRIBUTING.md), [security reports](SECURITY.md), [third-party licences](THIRD_PARTY_NOTICES).
 
-FortiGate and FortiOS are trademarks of Fortinet, Inc. Active Directory, Microsoft Azure, Microsoft Entra and Windows are trademarks of
-Microsoft. OPNsense is a trademark of Deciso B.V. UniFi is a trademark of Ubiquiti Inc. Veeam is a trademark of Veeam Software. This project is not affiliated with or endorsed by any of them.
+All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

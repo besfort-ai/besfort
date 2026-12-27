@@ -169,4 +169,4 @@ that the relay had in use:
 - OPNsense sends at most 9,999 entries of a list, and the rules that it makes itself count too. With more rules than that,
   there is no list of rules, no review, no rule that decides and no uses of an alias, but an error.
 
-OPNsense is a trademark of Deciso B.V. This project is not affiliated with or endorsed by Deciso.
+All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

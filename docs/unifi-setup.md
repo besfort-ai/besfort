@@ -168,4 +168,4 @@ The FortiGate guide says
   points with the same name have their hardware address there, but only in the list of connected clients.
 - `HTTP 401` means that the key is wrong or gone. `HTTP 403` means that the admin of the key may not see this.
 
-UniFi is a trademark of Ubiquiti Inc. This project is not affiliated with or endorsed by Ubiquiti.
+All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

@@ -223,3 +223,5 @@ itself, before it leaves the relay.
   for every entry, and the domain could lock the account. Members from other
   domains appear with their name or only with their id, and the relay doesn't look into groups from there.
 - Tested with a simulated directory and with one real domain on Windows Server 2025.
+
+All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

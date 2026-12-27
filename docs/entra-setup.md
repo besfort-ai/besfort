@@ -260,4 +260,4 @@ with such a text, but it finds nobody by a real name.
 Whoever has the key can sign in as this app, also without the relay, do all that the app may do, and add another key to the app.
 So the rights of the app are what counts.
 
-Microsoft and Microsoft Entra are trademarks of Microsoft. This project is not affiliated with or endorsed by Microsoft.
+All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

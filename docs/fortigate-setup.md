@@ -347,3 +347,5 @@ An AI client that may run commands on this computer can start `besfort review` i
 
 It sends a FortiGate only `GET` requests, never passes the token in a URL, never follows
 redirects and never uses a proxy for device traffic.
+
+All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

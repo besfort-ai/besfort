@@ -127,4 +127,4 @@ says [how to change the key](entra-setup.md#7-a-new-key), and what to do when so
 - **Subscriptions without a role for the app:** Microsoft may leave them out of the list. The relay can't tell that they are missing.
 - More than 100 subscriptions for one app are an error.
 
-Microsoft, Microsoft Azure and Microsoft Entra are trademarks of Microsoft. This project is not affiliated with or endorsed by Microsoft.
+All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

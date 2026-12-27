@@ -243,4 +243,4 @@ A new secret ends the old one at once, and there is no time in which both work. 
 - The review asks for the newest copy of each machine, one after the other. `besfort review --device NAME` in a
   terminal takes up to 30 minutes for that, a question of an AI client less. What it had no time for, it names.
 
-Veeam is a trademark of Veeam Software. This project is not affiliated with or endorsed by Veeam Software.
+All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.
