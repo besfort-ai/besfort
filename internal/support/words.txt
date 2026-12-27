@@ -120,6 +120,7 @@ began
 begin
 begins
 behind
+belong
 belongs
 below
 besfort

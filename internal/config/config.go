@@ -209,6 +209,8 @@ type UniFi struct {
 	PinSHA256      string `json:"pin_sha256,omitempty"`
 	CAFile         string `json:"ca_file,omitempty"`
 	TimeoutSeconds int    `json:"timeout_seconds,omitempty"`
+	// HideUsersAndPublicAddresses is the same as for a FortiGate. Users are the names of connected clients.
+	HideUsersAndPublicAddresses bool `json:"hide_users_and_public_addresses,omitempty"`
 }
 
 // Timeout returns the time to wait for one answer.
@@ -520,7 +522,9 @@ func (c *Config) Mistakes() []error {
 		hides(where, v.Name, v.HideUsersAndPublicAddresses)
 	}
 	for i, u := range c.UniFi {
-		check(which("unifi", u.Name, i), "https://192.0.2.1", u.Name, u.URL, u.Credential, u.PinSHA256, u.CAFile)
+		where := which("unifi", u.Name, i)
+		check(where, "https://192.0.2.1", u.Name, u.URL, u.Credential, u.PinSHA256, u.CAFile)
+		hides(where, u.Name, u.HideUsersAndPublicAddresses)
 	}
 	for _, part := range c.apps() {
 		for i, e := range part.apps {

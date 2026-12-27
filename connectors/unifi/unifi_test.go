@@ -4,6 +4,7 @@
 package unifi_test
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -61,6 +62,11 @@ func TestConnector(t *testing.T) {
 // start runs a simulated console. spoil may answer instead of it.
 func start(t *testing.T, spoil http.HandlerFunc) (*mock.Server, *unifi.Connector, *unifi.Client, string) {
 	t.Helper()
+	return startWith(t, spoil, false)
+}
+
+func startWith(t *testing.T, spoil http.HandlerFunc, hide bool) (*mock.Server, *unifi.Connector, *unifi.Client, string) {
+	t.Helper()
 	sim := mock.New("right")
 	var h http.Handler = sim
 	if spoil != nil {
@@ -69,7 +75,7 @@ func start(t *testing.T, spoil http.HandlerFunc) (*mock.Server, *unifi.Connector
 	srv := httptest.NewTLSServer(h)
 	t.Cleanup(srv.Close)
 	pin := sha256.Sum256(srv.Certificate().Raw)
-	cl, err := unifi.NewClient(unifi.DeviceConfig{Name: "home", URL: srv.URL, Key: "right", PinSHA256: hex.EncodeToString(pin[:])})
+	cl, err := unifi.NewClient(unifi.DeviceConfig{Name: "home", URL: srv.URL, Key: "right", PinSHA256: hex.EncodeToString(pin[:]), Hide: hide})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,9 +88,14 @@ func start(t *testing.T, spoil http.HandlerFunc) (*mock.Server, *unifi.Connector
 
 func call(t *testing.T, c *unifi.Connector, tool, args string) (string, error) {
 	t.Helper()
+	return callWith(t.Context(), t, c, tool, args)
+}
+
+func callWith(ctx context.Context, t *testing.T, c *unifi.Connector, tool, args string) (string, error) {
+	t.Helper()
 	for _, one := range c.Tools() {
 		if one.Name == tool {
-			v, err := one.Call(t.Context(), json.RawMessage(args))
+			v, err := one.Call(ctx, json.RawMessage(args))
 			b, _ := json.Marshal(v)
 			return string(b), err
 		}

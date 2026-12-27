@@ -71,20 +71,30 @@ type DeviceConfig struct {
 	// PinSHA256 or CAFile says which certificate is the right one.
 	PinSHA256, CAFile string
 	Timeout           time.Duration
+	// Hide keeps the names of connected clients, e-mail addresses and public IP addresses in the relay.
+	Hide bool
+}
+
+func (cfg DeviceConfig) hide() *sdk.Hide {
+	if !cfg.Hide {
+		return nil
+	}
+	return &sdk.Hide{} // a client's name has the same field as that of a switch, so person takes care of it
 }
 
 // Client talks to one console.
 type Client struct {
 	name, host, key string
 	http            *http.Client
-	pinned          bool  // the relay knows the device by its fingerprint
-	unusable        error // why nothing can be asked
+	pinned          bool      // the relay knows the device by its fingerprint
+	unusable        error     // why nothing can be asked
+	hide            *sdk.Hide // nil when everything may leave the relay
 }
 
 // Unusable is a console that can't be asked, for example because its key is missing. It stays in the list
 // of devices, and every question to it ends with this error.
 func Unusable(cfg DeviceConfig, why error) *Client {
-	return &Client{name: cfg.Name, host: devicetls.Host(cfg.URL), unusable: why}
+	return &Client{name: cfg.Name, host: devicetls.Host(cfg.URL), unusable: why, hide: cfg.hide()}
 }
 
 // NewClient checks the config and builds a client. It does not contact the console.
@@ -119,7 +129,7 @@ func NewClient(cfg DeviceConfig) (*Client, error) {
 	}
 	return &Client{
 		name: cfg.Name, host: host, key: cfg.Key,
-		pinned: tlsCfg.InsecureSkipVerify,
+		pinned: tlsCfg.InsecureSkipVerify, hide: cfg.hide(),
 		http: &http.Client{
 			Timeout: cfg.Timeout,
 			Transport: gate{host: host, next: &http.Transport{

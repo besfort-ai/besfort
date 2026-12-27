@@ -650,7 +650,7 @@ func loadUniFi(ctx context.Context, cfg *config.Config, res *secrets.Resolver, b
 }
 
 func console(d config.UniFi, key string) unifi.DeviceConfig {
-	return unifi.DeviceConfig{Name: d.Name, URL: d.URL, Key: key, CAFile: d.CAFile, PinSHA256: d.PinSHA256, Timeout: d.Timeout()}
+	return unifi.DeviceConfig{Name: d.Name, URL: d.URL, Key: key, CAFile: d.CAFile, PinSHA256: d.PinSHA256, Timeout: d.Timeout(), Hide: d.HideUsersAndPublicAddresses}
 }
 
 func loadEntra(ctx context.Context, cfg *config.Config, res *secrets.Resolver, broken *[]notSetUp) (*entra.Connector, error) {

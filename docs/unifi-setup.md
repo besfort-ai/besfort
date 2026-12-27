@@ -137,7 +137,21 @@ The review doesn't see the rules of the gateway. So it can't say whether a netwo
 
 What the assistant reads goes to the company that runs its AI model, unless the model runs on your own computer. The list
 of connected clients can hold the names of people, for example of their phones, with the IP address and the hardware address of each device.
-The setting `hide_users_and_public_addresses` is only for a FortiGate, Veeam and Microsoft Entra.
+[This setting](#keep-names-and-public-addresses-in-the-company) keeps the names in the company.
+
+### Keep names and public addresses in the company
+
+With `"hide_users_and_public_addresses": true` for this console in the config, the name of each connected client gets a text such as
+`user-abc-1` instead (**not in v0.5.0**: that version doesn't start with it). It gets one also when it is the name of a printer, because nobody can tell a thing
+from a person by its name. E-mail addresses and public IP addresses in other texts get one, too.
+
+- **A client without a name** has its own IP address or hardware address as its name in UniFi. That one stays, because it stands beside the name anyway.
+- **The AI finds a client** by its address, by the switch or access point, or by the whole text that stands for its name. It finds nobody by a real name.
+- **These still go out:** the hardware address and the private IP address of each client, and the names of sites, networks, WiFis, switches and
+  access points, also when somebody put the name of a person in one.
+
+The FortiGate guide says
+[what such a text is and which ones can be missed](fortigate-setup.md#keep-users-and-public-addresses-in-the-company).
 
 ## Good to know
 

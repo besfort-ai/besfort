@@ -326,8 +326,19 @@ the relay asks for the real name. The AI doesn't recognize a well-known address 
 tell that two public addresses are next to each other only when an object or a network holds both. The checks of `review_firewall` work with the real
 values, so they find the same as before. `besfort review` shows the real values, because you read it on your own computer.
 
-The setting is there for each FortiGate, and it is off if you leave it out. [Veeam](veeam-setup.md#keep-users-and-public-addresses-in-the-company)
-has it, too, and so does [Microsoft Entra](entra-setup.md#keep-users-and-public-addresses-in-the-company). Switches, Active Directory, OPNsense and UniFi don't have it, and neither has the extension for Claude Desktop. A Besfort server gets the same answers as the AI, and the
+**Which devices have the setting?** It stands in the entry of each device, and it is off if you leave it out. E-mail addresses and
+public IP addresses get their text for each of these devices. What else stays in the relay:
+
+| Device | What else |
+|---|---|
+| FortiGate | users, groups of users, comments and descriptions |
+| [Microsoft Azure](azure-setup.md#3-the-relay) (**not in v0.5.0**) | nothing |
+| [Microsoft Entra](entra-setup.md#keep-users-and-public-addresses-in-the-company) | names and sign-in names of people, descriptions of groups |
+| [UniFi](unifi-setup.md#keep-names-and-public-addresses-in-the-company) (**not in v0.5.0**) | names of connected clients |
+| [Veeam](veeam-setup.md#keep-users-and-public-addresses-in-the-company) | nothing |
+| Active Directory, OPNsense, switches | They don't have the setting. The relay doesn't start when it finds it there |
+
+The extension for Claude Desktop doesn't have it either. A Besfort server gets the same answers as the AI, and the
 list of devices without the public address. A network too large to say whose it is, such as `8.0.0.0/7`, stays as it is.
 
 An AI client that may run commands on this computer can start `besfort review` itself, or `besfort compare`, and read the real values there.

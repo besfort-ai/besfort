@@ -115,6 +115,7 @@ func TestRejects(t *testing.T) {
 		"token in config":                      `{"fortigate":[{"name":"fw1","url":"https://10.0.0.1","credential":"env:X","token":"abc"}]}`,
 		"one that hides, with an address":      `{"fortigate":[{"name":"fw-198-51-100-7","url":"https://10.0.0.1","credential":"env:X","hide_users_and_public_addresses":true}]}`,
 		"a Veeam that hides, with an address":  `{"veeam":[{"name":"b-198-51-100-7","url":"https://1","user":"b","credential":"env:X","hide_users_and_public_addresses":true}]}`,
+		"a UniFi that hides, with an address":  `{"unifi":[{"name":"u-198-51-100-7","url":"https://1","credential":"env:X","hide_users_and_public_addresses":true}]}`,
 		"bad name":                             `{"fortigate":[{"name":"FW 1","url":"https://10.0.0.1","credential":"env:X"}]}`,
 		"duplicate":                            `{"fortigate":[{"name":"a","url":"https://1","credential":"env:X"},{"name":"a","url":"https://2","credential":"env:X"}]}`,
 		"no credential":                        `{"fortigate":[{"name":"a","url":"https://1"}]}`,

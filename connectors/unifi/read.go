@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/besfort-ai/relay/internal/devicetls"
-	"github.com/besfort-ai/relay/internal/guard"
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
 
@@ -73,11 +72,12 @@ func (c *session) sites(ctx context.Context, name string) (all []site, many bool
 		var names []string
 		all = slices.DeleteFunc(all, func(s site) bool {
 			// One with a hidden name can't be asked for: the answer would tell whether a guess is right.
-			if _, hidden := guard.Text(ctx, *s.Name); hidden != "" {
+			shown, ok := c.shown(ctx, *s.Name)
+			if !ok {
 				return true
 			}
-			names = append(names, *s.Name)
-			return !strings.EqualFold(*s.Name, name)
+			names = append(names, shown)
+			return !strings.EqualFold(shown, name)
 		})
 		if len(all) == 0 {
 			text := "no site has this name; there are: " + strings.Join(names[:min(len(names), maxSites)], ", ")

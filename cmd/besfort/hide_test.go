@@ -5,9 +5,11 @@ package main
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/besfort-ai/relay/connectors/fortigate"
+	"github.com/besfort-ai/relay/connectors/unifi"
 	"github.com/besfort-ai/relay/connectors/veeam"
 	"github.com/besfort-ai/relay/internal/config"
 )
@@ -37,8 +39,18 @@ func TestHideFromTheConfig(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		devices := append(conn.Devices(), backups.Devices()...)
-		if len(devices) != 4 {
+		home := console(config.UniFi{Name: "home", URL: "https://192.0.2.3", HideUsersAndPublicAddresses: on}, "x")
+		ready, err := unifi.NewClient(home)
+		if err != nil {
+			t.Fatal(err)
+		}
+		home.Name = "home2"
+		consoles, err := unifi.New(ready, unifi.Unusable(home, errors.New("no key")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		devices := slices.Concat(conn.Devices(), backups.Devices(), consoles.Devices())
+		if len(devices) != 6 {
 			t.Fatalf("%+v", devices)
 		}
 		for _, d := range devices {

@@ -4,6 +4,8 @@
 package config
 
 import (
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -38,6 +40,8 @@ func TestMistakes(t *testing.T) {
 		"{\"switches\": [{\n \"allow_unencrypted_snmp_v2c\": true\"user\": \"a\"}]}":    "line 2: a comma is missing at the end",
 		"{\"switches\": [{\n \"allow_unencrypted_snmp_v2c\": yes}]}":                    "line 2: a text or a name has no quotation marks",
 		"{\"switches\": [{\n \"allow_unencrypted_snmp_v3\": true}]}":                    "line 2: the relay doesn't know this setting",
+		"{\"switches\": [{\n \"hide_users_and_public_addresses\": true}]}":              "line 2: hide_users_and_public_addresses doesn't belong here: it goes into the entry of a device, and only for azure, entra, fortigate, unifi and veeam",
+		"{\n \"hide_users_and_public_addresses\": true}":                                "line 2: hide_users_and_public_addresses doesn't belong here",
 		"{\n \"audit_file\": north/a\n}":                                                "line 2: a text or a name has no quotation marks",
 		"{\n \"audit_file\": null\"fortigate\": []}":                                    "line 2: a comma is missing at the end",
 		"{\n audit_file: \"a\"\n}":                                                      "line 2: a text or a name has no quotation marks",
@@ -129,5 +133,23 @@ func TestWordWithoutAColon(t *testing.T) {
 		if err := decode([]byte(text), new(Config)); err == nil || !strings.Contains(err.Error(), `the relay doesn't know the setting "loud"`) {
 			t.Errorf("%s: %v", text, err)
 		}
+	}
+}
+
+// The message names every kind of device that has the setting, and no other.
+func TestWhoCanHide(t *testing.T) {
+	var have []string
+	for _, f := range reflect.VisibleFields(reflect.TypeFor[Config]()) {
+		if f.Type.Kind() != reflect.Slice || f.Type.Elem().Kind() != reflect.Struct {
+			continue
+		}
+		if _, ok := f.Type.Elem().FieldByName("HideUsersAndPublicAddresses"); ok {
+			name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+			have = append(have, name)
+		}
+	}
+	slices.Sort(have)
+	if n := len(have) - 1; n < 1 || strings.Join(have[:n], ", ")+" and "+have[n] != canHide {
+		t.Errorf("%q, and the message says %s", have, canHide)
 	}
 }

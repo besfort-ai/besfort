@@ -119,12 +119,17 @@ func standing(text []byte) (depth int, kind jsontext.Kind, count int64) {
 	}
 }
 
+// canHide are the kinds of devices with the setting hide_users_and_public_addresses.
+const canHide = "azure, entra, fortigate, unifi and veeam"
+
 // badMeaning says why a part of the file is none of a config.
 func badMeaning(err *json.SemanticError) string {
 	name := nameOf(err.JSONPointer)
 	switch {
 	case errors.Is(err, json.ErrUnknownName):
-		if last := err.JSONPointer.LastToken(); aName.MatchString(last) {
+		if last := err.JSONPointer.LastToken(); last == "hide_users_and_public_addresses" {
+			return last + " doesn't belong here: it goes into the entry of a device, and only for " + canHide
+		} else if aName.MatchString(last) {
 			return fmt.Sprintf("the relay doesn't know the setting %q in this place", last)
 		}
 		return "the relay doesn't know this setting"

@@ -86,7 +86,7 @@ func (c *Connector) Version(ctx context.Context, device string) (string, error) 
 func (c *Connector) Devices() []sdk.Device {
 	var out []sdk.Device
 	for _, cl := range c.clients {
-		out = append(out, sdk.Device{Name: cl.name, Type: "UniFi", Address: cl.host, Check: func(ctx context.Context) (string, error) {
+		out = append(out, sdk.Device{Name: cl.name, Type: "UniFi", Address: cl.host, Hide: cl.hide, Check: func(ctx context.Context) (string, error) {
 			if cl.unusable != nil {
 				return "", cl.unusable
 			}
