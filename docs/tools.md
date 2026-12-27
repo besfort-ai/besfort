@@ -177,7 +177,7 @@ A call may take two minutes. Then the relay stops it and says so. `besfort revie
 
 The AI gets the findings in pages. Every page also says how many findings there
 are in all, by severity and by kind, so nobody takes one page for the whole
-picture. If a page is too large for the AI, it gets a short note instead that says
+picture. When a list goes on after an answer, the answer begins with `"more":true`. If a page is too large for the AI, it gets a short note instead that says
 to ask for fewer. `besfort review` prints all findings at once, however many there are.
 
 A finding can be about several policies: those for certain sources that allow every port to the internet come as one

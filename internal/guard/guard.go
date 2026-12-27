@@ -186,9 +186,11 @@ func (h *Hide) CheckContext(ctx context.Context, v any, maxBytes int) (*Result, 
 	}
 	if len(out) > maxBytes {
 		res.Truncated = true
-		out, _ = json.Marshal(map[string]any{
-			"truncated": true,
-			"message": fmt.Sprintf("The result was %d KB, over the relay's %d KB limit. Ask for less: use a smaller limit, or a filter if the tool has one.",
+		out, _ = json.Marshal(struct {
+			Truncated bool   `json:"truncated"`
+			Message   string `json:"message"`
+		}{
+			true, fmt.Sprintf("The result was %d KB, over the relay's %d KB limit. Ask for less: use a smaller limit, or a filter if the tool has one.",
 				len(out)>>10, maxBytes>>10),
 		})
 	}
@@ -200,9 +202,16 @@ func (h *Hide) CheckContext(ctx context.Context, v any, maxBytes int) (*Result, 
 // onTop is what somebody has to know first. These stand before all other fields, which are sorted.
 var onTop = []string{"version_note", "open_to_internet_note", "open_to_internet", "open_to_internet_more"}
 
+// cut stands before those when more is true: then the answer is only a part of a list, and a program can lose the end of it.
+var cut = []string{"more", "total", "offset"}
+
 func write(tree any) ([]byte, error) {
 	fields, ok := tree.(map[string]any)
-	if !ok || !slices.ContainsFunc(onTop, func(name string) bool { _, has := fields[name]; return has }) {
+	first := onTop
+	if fields["more"] == true {
+		first = slices.Concat(cut, onTop)
+	}
+	if !ok || !slices.ContainsFunc(first, func(name string) bool { _, has := fields[name]; return has }) {
 		return json.Marshal(tree)
 	}
 	var parts [][]byte
@@ -213,7 +222,7 @@ func write(tree any) ([]byte, error) {
 		}
 		return err
 	}
-	for _, name := range onTop {
+	for _, name := range first {
 		value, has := fields[name]
 		if !has {
 			continue
