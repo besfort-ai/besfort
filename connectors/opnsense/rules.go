@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/besfort-ai/relay/internal/guard"
+	"github.com/besfort-ai/relay/internal/rules"
 )
 
 // Rule is one rule, in the order in which the firewall looks at them.
@@ -341,39 +342,55 @@ func (c *Client) onlyOn(ctx context.Context, all []Rule, name string, automatic 
 	if err != nil {
 		return nil, "", err
 	}
-	single, names := map[string]bool{}, []string{}
-	for _, n := range networks {
-		if n.NotAssigned {
-			continue
-		}
-		single[strings.ToLower(n.Name)] = true
+	t := newTranslator(networks, nil)
+	var at []*Network // two can have the same name
+	names := []string{}
+	for i := range t.networks {
+		n := &t.networks[i]
 		// One with a hidden name can't be asked for: the answer would tell whether a guess is right.
 		if _, hidden := guard.Text(ctx, n.Name); hidden == "" {
-			names = append(names, n.Name)
-		}
-	}
-	name = strings.ToLower(name)
-	if !slices.ContainsFunc(names, func(n string) bool { return strings.ToLower(n) == name }) {
-		return nil, "", fmt.Errorf("no interface has this name; there are: %s", strings.Join(names, ", "))
-	}
-	groups := 0
-	for _, r := range all {
-		named, group := false, false
-		for _, i := range r.Interfaces {
-			i = strings.ToLower(i)
-			named, group = named || i == name, group || !single[i] && !r.NotApplied
-		}
-		if group && !named {
-			if automatic || !r.Automatic {
-				groups++
+			if names = append(names, n.Name); strings.EqualFold(n.Name, name) {
+				at = append(at, n)
 			}
-		} else if len(r.Interfaces) > 0 && named == r.AllBut {
+		}
+	}
+	if at == nil {
+		kind := vpnNamed(name)
+		if kind == nil {
+			return nil, "", fmt.Errorf("no interface has this name; there are: %s; %s", strings.Join(names, ", "), forVPN)
+		}
+		at = []*Network{kind.all()}
+	}
+	groups, related := 0, 0
+	for _, r := range all {
+		in := rules.No
+		for _, n := range at {
+			in = max(in, t.on(r.Interfaces, r.ids, false, n))
+		}
+		switch {
+		case len(r.Interfaces) == 0:
+		case in == rules.CantTell && !r.NotApplied:
+			if r.Automatic && !automatic {
+				break // it isn't shown
+			}
+			if t.on(r.Interfaces, r.ids, false, &Network{}) == rules.CantTell { // the same for every interface: a group
+				groups++
+			} else {
+				related++
+			}
+		case (in == rules.Yes) == r.AllBut:
 			continue
 		}
 		kept = append(kept, r)
 	}
+	var said []string
 	if groups > 0 {
-		note = fmt.Sprintf("%d of these rules are for a group of interfaces, or for one that OPNsense does not list now. OPNsense does not say here which interfaces are in a group, so they may not be for this one.", groups)
+		said = append(said, fmt.Sprintf("%d of these rules are for a group of interfaces, or for one that OPNsense does not list now. OPNsense does not say here which interfaces are in a group, so they may not be for this one.", groups))
 	}
+	if related > 0 {
+		said = append(said, fmt.Sprintf("%d of these rules are for an interface that belongs together with this one, as in a VPN or a bridge, so they may not be for this one.", related))
+	}
+	said = append(said, at[0].settings()...)
+	note = strings.Join(append(said, at[0].asked("interface", name)...), " ")
 	return kept, note, nil
 }

@@ -141,6 +141,33 @@ func TestWrongInterface(t *testing.T) {
 	}
 }
 
+// Rules for a VPN without an interface of its own, by the names that a question can have.
+func TestRulesOfAVPN(t *testing.T) {
+	sim, c, _, _ := start(t, 0, nil)
+	sim.Answers["firewall/filter/search_rule"] = []any{
+		mock.Own(9, "000001", true, map[string]any{"description": "rest"}),
+		mock.Rule(1, "300000", map[string]any{"interface": "enc0", "%interface": "IPsec encapsulation", "description": "one"}),
+		mock.Rule(2, "400000", map[string]any{"interface": "lan", "%interface": "LAN", "description": "two"}),
+		mock.Rule(3, "200000", map[string]any{"interface": "wan,enc0", "%interface": "WAN,IPsec encapsulation", "description": "three"}),
+		mock.Rule(4, "200000", map[string]any{"interface": "enc0", "%interface": "IPsec encapsulation", "interfacenot": "1", "description": "four"}),
+		mock.Rule(5, "200000", map[string]any{"interface": "", "%interface": "", "description": "five"}),
+		mock.Rule(6, "200000", map[string]any{"interface": "wan", "%interface": "WAN,IPsec encapsulation", "description": "six"}), // one interface with a comma in its name
+	}
+	setInterface(sim, "opt1", "device", "ipsec1")
+	for name, want := range map[string]string{"IPsec": "one three five", "enc0": "one three five", "all ipsec": "one three five", "LAN": "two four five", "OpenVPN": "four five", "DMZ": "one three four five"} {
+		got, err := call(t, c, "list_firewall_rules", fmt.Sprintf(`{"interface":%q}`, name))
+		for _, one := range []string{"one", "two", "three", "four", "five", "six"} {
+			if err != nil || strings.Contains(got, `"`+one+`"`) != strings.Contains(" "+want+" ", " "+one+" ") {
+				t.Errorf("%s, %s: %v %s", name, one, err, got)
+			}
+		}
+		tunnel := strings.Contains(got, "3 of these rules are for an interface that belongs together with this one") && strings.Contains(got, "OPNsense looks at what comes in there with the rules for IPsec")
+		if tunnel != (name == "DMZ") || strings.Contains(got, "for a group of interfaces") {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+}
+
 // Somebody can ask only for a name that the relay shows.
 func TestAsksOnlyForShownNames(t *testing.T) {
 	const hidden = "password=Ahorn77xQ"
@@ -154,7 +181,7 @@ func TestAsksOnlyForShownNames(t *testing.T) {
 	networks := sim.Answers["interfaces/overview/interfaces_info"].([]any)
 	i := slices.IndexFunc(networks, func(n any) bool { return n.(map[string]any)["description"] == "DMZ" })
 	networks[i].(map[string]any)["description"] = hidden
-	if got, err := call(t, c, "list_firewall_rules", fmt.Sprintf(`{"interface":%q}`, hidden)); err == nil || err.Error() != "no interface has this name; there are: WAN, LAN" {
+	if got, err := call(t, c, "list_firewall_rules", fmt.Sprintf(`{"interface":%q}`, hidden)); err == nil || err.Error() != "no interface has this name; there are: WAN, LAN; for a VPN without an interface of its own, name IPsec, OpenVPN or WireGuard" {
 		t.Errorf("rules of an interface with a hidden name: %v %s", err, got)
 	}
 }

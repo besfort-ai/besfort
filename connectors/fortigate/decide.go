@@ -26,7 +26,7 @@ type TrafficArgs struct {
 	Port          int    `json:"port" jsonschema:"The port that it goes to, such as 443."`
 	Protocol      string `json:"protocol,omitempty" jsonschema:"tcp or udp. Default tcp."`
 	From          string `json:"from_interface,omitempty" jsonschema:"The interface or zone on which it comes in. Leave out when source_ip is in the network of an interface."`
-	To            string `json:"to_interface,omitempty" jsonschema:"The interface or zone on which it goes out. Leave out when destination_ip is in the network of an interface. For the internet, name the interface that leads there."`
+	To            string `json:"to_interface,omitempty" jsonschema:"The interface or zone on which it goes out. Leave out when destination_ip is in the network of an interface. For the internet, name the interface that leads there. For an address behind a VPN, name its tunnel if list_interfaces shows one. Without one, name the interface that leads there on a FortiGate, and IPsec, OpenVPN or WireGuard on an OPNsense."`
 }
 
 // Decision is what the rules say about some traffic.
@@ -131,7 +131,7 @@ func (c *Client) Decide(ctx context.Context, a TrafficArgs) (*Decision, error) {
 			continue
 		}
 		if *x.name, err = net.behind(x.ip); err != nil {
-			return nil, &sdk.ArgError{Err: fmt.Errorf("%s is needed: %w. The relay does not read the routes. list_interfaces shows the interfaces; for the internet, take the one that leads there", x.field, err)}
+			return nil, &sdk.ArgError{Err: fmt.Errorf("%s is needed: %w. The relay does not read the routes. list_interfaces shows the interfaces; for an address behind a VPN, take the tunnel if it is there, otherwise and for the internet, the one that leads there", x.field, err)}
 		}
 		assumed = append(assumed, fmt.Sprintf("%s was not given, so the relay took the interface that has %s in its network. If a route leads another way, ask again with the right one.", x.field, x.address))
 	}

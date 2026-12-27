@@ -4,6 +4,7 @@
 package opnsense_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -322,9 +323,9 @@ func TestDecideArguments(t *testing.T) {
 		`{"source_ip":"192.0.2.20","destination_ip":"192.0.2.1","port":0}`:                            "port must be a number from 1 to 65535",
 		`{"source_ip":"192.0.2.20","destination_ip":"192.0.2.1","port":65536}`:                        "port must be a number from 1 to 65535",
 		`{"source_ip":"192.0.2.20","destination_ip":"192.0.2.1","port":1,"protocol":"icmp"}`:          "protocol must be tcp or udp",
-		`{"source_ip":"8.8.8.8","destination_ip":"192.0.2.1","port":1}`:                               "from_interface is needed: the address is in no network of an interface, and the relay does not read the routes; for the internet, take the one with default_route in list_interfaces; there are: WAN, LAN, DMZ",
-		`{"source_ip":"192.0.2.20","destination_ip":"192.0.2.1","port":1,"from_interface":"GUEST"}`:   "no interface has this name, and one that nobody assigned in OPNsense, such as that of a VPN, can't be named here; there are: WAN, LAN, DMZ",
-		`{"source_ip":"192.0.2.20","destination_ip":"203.0.113.9","port":1,"to_interface":"GUEST"}`:   "to_interface: no interface has this name, and one that nobody assigned",
+		`{"source_ip":"8.8.8.8","destination_ip":"192.0.2.1","port":1}`:                               "from_interface is needed: the address is in no network of an interface, and the relay does not read the routes; for the internet, take the one with default_route in list_interfaces; for a VPN without an interface of its own, name IPsec, OpenVPN or WireGuard; there are: WAN, LAN, DMZ",
+		`{"source_ip":"192.0.2.20","destination_ip":"192.0.2.1","port":1,"from_interface":"GUEST"}`:   "no interface has this name; for a VPN without an interface of its own, name IPsec, OpenVPN or WireGuard; there are: WAN, LAN, DMZ",
+		`{"source_ip":"192.0.2.20","destination_ip":"203.0.113.9","port":1,"to_interface":"GUEST"}`:   "to_interface: no interface has this name; for a VPN",
 		`{"source_ip":"10.9.0.7","destination_ip":"203.0.113.9","port":1}`:                            "from_interface is needed: the address is in no network",
 		`{"source_ip":"192.0.2.20","destination_ip":"192.0.2.1","port":1,"from_interface":"vtnet3x"}`: "no interface has this name",
 	} {
@@ -430,6 +431,176 @@ func TestDecideWithAnUnassignedInterface(t *testing.T) {
 	}
 	if _, err := decide(t, c, from); err == nil || !strings.Contains(err.Error(), "the address is in the network of an interface that nobody assigned in OPNsense") {
 		t.Error(err)
+	}
+}
+
+// Traffic out of a VPN, or into one, that has no interface of its own.
+func TestDecideWithAVPN(t *testing.T) {
+	r := func(description, id, name string, more ...string) fields {
+		one := fields{"description": description, "interface": id, "%interface": name}
+		for i := 0; i < len(more); i += 2 {
+			one[more[i]] = more[i+1]
+		}
+		return one
+	}
+	enc := func(description string, more ...string) fields {
+		return r(description, "enc0", "IPsec encapsulation", more...)
+	}
+	// OPNsense lists the interface for IPsec as soon as IPsec is on. The answers have to be the same.
+	listed := func(sim *mock.Server) {
+		const at = "interfaces/overview/interfaces_info"
+		sim.Answers[at] = append(slices.Clone(sim.Answers[at].([]any)), fields{"identifier": "enc0", "description": "IPsec encapsulation", "device": "enc0", "status": "up", "enabled": true, "link_type": "none", "link_typev6": "none", "addr4": "", "addr6": ""})
+	}
+	for name, c := range map[string]struct {
+		rules  []fields
+		from   string
+		to     string
+		device string // of the DMZ
+		want   string
+	}{
+		"IPsec":                         {[]fields{enc("a")}, "IPsec", "", "", "pass by a"},
+		"by its id":                     {[]fields{enc("a")}, "enc0", "", "", "pass by a"},
+		"by its long name":              {[]fields{enc("a")}, "ipsec encapsulation", "", "", "pass by a"},
+		"blocked there":                 {[]fields{enc("a", "action", "block"), enc("b")}, "IPsec", "", "", "block by a, nearly b late"},
+		"nothing for it":                {[]fields{r("a", "wan", "WAN")}, "IPsec", "", "", "block by rest, nearly a interfaces"},
+		"another VPN":                   {[]fields{enc("a")}, "OpenVPN", "", "", "block by rest, nearly a interfaces"},
+		"OpenVPN":                       {[]fields{r("a", "openvpn", "OpenVPN (Group)")}, "OpenVPN", "", "", "pass by a"},
+		"WireGuard":                     {[]fields{r("a", "wireguard", "WireGuard (Group)")}, "WireGuard (Group)", "", "", "pass by a"},
+		"for every interface":           {[]fields{r("a", "", "")}, "WireGuard", "", "", "pass by a"},
+		"for all but the internet":      {[]fields{r("a", "wan", "WAN", "interfacenot", "1")}, "IPsec", "", "", "pass by a"},
+		"for all but this VPN":          {[]fields{enc("a", "interfacenot", "1")}, "IPsec", "", "", "block by rest, nearly a interfaces"},
+		"for it and another":            {[]fields{r("a", "wan,enc0", "WAN,IPsec encapsulation")}, "IPsec", "", "", "pass by a"},
+		"for a group of somebody":       {[]fields{r("a", "Remote", "Remote")}, "IPsec", "", "", "not known by rest, first a? interfaces"},
+		"one with its own interface":    {[]fields{r("a", "opt1", "DMZ")}, "WireGuard", "", "wg0", "not known by rest, first a? interfaces"},
+		"OpenVPN with its own":          {[]fields{r("a", "opt1", "DMZ")}, "OpenVPN", "", "ovpns1", "not known by rest, first a? interfaces"},
+		"one of another kind":           {[]fields{r("a", "opt1", "DMZ")}, "OpenVPN", "", "wg0", "block by rest, nearly a interfaces"},
+		"IPsec with its own interface":  {[]fields{r("a", "opt1", "DMZ")}, "IPsec", "", "ipsec1", "not known by rest, first a? interfaces"},
+		"a rule of a VPN, from the LAN": {[]fields{enc("a", "action", "block"), r("b", "lan", "LAN")}, "LAN", "", "", "pass by b, nearly a interfaces"},
+		"from one inside the group":     {[]fields{r("a", "wireguard", "WireGuard (Group)")}, "DMZ", "", "wg0", "not known by rest, first a? interfaces"},
+		// OPNsense looks at what comes in through such a tunnel with the rules for IPsec, or with its own after a change of a setting.
+		"a tunnel, by its own rule":   {[]fields{r("a", "opt1", "DMZ")}, "DMZ", "", "ipsec1", "not known by rest, first a? interfaces"},
+		"a tunnel, blocked by IPsec":  {[]fields{enc("a", "action", "block"), r("b", "opt1", "DMZ")}, "DMZ", "", "ipsec1", "not known by rest, first a? interfaces, first b? interfaces"},
+		"a tunnel, only by IPsec":     {[]fields{enc("a")}, "DMZ", "", "ipsec1", "not known by rest, first a? interfaces"},
+		"a tunnel, by a rule for all": {[]fields{r("a", "", "")}, "DMZ", "", "ipsec1", "pass by a"},
+		"a tunnel, another interface": {[]fields{r("a", "wan", "WAN")}, "DMZ", "", "ipsec1", "block by rest, nearly a interfaces"},
+		"a tunnel, another VPN":       {[]fields{r("a", "openvpn", "OpenVPN (Group)")}, "DMZ", "", "ipsec1", "block by rest, nearly a interfaces"},
+		"into a tunnel":               {[]fields{r("a", "lan", "LAN"), enc("b", "direction", "out", "action", "block")}, "LAN", "DMZ", "ipsec1", "not known by a"},
+		"stopped on the way in":       {[]fields{r("a", "lan", "LAN"), enc("b", "direction", "out", "action", "block")}, "LAN", "IPsec", "", "not known by a"},
+		"not stopped into another":    {[]fields{r("a", "lan", "LAN"), enc("b", "direction", "out", "action", "block")}, "LAN", "OpenVPN", "", "pass by a"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sim, conn := deciding(t, "0", c.rules)
+			if c.device != "" {
+				setInterface(sim, "opt1", "device", c.device)
+			}
+			first := ""
+			for i := range 2 {
+				d, err := decide(t, conn, fmt.Sprintf(`{"source_ip":"10.77.0.5","destination_ip":"203.0.113.99","port":443,"from_interface":%q,"to_interface":%q}`, c.from, cmp.Or(c.to, "WAN")))
+				if err != nil || decided(d) != c.want {
+					t.Fatalf("listed %d, %v: got %s, want %s\n%s", i, err, decided(d), c.want, d.Note)
+				}
+				if vpn := c.from != "LAN" && c.from != "DMZ"; vpn != strings.Contains(d.Note, "from_interface stands for every "+d.From+" connection.") {
+					t.Errorf("%s: %s", d.From, d.Note)
+				}
+				if vpn := c.to != "" && c.to != "DMZ"; vpn != strings.Contains(d.Note, "to_interface stands for every "+d.To+" connection.") {
+					t.Errorf("%s: %s", d.To, d.Note)
+				}
+				if (c.from == "DMZ" && c.device == "ipsec1") != strings.Contains(d.Note, "belongs to an IPsec connection with routes") {
+					t.Errorf("%s: %s", d.From, d.Note)
+				}
+				for at, tunable := range map[string]string{d.From: "net.enc.in.ipsec_filter_mask", d.To + "_out": "net.enc.out.ipsec_filter_mask"} {
+					if (at == "IPsec" || at == "IPsec_out") != strings.Contains(d.Note, "The tunable "+tunable+" can change that") {
+						t.Errorf("%s, %s: %s", at, tunable, d.Note)
+					}
+				}
+				if i == 0 {
+					first = d.From + d.To + d.Note
+					listed(sim)
+				} else if first != d.From+d.To+d.Note {
+					t.Errorf("another answer when it is listed: %s, want %s", d.From+d.To+d.Note, first)
+				}
+			}
+		})
+	}
+	// The old form has only names, and somebody can have a group with such a name.
+	sim, conn := deciding(t, "0", nil)
+	const rulesAt = "firewall/filter/search_rule"
+	sim.Answers[rulesAt] = append(sim.Answers[rulesAt].([]any), mock.Own(9, "400000", false, fields{"interface": "openvpn", "description": "a"}))
+	for _, from := range []string{"OpenVPN", "LAN"} {
+		if d, err := decide(t, conn, fmt.Sprintf(`{"source_ip":"10.77.0.5","destination_ip":"203.0.113.99","port":443,"from_interface":%q}`, from)); err != nil || decided(d) != "not known by rest, first a? interfaces" {
+			t.Errorf("%s: %v %s\n%s", from, err, decided(d), d.Note)
+		}
+	}
+	// By itself, OPNsense looks at what it routes from a bridge with the rules for the bridge, and not with those for its members. An
+	// OpenVPN of the other kind (TAP) can be such a member.
+	for name, c := range map[string]struct {
+		rules []fields
+		from  string
+		want  string
+		sure  bool
+	}{
+		"a VPN in it":        {[]fields{r("a", "openvpn", "OpenVPN (Group)", "action", "block"), r("b", "opt1", "DMZ")}, "DMZ", "pass by b, nearly a interfaces", true},
+		"another VPN":        {[]fields{enc("a", "action", "block"), r("b", "opt1", "DMZ")}, "DMZ", "pass by b, nearly a interfaces", true},
+		"a member":           {[]fields{r("a", "lan", "LAN", "action", "block"), r("b", "opt1", "DMZ")}, "DMZ", "pass by b, nearly a interfaces", true},
+		"no member":          {[]fields{r("a", "wan", "WAN", "action", "block"), r("b", "opt1", "DMZ")}, "DMZ", "pass by b, nearly a interfaces", true},
+		"from the VPN in it": {[]fields{r("a", "opt1", "DMZ")}, "OpenVPN", "not known by rest, first a? interfaces", false},
+		"from a member":      {[]fields{r("a", "opt1", "DMZ", "action", "block"), r("b", "lan", "LAN")}, "LAN", "not known by b, first a? interfaces", false},
+		"a gateway into it":  {[]fields{r("a", "opt1", "DMZ", "gateway", "LAN_GW")}, "DMZ", "not known by a", false},
+	} {
+		sim, conn := deciding(t, "0", c.rules)
+		setInterface(sim, "opt1", "device", "bridge0")
+		setInterface(sim, "opt1", "members", fields{"vtnet1": fields{"flags": []any{}}, "ovpns1": fields{"flags": []any{}}})
+		setInterface(sim, "wan", "members", []any{})
+		d, err := decide(t, conn, fmt.Sprintf(`{"source_ip":"10.77.0.5","destination_ip":"203.0.113.99","port":443,"from_interface":%q}`, c.from))
+		if err != nil || decided(d) != c.want {
+			t.Errorf("bridge, %s: %v: got %s, want %s\n%s", name, err, decided(d), c.want, d.Note)
+		}
+		if c.sure != strings.Contains(d.Note, "With the tunable net.link.bridge.pfil_local_phys") || c.sure == strings.Contains(d.Note, "A bridge is involved.") {
+			t.Errorf("bridge, %s: %s", name, d.Note)
+		}
+		for from, to := range map[string]string{"DMZ": "DMZ", "LAN": "DMZ", "WAN": "LAN"} {
+			d, err := decide(t, conn, fmt.Sprintf(`{"source_ip":"10.77.0.5","destination_ip":"203.0.113.99","port":443,"from_interface":%q,"to_interface":%q}`, from, to))
+			if err != nil || d.Result != "not known" || !strings.Contains(d.Note, "A bridge is involved.") {
+				t.Errorf("bridge, %s, %s to %s: %v %s\n%s", name, from, to, err, decided(d), d.Note)
+			}
+		}
+		for at, want := range map[string]string{"LAN": "This interface is in a bridge. Settings that", "DMZ": "This interface is a bridge."} {
+			if got, err := call(t, conn, "list_firewall_rules", fmt.Sprintf(`{"interface":%q}`, at)); err != nil || !strings.Contains(got, want) {
+				t.Errorf("bridge, %s, the rules of %s: %v %s", name, at, err, got)
+			}
+		}
+		for from, bridge := range map[string]bool{"WireGuard": false, "IPsec": false, "OpenVPN": true} {
+			d, err := decide(t, conn, fmt.Sprintf(`{"source_ip":"10.77.0.5","destination_ip":"203.0.113.99","port":443,"from_interface":%q}`, from))
+			if err != nil || strings.Contains(d.Note, "A bridge is involved.") != bridge {
+				t.Errorf("bridge, %s, %s: %v %s", name, from, err, d.Note)
+			}
+		}
+	}
+	// OPNsense makes a bridge that nobody assigned too.
+	sim, conn = deciding(t, "0", []fields{r("a", "openvpn", "OpenVPN (Group)")})
+	sim.Answers["interfaces/overview/interfaces_info"] = append(sim.Answers["interfaces/overview/interfaces_info"].([]any),
+		fields{"identifier": "", "description": "Unassigned Interface", "device": "bridge0", "members": fields{"ovpns1": fields{"flags": []any{}}}})
+	for ways, bridge := range map[[2]string]bool{{"OpenVPN", "WAN"}: true, {"WAN", "OpenVPN"}: true, {"IPsec", "WAN"}: false, {"LAN", "WAN"}: false} {
+		d, err := decide(t, conn, fmt.Sprintf(`{"source_ip":"10.77.0.5","destination_ip":"203.0.113.99","port":443,"from_interface":%q,"to_interface":%q}`, ways[0], ways[1]))
+		if err != nil || strings.Contains(d.Note, "A bridge is involved.") != bridge || bridge && d.Result != "not known" {
+			t.Errorf("a bridge that nobody assigned, %v: %v %s\n%s", ways, err, decided(d), d.Note)
+		}
+	}
+	// An interface that has the name of a VPN is that interface.
+	sim, conn = deciding(t, "0", []fields{enc("a"), r("b", "opt1", "IPsec", "action", "reject")})
+	setInterface(sim, "opt1", "description", "IPsec")
+	if d, err := decide(t, conn, `{"source_ip":"10.77.0.5","destination_ip":"203.0.113.99","port":443,"from_interface":"IPsec"}`); err != nil || decided(d) != "reject by b, nearly a interfaces" || !strings.Contains(d.Note, "from_interface is only the interface that somebody gave this name. For every IPsec connection, ask with all IPsec.") {
+		t.Errorf("%v %s\n%s", err, decided(d), d.Note)
+	}
+	for _, kind := range []string{"IPsec", "OpenVPN", "WireGuard"} {
+		if d, err := decide(t, conn, fmt.Sprintf(`{"source_ip":"10.77.0.5","destination_ip":"203.0.113.99","port":443,"from_interface":"all %s"}`, kind)); err != nil || !strings.Contains(d.Note, "from_interface stands for every "+kind+" connection.") {
+			t.Errorf("%s: %v %s", kind, err, d.Note)
+		}
+	}
+	// A port forward for other interfaces may count for a VPN too.
+	_, conn = deciding(t, "0", []fields{r("a", "", "")}, mock.Forward(1, fields{"destination.port": "443", "target": "198.51.100.80", "local-port": "", "natreflection": "purenat"}))
+	if d, err := decide(t, conn, `{"source_ip":"10.77.0.5","destination_ip":"203.0.113.2","port":443,"from_interface":"OpenVPN"}`); err != nil || d.Result != "not known" || !strings.Contains(d.Note, "NAT reflection is on for it, so it may count here too") {
+		t.Errorf("%v %s\n%s", err, decided(d), d.Note)
 	}
 }
 

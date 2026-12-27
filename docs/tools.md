@@ -258,8 +258,13 @@ same. In all other cases, it is `not known`.
 
 - It takes one IP address on each side, a port, and TCP or UDP. ICMP, such as ping, is not in it.
 - An interface that nobody names is the one with the address in its own network. The relay doesn't read routes, so for the internet
-  or a network behind a VPN somebody has to name the interface. That isn't possible for a VPN whose interface nobody assigned in
-  OPNsense, such as OpenVPN and IPsec usually are: the relay can't say which rule decides about traffic from there.
+  or a network behind a VPN somebody has to name the interface. A VPN often has none that somebody assigned. Then the names are
+  `IPsec`, `OpenVPN` and `WireGuard`, and each stands for all connections of that kind, as in the rules of OPNsense.
+- For an IPsec connection with an interface of its own, the answer is `not known` when a rule for `IPsec` or for that interface can
+  fit. By itself OPNsense looks only at the ones for `IPsec` there, but a setting that the relay doesn't see can turn that around.
+- When traffic can stay inside a bridge, or somebody asks with an interface in it, the answer is `not known`. Settings that the
+  relay doesn't see say which rules count there. For what the firewall routes from a bridge to another interface, those for the
+  bridge count. A setting can add those for the interfaces in it, and the answer says so.
 - It can't tell whether these rules fit: one for a group of interfaces, with a schedule, a port of the sender, a tag or another
   limit, with an alias whose addresses the relay doesn't know, or with a gateway that is down.
 - A rule with a gateway sends the traffic there, whatever the routes say, also when it is for the firewall itself, such as a

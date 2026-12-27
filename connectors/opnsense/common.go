@@ -22,6 +22,7 @@ import (
 // than somebody can know, such as "all interfaces", gets one more name that no other list has.
 type translator struct {
 	networks []Network
+	tapped   []*vpnKind          // those with a connection in a bridge, also in one that nobody assigned
 	byName   map[string]*Network // by its name, for the interfaces of a rule
 	byID     map[string]*Network // by the short name that stands in addresses
 	aliases  map[string]*Alias
@@ -63,8 +64,14 @@ const (
 )
 
 func newTranslator(networks []Network, aliases []Alias) *translator {
+	var tapped []*vpnKind
+	for i := range vpnKinds {
+		if slices.ContainsFunc(networks, func(n Network) bool { return vpnKinds[i].isIn(&n) }) {
+			tapped = append(tapped, &vpnKinds[i])
+		}
+	}
 	networks = slices.DeleteFunc(slices.Clone(networks), func(n Network) bool { return n.NotAssigned })
-	t := &translator{networks: networks, byName: map[string]*Network{}, byID: map[string]*Network{}, aliases: map[string]*Alias{}, sets: map[string]held{}, ports: map[string]portSet{}, inPort: map[string][]string{}, lists: map[string]rules.List{}}
+	t := &translator{networks: networks, tapped: tapped, byName: map[string]*Network{}, byID: map[string]*Network{}, aliases: map[string]*Alias{}, sets: map[string]held{}, ports: map[string]portSet{}, inPort: map[string][]string{}, lists: map[string]rules.List{}}
 	for i := range networks {
 		n := &networks[i]
 		t.byName[strings.ToLower(n.Name)], t.byID[strings.ToLower(n.ID)] = n, n

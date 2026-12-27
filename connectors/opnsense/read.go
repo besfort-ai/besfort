@@ -5,8 +5,10 @@ package opnsense
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -107,6 +109,17 @@ func known(s string) string {
 	return s
 }
 
+// members are the devices in a bridge. They are the keys of an object, and an empty one can come as a list.
+type members []string
+
+func (m *members) UnmarshalJSON(b []byte) error {
+	var all map[string]json.RawMessage
+	if json.Unmarshal(b, &all) == nil {
+		*m = slices.Sorted(maps.Keys(all))
+	}
+	return nil
+}
+
 // Network is one interface.
 type Network struct {
 	Name        string   `json:"name"`
@@ -122,6 +135,9 @@ type Network struct {
 	DefaultWay  bool     `json:"default_route"`
 	NotAssigned bool     `json:"not_assigned,omitempty"`
 	outside     bool     // it gets its address from another network, such as that of a provider, or has none, as in a bridge
+	vpn         *vpnKind // it stands for every connection of this kind
+	members     []string // the devices in a bridge
+	inBridge    bool     // it is one of them
 	links       [2]text  // how it gets its address, for IPv4 and IPv6
 }
 
@@ -154,6 +170,7 @@ func (c *Client) networks(ctx context.Context) ([]Network, error) {
 		Routes      []string  `json:"routes"`
 		Link        text      `json:"link_type"`
 		Link6       text      `json:"link_typev6"`
+		Members     members   `json:"members"`
 	}](ctx, c, networksPath)
 	if err != nil {
 		return nil, err
@@ -168,6 +185,10 @@ func (c *Client) networks(ctx context.Context) ([]Network, error) {
 			Address: string(r.Address), Address6: string(r.Address6), VLAN: r.VLAN, Gateways: r.Gateways,
 			DefaultWay: slices.Contains(r.Routes, "default"), NotAssigned: r.Identifier == "",
 			outside: !own(r.Link) || !own(r.Link6), links: [2]text{r.Link, r.Link6},
+			members: r.Members,
+		}
+		if n.ID == encID && n.Device == encID {
+			n.vpn = vpnNamed(encID)
 		}
 		for _, a := range slices.Concat(r.All4, r.All6) {
 			one := string(a.Address)
@@ -183,6 +204,9 @@ func (c *Client) networks(ctx context.Context) ([]Network, error) {
 			n.outside = true
 		}
 		all = append(all, n)
+	}
+	for i := range all { // https://man.freebsd.org/cgi/man.cgi?query=if_bridge (27 December 2026) says which rules count there
+		all[i].inBridge = slices.ContainsFunc(all, func(n Network) bool { return slices.Contains(n.members, all[i].Device) })
 	}
 	return all, nil
 }

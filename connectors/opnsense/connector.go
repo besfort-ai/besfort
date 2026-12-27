@@ -101,7 +101,7 @@ type RuleArgs struct {
 	DeviceArg
 	Offset    int    `json:"offset,omitempty" jsonschema:"Skip this many rules. Default 0."`
 	Limit     int    `json:"limit,omitempty" jsonschema:"Return at most this many rules. Default 100, at most 500."`
-	Interface string `json:"interface,omitempty" jsonschema:"Only rules that can be for this interface, by its name, such as LAN. Rules for all interfaces and for groups of interfaces are always included."`
+	Interface string `json:"interface,omitempty" jsonschema:"Only rules that can be for this interface, by its name, such as LAN, or IPsec, OpenVPN or WireGuard for a VPN without one. Rules for all interfaces and for groups that somebody made are always included."`
 	Automatic bool   `json:"with_automatic,omitempty" jsonschema:"Also the rules that OPNsense makes itself. Default false."`
 }
 
@@ -225,6 +225,7 @@ func (c *Connector) Tools() []*sdk.Tool {
 				"result is what the rules do with the traffic: pass, block, reject (blocked, and the sender is told) or not known. rule is the one that decides. may_come_first are rules that decide before it if they fit: unsure names what nobody can tell from here. "+
 				"port_forward is there when one gives the traffic another destination before the rules look at it. "+
 				"nearly are rules that fit in all but one thing, or that would fit if they came first. That is often what somebody looks for. Pass on what decision_note says. For the name of a computer, ask for its IP address. "+
+				"For traffic out of a VPN, from_interface is IPsec, OpenVPN or WireGuard, and never the interface to the internet. "+
 				"If version_note is there, tell the user: nobody tried the relay with this version.",
 			sdk.Read, func(ctx context.Context, a TrafficArgs) (any, error) {
 				cl, err := c.client(ctx, a.Device)

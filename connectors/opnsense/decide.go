@@ -26,7 +26,7 @@ type TrafficArgs struct {
 	Port          int    `json:"port" jsonschema:"The port that it goes to, such as 443."`
 	Protocol      string `json:"protocol,omitempty" jsonschema:"tcp or udp. Default tcp."`
 	From          string `json:"from_interface,omitempty" jsonschema:"The interface or zone on which it comes in. Leave out when source_ip is in the network of an interface."`
-	To            string `json:"to_interface,omitempty" jsonschema:"The interface or zone on which it goes out. Leave out when destination_ip is in the network of an interface. For the internet, name the interface that leads there."`
+	To            string `json:"to_interface,omitempty" jsonschema:"The interface or zone on which it goes out. Leave out when destination_ip is in the network of an interface. For the internet, name the interface that leads there. For an address behind a VPN, name its tunnel if list_interfaces shows one. Without one, name the interface that leads there on a FortiGate, and IPsec, OpenVPN or WireGuard on an OPNsense."`
 }
 
 // Decision is what the rules say about some traffic.
@@ -160,6 +160,7 @@ func (c *Client) Decide(ctx context.Context, a TrafficArgs) (*Decision, error) {
 	if a.From == "" {
 		notes = append(notes, "from_interface was not given, so the relay took the interface that has source_ip in its network. If a route leads another way, ask again with the right one.")
 	}
+	notes = append(notes, p.at.asked("from_interface", a.From)...)
 	d := &Decision{Device: c.name, VersionNote: st.VersionNote, From: p.at.Name}
 	if t.owns(p.from) {
 		doubts = append(doubts, "source_ip is an address of the firewall itself. The rules for traffic that comes in don't look at what it sends itself.")
@@ -191,7 +192,9 @@ func (c *Client) Decide(ctx context.Context, a TrafficArgs) (*Decision, error) {
 	}
 	if leaves.at != nil {
 		d.To = leaves.at.Name
+		notes = append(notes, leaves.at.asked("to_interface", a.To)...)
 	}
+	bridged := t.bridged(p.at, leaves.at)
 	if t.sameNetwork(p.from, asked) {
 		doubts = append(doubts, "Both addresses are in the network of one interface. Such traffic usually goes from one computer to the other and never reaches the firewall.")
 	} else if d.Forward != nil && t.sameNetwork(p.from, p.to) {
@@ -235,6 +238,7 @@ func (c *Client) Decide(ctx context.Context, a TrafficArgs) (*Decision, error) {
 				d.To = at.Name
 			}
 		}
+		bridged = bridged || slices.ContainsFunc(ways, func(n *Network) bool { return t.bridged(p.at, n) })
 		for _, at := range ways {
 			leaves.at = at
 			if stops := t.stopsLeaving(ctx, all, leaves); stops != "" {
@@ -242,6 +246,11 @@ func (c *Client) Decide(ctx context.Context, a TrafficArgs) (*Decision, error) {
 				break
 			}
 		}
+	}
+	if bridged {
+		doubts = append(doubts, "A bridge is involved. "+bridgeRules)
+	} else {
+		notes = append(notes, p.at.settings()...)
 	}
 	if len(doubts) > 0 {
 		d.Result = notKnown
@@ -421,7 +430,7 @@ func isFor(protocol, asked string) rules.Answer {
 
 // on says whether a rule is for this interface. at is nil when nobody knows which one it is. A group can have the name of an
 // interface, so the ids count when OPNsense sends them.
-func (t *traffic) on(names, ids []string, not bool, at *Network) rules.Answer {
+func (t *translator) on(names, ids []string, not bool, at *Network) rules.Answer {
 	if len(names) == 0 {
 		return rules.Yes
 	}
@@ -434,12 +443,14 @@ func (t *traffic) on(names, ids []string, not bool, at *Network) rules.Answer {
 		names, find = ids, func(id string) *Network { return t.byID[strings.ToLower(id)] }
 	}
 	for _, name := range names {
-		switch find(name) {
-		case at:
-			result = rules.Yes
-		case nil: // OPNsense doesn't say here which interfaces are in a group
-			result = max(result, rules.CantTell)
+		n := find(name)
+		var kind *vpnKind
+		if n != nil {
+			kind = n.vpn
+		} else if ids != nil { // by its text alone, it could also be a group that somebody made
+			kind = vpnBy(func(k *vpnKind) bool { return k.id == name })
 		}
+		result = max(result, meets(n, kind, at))
 	}
 	switch {
 	case !not:
@@ -448,6 +459,21 @@ func (t *traffic) on(names, ids []string, not bool, at *Network) rules.Answer {
 		return rules.CantTell
 	}
 	return -result // yes and no change places
+}
+
+// meets says whether a rule for n, or for all of a kind of VPN, looks at traffic at this interface. n is nil for a group.
+func meets(n *Network, kind *vpnKind, at *Network) rules.Answer {
+	switch {
+	case n == at && at.tunnel():
+		return rules.CantTell // a setting says whether its own rules count, or those for IPsec
+	case n == at, kind != nil && kind == at.vpn:
+		return rules.Yes
+	case kind != nil: // it has only connections of its kind in it
+		return min(answer(kind.has(at)), rules.CantTell)
+	case n == nil, at.vpn != nil && (at.vpn.has(n) || at.vpn.isIn(n)), slices.Contains(n.members, at.Device):
+		return rules.CantTell // OPNsense doesn't say here which interfaces are in a group
+	}
+	return rules.No
 }
 
 // anyOf says whether an address is in one of these, or in none of them with not.
@@ -703,6 +729,9 @@ func (r *NATRule) reflectsTo(p *packet) rules.Answer {
 	if r.Kind == "exception" || !slices.Contains([]string{"", "purenat", "enable"}, r.reflects) {
 		return rules.No
 	}
+	if p.at.vpn != nil {
+		return rules.CantTell // it has an address for each connection or none, and OPNsense doesn't say here which
+	}
 	if !slices.ContainsFunc(p.at.prefixes(), func(own netip.Prefix) bool { return own.Addr().Is4() == p.to.Is4() }) {
 		return rules.No
 	}
@@ -773,6 +802,107 @@ func (t *traffic) stopsLeaving(ctx context.Context, all []Rule, p packet) string
 	return ""
 }
 
+// vpnKind is one kind of VPN. OPNsense has rules for all connections of a kind together, whether somebody assigned an
+// interface to one of them or not. The ids are fixed in its code.
+// https://github.com/opnsense/core/tree/stable/26.7/src/etc/inc/plugins.inc.d (26 December 2026)
+type vpnKind struct {
+	id, name string
+	names    []string // for a question
+	devices  []string // how the devices of its connections begin
+}
+
+var vpnKinds = []vpnKind{
+	{encID, "IPsec", []string{"ipsec", "enc0", "ipsec encapsulation", "all ipsec"}, []string{"enc", "ipsec"}},
+	{"openvpn", "OpenVPN", []string{"openvpn", "openvpn (group)", "all openvpn"}, []string{"ovpn"}},
+	{"wireguard", "WireGuard", []string{"wireguard", "wireguard (group)", "all wireguard"}, []string{"wg"}},
+}
+
+const (
+	encID = "enc0" // OPNsense lists it as an interface as soon as IPsec is on, and the two others never
+	// https://docs.opnsense.org/manual/vpnet.html#route-based-vti (26 December 2026)
+	tunnelRules = "This interface belongs to an IPsec connection with routes. By itself, OPNsense looks at what comes in there with the rules for IPsec, and not with those for the interface. A setting can change that, and the relay does not see it."
+	// https://man.freebsd.org/cgi/man.cgi?query=if_bridge (27 December 2026)
+	bridgeRules = "Settings that the relay does not see say whether the rules for the bridge or those for the interfaces in it count."
+)
+
+// bridged reports whether traffic can stay inside a bridge, or come from one of the interfaces in it. to is nil when nobody knows it.
+// What the firewall routes from a bridge to another interface is neither.
+func (t *traffic) bridged(from, to *Network) bool {
+	inOne := func(n *Network) bool {
+		return n != nil && (n.inBridge || slices.Contains(t.tapped, n.vpn))
+	}
+	return inOne(from) || inOne(to) || to != nil && len(from.members) > 0 && len(to.members) > 0
+}
+
+const forVPN = "for a VPN without an interface of its own, name IPsec, OpenVPN or WireGuard"
+
+func vpnBy(is func(*vpnKind) bool) *vpnKind {
+	for i := range vpnKinds {
+		if is(&vpnKinds[i]) {
+			return &vpnKinds[i]
+		}
+	}
+	return nil
+}
+
+// vpnNamed is the kind that somebody named in a question.
+func vpnNamed(name string) *vpnKind {
+	return vpnBy(func(k *vpnKind) bool { return slices.Contains(k.names, strings.ToLower(name)) })
+}
+
+// has reports whether an interface belongs to a connection of this kind.
+func (k *vpnKind) has(n *Network) bool { return k.made(n.Device) }
+
+// isIn reports whether an interface is a bridge with a connection of this kind in it.
+func (k *vpnKind) isIn(n *Network) bool { return slices.ContainsFunc(n.members, k.made) }
+
+func (k *vpnKind) made(device string) bool {
+	return slices.ContainsFunc(k.devices, func(d string) bool { return strings.HasPrefix(device, d) })
+}
+
+// all stands for every connection of this kind.
+func (k *vpnKind) all() *Network { return &Network{Name: k.name, ID: k.id, Device: k.id, vpn: k} }
+
+// setting names what the relay can't see and what can make an answer about this kind wrong.
+func (k *vpnKind) setting(field string) string {
+	if k.id != encID {
+		return ""
+	}
+	which := "net.enc.in.ipsec_filter_mask"
+	if field == "to_interface" {
+		which = "net.enc.out.ipsec_filter_mask"
+	}
+	return " The relay takes it that OPNsense looks at IPsec with these rules, as it does by itself. The tunable " + which + " can change that, and the relay does not see it."
+}
+
+// tunnel reports whether it is the interface of one IPsec connection with routes.
+func (n *Network) tunnel() bool { return n.vpn == nil && strings.HasPrefix(n.Device, "ipsec") }
+
+// settings says which rules OPNsense takes for this interface by itself, when a setting that the relay doesn't see can change it.
+func (n *Network) settings() []string {
+	switch {
+	case n.tunnel():
+		return []string{tunnelRules}
+	case n.inBridge:
+		return []string{"This interface is in a bridge. " + bridgeRules}
+	case len(n.members) > 0:
+		return []string{"This interface is a bridge. The relay takes it that OPNsense looks at what it routes from there only with the rules for the bridge, as it does by itself. With the tunable net.link.bridge.pfil_local_phys, those for the interfaces in it count too, and the relay does not see that."}
+	}
+	return nil
+}
+
+// asked says what the relay took for a name in a question that can stand for one connection or for all of a kind.
+func (n *Network) asked(field, name string) []string {
+	kind := vpnNamed(name)
+	switch {
+	case kind == nil:
+		return nil
+	case n.vpn != nil:
+		return []string{field + " stands for every " + kind.name + " connection. If the one that is meant has an interface of its own in OPNsense, ask with that one." + kind.setting(field)}
+	}
+	return []string{field + " is only the interface that somebody gave this name. For every " + kind.name + " connection, ask with all " + kind.name + "."}
+}
+
 // interfaceFor is the interface that somebody named, or the one in whose network the address is.
 func (t *traffic) interfaceFor(ctx context.Context, field, name string, ip netip.Addr) (*Network, error) {
 	var found []*Network
@@ -783,7 +913,7 @@ func (t *traffic) interfaceFor(ctx context.Context, field, name string, ip netip
 		// One with a hidden name can't be asked for: the answer would tell whether a guess is right.
 		if _, hidden := guard.Text(ctx, n.Name); hidden == "" {
 			names = append(names, n.Name)
-			if name != "" && (strings.EqualFold(n.Name, name) || strings.EqualFold(n.ID, name)) {
+			if name != "" && (strings.EqualFold(n.Name, name) || strings.EqualFold(n.ID, name)) && n.vpn == nil {
 				return n, nil
 			}
 		}
@@ -805,13 +935,16 @@ func (t *traffic) interfaceFor(ctx context.Context, field, name string, ip netip
 	there := "there are: " + strings.Join(names, ", ")
 	switch {
 	case name != "":
-		return nil, fmt.Errorf("%s: no interface has this name, and one that nobody assigned in OPNsense, such as that of a VPN, can't be named here; %s", field, there)
+		if kind := vpnNamed(name); kind != nil {
+			return kind.all(), nil
+		}
+		return nil, fmt.Errorf("%s: no interface has this name; %s; %s", field, forVPN, there)
 	case slices.ContainsFunc(t.loose, func(p netip.Prefix) bool { return p.Contains(ip) && p.Bits() >= smallest }):
-		return nil, fmt.Errorf("%s: the address is in the network of an interface that nobody assigned in OPNsense, such as that of a VPN, and the relay can't say which rules count there", field)
+		return nil, fmt.Errorf("%s: the address is in the network of an interface that nobody assigned in OPNsense, such as that of a VPN, and the relay can't say which rules count there; %s", field, forVPN)
 	case len(found) == 1:
 		return found[0], nil
 	case len(found) > 1:
 		return nil, fmt.Errorf("%s is needed: the address is in the network of more than one interface; %s", field, there)
 	}
-	return nil, fmt.Errorf("%s is needed: the address is in no network of an interface, and the relay does not read the routes; for the internet, take the one with default_route in list_interfaces; %s", field, there)
+	return nil, fmt.Errorf("%s is needed: the address is in no network of an interface, and the relay does not read the routes; for the internet, take the one with default_route in list_interfaces; %s; %s", field, forVPN, there)
 }
