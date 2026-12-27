@@ -463,8 +463,35 @@ What Microsoft doesn't say is "not known", and never a no. What the relay can't 
 list with the number of findings of each device, and up to 20 of the serious ones. Then comes the report of each device.
 A device that didn't answer stands in the list with the reason, and the command ends with exit code 3.
 
-It reads each device once and keeps nothing: there is no schedule, and it doesn't compare with an earlier report. The file
-has names and addresses of your network, so think of that before you pass it on.
+It reads each device once and keeps nothing, and there is no schedule. The file has names and addresses of your network,
+so think of that before you pass it on.
+
+**What is new since the last time** (not in v0.5.0)? Keep a report as JSON, and give it to the next one:
+
+```
+besfort review --all --json > january.json
+besfort review --all --since january.json > february.md
+```
+
+The report then says for each device what is new, what has changed, what the relay no longer finds and how much is still
+there. "Changed" means: the same check says something else about the same object, and both stand there. Two answers are less
+than that:
+
+- **Perhaps new:** the relay didn't look at this the last time, or not completely. So the finding can be older.
+- **Not known:** it was there the last time, but now the relay didn't do the check, or not completely.
+
+**"No longer found" doesn't have to mean repaired.** The relay may also not see it any more. When a device has notes in its
+report that it didn't have the last time, they stand below. The relay doesn't know who changed something or why.
+
+Two findings belong together when their check and the name of what they are about are the same: a rule with a new name is
+no longer found and new. In OPNsense, the place of a rule or a port forward doesn't count, as long as only one finding of
+the check has its description. When the place is another one, the report names both. When only an age is different, such as 3 days and then 10, or only the details below the title, the finding
+counts as still there. After an update of
+the relay, a finding can also be new because a check looks at more.
+
+A device that has no report on one of the two sides is named, and not compared. The devices are compared by their names in
+the config. A FortiGate and an Active Directory also say their own name: when that is another one, nothing is compared. For
+every other kind the relay can't tell whether another device has the same name in the config now.
 
 ## Safety rules in the code
 

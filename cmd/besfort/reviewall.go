@@ -25,15 +25,17 @@ type allReviewed struct {
 		Counts     map[checks.Severity]int `json:"counts"`
 		Findings   []checks.Finding        `json:"findings"`
 		NotChecked []checks.Gap            `json:"not_checked"`
+		itself
 	}
-	text string // the whole report of the device
+	json []byte // the whole report of the device
+	text string // the same for people
 	gaps int
 	err  error
 }
 
 // reviewAll reviews every device that has a review, and prints one report. A device that can't be reviewed stands in it
-// with the reason, and the others still have theirs.
-func reviewAll(ctx context.Context, log *audit.Log, d devices, stdout io.Writer) error {
+// with the reason, and the others still have theirs. With an old report, the new one says too what is new since then.
+func reviewAll(ctx context.Context, log *audit.Log, d devices, asJSON bool, old *allReports, stdout io.Writer) error {
 	all := d.reviews()
 	if len(all) == 0 {
 		return errNoReview
@@ -48,6 +50,7 @@ func reviewAll(ctx context.Context, log *audit.Log, d devices, stdout io.Writer)
 				return checked{}
 			}
 			if one.err = json.Unmarshal(found, &one.short); one.err == nil {
+				one.json = found
 				one.text, one.err = r.markdown(found)
 			}
 			return checked{}
@@ -74,7 +77,14 @@ func reviewAll(ctx context.Context, log *audit.Log, d devices, stdout io.Writer)
 	if failed == len(all) {
 		return fmt.Errorf("no device could be reviewed. The first one, %s: %w", shown(all[0].device), done[0].err)
 	}
-	if err := writeReport([]byte(pageOfAll(all, done, d.withoutReview())+writtenBy()), stdout); err != nil {
+	page := []byte(pageOfAll(all, done, d.withoutReview(), newSince(old, all, done)) + writtenBy())
+	if asJSON {
+		var err error
+		if page, err = jsonOfAll(all, done); err != nil {
+			return err
+		}
+	}
+	if err := writeReport(page, stdout); err != nil {
 		return err
 	}
 	switch {
@@ -87,8 +97,8 @@ func reviewAll(ctx context.Context, log *audit.Log, d devices, stdout io.Writer)
 }
 
 // pageOfAll writes the report: the numbers of each device, the most serious findings, and then the report of each. Others
-// are the devices without a review.
-func pageOfAll(all []*review, done []allReviewed, others string) string {
+// are the devices without a review, and news is the part that compares it with an older report.
+func pageOfAll(all []*review, done []allReviewed, others, news string) string {
 	var failed []string
 	var table strings.Builder
 	var calm []string                  // the devices with nothing serious, and how many findings of the next kind they have
@@ -109,11 +119,7 @@ func pageOfAll(all []*review, done []allReviewed, others string) string {
 			if f.Severity != checks.High {
 				continue
 			}
-			line := fmt.Sprintf("- **%s:** %s", name, checks.InMarkdown(f.Title))
-			if f.Object != "" && !strings.Contains(strings.ToLower(f.Title), strings.ToLower(f.Object)) {
-				line += ", " + checks.InMarkdown(f.Object)
-			}
-			high[i] = append(high[i], fmt.Sprintf("%s (%s)\n", line, f.ID))
+			high[i] = append(high[i], "- **"+name+":** "+inOneLine(f)+"\n")
 		}
 		if medium := one.short.Counts[checks.Medium]; high[i] == nil && medium > 0 {
 			calm = append(calm, fmt.Sprintf("%s: %d", name, medium))
@@ -129,6 +135,7 @@ func pageOfAll(all []*review, done []allReviewed, others string) string {
 	if others != "" {
 		fmt.Fprintf(&b, "There is no review for these: %s.\n\n", checks.InMarkdown(others))
 	}
+	b.WriteString(news)
 	if first, more := firstOnes(high, shownHigh); len(first) > 0 {
 		b.WriteString("## Look at these first\n\n" + strings.Join(first, ""))
 		if more > 0 {

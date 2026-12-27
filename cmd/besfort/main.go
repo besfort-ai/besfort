@@ -42,6 +42,7 @@ import (
 	"github.com/besfort-ai/relay/connectors/unifi"
 	"github.com/besfort-ai/relay/connectors/veeam"
 	"github.com/besfort-ai/relay/internal/audit"
+	"github.com/besfort-ai/relay/internal/checks"
 	"github.com/besfort-ai/relay/internal/config"
 	"github.com/besfort-ai/relay/internal/devicetls"
 	"github.com/besfort-ai/relay/internal/guard"
@@ -1120,15 +1121,27 @@ func cmdReview(ctx context.Context, cfgPath string, args []string, stdout, stder
 	backup := fs.String("backup", "", "review this backup file of a FortiGate instead of a device")
 	all := fs.Bool("all", false, "review every device in the config, in one report")
 	asJSON := fs.Bool("json", false, "print JSON instead of Markdown")
+	since := fs.String("since", "", "with --all: say too what is new since the report in this file, from --all --json")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if *all && (*device != "" || *backup != "" || *asJSON || fs.NArg() > 0) {
-		return errors.New("--all stands alone: it reviews every device in the config, and prints a report for people")
+	given := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	var old *allReports
+	switch {
+	case *all && (*device != "" || *backup != "" || fs.NArg() > 0):
+		return errors.New("--all reviews every device in the config, so it takes no device and no file")
+	case given["since"] && !*all:
+		return errors.New("--since goes with --all: besfort review --all --since FILE")
+	case given["since"] && *asJSON:
+		return errors.New("--since and --json don't go together: what is new stands only in the report for people")
+	case given["since"]:
+		var err error
+		if old, err = readReports(*since); err != nil {
+			return err
+		}
 	}
-	fromBackup := false
-	fs.Visit(func(f *flag.Flag) { fromBackup = fromBackup || f.Name == "backup" })
-	if fromBackup {
+	if given["backup"] {
 		switch {
 		case *backup == "" || fs.NArg() > 0:
 			return errors.New("--backup takes the name of one file")
@@ -1150,7 +1163,7 @@ func cmdReview(ctx context.Context, cfgPath string, args []string, stdout, stder
 	}
 	defer log.Close()
 	if *all {
-		return reviewAll(ctx, log, loaded, stdout)
+		return reviewAll(ctx, log, loaded, *asJSON, old, stdout)
 	}
 	chosen, err := loaded.review(*device)
 	if err != nil {
@@ -1272,6 +1285,7 @@ type report interface{ Markdown() string }
 type review struct {
 	device, tool string
 	kind         string
+	checks       []*checks.Check // all that this version of the relay does for it
 	run          func(context.Context) (rep report, gaps int, err error)
 	empty        report // to read the checked report into
 }
@@ -1279,7 +1293,7 @@ type review struct {
 // reviews are all devices that have a review.
 func (d devices) reviews() (all []*review) {
 	for _, f := range d.fortigate.Devices() {
-		all = append(all, &review{f.Name, "review_firewall", "FortiGate", func(ctx context.Context) (report, int, error) {
+		all = append(all, &review{f.Name, "review_firewall", "FortiGate", fortigate.Checks.Checks, func(ctx context.Context) (report, int, error) {
 			c, err := d.fortigate.Device(f.Name)
 			if err != nil {
 				return nil, 0, err
@@ -1289,7 +1303,7 @@ func (d devices) reviews() (all []*review) {
 		}, &fortigate.Report{}})
 	}
 	for _, o := range d.opnsense.Devices() {
-		all = append(all, &review{o.Name, "review_firewall", "OPNsense", func(ctx context.Context) (report, int, error) {
+		all = append(all, &review{o.Name, "review_firewall", "OPNsense", opnsense.Checks.Checks, func(ctx context.Context) (report, int, error) {
 			r, err := d.opnsense.Review(ctx, o.Name)
 			if err != nil {
 				return nil, 0, err
@@ -1298,7 +1312,7 @@ func (d devices) reviews() (all []*review) {
 		}, &opnsense.Report{}})
 	}
 	for _, s := range d.switches.Devices() {
-		all = append(all, &review{s.Name, "review_switch", "Switch", func(ctx context.Context) (report, int, error) {
+		all = append(all, &review{s.Name, "review_switch", "Switch", switches.Checks.Checks, func(ctx context.Context) (report, int, error) {
 			r, err := d.switches.Review(ctx, s.Name)
 			if err != nil {
 				return nil, 0, err
@@ -1307,7 +1321,7 @@ func (d devices) reviews() (all []*review) {
 		}, &switches.Report{}})
 	}
 	for _, a := range d.directory.Devices() {
-		all = append(all, &review{a.Name, "review_directory", "Active Directory", func(ctx context.Context) (report, int, error) {
+		all = append(all, &review{a.Name, "review_directory", "Active Directory", activedirectory.Checks.Checks, func(ctx context.Context) (report, int, error) {
 			r, err := d.directory.Review(ctx, a.Name)
 			if err != nil {
 				return nil, 0, err
@@ -1316,7 +1330,7 @@ func (d devices) reviews() (all []*review) {
 		}, &activedirectory.Report{}})
 	}
 	for _, u := range d.unifi.Devices() {
-		all = append(all, &review{u.Name, "review_wifi", "UniFi", func(ctx context.Context) (report, int, error) {
+		all = append(all, &review{u.Name, "review_wifi", "UniFi", unifi.Checks.Checks, func(ctx context.Context) (report, int, error) {
 			r, err := d.unifi.Review(ctx, u.Name)
 			if err != nil {
 				return nil, 0, err
@@ -1325,7 +1339,7 @@ func (d devices) reviews() (all []*review) {
 		}, &unifi.Report{}})
 	}
 	for _, v := range d.veeam.Devices() {
-		all = append(all, &review{v.Name, "review_backups", "Veeam", func(ctx context.Context) (report, int, error) {
+		all = append(all, &review{v.Name, "review_backups", "Veeam", veeam.Checks.Checks, func(ctx context.Context) (report, int, error) {
 			r, err := d.veeam.Review(ctx, v.Name)
 			if err != nil {
 				return nil, 0, err
