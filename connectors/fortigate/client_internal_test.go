@@ -706,3 +706,52 @@ func TestCrashInTheCheck(t *testing.T) {
 		}
 	}
 }
+
+// lateEnd ends an answer in good order, but only after the time is up.
+type lateEnd struct {
+	text io.Reader
+	wait time.Duration
+}
+
+func (l *lateEnd) Read(p []byte) (int, error) {
+	n, err := l.text.Read(p)
+	if err != nil {
+		time.Sleep(l.wait)
+	}
+	return n, err
+}
+
+type answers func(*http.Request) (*http.Response, error)
+
+func (a answers) RoundTrip(r *http.Request) (*http.Response, error) { return a(r) }
+
+// Half an answer that ends when the time is up means that the device was too slow. Before that, it is only half an answer.
+func TestHalfAnAnswerAtTheEndOfTheTime(t *testing.T) {
+	for _, c := range []struct {
+		text       string
+		late       bool
+		want, less string
+	}{
+		{`{"results":`, true, "did not answer in time", "ends in the middle"},
+		{`{"results":`, false, "ends in the middle", "in time"},
+		{`{"results":[]}`, true, "<nil>", ""},
+	} {
+		client, err := NewClient(DeviceConfig{Name: "lab", URL: "https://192.0.2.1", Token: "made-up"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		body := &lateEnd{text: strings.NewReader(c.text)}
+		client.http.Timeout = time.Minute
+		if c.late {
+			client.http.Timeout, body.wait = 50*time.Millisecond, 60*time.Millisecond
+		}
+		client.http.Transport = answers(func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(body)}, nil
+		})
+		var list []struct{}
+		_, err = client.get(t.Context(), "/api/v2/cmdb/firewall/policy", &list)
+		if got := fmt.Sprint(err); !strings.Contains(got, c.want) || c.less != "" && strings.Contains(got, c.less) {
+			t.Errorf("%s, late %v: %s, want %q", c.text, c.late, got, c.want)
+		}
+	}
+}

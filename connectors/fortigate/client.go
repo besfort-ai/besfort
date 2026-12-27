@@ -361,6 +361,7 @@ func (c *Client) send(ctx context.Context, t *try, path, destination string) (a 
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("Accept", "application/json")
+	began := time.Now()
 	resp, err := c.http.Do(req)
 	if err != nil {
 		if broken := (*net.OpError)(nil); errors.As(err, &broken) && broken.Op == "remote error" {
@@ -375,7 +376,12 @@ func (c *Client) send(ctx context.Context, t *try, path, destination string) (a 
 		a.whole = true
 		return a
 	}
-	if a.body, err = io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1)); err != nil {
+	a.body, err = io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
+	// A device that notices how the relay hangs up can still end half an answer in good order.
+	if err == nil && c.http.Timeout > 0 && time.Since(began) >= c.http.Timeout && !json.Valid(a.body) {
+		err = context.DeadlineExceeded
+	}
+	if err != nil {
 		a.err = fmt.Errorf("FortiGate %s: GET %s: %w: %w", c.name, path, ErrIncomplete, devicetls.Error(err, ErrNotReadOnly))
 		return a
 	}
