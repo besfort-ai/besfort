@@ -35,7 +35,7 @@ type translator struct {
 	portSets []portSet
 	inPort   map[string][]string
 	lists    map[string]rules.List
-	cut      bool // a list would have had more than maxNames
+	cut      bool // a list would have had more than maxNames, so some hidden rules can be missing
 }
 
 // held is what a name holds. exact says that this is all of it, and not only what is known.
@@ -82,28 +82,37 @@ func newTranslator(networks []Network, aliases []Alias) *translator {
 	return t
 }
 
-// translate returns the rules in the order in which they decide, and where each of them stands in all. cut says
-// that some hidden rules can be missing, because there are too many names.
-func translate(all []Rule, networks []Network, aliases []Alias) (common []rules.Rule, from []int, cut bool) {
-	t := newTranslator(networks, aliases)
+// translate returns the rules in the order in which they decide, and where each of them stands in all.
+func translate(all []Rule, networks []Network, aliases []Alias) (common []rules.Rule, from []int, t *translator) {
+	t = newTranslator(networks, aliases)
 	for i := range all {
 		t.learn(&all[i])
 	}
 	for v := range t.single {
 		slices.SortFunc(t.single[v], func(a, b namedRange) int { return a.From.Compare(b.From) })
 	}
-	// The first rule with quick that fits decides, and when there is none, the last one without.
-	for i := range all {
-		if all[i].Quick && takesPart(&all[i]) {
+	for _, i := range inOrder(all) {
+		if takesPart(&all[i]) {
 			common, from = append(common, t.rule(&all[i])), append(from, i)
+		}
+	}
+	return common, from, t
+}
+
+// inOrder are the places of the rules in the order in which they decide: the first one with quick that fits does, and when
+// there is none, the last one without.
+func inOrder(all []Rule) (places []int) {
+	for i := range all {
+		if all[i].Quick {
+			places = append(places, i)
 		}
 	}
 	for i := len(all) - 1; i >= 0; i-- {
-		if !all[i].Quick && takesPart(&all[i]) {
-			common, from = append(common, t.rule(&all[i])), append(from, i)
+		if !all[i].Quick {
+			places = append(places, i)
 		}
 	}
-	return common, from, t.cut
+	return places
 }
 
 // takesPart reports whether the checks can judge the rule. One that is off is only named.

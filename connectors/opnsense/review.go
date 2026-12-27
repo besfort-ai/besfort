@@ -26,14 +26,15 @@ const shownRules = 20
 
 // Report is the result of the review. The relay computes it; the model only explains it.
 type Report struct {
-	Device      string         `json:"device"`
-	Version     string         `json:"version"`
-	Note        string         `json:"version_note,omitempty"`
-	GeneratedAt time.Time      `json:"generated_at"`
-	Rules       int            `json:"rules_reviewed"`
-	RulesOn     int            `json:"rules_on"`
-	Counts      map[string]int `json:"counts"`
-	CountsByID  map[string]int `json:"counts_by_id"`
+	Device          string         `json:"device"`
+	Version         string         `json:"version"`
+	Note            string         `json:"version_note,omitempty"`
+	GeneratedAt     time.Time      `json:"generated_at"`
+	checks.OpenList                // what the rules and port forwards open to the internet
+	Rules           int            `json:"rules_reviewed"`
+	RulesOn         int            `json:"rules_on"`
+	Counts          map[string]int `json:"counts"`
+	CountsByID      map[string]int `json:"counts_by_id"`
 	// NotChecked are checks without an answer, or with one that has gaps.
 	NotChecked []checks.Gap     `json:"not_checked"`
 	Findings   []checks.Finding `json:"findings"`
@@ -42,6 +43,9 @@ type Report struct {
 	Total      int              `json:"total"`
 	Offset     int              `json:"offset"`
 	More       bool             `json:"more"`
+
+	opened        checks.Opened // for the OpenList
+	aliasesUnread bool
 
 	looker *looker                   // nil when nobody asked for fingerprints
 	mark   func(any) (string, error) // makes them
@@ -62,7 +66,7 @@ func (r *Report) Markdown() string {
 	if r.Note != "" {
 		heading += "\n\n**Read this first:** " + r.Note
 	}
-	return checks.Report{Heading: heading, Counts: r.Counts, NotChecked: r.NotChecked, Findings: r.Findings, Checks: r.Checks, Notes: r.Notes}.Markdown()
+	return checks.Report{Heading: heading, Counts: r.Counts, Open: r.OpenList, NotChecked: r.NotChecked, Findings: r.Findings, Checks: r.Checks, Notes: r.Notes}.Markdown()
 }
 
 func (r *Report) gap(reason string, all ...*checks.Check) {
@@ -86,7 +90,7 @@ func (c *Client) review(ctx context.Context) (*Report, error) {
 	}
 	aliases, noAliases := c.aliases(ctx)
 	r := &Report{Device: c.name, Version: st.Version, Note: st.VersionNote, GeneratedAt: time.Now().UTC(), Counts: map[string]int{}, CountsByID: map[string]int{}, NotChecked: []checks.Gap{}, Findings: []checks.Finding{}, Notes: []string{}}
-	if noAliases != nil {
+	if r.aliasesUnread = noAliases != nil; r.aliasesUnread {
 		r.gap("The aliases could not be read, so nobody knows here which addresses and ports are in them: "+noAliases.Error(), checkEverything, checkOpens, checkHidden, checkForward)
 	}
 	if r.mark = sdk.Fingerprint(ctx); r.mark != nil {
@@ -101,6 +105,7 @@ func (c *Client) review(ctx context.Context) (*Report, error) {
 		return nil, err
 	}
 	r.notes(all)
+	r.OpenList = r.opened.List(ctx, openWords, checks.GapsOf(r.NotChecked, func(g checks.Gap) string { return g.ID }, checkOpens, checkForward))
 
 	slices.SortStableFunc(r.Findings, func(a, b checks.Finding) int {
 		return cmp.Or(cmp.Compare(slices.Index(checks.Severities, a.Severity), slices.Index(checks.Severities, b.Severity)), cmp.Compare(a.ID, b.ID))
@@ -119,7 +124,7 @@ func (c *Client) review(ctx context.Context) (*Report, error) {
 
 // look runs the checks over the rules in the common form.
 func (r *Report) look(ctx context.Context, all []Rule, networks []Network, aliases []Alias) error {
-	common, from, cut := translate(all, networks, aliases)
+	common, from, t := translate(all, networks, aliases)
 	result, err := rules.Look(ctx, common, rules.Options{Checks: ruleChecks, Words: words})
 	if err != nil {
 		return err
@@ -184,8 +189,9 @@ func (r *Report) look(ctx context.Context, all []Rule, networks []Network, alias
 		}
 	}
 	slices.SortStableFunc(list, func(a, b found) int { return cmp.Compare(a.place, b.place) }) // as the maker's page has them
+	named := map[int]bool{}                                                                    // by a finding about a risky service that is open
 	for _, f := range list {
-		r.Findings = append(r.Findings, f.Finding)
+		r.Findings, named[f.place] = append(r.Findings, f.Finding), named[f.place] || f.ID == checkOpens.ID
 	}
 
 	if !slices.ContainsFunc(networks, func(n Network) bool { return n.DefaultWay && !n.NotAssigned }) {
@@ -213,6 +219,23 @@ func (r *Report) look(ctx context.Context, all []Rule, networks []Network, alias
 	if len(result.Unresolved) > 0 {
 		r.gap("Not judged: which ports are open to the internet in "+these(result.Unresolved)+noPorts, checkOpens)
 	}
+	taken := map[int]bool{} // an earlier rule blocks all of their traffic, or has let it in itself. That one is in the list, unless OPNsense made it
+	for _, f := range result.Findings {
+		taken[f.Place] = taken[f.Place] || f.HiddenBy > 0
+	}
+	at := map[int]int{} // where a rule stands in common
+	for k, i := range from {
+		at[i] = k
+	}
+	o := r.opener(t, all)
+	for _, i := range inOrder(all) {
+		if k, judged := at[i]; judged && taken[k] && named[i] {
+			o.opened.Blocked()
+		} else if judged && result.Active[k] && !taken[k] {
+			o.opens(&all[i], &common[k], "rule", &o.blocks, false, named[i])
+		}
+		o.next(&all[i])
+	}
 	side, silent := maybeInternet(common, result, stopped)
 	if len(side) > 0 {
 		r.gap("Not judged: "+these(side)+noSide, checkOpens)
@@ -228,7 +251,7 @@ func (r *Report) look(ctx context.Context, all []Rule, networks []Network, alias
 	if len(mayHide) > 0 {
 		r.gap("Not judged: whether "+these(mayHide)+" can hide others. It can depend on a list from the internet, a negated list, the interfaces in a group, a gateway that can be down, packets in the middle of a connection, a tag that the other rule sets, or one of other_limits in the list of rules.", checkHidden)
 	}
-	if cut {
+	if t.cut {
 		r.gap(fmt.Sprintf("Only in part: more than %d addresses of other rules lie in one list. Rules that are hidden by a rule with this list can be missing here.", maxNames), checkHidden)
 	}
 	return nil

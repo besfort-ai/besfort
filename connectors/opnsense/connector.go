@@ -296,6 +296,9 @@ func (c *Connector) Tools() []*sdk.Tool {
 					r.Findings, r.NotChecked, r.Notes = checks.Only(one, r.Findings, r.NotChecked, r.Notes, func(f checks.Finding) string { return f.ID }, func(g checks.Gap) string { return g.ID })
 					r.Checks, r.Total = []*checks.Check{one}, len(r.Findings)
 				}
+				if one != nil || a.Offset > 0 { // once is enough, and it is about all rules
+					r.OpenList = checks.OpenList{}
+				}
 				from, to := part(a.Offset, a.Limit, 200, r.Total)
 				r.Findings, r.Offset, r.More = r.Findings[from:to], a.Offset, to < r.Total
 				if r.mark != nil {

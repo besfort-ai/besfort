@@ -90,7 +90,7 @@ func (r *Report) computers(all []Account, passedOn *signInAge, now time.Time) {
 		}
 	}
 	if old { // first, because it says where to begin
-		r.Notes = slices.Insert(r.Notes, 0, "Of the computers that get no more free updates ("+checkOldWindows.ID+"), one that a firewall opens to the internet comes first, before everything else. If the relay reads a FortiGate too, the review of that firewall names what is open there in open_to_internet.")
+		r.Notes = slices.Insert(r.Notes, 0, "Of the computers that get no more free updates ("+checkOldWindows.ID+"), one that a firewall opens to the internet comes first, before everything else. If the relay reads a FortiGate or an OPNsense too, the review of that firewall names what is open there in open_to_internet.")
 	}
 	if unknown > 0 {
 		r.gap(fmt.Sprintf("The relay's account may not read the state of %d computers.", unknown), checkOldWindows, checkOldComputer, checkDelegation)

@@ -216,10 +216,12 @@ address object has. The review doesn't read virtual IPs, so for one of these the
 
 ### What is open to the internet
 
-The review of a FortiGate begins with a short list, `open_to_internet` (not in v0.5.0): what the policies let
-everybody on the internet reach. Each entry has the name or the address inside, the services, and the policy
-that opens it. It is there so that an AI looks at what these machines are before it says what to fix first. An old
-server that is open to the internet comes before everything else, and only the domain knows how old it is.
+The review of a FortiGate and of an OPNsense begins with a short list, `open_to_internet` (not in v0.5.0): what the policies,
+rules and port forwards let everybody on the internet reach. Each entry has the name or the address inside, the services or ports,
+and the policy, rule or port forward that opens it. It is there so that an AI looks at what these machines are before it says what
+to fix first. An old server that is open to the internet comes before everything else, and only the domain knows how old it is.
+
+Everything here about policies goes for the rules of an OPNsense, too.
 
 - It says what the policies allow. Nobody tried whether anything answers.
 - **Earlier policies count.** When one of them blocks all of an entry, or several do so together, the entry is not there. When they
@@ -228,20 +230,33 @@ server that is open to the internet comes before everything else, and only the d
 - **A policy that nobody can judge for sure is not in the list.** That is one that depends on a schedule, on users or on a list that
   the relay could not read, or one that an earlier policy can block completely, for example until a date. `open_to_internet_note` then says that
   the list is not complete, and names the first five of these policies.
-- **A policy that leads from the internet to another line to the internet counts as not sure,** also through SD-WAN or a zone. Something of
+- **A policy of a FortiGate that leads from the internet to another line to the internet counts as not sure,** also through SD-WAN or a zone. Something of
   your own can be behind such a line, such as another office, and the relay can't see that. When the policy also leads to a network of your
   own, the entry for that is there. The policy counts as not sure when more is open behind the line than the entry says.
-- `FGT-003` can name a policy although earlier ones block all of its traffic together. When the list is empty then, the note says so.
+- `FGT-003` on a FortiGate, and `OPN-002` and `OPN-007` on an OPNsense, can name something although earlier rules block all of its
+  traffic together. When the list is empty then, the note says so.
 - An earlier policy that blocks some sources, such as a country, changes nothing in the list. The note says so. Policies that
   block 100 countries or more, or half of the internet, count as if they can block everybody.
 - **For a virtual IP it has only the name, not the address inside.** The virtual IP itself can be off, or let in only some sources
   and ports. The review doesn't look at that. `list_nat_rules` has all of it: the address inside, `enabled`, `only_from` and the ports.
-- When a service is only for certain destinations, the entry names these, and not everything behind the interface. In a policy for certain
-  servers the entry leaves out what such a service opens, and the policy counts as not sure.
+- **On an OPNsense, a port forward stands there by itself** when it needs no rule or makes its own. One that is off, or only for some
+  sources, is not there. When earlier port forwards take the same traffic, it is not there either, or only with the ports that are left.
+  An earlier port forward for all addresses but that of the firewall counts as if it can take traffic to that address, too. Then a
+  later one for the address is not in the list, because nobody can tell.
+- When traffic needs a rule that somebody made, the entry is that rule. The review doesn't look at how the traffic gets there: it
+  needs a route or a port forward, and that one can be off or let in only some sources and ports. `list_nat_rules` has it.
+- An alias of an OPNsense with a list from the internet counts like a country, because the relay doesn't see what is in it.
+- When a service of a FortiGate is only for certain destinations, the entry names these, and not everything behind the interface. In a policy
+  for certain servers the entry leaves out what such a service opens, and the policy counts as not sure.
+- On an OPNsense, an alias with only addresses of the firewall itself is not in the list. When it has others too, only those count.
+- When a port forward has only private addresses of the firewall, such as that of the LAN, or when earlier ones leave it only those, nobody
+  on the internet should get there. It then counts as not sure. That goes for a name, an alias and an address that is written out.
 - It also has servers that IPS or another protection looks after, and those whose finding somebody accepted in Besfort. So it is
   no list of open work.
-- Only interfaces with the role WAN and SD-WAN count as the internet. Ping, the parts of an IPsec VPN and the firewall itself, with its
-  admin access and its VPN, are not in the list. Admin access is a check of its own (`FGT-010`).
+- On a FortiGate, only interfaces with the role WAN and SD-WAN count as the internet, and on an OPNsense only those with the
+  default route.
+- Ping, the parts of an IPsec VPN and the firewall itself, with its admin access and its VPN, are not in the list. Admin access is a
+  check of its own on a FortiGate (`FGT-010`). On an OPNsense, the ports 500 and 4500 to a machine inside are in the list.
 - When the FortiGate works with rules by application (NGFW mode `policy-based`), rules that the relay doesn't read decide too. Then
   the list can be wrong, and it doesn't say so.
 - It has at most 20 entries, and fewer when the names are very long. Risky services such as RDP come first. `open_to_internet_more` says
@@ -280,7 +295,7 @@ one. When the domain doesn't pass on sign-ins, or does so less than once a year,
 number, these checks have no answer. A description that may hold a password is never shown, only the name of the account.
 
 If a computer gets no more free updates, the first of the notes says that one that a firewall opens to the internet comes first, and
-that the review of a FortiGate [lists what is open](#what-is-open-to-the-internet) (not in v0.5.0).
+that the review of a FortiGate or an OPNsense [lists what is open](#what-is-open-to-the-internet) (not in v0.5.0).
 
 ## OPNsense
 
@@ -348,6 +363,7 @@ OPNsense sends at most 9,999 entries of a list. If there are more, the answer is
 
 `besfort review --device NAME` prints the whole review. If something could not be judged, such as a rule with an
 alias whose addresses come from the internet, the report starts with it, and the command ends with exit code 3.
+Then it lists [what is open to the internet](#what-is-open-to-the-internet) (not in v0.5.0).
 
 ## Veeam Backup & Replication
 

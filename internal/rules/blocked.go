@@ -53,6 +53,14 @@ func PortsWithout(all, others []Ports) []Ports {
 	return all
 }
 
+// RangesWithout are those that are not in others.
+func RangesWithout(all, others []Range) (left []Range) {
+	for _, r := range all {
+		left = append(left, without(r, others)...)
+	}
+	return left
+}
+
 // Everywhere is every address of one IP version.
 func Everywhere(six bool) Range {
 	if six {
