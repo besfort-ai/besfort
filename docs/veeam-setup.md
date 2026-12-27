@@ -2,11 +2,8 @@
 
 **Your relay has to be v0.4.0 or newer, and v0.5.0 for the review.** An older one doesn't start with this in its config. [Update it first](update.md).
 
-**You need a paid license of Veeam.** The free Community Edition doesn't let you make the application that the relay signs in with.
-[Veeam's table](https://helpcenter.veeam.com/docs/vdp/index.html) says in the row "RESTful API" who has all of it: Foundation, Advanced,
-Premium, rented licenses, and the older Enterprise Plus for sockets. The older Standard and Enterprise for sockets don't have it. For the
-Community Edition it says "Partial support". Veeam Essentials has
-[a table of its own](https://helpcenter.veeam.com/docs/vdp/essentials/features/restful-api.html), and that one says "Full support".
+The relay signs in with [an application that you create in Veeam](#1-the-application-in-veeam). If your Veeam doesn't offer
+that, the relay can't connect. So look there first.
 
 The relay reads the jobs of a backup server of Veeam Backup & Replication and what they did in the last days, how old the
 newest copy of each machine is, how full the storage is, and which of your computers have no backup there. So your AI can
@@ -120,7 +117,7 @@ When the role is missing, the first question about backups says so.
 | Message | What to do |
 |---|---|
 | `HTTP 401` or `403: the sign-in was refused` | Compare the ID in `user`. Is the port in `url` the one of the REST API, 9419 unless somebody changed it? Is the secret stored right, and hasn't it ended? Otherwise set a new secret. If Veeam was just starting, they can be right. Then start the relay again if it is running |
-| `HTTP 400` | The ID or the secret can be wrong, the server can be older than 13.2, or the [license](#veeam-setup-an-application-that-can-only-look) isn't enough or has run out: the free Community Edition has no applications |
+| `HTTP 400` | The ID or the secret can be wrong, or the server can be older than 13.2. Does your Veeam still offer the [application](#1-the-application-in-veeam)? Without it, the relay can't connect |
 | `HTTP 403: the application of the relay needs the role Backup Viewer` | Not from the check, but from a question about backups. Give the application this role, then start the relay again if it is running. Without a new start it can take 14 minutes until the role counts |
 | `HTTP 403: something refuses the request` | Veeam lets everybody read its clock, so something else refuses it. Look at what is between the relay and the server, such as a proxy |
 | `HTTP 404`, `HTTP 302` or the like | Something else answers at this address. Look at the port |

@@ -444,8 +444,8 @@ and the certificates that somebody put there, for example for a VPN. It leaves o
 of other authorities. With virtual domains (VDOMs) it sees the certificates that the VDOM in the config may use. The
 [admin profile of the guide](fortigate-setup.md#1-admin-profile) is enough: the relay asks for no new right. What the FortiGate
 doesn't say stands under `not_known`, for example when it names no license with an end date. **Tried only in part:** a real FortiGate
-with 7.4.14 sent its certificates and their end dates the way the relay reads them. It has a trial license, and there no license has
-an end date. How the relay reads one is only tried with a simulated FortiGate.
+with 7.4.14 sent its certificates and their end dates the way the relay reads them. It named no license with an end date.
+How the relay reads one is only tried with a simulated FortiGate.
 
 **Not for the other devices.** On an OPNsense, the right to read the certificates also gives out their private keys. So the relay
 doesn't ask for it.
@@ -462,7 +462,7 @@ doesn't ask for it.
 | `get_entra_group_members` | `groups`, and `groups/{id}/members` for the group and each group inside | Who is in a group, also through other groups? |
 | `list_entra_admins` | `roleDefinitions`, `roleAssignments` and `roleEligibilityScheduleInstances` of `roleManagement/directory`. When a group has a role, also `groups` and `groups/{id}/members` | Who has an admin role, directly or through a group, for the whole directory or a part of it? Who may switch one on? |
 
-**The last sign-in of a user is not there.** Microsoft gives it only with one more permission and a license. For accounts of a
+**The last sign-in of a user is not there.** The relay doesn't ask Microsoft for it. For accounts of a
 domain, `list_directory_users` has it.
 
 What Microsoft doesn't say is "not known", and never a no. What the relay can't read as a whole is an error and not a shorter list.

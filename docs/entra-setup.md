@@ -167,8 +167,8 @@ clock of this computer is wrong.
 When Microsoft refuses the sign-in, a relay that runs tries it only once more by itself, after 5 minutes. After a repair, start it again.
 
 The check only signs in. When a permission is missing, the question that needs it says which one: `HTTP 403`, and then the name of the
-permission. A missing license can be the reason, too. A new permission counts from the next sign-in on, which is about an hour away
-at the most.
+permission. The same message can come when your directory doesn't offer what the question needs. A new permission counts from the
+next sign-in on, which is about an hour away at the most.
 
 ## 7. A new key
 
@@ -204,8 +204,7 @@ To move the relay to another computer, make a new key there. The old one can't b
   numbers, private addresses or job titles.
 - **`created` is not the age of an account from your domain.** By Microsoft's guide, it is when the account first came to Entra. In the
   domain it can be much older.
-- **The last sign-in is not there.** Microsoft gives it only with the permission `AuditLog.Read.All` and a license for Entra ID P1
-  or P2. So nobody can tell from this list which account is unused.
+- **The last sign-in is not there.** The relay doesn't ask Microsoft for it. So nobody can tell from this list which account is unused.
 - **Groups:** name, description, ID, the kind (security, Microsoft 365, mail), whether a group may have admin roles, whether a rule decides who is
   in it, whether it hides its members, and whether it comes from the domain. A description that may hold a password is left out.
 - **Members of a group:** everybody, also through other groups, and `through` names the groups in between. The relay looks into at
@@ -220,8 +219,8 @@ To move the relay to another computer, make a new key there. The old one can't b
   know the name of the part.
 - **Active or eligible:** `active` means that somebody has the role now. That can also be only for some hours or until a date, and the answer
   doesn't tell which. `eligible` means that somebody may switch it on for a time, with
-  [Privileged Identity Management](https://learn.microsoft.com/en-us/entra/id-governance/privileged-identity-management/pim-configure). That
-  needs a license. When Microsoft refuses this list, the answer says "not known", and not that there is nobody.
+  [Privileged Identity Management](https://learn.microsoft.com/en-us/entra/id-governance/privileged-identity-management/pim-configure).
+  When Microsoft refuses this list, the answer says "not known", and not that there is nobody.
 - **A search in the admins** leaves out the people of a group that it finds, unless their own name fits, and the answer says so. It can't find
   an entry without a readable name, and says how many there are. That can be any app, because the relay has no permission for their names. When you ask for one role, the
   answer also says how many entries it left out because the name of their role is not known.
