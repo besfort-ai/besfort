@@ -503,6 +503,10 @@ func (ts *Tools) run(ctx context.Context, t *tool, args json.RawMessage, maxByte
 	}
 	if err == nil {
 		res.Warnings = append(about.removed, res.Warnings...)
+		// The mark in there is the relay's own, from just now.
+		res.Marked = slices.DeleteFunc(res.Marked, func(path string) bool {
+			return slices.ContainsFunc(about.removed, func(w guard.Warning) bool { return w.Path == path })
+		})
 	}
 	return res, err != nil, err
 }

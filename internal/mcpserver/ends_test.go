@@ -74,7 +74,7 @@ func TestEndDatesOfAllDevices(t *testing.T) {
 	}
 	all := strings.Join(res.Texts, " ")
 	if len(got.Notes) != 1 || !strings.Contains(all, "hidden_notice") || strings.Contains(all, "anna") || strings.Contains(all, "hunter2") || strings.Contains(all, "c2VjcmV0") ||
-		!strings.Contains(all, `"path":"not_known[6].reason"`) || !strings.Contains(all, `"removed_total":2`) {
+		!strings.Contains(all, `"path":"$.not_known[6].reason"`) || strings.Contains(all, "marks_notice") || !strings.Contains(all, `"removed_total":2`) {
 		t.Errorf("%s", all)
 	}
 	if e := log.last(t, 1); e.Tool != endDates || e.Outcome != audit.OK || e.Removed != 2 {

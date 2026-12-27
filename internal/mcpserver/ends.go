@@ -74,7 +74,7 @@ func (ts *Tools) listEndDates() *sdk.Tool {
 				if failed[i] != nil {
 					text, removed := ts.hide(d).Error(failed[i])
 					if removed > 0 && about != nil {
-						about.removed = append(about.removed, guard.Warning{Path: fmt.Sprintf("not_known[%d].reason", len(out.NotKnown)), Reason: "secret or instruction in an error"})
+						about.removed = append(about.removed, guard.Warning{Path: fmt.Sprintf("$.not_known[%d].reason", len(out.NotKnown)), Reason: "secret or instruction in an error"})
 					}
 					out.NotKnown = append(out.NotKnown, noDate{d.Name, d.Type, guard.Cut(text, link.MaxDeviceText-3)}) // cut at the end: nobody knows half an address for one
 					continue
