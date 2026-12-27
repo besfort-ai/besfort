@@ -286,6 +286,8 @@ only `sha`, and with AES-128. Then say so in the config, for this one switch:
 }
 ```
 
+So far, this was tried with a simulated switch and with the SNMP service of a Linux computer, not with a real switch.
+
 **How safe is it?** Much safer than SNMPv2c: the answers are signed and encrypted, and no password goes over the network.
 SHA-1 is old, and attacks on it are known. In 2011, the people behind the standards of the internet saw
 [no sign](https://www.rfc-editor.org/rfc/rfc6194.txt) that they reach the way SNMPv3 uses it, and we know of none since. But
