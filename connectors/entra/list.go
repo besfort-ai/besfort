@@ -44,9 +44,10 @@ const changed = "Maybe the directory changed in that moment: ask again"
 
 // question is one call of a tool, with everything that it reads.
 type question struct {
-	c     *Client
-	read  int      // bytes
-	notes []string // about the rights, of each session that a part of the answer came with
+	c      *Client
+	read   int      // bytes
+	inside *inside  // only for the admin roles
+	notes  []string // about the rights, of each session that a part of the answer came with
 }
 
 func (q *question) about() About { return About{q.c.name, strings.Join(q.notes, " ")} }
@@ -152,12 +153,13 @@ type PageArgs struct {
 // Page is a part of a longer list.
 type Page[T any] struct {
 	About
-	Group  *Group   `json:"group,omitempty"` // whose members they are
-	Total  int      `json:"total"`
-	Offset int      `json:"offset"`
-	More   bool     `json:"more"`
-	Items  []T      `json:"items"`
-	Notes  []string `json:"notes,omitempty"`
+	Group    *Group   `json:"group,omitempty"`    // whose members they are
+	Eligible string   `json:"eligible,omitempty"` // whether the list of admin roles has these, too
+	Total    int      `json:"total"`
+	Offset   int      `json:"offset"`
+	More     bool     `json:"more"`
+	Items    []T      `json:"items"`
+	Notes    []string `json:"notes,omitempty"`
 }
 
 func page[T any](q *question, all []T, a PageArgs, notes []string) *Page[T] {

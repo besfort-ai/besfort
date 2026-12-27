@@ -7,6 +7,7 @@ The relay can read a directory of Microsoft Entra ID, the one behind Microsoft 3
 - "Which guests haven't accepted their invitation yet?"
 - "Is the account of Anna disabled?"
 - "Who is in the group VPN Users, also through other groups?"
+- "Who has an admin role in Microsoft 365, and which of them are guests?"
 - "Can the relay sign in to Microsoft Entra, and when does its certificate end?"
 
 It doesn't say when somebody last signed in, or whether Microsoft 365 works.
@@ -14,8 +15,8 @@ It doesn't say when somebody last signed in, or whether Microsoft 365 works.
 **Simulated only.** We made the simulation from Microsoft's public guide. Nobody has tried the relay or the steps on this page
 with a real directory. If something is different in yours, [please tell us](https://github.com/besfort-ai/relay/issues).
 
-**The relay only reads: one request to sign in, everything else is GET.** It reads the users, the groups, and the members of a
-group. The code allows no other request and only two hosts, `login.microsoftonline.com` and `graph.microsoft.com`. No setting
+**The relay only reads: one request to sign in, everything else is GET.** It reads the users, the groups, the members of a
+group, and who has an admin role. The code allows no other request and only two hosts, `login.microsoftonline.com` and `graph.microsoft.com`. No setting
 changes them, so it works only with Microsoft's global cloud, not with the ones for China or the US government.
 
 **What the app may do is up to you.** The relay looks at what Microsoft's token says about the rights of its app, and it doesn't use a directory
@@ -80,14 +81,16 @@ To sign in, the app needs none. So give it only the ones for your questions:
 | Users | `User.Read.All` |
 | Groups | `GroupMember.Read.All` |
 | Members of a group | `GroupMember.Read.All`, and `User.Read.All` for the names of the people |
+| Who has an admin role | `RoleManagement.Read.Directory`, `User.Read.All` for the names of the people, and `GroupMember.Read.All` for the people who have a role through a group |
 
 1. In the app, choose **API permissions** > **Add a permission** > **Microsoft Graph** > **Application permissions**.
 2. Take the ones from the table, and choose **Add permissions**.
 3. Choose **Grant admin consent**. That needs an administrator who may give consent for the whole directory. Without it, the
    permissions don't count.
 
-Both let the app read more than the relay asks for: `User.Read.All` is for whole profiles, also with phone numbers. The relay asks
-only for [the fields below](#what-the-answers-say).
+They let the app read more than the relay asks for: `User.Read.All` is for whole profiles, also with phone numbers. For users and
+members, the relay asks only for [the fields below](#what-the-answers-say). For admin roles it can't choose: Microsoft may send more
+about each admin, such as phone numbers, and the relay throws that away.
 
 Microsoft's portal gives a new app the permission `User.Read` by itself. The relay has no use for it. You can take it out under
 **API permissions**.
@@ -100,7 +103,7 @@ app has. All four only read:
 - `RoleManagement.Read.Directory`
 - `ServiceHealth.Read.All`
 
-This version has no question for the last two, so leave them out. With any other permission in Microsoft's token, the relay
+This version has no question for the last one, so leave it out. With any other permission in Microsoft's token, the relay
 doesn't use the directory and says which one to take away. The same goes for an admin role that the token names. So don't use this app for anything else.
 
 ## 5. The relay
@@ -206,7 +209,23 @@ To move the relay to another computer, make a new key there. The old one can't b
 - **Members of a group:** everybody, also through other groups, and `through` names the groups in between. The relay looks into at
   most 200 groups for one question.
 - **Members can be behind.** A change of the last minutes may not show yet: somebody who was just added can be missing, and somebody
-  who was just taken out can still be there. Microsoft's guide says so, and the answer does, too.
+  who was just taken out can still be there. Microsoft's guide says so, and the answer does, too. The same goes for admins who have a role
+  through a group.
+- **Admin roles:** the role, whether Microsoft calls it privileged, and who has it: a person, a group or an app. Everybody in a group with
+  a role is there, too, and `through` names the groups in between. One entry is one role of one of them, so the same person can
+  be there several times.
+- **A role for a part of the directory** says so, with the ID of that part, such as an administrative unit or one app. The relay doesn't
+  know the name of the part.
+- **Active or eligible:** `active` means that somebody has the role now. That can also be only for some hours or until a date, and the answer
+  doesn't tell which. `eligible` means that somebody may switch it on for a time, with
+  [Privileged Identity Management](https://learn.microsoft.com/en-us/entra/id-governance/privileged-identity-management/pim-configure). That
+  needs a license. When Microsoft refuses this list, the answer says "not known", and not that there is nobody.
+- **A search in the admins** leaves out the people of a group that it finds, unless their own name fits, and the answer says so. It can't find
+  an entry without a readable name, and says how many there are. That can be any app, because the relay has no permission for their names. When you ask for one role, the
+  answer also says how many entries it left out because the name of their role is not known.
+- **Admins that are missing:** the answer says when the relay can't see who is in a group with a role. `members` is then "not known" for this group and for each one
+  around it, and also when something of an unknown kind is in it, because that can be a new group. The people whom the relay can see are there all the same. It never shows who may switch on the membership in such a group, because that needs one more permission. Rights in Azure, roles that exist only inside a service such as Exchange,
+  and apps that are powerful through their permissions are not in this list. We don't know whether the staff of a Microsoft partner is.
 - **"not known" is not a no.** Microsoft sent no value or one that the relay doesn't know, and the answer counts how often. For groups that is
   normal: the example in Microsoft's guide has no value for admin roles and hidden members, too. A filter leaves out the accounts where the answer is not known, and says so.
 - **Members without a name:** the app may not read the names of devices and contacts, so they are in the list with
@@ -223,7 +242,7 @@ as `user-abc-1` or `mail-abc-1` instead, and descriptions of groups are left out
 texts get one, too. The people are then sorted by their ID, because the order would tell something about the names. The AI can ask
 with such a text, but it finds nobody by a real name.
 
-**Names of groups still go out,** also when somebody put the name of a person in one. So do the IDs of the accounts and the dates. The FortiGate guide says
+**Names of groups and of admin roles still go out,** also when somebody put the name of a person in one. So do the IDs of the accounts and the dates. The FortiGate guide says
 [what such a text is and which ones can be missed](fortigate-setup.md#keep-users-and-public-addresses-in-the-company).
 
 ## What the relay can't see

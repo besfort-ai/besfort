@@ -320,6 +320,8 @@ func (q *question) walk(ctx context.Context, top group, groups []group) (all []M
 		switch {
 		case n == mostGroups:
 			return nil, nil, q.incomplete(groupsPath, "this group has more than %d groups inside, the most the relay looks into", mostGroups-1)
+		case q.inside.full(at.group.ID):
+			return nil, nil, q.incomplete(groupsPath, "the groups with an admin role, with the groups inside, are more than %d, the most the relay looks into. Ask for one role", mostGroups)
 		case !guidRE.MatchString(at.group.ID):
 			return nil, nil, q.incomplete(groupsPath, "the ID of a group has another form than Microsoft's")
 		case at.group.hides() == notKnown:
@@ -327,12 +329,11 @@ func (q *question) walk(ctx context.Context, top group, groups []group) (all []M
 		case n > 0 && at.group.hides() == "yes":
 			hidden++
 		}
-		found, err := list[account](ctx, q, path, memberFields)
+		found, err := q.membersOf(ctx, at.group.ID, path, known)
 		if err != nil {
 			return nil, nil, err
 		}
 		for _, one := range found {
-			one.Name, one.SignInName = named(one.Name), named(one.SignInName)
 			id := strings.ToLower(one.ID)
 			if seen[id] {
 				continue
@@ -385,6 +386,23 @@ func byID(groups []group) map[string]group {
 		known[strings.ToLower(g.ID)] = g
 	}
 	return known
+}
+
+// membersOf reads who is in a group itself. For the admin roles, it asks only once for each group.
+func (q *question) membersOf(ctx context.Context, group, path string, known map[string]group) ([]account, error) {
+	id := strings.ToLower(group)
+	if q.inside != nil && q.inside.read[id] {
+		return q.inside.members[id], nil
+	}
+	found, err := list[account](ctx, q, path, memberFields)
+	for i, one := range found {
+		found[i].Name, found[i].SignInName = named(one.Name), named(one.SignInName)
+	}
+	if no := refused(err); q.inside != nil && (err == nil || no != 0) { // whoever is known has a role, also when one group is closed
+		q.inside.add(id, found, no, known)
+		return found, nil
+	}
+	return found, err
 }
 
 // named is a name as Microsoft sends it, or nothing when nobody can see one there.

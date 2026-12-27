@@ -108,13 +108,13 @@ func TestEntraFromTheKeyToTheAnswer(t *testing.T) {
 	}
 	cs := overStdio(t, cfg)
 	list, _ := answerOf(t, cs, "list_devices")
-	answer := call(t, cs, "get_device_status", "office") + call(t, cs, "list_entra_users", "office") + call(t, cs, "list_entra_groups", "office") + list
-	for _, want := range []string{`"certificate_ends":"` + ends + `"`, `"User.Read.All":"yes"`, "Microsoft Entra ID", "anna.albers@example.com", "Night Shift"} {
+	answer := call(t, cs, "get_device_status", "office") + call(t, cs, "list_entra_users", "office") + call(t, cs, "list_entra_groups", "office") + call(t, cs, "list_entra_admins", "office") + list
+	for _, want := range []string{`"certificate_ends":"` + ends + `"`, `"User.Read.All":"yes"`, "Microsoft Entra ID", "anna.albers@example.com", "Night Shift", `"role":"Global Administrator"`} {
 		if !strings.Contains(answer, want) {
 			t.Errorf("%s is missing in %s", want, answer)
 		}
 	}
-	if tools, err := cs.ListTools(t.Context(), nil); err != nil || len(tools.Tools) != 5 {
+	if tools, err := cs.ListTools(t.Context(), nil); err != nil || len(tools.Tools) != 6 {
 		t.Errorf("tools: %v %v", tools, err)
 	}
 	for device, want := range map[string]string{"": "the config has nothing to review", "office": "the config has nothing to review"} {
@@ -257,7 +257,7 @@ func TestEntraHides(t *testing.T) {
 		}
 	}
 	// A question with a stand-in of an answer before finds the same person, and the record has no name either.
-	sim.Roles = mock.List{"User.Read.All", "GroupMember.Read.All"}
+	sim.Roles = mock.List{"User.Read.All", "GroupMember.Read.All", "RoleManagement.Read.Directory"}
 	cs := overStdio(t, cfg)
 	ask := func(tool string, args map[string]any) string {
 		t.Helper()
@@ -269,7 +269,7 @@ func TestEntraHides(t *testing.T) {
 	}
 	members := ask("get_entra_group_members", map[string]any{"group": "VPN Users"})
 	standIn := regexp.MustCompile(`user-[a-z2-7]{3}-[0-9]+`).FindString(members)
-	one := ask("list_entra_users", map[string]any{"search": standIn})
+	one, admins := ask("list_entra_users", map[string]any{"search": standIn}), ask("list_entra_admins", nil)
 	if standIn == "" || !strings.Contains(one, `"total":1`) || !strings.Contains(one, `"display_name":"`+standIn+`"`) || !strings.Contains(one, mock.ID(1)) {
 		t.Errorf("%q: %s\n%s", standIn, one, members)
 	}
@@ -277,7 +277,7 @@ func TestEntraHides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	holdsNone(t, members+one+ask("list_entra_users", nil)+string(record), "Anna", "Albers", "anna.albers", "Celik")
+	holdsNone(t, members+one+admins+ask("list_entra_users", nil)+string(record), "Anna", "Albers", "anna.albers", "Celik")
 }
 
 // The file for support has nothing that names the directory, its app or a file.

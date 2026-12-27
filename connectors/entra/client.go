@@ -408,6 +408,16 @@ type saysNo struct {
 
 func (e saysNo) Error() string { return e.text }
 
+// refused is the code with which Microsoft refuses a list, and 0 for every other error. Another try can help against
+// those, so they are never such an answer.
+func refused(err error) int {
+	var no saysNo
+	if errors.As(err, &no) && no.status >= 400 && no.status < 500 && no.status != http.StatusUnauthorized && no.status != http.StatusRequestTimeout && no.status != http.StatusTooManyRequests {
+		return no.status
+	}
+	return 0
+}
+
 // needs says which permission is behind the answer to an address.
 func needs(path string) string {
 	switch {

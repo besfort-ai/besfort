@@ -375,6 +375,7 @@ domain can have several domain controllers. The relay doesn't look at those.
 | `list_entra_users` | `users` | Who is disabled, a guest, or hasn't accepted an invitation? When did somebody last change the password? Does the account come from the office's own domain? |
 | `list_entra_groups` | `groups` | Which groups are there, of which kind, and which may have admin roles or get their members by a rule? |
 | `get_entra_group_members` | `groups`, and `groups/{id}/members` for the group and each group inside | Who is in a group, also through other groups? |
+| `list_entra_admins` | `roleDefinitions`, `roleAssignments` and `roleEligibilityScheduleInstances` of `roleManagement/directory`. When a group has a role, also `groups` and `groups/{id}/members` | Who has an admin role, directly or through a group, for the whole directory or a part of it? Who may switch one on? |
 
 **The last sign-in of a user is not there.** Microsoft gives it only with one more permission and a license. For accounts of a
 domain, `list_directory_users` has it.

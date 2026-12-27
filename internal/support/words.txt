@@ -40,6 +40,7 @@ added
 address
 addresses
 admin
+administrative
 administrator
 administrators
 admins
@@ -315,6 +316,7 @@ earliest
 edit
 eight
 either
+eligible
 else
 empty
 enable
@@ -412,6 +414,7 @@ gateways
 gave
 generated
 get
+get_entra_group_members
 gets
 give
 given
@@ -421,6 +424,7 @@ goes
 gone
 good
 got
+governance
 group
 groups
 guess
@@ -515,6 +519,7 @@ known
 knows
 krbtgt
 kubernetes
+lack
 lacks
 large
 larger
@@ -711,6 +716,7 @@ output
 outside
 over
 own
+p2
 package
 page
 pages
@@ -757,6 +763,7 @@ print
 prints
 priv
 priv_credential
+privileged
 problem
 profile
 profiles

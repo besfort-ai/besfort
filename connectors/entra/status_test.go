@@ -51,10 +51,11 @@ func TestConnector(t *testing.T) {
 					cl := connect(cfg, strings.TrimPrefix(d.URL, "https://"), d.PinSHA256)
 					return entra.New(cl)
 				},
-				SignIn:    connectortest.SignIn{Path: "/" + mock.Directory + "/oauth2/v2.0/token", Matches: form.MatchString},
-				ReadPaths: []string{"/v1.0/users", "/v1.0/groups", "/v1.0/groups/" + mock.ID(102) + "/members", "/v1.0/groups/" + mock.ID(103) + "/members", "/v1.0/groups/" + mock.ID(104) + "/members"},
-				Query:     []string{"$count", "$select", "$top", "$skiptoken"},
-				Args:      map[string][]string{"list_entra_users": {`{}`, `{"search":"anna","guests":false}`}, "get_entra_group_members": {`{"group":"VPN Users"}`}},
+				SignIn: connectortest.SignIn{Path: "/" + mock.Directory + "/oauth2/v2.0/token", Matches: form.MatchString},
+				ReadPaths: []string{"/v1.0/users", "/v1.0/groups", "/v1.0/groups/" + mock.ID(102) + "/members", "/v1.0/groups/" + mock.ID(103) + "/members", "/v1.0/groups/" + mock.ID(104) + "/members",
+					"/v1.0/roleManagement/directory/roleDefinitions", "/v1.0/roleManagement/directory/roleAssignments", "/v1.0/roleManagement/directory/roleEligibilityScheduleInstances"},
+				Query: []string{"$count", "$select", "$top", "$skiptoken", "$expand"},
+				Args:  map[string][]string{"list_entra_users": {`{}`, `{"search":"anna","guests":false}`}, "get_entra_group_members": {`{"group":"VPN Users"}`}, "list_entra_admins": {`{}`, `{"role":"global","search":"anna"}`}},
 			})
 		})
 	}

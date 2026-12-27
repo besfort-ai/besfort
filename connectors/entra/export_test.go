@@ -76,3 +76,9 @@ func (c *Client) WaysForTest() (proxy bool, check *tls.Config) {
 }
 
 func (c *Client) SetNowForTest(now func() time.Time) { c.now = now }
+
+// IncompleteForTest looks for groups with somebody missing, in a list with one entry.
+func IncompleteForTest(ctx context.Context) error {
+	_, err := (&inside{}).incomplete(ctx, []Admin{{}}, nil)
+	return err
+}
