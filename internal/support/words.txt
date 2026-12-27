@@ -21,8 +21,10 @@
 /api/v2/cmdb/vpn.ipsec/phase1-interface
 /api/v2/cmdb/vpn.ipsec/phase2-interface
 /api/v2/monitor/firewall/policy
+/api/v2/monitor/license/status
 /api/v2/monitor/network/arp
 /api/v2/monitor/router/lookup
+/api/v2/monitor/system/available-certificates
 /api/v2/monitor/system/dhcp
 /api/v2/monitor/system/status
 /api/v2/monitor/vpn/ipsec
@@ -266,6 +268,7 @@ day
 days
 decide
 decrypt
+deeper
 default
 defaults
 del
@@ -385,6 +388,7 @@ find
 find_deciding_rule
 findings
 finds
+fine
 fingerprint
 firewall
 firewalls
@@ -549,6 +553,7 @@ letters
 level
 levels
 license
+licenses
 like
 limit
 limited

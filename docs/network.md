@@ -90,7 +90,7 @@ request after the other:
 **With a large network** the answers grow more than the number of requests. The review of a FortiGate with 3,000 rules still
 takes 11 requests, and reads about 4 MB. The review of a domain with 5,000 people takes 39 searches, and reads about 3 MB.
 
-**The question what runs out soon** (**not in v0.5.0**) goes to all devices at once: 1 request to a FortiGate, an OPNsense, a UniFi console or
+**The question what runs out soon** (**not in v0.5.0**) goes to all devices at once: 3 requests to a FortiGate, 1 to an OPNsense, a UniFi console or
 a Veeam backup server, and 1 sign-in with 2 searches to a domain controller. A switch, Microsoft Entra and Azure get none. At Veeam, 1 more to
 sign in when the last sign-in is over.
 

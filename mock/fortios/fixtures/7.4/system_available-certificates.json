@@ -1,0 +1,27 @@
+[
+  {
+    "name": "Fortinet_Factory",
+    "source": "factory",
+    "is_built_in": true,
+    "type": "local-cer",
+    "status": "valid",
+    "valid_from": 1577836800,
+    "valid_to": 2145916800
+  },
+  {
+    "name": "vpn-office",
+    "source": "user",
+    "is_built_in": false,
+    "type": "local-cer",
+    "status": "valid",
+    "valid_from": 1767225600,
+    "valid_to": 1893456000
+  },
+  {
+    "name": "not-signed-yet",
+    "source": "user",
+    "is_built_in": false,
+    "type": "local-cer",
+    "status": "pending"
+  }
+]

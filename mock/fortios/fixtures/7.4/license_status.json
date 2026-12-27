@@ -1,0 +1,38 @@
+{
+  "forticare": {
+    "type": "cloud_service_status",
+    "status": "registered",
+    "support": {
+      "hardware": {
+        "status": "licensed",
+        "support_level": "Advanced HW",
+        "expires": 1830297600
+      },
+      "enhanced": {
+        "status": "licensed",
+        "support_level": "24x7",
+        "expires": 1830297600
+      }
+    }
+  },
+  "antivirus": {
+    "type": "downloaded_fds_object",
+    "status": "licensed",
+    "expires": 1830297600
+  },
+  "ips": {
+    "type": "downloaded_fds_object",
+    "status": "licensed",
+    "expires": 1861920000
+  },
+  "web_filtering": {
+    "type": "live_fortiguard_service",
+    "status": "no_license"
+  },
+  "vdom": {
+    "type": "platform",
+    "can_upgrade": false,
+    "used": 1,
+    "max": 10
+  }
+}

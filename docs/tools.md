@@ -7,7 +7,7 @@ Which question goes to which device, and with which versions it was tried: [devi
 | Tool | Reads | Answers |
 |---|---|---|
 | `list_devices` | relay config | Which devices can I ask about, and what are they? |
-| `list_end_dates` | the question of the status, once for each device | [When does which certificate end](#when-a-certificate-ends), over all devices, the first one on top? **Not in v0.5.0** |
+| `list_end_dates` | the question of the status, once for each device. For a FortiGate also `monitor/license/status` and `monitor/system/available-certificates` | [When does which certificate end](#when-a-certificate-ends), over all devices, the first one on top? **Not in v0.5.0** |
 | `get_device_status` | `monitor/system/status` | Model, hostname, firmware, and until when Fortinet makes regular fixes for this line of FortiOS and supports it. These dates come from a list in the relay, not from the FortiGate, and are not about the model. Also [when its certificate ends](#when-a-certificate-ends) |
 | `list_interfaces` | `cmdb/system/interface`, `zone`, `sdwan` | Topology, roles, the zones an interface is in, admin access per interface, also over IPv6 and on second addresses |
 | `list_firewall_rules` | `cmdb/firewall/policy` | The rule base, in evaluation order, whether a rule looks into encrypted traffic, and everything that limits when a rule applies. With filters: which rules are for traffic from or to this address or interface |
@@ -436,8 +436,19 @@ When 30 days or less are left, `certificate_note` and `besfort check` say so. Fo
   the relay refuses it until the new one is in the config.
 - **Without it** the relay no longer connects after that day.
 
-It is only about the certificate at the address in `url`. A device can have more of them, for example for its VPN, and a
-domain can have several domain controllers. The relay doesn't look at those.
+This is only about the certificate at the address in `url`. A domain can have several domain controllers, and the relay
+looks at one.
+
+**What else runs out in a FortiGate** stands under `inside` in `list_end_dates` (**not in v0.5.0**): its licenses, its support contract,
+and the certificates that somebody put there, for example for a VPN. It leaves out those that the FortiGate came with, and the certificates
+of other authorities. With virtual domains (VDOMs) it sees the certificates that the VDOM in the config may use. The
+[admin profile of the guide](fortigate-setup.md#1-admin-profile) is enough: the relay asks for no new right. What the FortiGate
+doesn't say stands under `not_known`, for example when it names no license with an end date. **Tried only in part:** a real FortiGate
+with 7.4.14 sent its certificates and their end dates the way the relay reads them. It has a trial license, and there no license has
+an end date. How the relay reads one is only tried with a simulated FortiGate.
+
+**Not for the other devices.** On an OPNsense, the right to read the certificates also gives out their private keys. So the relay
+doesn't ask for it.
 
 ## Microsoft Entra ID
 

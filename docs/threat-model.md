@@ -2,7 +2,7 @@
 
 This page is about the relay as it is in the repository today.
 
-**Not in v0.5.0:** the tool `list_end_dates`, which asks all devices when their certificates end, hiding the names of connected clients of a UniFi console, Microsoft Azure, the list of what is open to the internet in the review of a FortiGate and of an OPNsense, and
+**Not in v0.5.0:** the tool `list_end_dates`, which asks all devices when their certificates end and a FortiGate also about its licenses and other certificates, hiding the names of connected clients of a UniFi console, Microsoft Azure, the list of what is open to the internet in the review of a FortiGate and of an OPNsense, and
 which machines have all their copies in Veeam in one place, with the list of backups that the relay reads for it.
 
 <!-- Is something here newer than the newest release? It belongs into the list above, in the order of the alphabet. Nothing newer? Take the list out. -->

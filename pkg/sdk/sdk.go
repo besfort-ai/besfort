@@ -233,12 +233,21 @@ type Device struct {
 	// Ends says when the certificate ends with which the relay reaches the device or signs in there. It asks the device as
 	// little as it can, and has to stop when ctx ends, as Check does. Nil means that there is no such date.
 	Ends func(ctx context.Context) (End, error)
+	// Inside says what else runs out in the device, such as a license or a certificate for its VPN. Each error names a part
+	// that could not be read. It is only asked after Ends has worked. Nil means that the relay doesn't look.
+	Inside func(ctx context.Context) ([]NamedEnd, []error)
 }
 
 // End is a day on which something stops working.
 type End struct {
 	Day  string // such as 2027-01-31, in UTC. Empty when nobody knows it
 	Note string // what a person should know when the day is near, or over
+}
+
+// NamedEnd is the end of one thing in a device.
+type NamedEnd struct {
+	What string // such as "certificate vpn-office"
+	End
 }
 
 // Hide names the fields in the answers of a device that need more than a look at their text. The

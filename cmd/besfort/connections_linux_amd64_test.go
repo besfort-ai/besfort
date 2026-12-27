@@ -412,8 +412,8 @@ func TestNoOtherConnection(t *testing.T) {
 			}
 			if tool.Name == "list_end_dates" && err == nil {
 				b, _ := json.Marshal(res.Content[0])
-				if days, none := strings.Count(string(b), `\"ends\":\"20`), strings.Count(string(b), `\"reason\":`); days != 6 || none != 2 {
-					t.Errorf("%d devices with a day and %d without, want 6 and the 2 switches: %s", days, none, b)
+				if days, none := strings.Count(string(b), `\"ends\":\"20`), strings.Count(string(b), `\"reason\":`); days != 9 || none != 2 {
+					t.Errorf("%d days and %d devices without one, want 6 certificates, 3 days inside the FortiGate and the 2 switches: %s", days, none, b)
 				}
 			}
 		}

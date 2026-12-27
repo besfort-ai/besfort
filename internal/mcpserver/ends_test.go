@@ -87,6 +87,60 @@ func TestEndDatesOfAllDevices(t *testing.T) {
 	}
 }
 
+// What runs out inside a device stands apart from the certificates at the addresses. A part that nobody could read has a reason.
+func TestEndDatesInside(t *testing.T) {
+	one := func(what, day, note string) sdk.NamedEnd {
+		return sdk.NamedEnd{What: what, End: sdk.End{Day: day, Note: note}}
+	}
+	inside := func(errs []error, all ...sdk.NamedEnd) func(context.Context) ([]sdk.NamedEnd, []error) {
+		return func(ctx context.Context) ([]sdk.NamedEnd, []error) {
+			if _, limited := ctx.Deadline(); !limited {
+				t.Error("no time limit")
+			}
+			return all, errs
+		}
+	}
+	never := func(context.Context) ([]sdk.NamedEnd, []error) { t.Error("asked"); return nil, nil }
+	var many []sdk.NamedEnd
+	for i := range 250 {
+		many = append(many, one("license", fmt.Sprintf("2030-01-%03d", 250-i), ""))
+	}
+	for name, c := range map[string]struct {
+		devices owner
+		inside  string // the first ones
+		count   int
+		unknown string
+		notes   int
+	}{
+		"two devices": {owner{
+			{Name: "office", Type: "FortiGate", Ends: ends("2028-03-01", "", nil), Inside: inside(nil, one("license", "2027-05-01", ""), one("certificate vpn", "2027-02-01", "soon"))},
+			{Name: "branch", Type: "FortiGate", Ends: ends("2028-03-01", "", nil), Inside: inside([]error{errors.New("licenses: no right")}, one("certificate vpn", "2027-03-01", ""))},
+			{Name: "backup", Type: "Veeam", Ends: ends("2028-03-01", "", nil)},
+		}, "[{office certificate vpn 2027-02-01 soon} {branch certificate vpn 2027-03-01 } {office license 2027-05-01 }]", 3, "[{branch FortiGate licenses: no right}]", 1},
+		"doesn't answer": {owner{{Name: "gone", Type: "FortiGate", Ends: ends("", "", errors.New("no answer")), Inside: never}}, "[]", 0, "[{gone FortiGate no answer}]", 1},
+		"crashes": {owner{{Name: "office", Type: "FortiGate", Ends: ends("2028-03-01", "", nil), Inside: func(context.Context) ([]sdk.NamedEnd, []error) { panic("password=hunter2") }}},
+			"[]", 0, "[{office FortiGate licenses and other certificates: the check crashed}]", 1},
+		"many": {owner{{Name: "office", Type: "FortiGate", Ends: ends("2028-03-01", "", nil), Inside: inside(nil, many...)}}, "[{office license 2030-01-001 } {office license 2030-01-002 }", 200, "[]", 2},
+	} {
+		tools, err := mcpserver.NewTools(mcpserver.Options{Audit: &memAudit{}, Logger: slog.New(slog.DiscardHandler)}, c.devices)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res := tools.RunLink(t.Context(), link.Call{Tool: endDates})
+		var got struct {
+			Inside   []struct{ Device, What, Ends, Note string }
+			NotKnown []struct{ Device, Type, Reason string } `json:"not_known"`
+			Notes    []string
+		}
+		if res.Failed || json.Unmarshal([]byte(res.Texts[0]), &got) != nil {
+			t.Fatalf("%s: %+v", name, res)
+		}
+		if !strings.HasPrefix(fmt.Sprint(got.Inside), c.inside) || len(got.Inside) != c.count || fmt.Sprint(got.NotKnown) != c.unknown || len(got.Notes) != c.notes || strings.Contains(res.Texts[0], "hunter2") {
+			t.Errorf("%s: %s", name, res.Texts[0])
+		}
+	}
+}
+
 // A call that is only for some devices asks no other one, and doesn't name it.
 func TestEndDatesOnlyOfTheAllowed(t *testing.T) {
 	never := func(context.Context) (sdk.End, error) { t.Error("a device was asked"); return sdk.End{}, nil }
