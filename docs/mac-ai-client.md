@@ -1,7 +1,5 @@
 # Keep the key away from the AI client on a Mac
 
-**Not in v0.4.0** is only the file `ai.besfort.mcp.plist` of step 3. The relay itself needs nothing new.
-
 An AI client that runs commands on your Mac, such as Claude Code, runs them as you. What you can read, it can read, and also
 what your keychain gives to your programs. So here the relay runs as somebody else: macOS starts it under the user `_besfort`,
 and only that user can open the key. The client reaches it through a socket and can only ask questions.

@@ -17,8 +17,8 @@ Which question goes to which device, and with which versions it was tried: [devi
 | `list_nat_rules` | `cmdb/firewall/vip`, `vipgrp`, `ippool`, and the same for IPv6: `vip6`, `vipgrp6`, `ippool6` | Where traffic from outside is forwarded to, by address and port, and which outside addresses computers inside can get. Central NAT is not in it |
 | `find_object_uses` | `cmdb/firewall/policy`, and the names in `address`, `addrgrp`, `vip`, `vipgrp`, the same for IPv6, `cmdb/firewall.service/custom` and `group` | Which rules, groups and virtual IPs use this address object, service, virtual IP or group, also through other groups? It only reads and deletes nothing |
 | `list_vpn_tunnels` | `monitor/vpn/ipsec` | Which tunnels are down? |
-| `explain_vpn_tunnel` | `monitor/vpn/ipsec`, some fields of `cmdb/vpn.ipsec/phase1-interface` and `phase2-interface`, the policies, interfaces and zones | Why is this tunnel down, or why does nothing come through? **Not in v0.4.0** |
-| `find_hardware_address` | `monitor/network/arp`, `monitor/system/dhcp` | Which hardware address (MAC address) belongs to this IP address or this computer? **Not in v0.4.0** |
+| `explain_vpn_tunnel` | `monitor/vpn/ipsec`, some fields of `cmdb/vpn.ipsec/phase1-interface` and `phase2-interface`, the policies, interfaces and zones | Why is this tunnel down, or why does nothing come through? |
+| `find_hardware_address` | `monitor/network/arp`, `monitor/system/dhcp` | Which hardware address (MAC address) belongs to this IP address or this computer? |
 | `review_firewall` | the status, interfaces, policies, hits, addresses and services above, `cmdb/firewall/address6`, `addrgrp6` when a policy names one, `cmdb/system/zone`, `cmdb/system/sdwan`, `cmdb/system/password-policy`, `cmdb/firewall.schedule/onetime`, `group`. The virtual IPs of `list_nat_rules` only when a Besfort server asks what a finding is about | The firewall review (below). With `check`: only one kind of finding, such as `FGT-006`. Without it, a long list of policies in `notes` or `not_checked` has the first 20 and how many more there are. |
 
 **`find_hardware_address` is for one computer.** The AI gets its entry, never the whole list. With the hardware address, `find_device_port` can say at which
@@ -57,13 +57,13 @@ that sends the traffic into a VPN. In all other cases, the result is `not known`
 |---|---|---|
 | `get_device_status` | SNMPv2-MIB, ENTITY-MIB | Name, uptime, and model, software and serial number of each unit |
 | `list_interfaces` | IF-MIB, EtherLike-MIB, Q-BRIDGE-MIB | Which ports are down, and for how long? Speed, traffic, errors, VLANs |
-| `list_ports_without_link` | IF-MIB, Q-BRIDGE-MIB | Which ports can be free? The ones without a link, the least used first. **Not in v0.4.0** |
-| `list_ports_with_errors` | IF-MIB, EtherLike-MIB | Which ports lose or damage packets, and does it go on now? Looks at the counters twice. **Not in v0.4.0** |
+| `list_ports_without_link` | IF-MIB, Q-BRIDGE-MIB | Which ports can be free? The ones without a link, the least used first. |
+| `list_ports_with_errors` | IF-MIB, EtherLike-MIB | Which ports lose or damage packets, and does it go on now? Looks at the counters twice. |
 | `list_vlans` | Q-BRIDGE-MIB | Which ports are in which VLAN, tagged or not? |
 | `list_neighbors` | LLDP-MIB | Which switches, access points and phones are connected? |
 | `list_mac_addresses` | Q-BRIDGE-MIB, BRIDGE-MIB | Which devices are behind this port? |
 | `find_device_port` | the same, LLDP-MIB, IEEE8023-LAG-MIB | Where is this device plugged in? Asks all switches at once |
-| `review_switch` | IF-MIB, EtherLike-MIB, Q-BRIDGE-MIB, BRIDGE-MIB, LLDP-MIB, MAU-MIB | What should worry me? [Checks](checks.md) for broken packets, half duplex, ports slower than both ends can (**not in v0.4.0**), and the relay's own access. Also names ports that went down lately, and ports with many devices |
+| `review_switch` | IF-MIB, EtherLike-MIB, Q-BRIDGE-MIB, BRIDGE-MIB, LLDP-MIB, MAU-MIB | What should worry me? [Checks](checks.md) for broken packets, half duplex, ports slower than both ends can, and the relay's own access. Also names ports that went down lately, and ports with many devices |
 | `list_power_ports` | POWER-ETHERNET-MIB | Which ports give power over Ethernet? |
 
 `not_offered` names what the switch gave no data for. It is not 0 and not empty: the switch doesn't
@@ -252,13 +252,13 @@ number, these checks have no answer. A description that may hold a password is n
 | `get_device_status` | `diagnostics/system/system_information`, `routes/gateway/status` | Version, do the gateways work, and [when does its certificate end](#when-a-certificate-ends)? |
 | `list_interfaces` | `interfaces/overview/interfaces_info` | Interfaces with addresses, VLAN and state |
 | `list_firewall_rules` | `firewall/filter/search_rule` | Which rules are there, in which order, and how many packets did each count? |
-| `find_deciding_rule` | version, rules, port forwards, aliases and interfaces, and the state of the gateways when a rule has one | Which rule decides about traffic from one address to another? **Not in v0.4.0** |
+| `find_deciding_rule` | version, rules, port forwards, aliases and interfaces, and the state of the gateways when a rule has one | Which rule decides about traffic from one address to another? |
 | `list_nat_rules` | `firewall/d_nat/search_rule` | Which port forwards are there, where do they lead, and does one let traffic in without a rule? |
 | `list_address_objects` | `firewall/alias/search_item` | What is behind the name of an alias? |
-| `find_object_uses` | version, aliases, rules and port forwards | Which rules, port forwards and other aliases use this alias? **Not in v0.4.0** |
+| `find_object_uses` | version, aliases, rules and port forwards | Which rules, port forwards and other aliases use this alias? |
 | `review_firewall` | version, rules, port forwards, aliases and interfaces | Which rules and port forwards are too open, and which rules never apply or do nothing? Seven [checks](checks.md). With `check`: only one of them, such as `OPN-004`. |
 | `list_vpn_tunnels` | `ipsec/sessions/search_phase1`, `openvpn/service/search_sessions`, `wireguard/service/show` | Which VPN connections work? |
-| `explain_vpn_tunnel` | `ipsec/sessions/search_phase1`, the interfaces and the rules | Why is this IPsec connection down, or why does nothing come through? **Not in v0.4.0** |
+| `explain_vpn_tunnel` | `ipsec/sessions/search_phase1`, the interfaces and the rules | Why is this IPsec connection down, or why does nothing come through? |
 
 **`explain_vpn_tunnel` sees one side of an IPsec connection.** It looks whether IPsec runs with its settings, whether the firewall has the address that it goes out from,
 whether a rule lets in what comes out of IPsec, and whether a tunnel for traffic is there. OPNsense tells an API key that only reads neither the networks nor the encryption of a connection.
@@ -323,7 +323,7 @@ was read yet.
 | `list_backed_up_machines` | `/api/v1/backupObjects`, and `/api/v1/restorePoints` once for each machine in the answer | How old is the newest copy of each machine, is it a good one, and which machine has none? |
 | `list_backup_storage` | `/api/v1/backupInfrastructure/repositories/states` | How full are the places for backups, which of them is offline, and which is part of a larger one? Not external repositories, and not those for backups of applications |
 | `find_machines_without_backup` | `/api/v1/backupObjects` | Which of these computers does Veeam have in no backup? For up to 100 names, for example those of `list_directory_computers` |
-| `review_backups` | the lists of jobs, storage, runs of the last 14 days, and machines with the newest copy of each | What should worry me? Seven [checks](checks.md#veeam): machines without a good copy, newest copies that are old or have a malware mark, backups that fail again and again, disabled jobs, and storage that is nearly full or offline. **Not in v0.4.0** |
+| `review_backups` | the lists of jobs, storage, runs of the last 14 days, and machines with the newest copy of each | What should worry me? Seven [checks](checks.md#veeam): machines without a good copy, newest copies that are old or have a malware mark, backups that fail again and again, disabled jobs, and storage that is nearly full or offline. |
 
 Before the lists of jobs, runs and machines, the relay reads the clock of the server from `/api/v1/serverTime`.
 
@@ -346,7 +346,7 @@ Veeam's list of runs doesn't name the job. So runs with the same name count toge
 | `list_connected_clients` | `clients`, `devices` | Who and what is connected now, and to which switch or access point? |
 | `list_vlans` | `networks`, and `devices` of a site whose network is said to have a gateway | Which networks are there, and with which VLAN number? |
 | `list_wifi_networks` | `wifi/broadcasts`, `networks` | Which WiFi networks are on, how are they protected, and where do they lead? |
-| `review_wifi` | `info`, `sites`, `devices`, `wifi/broadcasts`, `networks` | What should worry me? Five [checks](checks.md#unifi): a WiFi without a password, guests in a network that others use too, devices that are not online or not supported, and newer firmware. **Not in v0.4.0** |
+| `review_wifi` | `info`, `sites`, `devices`, `wifi/broadcasts`, `networks` | What should worry me? Five [checks](checks.md#unifi): a WiFi without a password, guests in a network that others use too, devices that are not online or not supported, and newer firmware. |
 
 **`review_wifi` doesn't read the rules of the gateway.** So it can't say whether a network for guests is really kept apart. It names a
 WiFi for guests, which is one without a password or with a page where a guest signs in, when others are in the same network: another WiFi
@@ -354,8 +354,6 @@ that isn't for guests, the access points themselves, or whatever hangs on the de
 whole review.
 
 ## When a certificate ends
-
-**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
 
 A FortiGate, an OPNsense, a UniFi console, a Veeam backup server and a domain controller show the relay a certificate each
 time it connects. `get_device_status`, for a domain `get_directory_domain`, gives its last day (UTC) as `certificate_ends`. The
@@ -373,7 +371,7 @@ domain can have several domain controllers. The relay doesn't look at those.
 
 ## Microsoft Entra ID
 
-**Not in v0.4.0.** [Set up the app](entra-setup.md) first. **Simulated only.** No real directory was asked yet.
+[Set up the app](entra-setup.md) first. **Simulated only.** No real directory was asked yet.
 
 | Tool | Reads | Answers |
 |---|---|---|
@@ -390,8 +388,6 @@ What Microsoft doesn't say is "not known", and never a no. What the relay can't 
 [More about the answers](entra-setup.md#what-the-answers-say)
 
 ## All devices in one report
-
-**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
 
 `besfort review --all > review.md` writes one report about every device in the config that has a review. First comes a
 list with the number of findings of each device, and up to 20 of the serious ones. Then comes the report of each device.

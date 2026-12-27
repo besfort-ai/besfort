@@ -35,7 +35,7 @@ The old relay runs on during all of this.
      `besfort check` doesn't notice every wrong place. On Windows and macOS, leave it out or take a path on the new
      computer.
 5. Store the new tokens with `besfort secret set`, under the names in the config. For a directory of Microsoft Entra, make
-   [a new key](entra-setup.md#7-a-new-key) instead (not in v0.4.0).
+   [a new key](entra-setup.md#7-a-new-key) instead.
 6. Check the devices: `besfort check`. On Linux, set up the service first and
    [let systemd start the check](connect.md#linux). Don't start the service yet.
 

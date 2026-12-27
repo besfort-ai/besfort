@@ -1,6 +1,6 @@
 # Keep the key away from the AI client on Windows
 
-**Not in v0.4.0:** `besfort mcp --listen`, which this page needs.
+**This page needs v0.5.0 or newer.** An older relay has no `besfort mcp --listen`. [Update it first](update.md).
 
 An AI client that runs commands on your computer, such as Claude Code, runs them as you. What you can read, it can read, and
 Windows also gives it the keys that are stored for you. So here the relay runs as somebody else: Windows starts it as a
@@ -20,7 +20,7 @@ and it can. So never say Yes to a window that you didn't open yourself, and neve
 ## 1. The program, the config and the key
 
 Does the relay run on this computer [as a service for a Besfort server](connect.md#windows) already? Then it has a program, a config and
-keys, and the relay for the client uses the same ones. It must be newer than v0.4.0, so [update it](update.md#3-windows-as-a-service)
+keys, and the relay for the client uses the same ones. It must be v0.5.0 or newer, so [update it](update.md#3-windows-as-a-service)
 first if it isn't. Then go on with step 2.
 
 **The program** gets the key, so it must be the one that we built. A command of the client can change what is in your downloads, also after you

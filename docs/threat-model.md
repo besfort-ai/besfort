@@ -2,8 +2,6 @@
 
 This page is about the relay as it is in the repository today.
 
-**Not in v0.4.0:** `besfort compare`, `besfort mcp --listen`, the file `ai.besfort.mcp.plist` for a Mac, the hardware address of one computer from a FortiGate, why one of its VPN tunnels is down, all about Microsoft Entra, why an IPsec connection of an OPNsense is down, which rule of an OPNsense decides, where one of its aliases is used, the review of a UniFi console and of a Veeam backup server, and SHA-1 for the sign-in to a switch.
-
 <!-- Is something here newer than the newest release? It belongs into the list above, in the order of the alphabet. Nothing newer? Take the list out. -->
 
 Scope: the relay with its read-only tools for FortiGate firewalls, network switches, Active Directory,
@@ -105,7 +103,7 @@ change a folder or a file that was there before.
 
 ## A backup file
 
-`besfort review --backup` reads a file from a FortiGate, and `besfort compare` (**not in v0.4.0**) reads two. Somebody else may have written them.
+`besfort review --backup` reads a file from a FortiGate, and `besfort compare` reads two. Somebody else may have written them.
 
 | Threat | Control in code | Test |
 |---|---|---|

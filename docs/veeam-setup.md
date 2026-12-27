@@ -1,6 +1,6 @@
 # Veeam setup: an application that can only look
 
-**Your relay has to be v0.4.0 or newer.** An older one doesn't start with this in its config. [Update it first](update.md).
+**Your relay has to be v0.4.0 or newer, and v0.5.0 for the review.** An older one doesn't start with this in its config. [Update it first](update.md).
 
 The relay reads the jobs of a backup server of Veeam Backup & Replication and what they did in the last days, how old the
 newest copy of each machine is, how full the storage is, and which of your computers have no backup there. So your AI can
@@ -126,7 +126,7 @@ refused sign-in only once more, after 5 minutes. That is enough when you repaire
 
 Connect your AI client as in the [guide for AI clients](claude-desktop.md). If the relay is connected to a Besfort
 server, the client [connects to the server](https://github.com/besfort-ai/besfort/blob/main/docs/ai-clients.md) instead.
-Then ask: "Review our backups. What should worry me?" (**not in v0.4.0**) or "Did last night's backups run, and what went wrong?" or "Which machine has no good copy from this week?" or "How full is the storage for our backups?" With a
+Then ask: "Review our backups. What should worry me?" or "Did last night's backups run, and what went wrong?" or "Which machine has no good copy from this week?" or "How full is the storage for our backups?" With a
 [domain](active-directory-setup.md) in the same relay, also: "Which servers of our domain have no backup in Veeam?"
 
 What the assistant reads goes to the company that runs its AI model, unless the model runs on your own computer.
@@ -231,7 +231,7 @@ A new secret ends the old one at once, and there is no time in which both work. 
 - It doesn't sign out, because that would be another request that isn't GET. The token ends by itself.
 - Veeam tells its version only to its administrators, so the relay can't show it. What a server older than 13.2 answers,
   nobody has tried.
-- The review (**not in v0.4.0**) asks for the newest copy of each machine, one after the other. `besfort review --device NAME` in a
+- The review asks for the newest copy of each machine, one after the other. `besfort review --device NAME` in a
   terminal takes up to 30 minutes for that, a question of an AI client less. What it had no time for, it names.
 
 Veeam is a trademark of Veeam Software. This project is not affiliated with or endorsed by Veeam Software.

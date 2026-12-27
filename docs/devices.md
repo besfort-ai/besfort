@@ -3,8 +3,6 @@
 What the relay reads, and on what it was really tried. "Simulated" means a program of ours that answers
 like the device. It can have the same mistake as the relay, so it proves less than a real device.
 
-**Not in v0.4.0:** the hardware address of one computer from a FortiGate, why one of its VPN tunnels is down, Microsoft Entra ID, why an IPsec connection of an OPNsense is down, which rule of an OPNsense decides, where one of its aliases is used, the ports of a switch without a link, those with errors now, those slower than both ends can, a switch that has only SHA-1, the review of a UniFi console, and the review of a Veeam backup server.
-
 <!-- Made from the code by: make docs -->
 
 | Device | Made for | Tried on | Not tried |

@@ -5,7 +5,7 @@ and a computer that reaches its admin page. For a [switch](switch-setup.md), an 
 [domain](active-directory-setup.md), do steps 1 and 2 here and go on with its own guide. So it is with a
 [UniFi console](unifi-setup.md) and a [Veeam backup server](veeam-setup.md). To try one on Linux in
 a terminal, run `besfort init` as your normal user, not as root: for root it prepares a service instead.
-A [directory of Microsoft Entra](entra-setup.md) (not in v0.4.0) has its own guide, too.
+A [directory of Microsoft Entra](entra-setup.md) has its own guide, too.
 
 **No device at hand?** [Try it without one](https://github.com/besfort-ai/besfort/blob/main/docs/try.md): a simulated firewall, this
 relay and a server, all on your own computer with Docker.
@@ -30,7 +30,7 @@ says it next to "System type". With ARM in it, take `arm64`. For every other PC 
 [Apple menu > About This Mac](https://support.apple.com/en-us/116943) has a line "Chip" with an Apple chip, and a line "Processor"
 with one from Intel.
 
-In the commands on this page, `FILE` is the whole name of that file, for example `besfort-v0.4.0-windows-amd64.zip`.
+In the commands on this page, `FILE` is the whole name of that file, for example `besfort-v0.5.0-windows-amd64.zip`.
 
 Check that it is the file we built. With the [GitHub CLI](https://cli.github.com) in version 2.67 or
 newer that you are signed in to, in the folder of the download:
@@ -177,8 +177,7 @@ besfort check
 `check` says `ok` with the model and firmware. If not, it says what to look at.
 [More about errors](fortigate-setup.md#4-check)
 
-**Not in v0.4.0:** when the config has mistakes, `check` names them all, with the device and the setting. That release can say
-"valid" and name one after the other.
+When the config has mistakes, `check` names them all, with the device and the setting.
 
 ## 6. See what to fix
 
@@ -187,7 +186,7 @@ besfort review
 ```
 
 This runs on your computer, without any AI. With several devices in the config, name one with `--device`, or take
-[all of them in one report](tools.md#all-devices-in-one-report) (**not in v0.4.0**).
+[all of them in one report](tools.md#all-devices-in-one-report).
 
 ## 7. Ask your assistant
 
@@ -242,7 +241,7 @@ What the assistant reads goes to the company that runs its AI model, unless the 
 ## Newer than the release
 
 The guides here are always the newest ones, so that corrections reach you. So a part can be about something that the newest
-release, v0.4.0, doesn't have. Such a part begins with **Not in v0.4.0**. If you need it now, build the relay
+release, v0.5.0, doesn't have. Such a part begins with **Not in v0.5.0**. If you need it now, build the relay
 yourself, with [Go](https://go.dev/dl/) 1.27.5 or newer:
 
 ```sh

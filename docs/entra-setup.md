@@ -1,6 +1,6 @@
 # Microsoft Entra setup: an app for the relay
 
-**Not in v0.4.0.** To use this page now, [build the relay yourself](start.md#newer-than-the-release).
+**Your relay has to be v0.5.0 or newer.** An older one doesn't start with this in its config. [Update it first](update.md).
 
 The relay can read a directory of Microsoft Entra ID, the one behind Microsoft 365. For example, ask your AI client:
 

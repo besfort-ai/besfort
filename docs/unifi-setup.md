@@ -1,6 +1,6 @@
 # UniFi setup: an API key for the relay
 
-**Your relay has to be v0.4.0 or newer.** An older one doesn't start with this in its config. [Update it first](update.md).
+**Your relay has to be v0.4.0 or newer, and v0.5.0 for the review.** An older one doesn't start with this in its config. [Update it first](update.md).
 
 The relay reads the UniFi Network application of a console in your own network, from version 10.1 on. It uses the
 [API that Ubiquiti describes](https://developer.ui.com/network/v10.1.84/openapi.json).
@@ -121,11 +121,11 @@ Connect your AI client as in the [guide for AI clients](claude-desktop.md). Star
 - "Which access points and switches are offline, and for which is there newer firmware?"
 - "What is connected to the switch in the cellar?"
 - "Which WiFi networks need no password, and into which network do they lead?"
-- "Review my UniFi network. What should worry me?" (**not in v0.4.0**)
+- "Review my UniFi network. What should worry me?"
 
 What the assistant reads goes to the company that runs its AI model, unless the model runs on your own computer. The list
 of connected clients can hold the names of people, for example of their phones, with the IP address and the hardware address of each device.
-The setting `hide_users_and_public_addresses` is only for a FortiGate, Veeam and Microsoft Entra (not in v0.4.0).
+The setting `hide_users_and_public_addresses` is only for a FortiGate, Veeam and Microsoft Entra.
 
 ## Good to know
 

@@ -244,7 +244,7 @@ No finding about these does not mean that they are fine.
 - Severity: medium, low below 1 in 100
 - Example: Of 200,000 packets that arrived on port 1/1/12 since the switch started, 5,000 were broken. A cable was crushed by a desk.
 - Why it matters: What is broken is thrown away and has to be sent again. The device behind the port is slow, or its connection stops now and then. Often it is a bad cable, a dirty fiber, a failing port or something that disturbs the cable.
-- What to do: Look whether the counter still grows. In an AI client, list_ports_with_errors does that (not in v0.4.0). Or look at the port on the switch twice, with some minutes in between. If it grows, look whether both ends have the same speed and duplex. Then change the cable, then try another port of the switch, then the network card of the device.
+- What to do: Look whether the counter still grows. In an AI client, list_ports_with_errors does that. Or look at the port on the switch twice, with some minutes in between. If it grows, look whether both ends have the same speed and duplex. Then change the cable, then try another port of the switch, then the network card of the device.
 - Where: At the cable and the two ports. After the repair, reset the counters of the port on the switch, so that new errors can be seen.
 - Fine to leave: When the counter no longer grows: it counts since the switch started or somebody reset it, so an old fault that is repaired still stands there.
 
@@ -268,8 +268,6 @@ No finding about these does not mean that they are fine.
 
 ### SW-004: The relay signs in to this switch with SHA-1
 
-**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
-
 - Severity: low
 - Example: The entry of the switch in the config of the relay has `"auth": "sha1"`.
 - Why it matters: SHA-1 is an old method. We know of no attack on the way SNMPv3 uses it, but NIST, the office for standards of the USA, wants it gone by the end of 2030.
@@ -278,8 +276,6 @@ No finding about these does not mean that they are fine.
 - Fine to leave: When the switch has nothing better. It is still much safer than SNMPv2c, which protects nothing.
 
 ### SW-005: A port runs slower than both ends can
-
-**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
 
 - Severity: low
 - Example: A PC and port 1/1/12 can both do 1000 Mbit/s and run with 100. One wire in the plug was loose.
@@ -548,8 +544,6 @@ The review ran on one real console that had nothing to find. Its findings were o
 
 ### UNI-001: A WiFi without a password
 
-**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
-
 - Severity: medium, low when a page comes first where a guest signs in
 - Example: The WiFi "Shop" has the protection Open, and no page comes first.
 - Why it matters: Everybody near enough can join, also from the street. And what goes through the air isn't encrypted, so others can read along whatever a website or program doesn't encrypt itself.
@@ -558,8 +552,6 @@ The review ran on one real console that had nothing to find. Its findings were o
 - Fine to leave: For a WiFi for guests that should be without a password, when it leads into a network of its own from which nobody gets to the others.
 
 ### UNI-002: Guests get into a network that others use too
-
-**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
 
 - Severity: medium, high when the WiFi has no password and no page comes first
 - Example: The WiFi "Guests" leads into the network "Default", where the computers of the office are.
@@ -570,8 +562,6 @@ The review ran on one real console that had nothing to find. Its findings were o
 
 ### UNI-003: A device is not online
 
-**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
-
 - Severity: medium
 - Example: The access point "AP meeting room" has the state "connection interrupted".
 - Why it matters: UniFi has no connection to it. An access point or a switch can be broken or without power, and whatever hangs on it can be cut off. If it still works, nobody can change its settings, and it gets no updates.
@@ -581,8 +571,6 @@ The review ran on one real console that had nothing to find. Its findings were o
 
 ### UNI-004: Devices without the newest firmware
 
-**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
-
 - Severity: low
 - Example: For the switch "Switch cellar" with 7.2.120, UniFi offers a newer firmware.
 - Why it matters: A newer firmware often closes security holes. The relay doesn't know what is in this one.
@@ -591,8 +579,6 @@ The review ran on one real console that had nothing to find. Its findings were o
 - Fine to leave: For some days, when you wait to hear whether others have trouble with the new one.
 
 ### UNI-005: A device that UniFi doesn't support
-
-**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
 
 - Severity: medium
 - Example: An old access point is still in the list, and UniFi marks it as not supported.
@@ -621,8 +607,6 @@ Only tried with a simulated server so far.
 
 ### VEE-001: A machine in a backup, but without a good copy
 
-**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
-
 - Severity: high
 - Example: The machine "archive" is in a backup, and Veeam has no copy of it.
 - Why it matters: When this machine breaks today, there is nothing to bring it back from.
@@ -631,8 +615,6 @@ Only tried with a simulated server so far.
 - Fine to leave: For a machine that somebody added today, until its job has run. Or for one that is gone for good: then take it out of the job.
 
 ### VEE-002: The newest copy of a machine is not a good one
-
-**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
 
 - Severity: medium, high when Veeam marked it as infected or suspicious
 - Example: The newest copy of "printserver" has the mark "Suspicious".
@@ -643,8 +625,6 @@ Only tried with a simulated server so far.
 
 ### VEE-003: The newest good copy of a machine is old
 
-**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
-
 - Severity: medium, high when it is more than 31 days old
 - Example: The newest good copy of "ledger" is 12 days old. The check looks for more than 8 days, so a job that runs once a week is no finding.
 - Why it matters: Everything that changed on the machine since then would be lost.
@@ -653,8 +633,6 @@ Only tried with a simulated server so far.
 - Fine to leave: For a machine that is switched off or gone for good, when you keep its last copy on purpose, and for a job that runs once a month on purpose.
 
 ### VEE-004: The backup of a machine fails again and again
-
-**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
 
 - Severity: medium
 - Example: The backup of "ledger" failed 3 times, first on 22 Dec and last on 24 Dec, and no other one ended well.
@@ -665,8 +643,6 @@ Only tried with a simulated server so far.
 
 ### VEE-005: A job is disabled
 
-**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
-
 - Severity: low
 - Example: The job "Old intranet" has the status Disabled.
 - Why it matters: It doesn't run by itself. Often somebody disabled it for a day of work and forgot it, and nothing tells you later: a job that doesn't run doesn't fail.
@@ -676,8 +652,6 @@ Only tried with a simulated server so far.
 
 ### VEE-006: Storage for backups is nearly full
 
-**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
-
 - Severity: medium, high when less than 3 percent are free
 - Example: Storage "Second building" has 5 percent of its space free. The check looks for less than 10 percent.
 - Why it matters: When the space runs out, no new copy can be saved, and the jobs fail.
@@ -686,8 +660,6 @@ Only tried with a simulated server so far.
 - Fine to leave: When it has been like this for a long time and doesn't grow, or for a part of a larger place whose other parts have enough room. An accepted finding opens again when less than 1 percent is free.
 
 ### VEE-007: Storage for backups is offline
-
-**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
 
 - Severity: high
 - Example: Veeam says that the storage "Old disk" isn't online.

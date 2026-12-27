@@ -37,7 +37,7 @@ recognizes its own password when a switch sends it back, for example in a descri
 each switch passwords of its own: with the same ones, somebody who gets into one switch can answer for all of
 them.
 
-A switch that has SHA-1 but not SHA-256 works too (**not in v0.4.0**), with [one more line in the config](#a-switch-that-has-only-sha-1). One
+A switch that has SHA-1 but not SHA-256 works too, with [one more line in the config](#a-switch-that-has-only-sha-1). One
 that has only MD5 doesn't work.
 
 This makes a good password. Run it twice, once for the sign-in and once for the encryption. Windows mostly has no
@@ -201,7 +201,7 @@ without it, with the names from the table above:
 
 | Setting | Meaning |
 |---|---|
-| `auth` | `sha224`, `sha256`, `sha384` or `sha512`. Without it: `sha256`. `sha1` (**not in v0.4.0**) only for a switch that has [nothing better](#a-switch-that-has-only-sha-1) |
+| `auth` | `sha224`, `sha256`, `sha384` or `sha512`. Without it: `sha256`. `sha1` only for a switch that has [nothing better](#a-switch-that-has-only-sha-1) |
 | `priv` | `aes128` or `aes256`. Without it: `aes128`. AES-256 needs at least SHA-256 |
 | `address` | add the port if it is not 161, as in `192.168.1.2:1161` |
 | `timeout_seconds` | how long the relay waits for one answer. Without it: 10 |
@@ -251,9 +251,8 @@ Connect your AI client as in the [guide for Claude Desktop](claude-desktop.md). 
 
 - "Which ports of sw1 are down, and since when?"
 - "Review sw1. What should I look at first?"
-- "Which ports of sw1 have errors, and does it go on now?" The relay looks twice for this, 10 seconds apart. Not in v0.4.0, which
-  shows only the numbers since the start of the switch.
-- "Which ports of sw1 can be free?" Look at the socket before you use one: a computer that is off looks the same. Not in v0.4.0.
+- "Which ports of sw1 have errors, and does it go on now?" The relay looks twice for this, 10 seconds apart.
+- "Which ports of sw1 can be free?" Look at the socket before you use one: a computer that is off looks the same.
 - "What is connected to sw1, and on which port?"
 - "Where is the device with the hardware address 00:1b:21:aa:bb:cc plugged in?" This asks all switches at once.
 
@@ -272,8 +271,6 @@ have it, or the user may not read it. Then look at the read view of the user on 
 - neighbors that don't use LLDP. On some switches LLDP is off at first
 
 ## A switch that has only SHA-1
-
-**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
 
 First look whether a newer software of the switch has SHA-256. If not, make the user on the switch with SHA-1, often called
 only `sha`, and with AES-128. Then say so in the config, for this one switch:

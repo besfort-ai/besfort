@@ -52,7 +52,7 @@ again: each try with a wrong password counts.
 | `answer is not FortiOS JSON` or `the answer leads to another page` | Something else answers there, often the page for VPN users | Use the port of the admin page |
 | `url must start with https://`, or `the url can't be read` | The address in the config has `http://` or nothing in front of it | Write `https://192.0.2.1`, with the address of your FortiGate |
 | `pin_sha256 must be the fingerprint of the certificate` | The text of the example still stands in the config, or a part of the fingerprint is missing | Put in [what `besfort fingerprint` shows](start.md#4-tell-the-relay-about-your-fortigate) behind `SHA-256:` |
-| `url must be just https://host[:port]` | Something stands behind the address in the config, for example `/login`. Or, not in v0.4.0: the address has no name or IP address in it, or its port isn't between 1 and 65535 | `https://192.0.2.1:8443` is enough |
+| `url must be just https://host[:port]` | Something stands behind the address in the config, for example `/login`. Or the address has no name or IP address in it, or its port isn't between 1 and 65535 | `https://192.0.2.1:8443` is enough |
 | `does not know this VDOM` | `vdom` in the config is misspelled | Compare it with the FortiGate, also capital and small letters |
 
 ## The domain controller doesn't answer
@@ -61,7 +61,7 @@ Most of the table above goes for a domain, too, but a browser can't open `ldaps:
 
 | What you see | Why | What to do |
 |---|---|---|
-| `url must be just ldaps://host[:port]` | `url` has `ldap://`, nothing in front of the name, or something behind it. Or, not in v0.4.0: its port isn't between 1 and 65535 | Write `ldaps://dc1.example.lan` |
+| `url must be just ldaps://host[:port]` | `url` has `ldap://`, nothing in front of the name, or something behind it. Or its port isn't between 1 and 65535 | Write `ldaps://dc1.example.lan` |
 | `certificate does not match the pinned SHA-256` | The certificate was renewed, or something else answers at this address | Compare the new fingerprint with the server, as in [step 2 of the guide](active-directory-setup.md#2-the-certificate). Only when it is the same, change `pin_sha256` |
 | `the device's certificate is not signed by an authority this relay trusts` | `ca_file` is missing in the config, or the file is not from the authority that made the certificate, or something else answers at this address | Look for the right authority in [step 2](active-directory-setup.md#2-the-certificate) |
 | `the connection broke off before it was encrypted` | The port in `url` is not the one for LDAPS, or the domain controller has no certificate for LDAPS yet | Use port 636, or leave the port out. If it is right, see [step 2 of the guide](active-directory-setup.md#2-the-certificate) |
@@ -109,7 +109,7 @@ This is also true on Linux when the relays run [under a user of their own](linux
 | `marks_notice` | A mark such as `[removed by relay: secret]` was in the text before the last check. An earlier step of the relay can have written it, or somebody at the device | Look at the text on the device if it matters |
 | `could not set up this device when it started` | Its key or a password is missing, or a setting is wrong. The other devices work | Run `besfort check` on the computer of the relay. It says what is wrong. Correct it, then restart the relay |
 | `could not write its audit log` | The relay answers nothing that it can't write down. Mostly the disk is full | Make room on the disk that holds the [record of calls](#the-record-of-calls). The relay then goes on by itself, without a restart. `besfort check` says it too. For the service on Linux, [let systemd start the check](connect.md#linux): root can still have room when the service has none |
-| `Too many calls in a short time` | The relay allows 60 calls a minute, and at most 10 at once. With more than 10 devices it is more. A call that comes a little too early waits up to 10 seconds (not in v0.4.0) | Wait a minute. `calls_per_minute` in the config changes the number. More about [many FortiGates](fortigate-setup.md#several-fortigates) |
+| `Too many calls in a short time` | The relay allows 60 calls a minute, and at most 10 at once. With more than 10 devices it is more. A call that comes a little too early waits up to 10 seconds | Wait a minute. `calls_per_minute` in the config changes the number. More about [many FortiGates](fortigate-setup.md#several-fortigates) |
 | A check stands under "not checked" | The relay couldn't read what the check needs | The reason is behind it. Often it is the admin's profile |
 | Many policies "with no hits" | The FortiGate counts from its last start | Look again after some weeks |
 | The version "is untested" | The relay is made for FortiOS 7.4 | The answers can still be right. Compare the important ones with the FortiGate |

@@ -217,7 +217,7 @@ client sees the names and says which one it asks.
 - All of them together share one limit: 60 calls a minute, at most 10 at once. From 11 FortiGates on it
   grows, so that one question to each of them fits: with 50 it is 300 a minute, 50 at once. It never grows over 600 a
   minute, 100 at once. `calls_per_minute` at the top of the config sets another number. Through a Besfort
-  server it stays at 16 at once, together with the calls that wait for their turn (waiting is **not in v0.4.0**).
+  server it stays at 16 at once, together with the calls that wait for their turn.
 
 Tried with 50 simulated FortiGates, among them slow and silent ones, one with a wrong certificate and one that was gone.
 
@@ -285,7 +285,7 @@ you and which public addresses are yours, set this for the FortiGate in the conf
 - every name that somebody gave to an object, a rule, an interface, a tunnel or the FortiGate itself. A rule
   "Allow Anna" keeps its name
 - names of computers and domains, such as `mail.example.com`
-- the hardware address of a computer, when somebody asks for this one computer (not in v0.4.0)
+- the hardware address of a computer, when somebody asks for this one computer
 - the name that you give the FortiGate in the config. The AI needs it for its questions, so the relay doesn't
   start when a public address is in it
 - an address in a way that the table below doesn't name, for example only a part of it (`198.51.100.*`), backwards as
@@ -325,10 +325,10 @@ tell that two public addresses are next to each other only when an object or a n
 values, so they find the same as before. `besfort review` shows the real values, because you read it on your own computer.
 
 The setting is there for each FortiGate, and it is off if you leave it out. [Veeam](veeam-setup.md#keep-users-and-public-addresses-in-the-company)
-has it, too, and so does [Microsoft Entra](entra-setup.md#keep-users-and-public-addresses-in-the-company) (**not in v0.4.0**). Switches, Active Directory, OPNsense and UniFi don't have it, and neither has the extension for Claude Desktop. A Besfort server gets the same answers as the AI, and the
+has it, too, and so does [Microsoft Entra](entra-setup.md#keep-users-and-public-addresses-in-the-company). Switches, Active Directory, OPNsense and UniFi don't have it, and neither has the extension for Claude Desktop. A Besfort server gets the same answers as the AI, and the
 list of devices without the public address. A network too large to say whose it is, such as `8.0.0.0/7`, stays as it is.
 
-An AI client that may run commands on this computer can start `besfort review` itself, or `besfort compare` (**not in v0.4.0**), and read the real values there.
+An AI client that may run commands on this computer can start `besfort review` itself, or `besfort compare`, and read the real values there.
 
 ## What the relay never does
 

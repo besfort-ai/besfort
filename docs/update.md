@@ -140,7 +140,7 @@ Linux computer not get the key? Then do it [as in step 1](#1-get-the-new-version
 
 **Back to v0.4.0?** It doesn't know the part `entra`, and doesn't start when it finds one. So take it out of `config.json`
 before you go back, and keep a copy of it for later. The key and the certificate that `besfort entra-key` made can stay
-where they are. The old version doesn't use them.
+where they are. The old version doesn't use them. It doesn't know `"auth": "sha1"` of a switch either, so take that switch out, too.
 
 **Back to v0.3.1 or older?** These versions don't know a UniFi console or a Veeam server, and don't start when they find one. So take the
 parts `entra`, `unifi` and `veeam` out of `config.json` before you go back, and keep a copy of them for later.

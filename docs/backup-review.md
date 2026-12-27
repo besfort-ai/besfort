@@ -62,8 +62,6 @@ single VDOM has no list, because the admins belong to the whole FortiGate. The r
 
 ## 4. Compare two backups
 
-**Not in v0.4.0.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
-
 What is different between the backup from Monday and the one from Friday? Save both as in step 1, and run:
 
 ```bash

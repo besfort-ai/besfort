@@ -2,7 +2,7 @@
 
 The relay itself sends nothing to its makers: no statistics, no crash reports, no search for updates.
 It opens no port. It connects only to the devices and the key store in its config, to two addresses of Microsoft if the config names a
-directory of Microsoft Entra (**not in v0.4.0**), to your Besfort server if you connect
+directory of Microsoft Entra, to your Besfort server if you connect
 one, or to the company proxy that `HTTPS_PROXY` names on the way there, and to the name server of the computer for their
 names. `besfort fingerprint` connects to the address that you name.
 On Windows and macOS, the system itself can [ask for more](#windows-and-macos).
@@ -27,8 +27,8 @@ is in the [threat model](threat-model.md).
 | Each OPNsense firewall in the config | `check`, `support`, each call of a tool, and about once a minute with `run` | HTTPS requests that only read, with the API key for this firewall |
 | Each Veeam backup server in the config | `check`, `support`, each call of a tool, and about once a minute with `run` | HTTPS: one request to sign in, with the ID and the secret of the relay's application, and otherwise requests that only read, with the token from the sign-in |
 | Each UniFi console in the config | `check`, `support`, each call of a tool, and about once a minute with `run` | HTTPS requests that only read, with the API key for this console. Nothing goes through Ubiquiti's cloud |
-| `login.microsoftonline.com`, for each directory of Microsoft Entra in the config, **not in v0.4.0** | `check`, `support`, the first call of a tool, and then about once an hour when a tool is asked or with `run` | HTTPS: the sign-in, with the two IDs from the config and a text signed with the relay's key. The key stays here |
-| `graph.microsoft.com`, for each directory of Microsoft Entra in the config, **not in v0.4.0** | each question about users, groups, members or admin roles | HTTPS requests that only read, with the token from the sign-in. Names that you or the AI search for don't go there: the relay reads the whole list and searches in it here |
+| `login.microsoftonline.com`, for each directory of Microsoft Entra in the config | `check`, `support`, the first call of a tool, and then about once an hour when a tool is asked or with `run` | HTTPS: the sign-in, with the two IDs from the config and a text signed with the relay's key. The key stays here |
+| `graph.microsoft.com`, for each directory of Microsoft Entra in the config | each question about users, groups, members or admin roles | HTTPS requests that only read, with the token from the sign-in. Names that you or the AI search for don't go there: the relay reads the whole list and searches in it here |
 | Each switch in the config | `check`, `support`, each call of a tool, and about once a minute with `run` | SNMP requests that only read. With SNMPv3 they are signed and encrypted, but the first question, for the device's id, and the user name can be read on the way. With SNMPv2c, which you have to allow for each switch, others on the way can read the community and every answer |
 | The domain controller of each Active Directory in the config | `check`, `review`, `support`, each call of a tool, and about once a minute with `run` | LDAPS: the sign-in of the account you made for the relay, and searches |
 | An address that you name | `fingerprint` | The start of an encrypted connection, HTTPS or LDAPS, to read the certificate. No key |
@@ -37,7 +37,7 @@ is in the [threat model](threat-model.md).
 | Your company proxy, if `HTTPS_PROXY` names one and `NO_PROXY` doesn't leave the server out | `connect` and `run`, instead of the Besfort server | The same. A proxy that opens encrypted traffic [can read it](connect.md#behind-a-company-proxy) |
 | The name server of the computer | Before each of these, if the config holds a name and not an IP address | That name |
 
-These need no connection: `init`, `secret`, `entra-key` (not in v0.4.0), `status`, `disconnect`, `audit`, and a review of a
+These need no connection: `init`, `secret`, `entra-key`, `status`, `disconnect`, `audit`, and a review of a
 [backup file](backup-review.md). With an AI client on the same computer, the relay and the client talk directly,
 without the network.
 
@@ -57,7 +57,7 @@ macOS.
 ### Windows and macOS
 
 On these two, the system itself checks a certificate when the config has neither a fingerprint nor a `ca_file`,
-and always the ones of Microsoft (not in v0.4.0). It
+and always the ones of Microsoft. It
 may then ask others on the internet:
 
 - for a missing certificate, at the address that stands in the certificate
@@ -76,12 +76,12 @@ request after the other:
 
 | Device | Requests for one question |
 |---|---|
-| FortiGate | Status, rules, hits of the rules, VPN: 1 each. Addresses, services: 2 each. A hardware address (**not in v0.4.0**): 2. Interfaces: 3. Address translation: 6. Why a VPN tunnel is down (**not in v0.4.0**): 7. Which rule decides, where an object is used, and the whole review: 11 each |
-| OPNsense | Status, rules, interfaces, addresses, port forwards: 2 each. VPN: 4. Why an IPsec connection is down (**not in v0.4.0**): 4. Which rule decides (**not in v0.4.0**): 5, and 2 more when a rule has a gateway |
-| Veeam | Status: 1. Jobs, runs: 2 each, and 1 more for about every further 200 jobs or runs. Machines with their newest copy: 2, 1 more for about every further 200 machines, and 1 for each machine in the answer, which are 50 or up to 200. Storage: 1, and 1 more for about every further 200 places. Which computers have no backup: 1, and 1 more for about every further 200 machines. For all of them 1 more to sign in, at first and then every 14 minutes. The review (**not in v0.4.0**): 5, 1 more for about every further 200 jobs, runs, places or machines, and 1 for each machine |
-| UniFi console | Status, devices: 3 each. Networks: 3 or 4. Clients, WiFi: 4 each. The review (**not in v0.4.0**): 5. That is for one site. Each further one adds 1, 1 or 2 for networks, 2 for clients and WiFi, and 3 for the review. A list with more than 200 entries takes 1 more for about every further 200 |
-| Microsoft Entra ID, **not in v0.4.0** | Status: 0. Users, groups: 1 each, and 1 more for about every further 1,000 users or groups. Members of a group: 1 for the list of groups, 1 for the group and 1 for each group inside, at most 200 groups. Admin roles: 3, and when a group has one, or Microsoft doesn't say what somebody with a role is, 1 more for the list of groups and 1 for each group with a role and each group inside, at most 200 groups. A list of users, groups or members with more than about 1,000 entries takes 1 more for every further 1,000. A list of admin roles can take more, too, and Microsoft's guide doesn't say how many entries come at once. For all of them 1 more to sign in, at first and then about once an hour |
-| Switch, SNMP | Power, status: 5 each. VLANs, hardware addresses: 11 each. Neighbors: 19. Where a device is plugged in: 26. Interfaces: 38. Ports with errors (**not in v0.4.0**): 45. The whole review: 71. That is a switch with 25 ports. One with more needs more. An address that the switch learns in the meantime adds 1. v0.3.1 asks less often, but gets no list of ports from a MikroTik |
+| FortiGate | Status, rules, hits of the rules, VPN: 1 each. Addresses, services: 2 each. A hardware address: 2. Interfaces: 3. Address translation: 6. Why a VPN tunnel is down: 7. Which rule decides, where an object is used, and the whole review: 11 each |
+| OPNsense | Status, rules, interfaces, addresses, port forwards: 2 each. VPN: 4. Why an IPsec connection is down: 4. Which rule decides: 5, and 2 more when a rule has a gateway |
+| Veeam | Status: 1. Jobs, runs: 2 each, and 1 more for about every further 200 jobs or runs. Machines with their newest copy: 2, 1 more for about every further 200 machines, and 1 for each machine in the answer, which are 50 or up to 200. Storage: 1, and 1 more for about every further 200 places. Which computers have no backup: 1, and 1 more for about every further 200 machines. For all of them 1 more to sign in, at first and then every 14 minutes. The review: 5, 1 more for about every further 200 jobs, runs, places or machines, and 1 for each machine |
+| UniFi console | Status, devices: 3 each. Networks: 3 or 4. Clients, WiFi: 4 each. The review: 5. That is for one site. Each further one adds 1, 1 or 2 for networks, 2 for clients and WiFi, and 3 for the review. A list with more than 200 entries takes 1 more for about every further 200 |
+| Microsoft Entra ID | Status: 0. Users, groups: 1 each, and 1 more for about every further 1,000 users or groups. Members of a group: 1 for the list of groups, 1 for the group and 1 for each group inside, at most 200 groups. Admin roles: 3, and when a group has one, or Microsoft doesn't say what somebody with a role is, 1 more for the list of groups and 1 for each group with a role and each group inside, at most 200 groups. A list of users, groups or members with more than about 1,000 entries takes 1 more for every further 1,000. A list of admin roles can take more, too, and Microsoft's guide doesn't say how many entries come at once. For all of them 1 more to sign in, at first and then about once an hour |
+| Switch, SNMP | Power, status: 5 each. VLANs, hardware addresses: 11 each. Neighbors: 19. Where a device is plugged in: 26. Interfaces: 38. Ports with errors: 45. The whole review: 71. That is a switch with 25 ports. One with more needs more. An address that the switch learns in the meantime adds 1. v0.3.1 asks less often, but gets no list of ports from a MikroTik |
 | Domain controller | One sign-in each time, and searches. Domain, groups: 2. Users, computers: 3. Members of a group: 7. Who is an administrator: 24. The whole review: 30 |
 
 **With a large network** the answers grow more than the number of requests. The review of a FortiGate with 3,000 rules still
@@ -90,7 +90,7 @@ takes 11 requests, and reads about 4 MB. The review of a domain with 5,000 peopl
 **With a Besfort server,** the relay also looks about once a minute whether each device answers, day and
 night. That is 1 request to a FortiGate, an OPNsense, a UniFi console or a Veeam backup server, 3 to a switch, and 1 sign-in with 2 searches
 to a domain controller. At Veeam, the relay also signs in about every 14 minutes, and
-at Microsoft Entra (not in v0.4.0) it only signs in, about once an hour.
+at Microsoft Entra it only signs in, about once an hour.
 All together it is about 3 MB a day or less for each device.
 
 When a domain controller refuses the account, the relay does not go on every minute. It tries the account only once more by
