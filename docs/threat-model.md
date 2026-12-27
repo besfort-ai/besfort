@@ -3,6 +3,8 @@
 This page is about the relay as it is in the repository today.
 **Not in v0.5.0:** which machines have all their copies in Veeam in one place, and the list of backups that the relay reads for it.
 
+**Not in v0.5.0:** the list of what is open to the internet in the review of a FortiGate.
+
 <!-- Is something here newer than the newest release? It belongs into the list above, in the order of the alphabet. Nothing newer? Take the list out. -->
 
 Scope: the relay with its read-only tools for FortiGate firewalls, network switches, Active Directory,

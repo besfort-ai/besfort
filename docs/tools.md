@@ -214,6 +214,42 @@ about. Why it matters and what to do stand once for each check in the answer.
 A finding about a server that is open to the internet without protection (`FGT-011`) also says which address the server's
 address object has. The review doesn't read virtual IPs, so for one of these the finding says where its address inside is.
 
+### What is open to the internet
+
+The review of a FortiGate begins with a short list, `open_to_internet` (not in v0.5.0): what the policies let
+everybody on the internet reach. Each entry has the name or the address inside, the services, and the policy
+that opens it. It is there so that an AI looks at what these machines are before it says what to fix first. An old
+server that is open to the internet comes before everything else, and only the domain knows how old it is.
+
+- It says what the policies allow. Nobody tried whether anything answers.
+- **Earlier policies count.** When one of them blocks all of an entry, or several do so together, the entry is not there. When they
+  block a part, the entry has the services and machines that are left, or a note that a part is blocked. The relay compares
+  addresses, groups, ports and interfaces for this.
+- **A policy that nobody can judge for sure is not in the list.** That is one that depends on a schedule, on users or on a list that
+  the relay could not read, or one that an earlier policy can block completely, for example until a date. `open_to_internet_note` then says that
+  the list is not complete, and names the first five of these policies.
+- **A policy that leads from the internet to another line to the internet counts as not sure,** also through SD-WAN or a zone. Something of
+  your own can be behind such a line, such as another office, and the relay can't see that. When the policy also leads to a network of your
+  own, the entry for that is there. The policy counts as not sure when more is open behind the line than the entry says.
+- `FGT-003` can name a policy although earlier ones block all of its traffic together. When the list is empty then, the note says so.
+- An earlier policy that blocks some sources, such as a country, changes nothing in the list. The note says so. Policies that
+  block 100 countries or more, or half of the internet, count as if they can block everybody.
+- **For a virtual IP it has only the name, not the address inside.** The virtual IP itself can be off, or let in only some sources
+  and ports. The review doesn't look at that. `list_nat_rules` has all of it: the address inside, `enabled`, `only_from` and the ports.
+- When a service is only for certain destinations, the entry names these, and not everything behind the interface. In a policy for certain
+  servers the entry leaves out what such a service opens, and the policy counts as not sure.
+- It also has servers that IPS or another protection looks after, and those whose finding somebody accepted in Besfort. So it is
+  no list of open work.
+- Only interfaces with the role WAN and SD-WAN count as the internet. Ping, the parts of an IPsec VPN and the firewall itself, with its
+  admin access and its VPN, are not in the list. Admin access is a check of its own (`FGT-010`).
+- When the FortiGate works with rules by application (NGFW mode `policy-based`), rules that the relay doesn't read decide too. Then
+  the list can be wrong, and it doesn't say so.
+- It has at most 20 entries, and fewer when the names are very long. Risky services such as RDP come first. `open_to_internet_more` says
+  how many more there are.
+- It is only on the first page, and not in an answer with `check`.
+
+`besfort review` prints the same list.
+
 ## Active Directory
 
 [Set up the account](active-directory-setup.md) first. All of it is read over LDAPS.
@@ -242,6 +278,9 @@ The last sign-in in the directory can be too old, in most domains by up to 14 da
 not used for 90 days only when the directory says 104. When the domain has another number, the relay takes that
 one. When the domain doesn't pass on sign-ins, or does so less than once a year, or the relay can't read the
 number, these checks have no answer. A description that may hold a password is never shown, only the name of the account.
+
+If a computer gets no more free updates, the first of the notes says that one that a firewall opens to the internet comes first, and
+that the review of a FortiGate [lists what is open](#what-is-open-to-the-internet) (not in v0.5.0).
 
 ## OPNsense
 

@@ -12,6 +12,7 @@ import (
 type Report struct {
 	Heading    string // the first lines, about the device. A name in them has to go through InMarkdown before
 	Counts     map[string]int
+	Open       OpenList
 	NotChecked []Gap
 	Findings   []Finding
 	Checks     []*Check
@@ -30,6 +31,7 @@ func (r Report) Markdown() string {
 		}
 		b.WriteString("\n")
 	}
+	b.WriteString(r.Open.Markdown())
 	if len(r.Findings) == 0 {
 		b.WriteString("No findings.\n\n")
 	}

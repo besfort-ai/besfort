@@ -282,6 +282,76 @@ func (o openedBy) carriesNow(name string, everywhere bool, known map[string]answ
 	return result
 }
 
+// parts are the ports of a service: those that are open to every destination from every port, those that are only for
+// some ports of the sender, and those for certain destinations. unread says that nobody can tell all of them.
+type parts struct {
+	free, rest []rules.Ports
+	only       []onlyThere
+	unread     bool
+}
+
+// onlyThere is a service that is only for certain destinations.
+type onlyThere struct {
+	name  string
+	to    []string
+	ports []rules.Ports
+}
+
+// at are all of the ports.
+func (p parts) at() []rules.Ports {
+	all := slices.Concat(p.free, p.rest)
+	for _, o := range p.only {
+		all = append(all, o.ports...)
+	}
+	return all
+}
+
+// partsOf looks into a service, also through groups. seen are those it already looked at.
+func (o openedBy) partsOf(name string, seen map[string]bool) (out parts) {
+	if seen[name] {
+		return out
+	}
+	seen[name] = true
+	tcp, udp := rules.Ports{From: 0, To: 65535}, rules.Ports{From: rules.UDP, To: rules.UDP + 65535}
+	s, ok := o.services[name]
+	out.unread = !ok && name != "ALL" && name != "ALL_TCP" && name != "ALL_UDP" || s.ByApp || s.Protocol == "IP" && s.Number == nil || len(s.NotSent) > 0 && !strings.HasPrefix(s.Protocol, "ICMP")
+	switch {
+	case name == "ALL" && !ok, s.Protocol == "IP" && s.Number != nil && *s.Number == 0:
+		out.free = rules.EveryPort
+	case name == "ALL_TCP" && !ok, s.Protocol == "IP" && s.Number != nil && *s.Number == 6:
+		out.free = []rules.Ports{tcp}
+	case name == "ALL_UDP" && !ok, s.Protocol == "IP" && s.Number != nil && *s.Number == 17:
+		out.free = []rules.Ports{udp}
+	case !ok || s.ByApp:
+	case s.Kind == "group":
+		for _, m := range s.Members {
+			p := o.partsOf(m, seen)
+			out = parts{append(out.free, p.free...), append(out.rest, p.rest...), append(out.only, p.only...), out.unread || p.unread}
+		}
+	case strings.HasPrefix(s.Protocol, "TCP"):
+		for i, text := range []string{s.TCP, s.UDP} {
+			for _, part := range strings.Fields(text) {
+				from, to, ok := ports(part)
+				_, source, limited := strings.Cut(part, ":")
+				switch one := (rules.Ports{From: from + i*rules.UDP, To: to + i*rules.UDP}); {
+				case !ok:
+					out.unread = true
+				case limited && source != "1-65535" && source != "0-65535":
+					out.rest = append(out.rest, one)
+				default:
+					out.free = append(out.free, one)
+				}
+			}
+		}
+	case s.Protocol != "IP" && !strings.HasPrefix(s.Protocol, "ICMP"): // for the web proxy
+		out.unread = true
+	}
+	if len(s.OnlyTo) > 0 {
+		out = parts{only: []onlyThere{{name, s.OnlyTo, slices.Concat(out.free, out.rest)}}, unread: out.unread}
+	}
+	return out
+}
+
 // attackable and harmless are services of FortiOS, for when the list of them can't be read.
 var (
 	attackable = map[string]bool{"HTTP": true, "HTTPS": true, "SMTP": true, "SMTPS": true, "IMAP": true, "IMAPS": true, "POP3": true, "POP3S": true, "DNS": true}

@@ -197,22 +197,36 @@ func (h *Hide) CheckContext(ctx context.Context, v any, maxBytes int) (*Result, 
 	return res, nil
 }
 
-// onTop is what a person has to know first. It stands before all other fields, which are sorted.
-const onTop = "version_note"
+// onTop is what somebody has to know first. These stand before all other fields, which are sorted.
+var onTop = []string{"version_note", "open_to_internet_note", "open_to_internet", "open_to_internet_more"}
 
 func write(tree any) ([]byte, error) {
 	fields, ok := tree.(map[string]any)
-	note, has := fields[onTop]
-	if !ok || !has {
+	if !ok || !slices.ContainsFunc(onTop, func(name string) bool { _, has := fields[name]; return has }) {
 		return json.Marshal(tree)
 	}
-	delete(fields, onTop)
-	top, err := json.Marshal(map[string]any{onTop: note})
-	if err != nil || len(fields) == 0 {
-		return top, err
+	var parts [][]byte
+	add := func(some map[string]any) error {
+		one, err := json.Marshal(some)
+		if err == nil && len(some) > 0 {
+			parts = append(parts, one[1:len(one)-1])
+		}
+		return err
 	}
-	rest, err := json.Marshal(fields)
-	return slices.Concat(top[:len(top)-1], []byte(","), rest[1:]), err
+	for _, name := range onTop {
+		value, has := fields[name]
+		if !has {
+			continue
+		}
+		delete(fields, name)
+		if err := add(map[string]any{name: value}); err != nil {
+			return nil, err
+		}
+	}
+	if err := add(fields); err != nil {
+		return nil, err
+	}
+	return slices.Concat([]byte("{"), bytes.Join(parts, []byte(",")), []byte("}")), nil
 }
 
 // maxName is the longest name of a field. What stands under a longer one counts as a secret,

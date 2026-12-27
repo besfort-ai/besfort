@@ -27,7 +27,7 @@ const (
 
 // computers runs the checks on every computer that is not disabled.
 func (r *Report) computers(all []Account, passedOn *signInAge, now time.Time) {
-	unknown, silent, unjudged, noSignIn, ahead, noCreated, others, signIns := 0, 0, 0, 0, 0, 0, 0, false
+	unknown, silent, unjudged, noSignIn, ahead, noCreated, others, signIns, old := 0, 0, 0, 0, 0, 0, 0, false, false
 	var unused []checks.Finding
 	notUsed := func(p Account, object, title, detail string) {
 		f := checkOldComputer.Found(object, title, detail)
@@ -57,6 +57,7 @@ func (r *Report) computers(all []Account, passedOn *signInAge, now time.Time) {
 			unjudged++
 		}
 		if p.SupportEnded != "" {
+			old = true
 			severity := checkOldWindows.Severity
 			if strings.Contains(p.System, "Server") {
 				severity = checks.High
@@ -87,6 +88,9 @@ func (r *Report) computers(all []Account, passedOn *signInAge, now time.Time) {
 		case !signedIn && age > inactiveDays:
 			notUsed(p, object, name+" was never used", "Its account was made on "+p.Created.Format("2 January 2006")+".")
 		}
+	}
+	if old { // first, because it says where to begin
+		r.Notes = slices.Insert(r.Notes, 0, "Of the computers that get no more free updates ("+checkOldWindows.ID+"), one that a firewall opens to the internet comes first, before everything else. If the relay reads a FortiGate too, the review of that firewall names what is open there in open_to_internet.")
 	}
 	if unknown > 0 {
 		r.gap(fmt.Sprintf("The relay's account may not read the state of %d computers.", unknown), checkOldWindows, checkOldComputer, checkDelegation)

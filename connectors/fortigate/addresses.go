@@ -253,6 +253,7 @@ type held struct {
 	unclear   bool
 	few       bool // see AddressObject
 	elsewhere elsewhere
+	names     map[string]bool // everything it went through, and whether it is in there for sure
 }
 
 // collect goes through the names and through everything in them, each at most twice: for sure, and
@@ -269,6 +270,7 @@ func (b *addressBook) collect(ctx context.Context, list []string) (h held) {
 	}
 	_, nameless := b.objects[""] // it can be any of those that are missing
 	seen := map[string]bool{}    // true: for sure
+	h.names = seen
 	for i := 0; i < len(steps); i++ {
 		if i%1000 == 0 && ctx.Err() != nil {
 			h.unclear = true
@@ -306,6 +308,38 @@ func (b *addressBook) collect(ctx context.Context, list []string) (h held) {
 		}
 	}
 	return h
+}
+
+// extent says which addresses a list of a policy holds, for the look at what blocks others.
+func (b *addressBook) extent(ctx context.Context, l rules.List) (e rules.Extent) {
+	switch {
+	case len(l.Names) == 0 || l.Not && l.All:
+		return e
+	case l.Makers: // nobody knows here which addresses these are
+		return rules.Extent{Any: l.Not, Few: true}
+	case l.All:
+		return rules.Extent{Sure: []rules.Range{rules.Everywhere(b.six)}}
+	case b.objects == nil:
+		e.Any, e.Names = true, map[string]bool{}
+		for _, n := range l.Names {
+			e.Names[n] = !l.Not
+		}
+		return e
+	}
+	h := b.collect(ctx, l.Names)
+	e = rules.Extent{Sure: h.sure, Most: h.atMost, Any: h.unclear || h.scattered >= rules.Many(false), Few: h.few || h.scattered > 0, Names: h.names}
+	for name := range h.names {
+		switch o, there := b.objects[name]; {
+		case there && o.elsewhere && o.exact != nil:
+			e.Places = append(e.Places, name)
+		case there && o.elsewhere, !there && name != "none":
+			e.Few = true
+		}
+	}
+	if l.Not {
+		return e.But(b.six)
+	}
+	return e
 }
 
 // size is how many addresses there are at most, and in IPv6 how many of the internet.

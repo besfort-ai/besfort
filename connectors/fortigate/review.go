@@ -50,6 +50,7 @@ type Report struct {
 	Hostname         string         `json:"hostname,omitempty"`
 	Firmware         string         `json:"firmware,omitempty"`
 	GeneratedAt      time.Time      `json:"generated_at"`
+	checks.OpenList                 // what the policies open to the internet
 	PoliciesReviewed int            `json:"policies_reviewed"`
 	PoliciesEnabled  *int           `json:"policies_enabled,omitempty"` // nil when the FortiGate left out the status of one
 	HitCountersRead  bool           `json:"hit_counters_read"`          // for every policy that needs one
@@ -106,6 +107,9 @@ type ReviewPage struct {
 // Page returns some of the findings. Limit 0 means 100, and 200 is the most.
 func (r *Report) Page(offset, limit int, check string) (*ReviewPage, error) {
 	part := *r
+	if offset != 0 || check != "" { // once is enough, and it is about all policies
+		part.OpenList = checks.OpenList{}
+	}
 	part.Notes = slices.Clone(r.Notes)
 	for i, n := range part.Notes {
 		if short := fewer(n); short != n {
@@ -839,6 +843,11 @@ func review(ctx context.Context, in ReviewInput) (*Report, error) {
 	if len(unread) > 0 {
 		r.alsoGap("Not judged: whether encrypted traffic is inspected in "+these("policy", unread)+". The relay does not read what is set in there.", notInspected)
 	}
+	open, err := in.openToInternet(ctx, all, look, services, outside, inside)
+	if err != nil {
+		return nil, err
+	}
+	r.OpenList = open.List(ctx, openWords, checks.GapsOf(r.NotChecked, func(g Gap) string { return g.ID }, opensService))
 	for i, f := range r.Findings {
 		r.Findings[i].Object, r.Findings[i].Title, r.Findings[i].Detail = checks.Sentence(ctx, f.Object), checks.Sentence(ctx, f.Title), checks.Sentence(ctx, f.Detail)
 	}
@@ -1073,6 +1082,7 @@ func (r *Report) Markdown() string {
 		fmt.Fprintf(&b, "**Read this first:** %s\n\n", r.VersionNote)
 	}
 	fmt.Fprintf(&b, "| High | Medium | Low | Info |\n|---|---|---|---|\n| %d | %d | %d | %d |\n\n", r.Counts["high"], r.Counts["medium"], r.Counts["low"], r.Counts["info"])
+	b.WriteString(r.OpenList.Markdown())
 	if len(r.Findings) == 0 {
 		b.WriteString("No findings.")
 		if len(r.NotChecked) > 0 {
