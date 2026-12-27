@@ -64,6 +64,9 @@ func lab(t *testing.T) (*fortios.Server, *device, asker) {
 	sum := sha256.Sum256(srv.Certificate().Raw)
 	f := config.FortiGate{Name: "fw1", URL: srv.URL, Credential: "env:BESFORT_LAB_TOKEN", PinSHA256: hex.EncodeToString(sum[:])}
 	d := must(open(t.Context(), secrets.NewResolver(), f))
+	// More than a thousand tests share this client, several at once. By itself, it keeps only two connections open, and a computer with Windows
+	// refused some of the thousands of new ones.
+	d.http.Transport.(*http.Transport).MaxIdleConnsPerHost = 100
 	cl := must(fortigate.NewClient(fortigate.DeviceConfig{Name: f.Name, URL: f.URL, Token: "lab-token", PinSHA256: f.PinSHA256}))
 	c := must(fortigate.New(cl))
 	s := must(mcpserver.New(mcpserver.Options{Audit: noLog{}, CallsPerMinute: 1e6, Logger: slog.New(slog.DiscardHandler)}, c))
