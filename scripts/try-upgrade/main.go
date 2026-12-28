@@ -343,6 +343,11 @@ func (l *lab) ask(program string) (*asked, error) {
 				if device == "edge" {
 					args["tunnel"] = "Branch"
 				}
+			case "read_settings":
+				args["kind"] = "system/ntp"
+				if device == "edge" {
+					args["kind"] = "firewall/alias"
+				}
 			case "find_hardware_address":
 				args["ip_address"] = "192.168.10.47"
 			case "find_deciding_rule":
