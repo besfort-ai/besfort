@@ -275,10 +275,13 @@ func decode(t *testing.T, header string) string {
 
 // The secret goes out once, in the header of the sign-in, and no other header says more than Veeam asks for.
 func TestHeaders(t *testing.T) {
+	var alone sync.Mutex // the relay asks for more than one thing at once
 	var seen []string
 	_, c, _, _ := start(t, func(_ http.ResponseWriter, r *http.Request) bool {
 		names := slices.Sorted(maps.Keys(r.Header))
 		kind, _, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+		alone.Lock()
+		defer alone.Unlock()
 		seen = append(seen, fmt.Sprint(r.Method, " ", kind, " ", names))
 		return false
 	})
