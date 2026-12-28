@@ -35,6 +35,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/besfort-ai/relay/connectors/activedirectory"
+	"github.com/besfort-ai/relay/connectors/apidevices"
 	"github.com/besfort-ai/relay/connectors/azure"
 	"github.com/besfort-ai/relay/connectors/entra"
 	"github.com/besfort-ai/relay/connectors/fortigate"
@@ -433,13 +434,14 @@ type devices struct {
 	opnsense  *opnsense.Connector
 	veeam     *veeam.Connector
 	unifi     *unifi.Connector
+	api       *apidevices.Connector
 	entra     *entra.Connector
 	azure     *azure.Connector
 	broken    []notSetUp
 }
 
 func (d devices) all() []sdk.Connector {
-	return []sdk.Connector{d.fortigate, d.switches, d.snmp, d.directory, d.opnsense, d.veeam, d.unifi, d.entra, d.azure}
+	return []sdk.Connector{d.fortigate, d.switches, d.snmp, d.directory, d.opnsense, d.veeam, d.unifi, d.api, d.entra, d.azure}
 }
 
 // loadDevices reads the config and builds the connectors.
@@ -487,6 +489,10 @@ func setUp(ctx context.Context, cfgPath string, cfg *config.Config) (devices, er
 	if err != nil {
 		return devices{}, err
 	}
+	anyAPI, err := loadAPIDevices(ctx, cfg, res, &broken)
+	if err != nil {
+		return devices{}, err
+	}
 	tenants, err := loadEntra(ctx, cfg, res, &broken)
 	if err != nil {
 		return devices{}, err
@@ -495,7 +501,7 @@ func setUp(ctx context.Context, cfgPath string, cfg *config.Config) (devices, er
 	if err != nil {
 		return devices{}, err
 	}
-	return devices{firewalls, sw, anySNMP, domains, others, backups, consoles, tenants, clouds, broken}, nil
+	return devices{firewalls, sw, anySNMP, domains, others, backups, consoles, anyAPI, tenants, clouds, broken}, nil
 }
 
 // notSetUp is a device that the relay can't ask, for example because its password is missing. The
@@ -707,6 +713,28 @@ func console(d config.UniFi, key string) unifi.DeviceConfig {
 	return unifi.DeviceConfig{Name: d.Name, URL: d.URL, Key: key, CAFile: d.CAFile, PinSHA256: d.PinSHA256, Timeout: d.Timeout(), Hide: d.HideUsersAndPublicAddresses}
 }
 
+func loadAPIDevices(ctx context.Context, cfg *config.Config, res *secrets.Resolver, broken *[]notSetUp) (*apidevices.Connector, error) {
+	var clients []*apidevices.Client
+	for _, d := range cfg.APIDevices {
+		var cl *apidevices.Client
+		key, err := res.Resolve(ctx, d.Credential)
+		device := apiDevice(d, key)
+		if err == nil {
+			cl, err = apidevices.NewClient(device)
+		}
+		if err != nil {
+			*broken = append(*broken, notSetUp{d.Name, err})
+			cl = apidevices.Unusable(device, notSetUp{d.Name, err})
+		}
+		clients = append(clients, cl)
+	}
+	return apidevices.New(clients...)
+}
+
+func apiDevice(d config.APIDevice, key string) apidevices.DeviceConfig {
+	return apidevices.DeviceConfig{Name: d.Name, URL: d.URL, Key: key, Header: d.Header, User: d.User, CAFile: d.CAFile, PinSHA256: d.PinSHA256, Timeout: d.Timeout()}
+}
+
 func loadEntra(ctx context.Context, cfg *config.Config, res *secrets.Resolver, broken *[]notSetUp) (*entra.Connector, error) {
 	var clients []*entra.Client
 	for _, d := range cfg.Entra {
@@ -902,6 +930,15 @@ func mistakes(cfg *config.Config) (wrong faults) {
 	for i, d := range cfg.UniFi {
 		overTLS("UniFi", i, &d.Name, &d.URL, new(string), d.Credential, https, func() error { return made(unifi.NewClient(console(d, noKey))) })
 	}
+	for i, d := range cfg.APIDevices {
+		overTLS("API device", i, &d.Name, &d.URL, new(string), d.Credential, https, func() error {
+			own := apiDevice(d, noKey)
+			if own.Header != "" {
+				own.User = "" // Validate says that both are there
+			}
+			return made(apidevices.NewClient(own))
+		})
+	}
 	app := func(kind string, i int, d config.Entra, ids, set func(entra.DeviceConfig) error) {
 		const id = "00000000-0000-0000-0000-000000000000"
 		d.Name = config.Shown(d.Name, i)
@@ -1053,6 +1090,14 @@ func checkVeeam(ctx context.Context, conn *veeam.Connector, name string) checked
 	return checked{what: "Veeam backup server, its clock says " + shown(st.ServerTime), note: st.CertificateNote}
 }
 
+func checkAPIDevice(ctx context.Context, conn *apidevices.Connector, name string) checked {
+	note, err := conn.Reach(ctx, name)
+	if err != nil {
+		return checked{err: err}
+	}
+	return checked{what: "device with an API. It answers. The key isn't tried here, because no path is known that every device has", note: notes(apidevices.NotTested, note)}
+}
+
 func checkUniFi(ctx context.Context, conn *unifi.Connector, name string) checked {
 	version, sites, note, err := conn.Try(ctx, name)
 	if err != nil {
@@ -1178,6 +1223,9 @@ func cmdCheck(ctx context.Context, cfgPath string, stdout io.Writer) error {
 	for _, d := range cfg.UniFi {
 		questions = append(questions, func() checked { return checkUniFi(ctx, conn.unifi, d.Name) })
 	}
+	for _, d := range cfg.APIDevices {
+		questions = append(questions, func() checked { return checkAPIDevice(ctx, conn.api, d.Name) })
+	}
 	for _, d := range cfg.Entra {
 		questions = append(questions, func() checked { return checkEntra(ctx, conn.entra, d.Name) })
 	}
@@ -1225,6 +1273,9 @@ func cmdCheck(ctx context.Context, cfgPath string, stdout io.Writer) error {
 	}
 	for _, d := range cfg.UniFi {
 		report(d.Name, age("on the device", [2]string{"API key", d.Credential}))
+	}
+	for _, d := range cfg.APIDevices {
+		report(d.Name, age("on the device", [2]string{"Key", d.Credential}))
 	}
 	for _, d := range slices.Concat(cfg.Entra, cfg.Azure) {
 		report(d.Name, "") // its certificate has an end, which stands there already

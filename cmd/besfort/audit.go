@@ -20,6 +20,9 @@ import (
 	"github.com/besfort-ai/relay/internal/config"
 )
 
+// here is the time zone of this computer. A test takes another one, and time.Local is for the whole program.
+var here = time.Local
+
 const auditUsage = "usage: besfort audit [--last N] [--day YYYY-MM-DD] [--device NAME] [--refused] [FILE]\n   or: besfort audit verify [--kept NUMBER/HASH] [FILE]"
 
 func cmdAudit(cfgPath string, args []string, stdout io.Writer) error {
@@ -173,7 +176,7 @@ type calls struct {
 }
 
 func (c *calls) see(e audit.Event) {
-	onDay := c.day == "" || e.Time.Local().Format(time.DateOnly) == c.day
+	onDay := c.day == "" || e.Time.In(here).Format(time.DateOnly) == c.day
 	if e.Tool == "" && e.LeftOut > 0 { // no call, only the number of those without a line
 		if onDay {
 			c.notWritten += e.LeftOut
@@ -200,7 +203,7 @@ func (c *calls) see(e audit.Event) {
 func (c *calls) print(out io.Writer, path string) {
 	day := ""
 	for _, e := range c.found {
-		at := e.Time.Local()
+		at := e.Time.In(here)
 		if d := at.Format("Monday, 2006-01-02"); d != day {
 			day = d
 			fmt.Fprintln(out, day)

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/besfort-ai/relay/connectors/activedirectory"
+	"github.com/besfort-ai/relay/connectors/apidevices"
 	"github.com/besfort-ai/relay/connectors/azure"
 	"github.com/besfort-ai/relay/connectors/entra"
 	"github.com/besfort-ai/relay/connectors/fortigate"
@@ -256,12 +257,22 @@ func deviceNames(clean *support.Cleaner, cfg *config.Config) map[string]string {
 		callFolders(clean, "[a folder]", d.CAFile)
 	}
 	for i, d := range cfg.UniFi {
-		n := cfg.Devices() - len(cfg.Azure) - len(cfg.Entra) - len(cfg.UniFi) + i + 1
+		n := cfg.Devices() - len(cfg.Azure) - len(cfg.Entra) - len(cfg.APIDevices) - len(cfg.UniFi) + i + 1
 		name[d.Name] = fmt.Sprintf("device %d", n)
 		clean.Call(name[d.Name], d.Name)
 		clean.Call(fmt.Sprintf("[address %d]", n), addresses(d.URL)...)
 		clean.Call(fmt.Sprintf("[file %d]", n), d.CAFile)
 		callFolders(clean, "[a folder]", d.CAFile)
+	}
+	for i, d := range cfg.APIDevices {
+		n := cfg.Devices() - len(cfg.Azure) - len(cfg.Entra) - len(cfg.APIDevices) + i + 1
+		name[d.Name] = fmt.Sprintf("device %d", n)
+		clean.Call(name[d.Name], d.Name)
+		clean.Call(fmt.Sprintf("[address %d]", n), addresses(d.URL)...)
+		clean.Call(fmt.Sprintf("[file %d]", n), d.CAFile)
+		callFolders(clean, "[a folder]", d.CAFile)
+		clean.Call(fmt.Sprintf("[header %d]", n), d.Header)
+		clean.Call(fmt.Sprintf("[user %d]", n), d.User)
 	}
 	for i, d := range slices.Concat(cfg.Entra, cfg.Azure) {
 		n := cfg.Devices() - len(cfg.Entra) - len(cfg.Azure) + i + 1
@@ -460,6 +471,26 @@ func deviceList(cfg *config.Config, res *secrets.Resolver) []device {
 			return ", UniFi Network " + version, err // the connector takes only digits and points
 		}})
 	}
+	for _, d := range cfg.APIDevices {
+		how := "key"
+		switch {
+		case d.User != "":
+			how = "user and password, password"
+		case d.Header != "":
+			how = "key in a header of its own, kept"
+		}
+		list = append(list, device{d.Name, fmt.Sprintf("API device, %s in %s, %s, time limit %d s", how, keptIn(d.Credential), certificate(d.PinSHA256, d.CAFile), int(d.Timeout().Seconds())), func(ctx context.Context) (string, error) {
+			key, err := res.Resolve(ctx, d.Credential)
+			if err != nil {
+				return "", err
+			}
+			client, err := apidevices.NewClient(apiDevice(d, key))
+			if err != nil {
+				return "", err
+			}
+			return client.Reach(ctx)
+		}})
+	}
 	for _, d := range cfg.Entra {
 		list = append(list, device{d.Name, fmt.Sprintf("Microsoft Entra ID, key in %s", keptIn(d.Credential)), func(ctx context.Context) (string, error) {
 			device, err := tenant(d, storedKey(ctx, res))
@@ -644,10 +675,11 @@ func ownTools() map[string]bool {
 	consoles, err6 := unifi.New()
 	tenants, err7 := entra.New()
 	clouds, err8 := azure.New()
-	if errors.Join(err, err2, err3, err4, err5, err6, err7, err8, err9) != nil {
+	anyAPI, err10 := apidevices.New()
+	if errors.Join(err, err2, err3, err4, err5, err6, err7, err8, err9, err10) != nil {
 		return names
 	}
-	for _, t := range slices.Concat(firewalls.Tools(), sw.Tools(), anySNMP.Tools(), domains.Tools(), others.Tools(), backups.Tools(), consoles.Tools(), tenants.Tools(), clouds.Tools()) {
+	for _, t := range slices.Concat(firewalls.Tools(), sw.Tools(), anySNMP.Tools(), domains.Tools(), others.Tools(), backups.Tools(), consoles.Tools(), anyAPI.Tools(), tenants.Tools(), clouds.Tools()) {
 		names[t.Name] = true
 	}
 	return names

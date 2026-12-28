@@ -14,10 +14,12 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
 
+	"github.com/besfort-ai/relay/internal/devicetls"
 	"github.com/besfort-ai/relay/internal/guard"
 	"github.com/besfort-ai/relay/internal/secrets"
 )
@@ -48,6 +50,8 @@ type Config struct {
 	Veeam []Veeam `json:"veeam,omitempty"`
 	// UniFi lists the UniFi consoles the relay may read.
 	UniFi []UniFi `json:"unifi,omitempty"`
+	// APIDevices lists other devices that the relay may read over their own API, of any kind and maker.
+	APIDevices []APIDevice `json:"api_devices,omitempty"`
 	// Entra lists the directories of Microsoft Entra ID the relay may sign in to.
 	Entra []Entra `json:"entra,omitempty"`
 	// Azure lists the apps with which the relay may read subscriptions of Microsoft Azure. It signs in the same way.
@@ -201,6 +205,24 @@ type Veeam struct {
 	// HideUsersAndPublicAddresses is the same as for a FortiGate.
 	HideUsersAndPublicAddresses bool `json:"hide_users_and_public_addresses,omitempty"`
 }
+
+// APIDevice is a device in the own network that the relay has no reader for. The credential is a key that can only read.
+type APIDevice struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
+	// Header is the name of the header that the key goes into. Without it, the key goes out as "Authorization: Bearer".
+	Header string `json:"header,omitempty"`
+	// User is for a device that wants a user and a password. The credential is then the password.
+	User string `json:"user,omitempty"`
+	// Credential, PinSHA256, CAFile and TimeoutSeconds are the same as for a FortiGate.
+	Credential     string `json:"credential"`
+	PinSHA256      string `json:"pin_sha256,omitempty"`
+	CAFile         string `json:"ca_file,omitempty"`
+	TimeoutSeconds int    `json:"timeout_seconds,omitempty"`
+}
+
+// Timeout returns the time limit per request.
+func (d APIDevice) Timeout() time.Duration { return timeout(d.TimeoutSeconds) }
 
 // UniFi is one console in the own network. The credential is an API key.
 type UniFi struct {
@@ -394,6 +416,11 @@ func Read(path string) (*Config, error) {
 			return nil, err
 		}
 	}
+	for i := range c.APIDevices {
+		if err := caFile("api_devices", c.APIDevices[i].Name, i, &c.APIDevices[i].CAFile); err != nil {
+			return nil, err
+		}
+	}
 	for i := range c.UniFi {
 		if err := caFile("unifi", c.UniFi[i].Name, i, &c.UniFi[i].CAFile); err != nil {
 			return nil, err
@@ -552,6 +579,22 @@ func (c *Config) Mistakes() []error {
 		check(where, "https://192.0.2.1", u.Name, u.URL, u.Credential, u.PinSHA256, u.CAFile)
 		hides(where, u.Name, u.HideUsersAndPublicAddresses)
 	}
+	asked := map[string]bool{}
+	for i, d := range c.APIDevices {
+		where := which("api_devices", d.Name, i)
+		if to := strings.TrimSuffix(strings.ToLower(devicetls.Host(d.URL)), ":443"); to != "" && asked[to] {
+			errs = append(errs, fmt.Errorf("%s: another entry in api_devices has the same address. Remove one of the two", where))
+		} else {
+			asked[to] = true
+		}
+		check(where, "https://192.0.2.1", d.Name, d.URL, d.Credential, d.PinSHA256, d.CAFile)
+		if d.Header != "" && d.User != "" {
+			errs = append(errs, fmt.Errorf("%s: set header or user, not both", where))
+		}
+		if c.hasReader(d.URL) {
+			errs = append(errs, fmt.Errorf("%s: another entry reads the device at this address already, with the reader that the relay has for it. Remove one of the two", where))
+		}
+	}
 	for _, part := range c.apps() {
 		for i, e := range part.apps {
 			where := which(part.kind, e.Name, i)
@@ -597,9 +640,41 @@ func (c *Config) forDevice(ref string) error {
 	return secrets.ForDevice(ref)
 }
 
+// hasReader reports whether a device at this address stands in the config with a reader of its own, on any port.
+func (c *Config) hasReader(address string) bool {
+	host := func(address string) string {
+		if !strings.Contains(address, "//") {
+			address = "//" + address
+		}
+		u, err := url.Parse(address)
+		if err != nil {
+			return ""
+		}
+		return strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
+	}
+	var others []string
+	for _, d := range c.FortiGate {
+		others = append(others, d.URL)
+	}
+	for _, d := range c.OPNsense {
+		others = append(others, d.URL)
+	}
+	for _, d := range c.Veeam {
+		others = append(others, d.URL)
+	}
+	for _, d := range c.UniFi {
+		others = append(others, d.URL)
+	}
+	for _, d := range c.ActiveDirectory {
+		others = append(others, d.URL)
+	}
+	own := host(address)
+	return own != "" && slices.ContainsFunc(others, func(other string) bool { return host(other) == own })
+}
+
 // Devices returns how many devices the config has.
 func (c *Config) Devices() int {
-	return len(c.FortiGate) + len(c.Switches) + len(c.SNMPDevices) + len(c.ActiveDirectory) + len(c.OPNsense) + len(c.Veeam) + len(c.UniFi) + len(c.Entra) + len(c.Azure)
+	return len(c.FortiGate) + len(c.Switches) + len(c.SNMPDevices) + len(c.ActiveDirectory) + len(c.OPNsense) + len(c.Veeam) + len(c.UniFi) + len(c.APIDevices) + len(c.Entra) + len(c.Azure)
 }
 
 type apps struct {

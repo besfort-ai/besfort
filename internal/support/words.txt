@@ -79,6 +79,7 @@ antivirus
 any
 anything
 api
+api_devices
 app
 application
 applications
@@ -144,6 +145,7 @@ blocked
 blocks
 both
 bracket
+break
 bridge
 broke
 broken
@@ -185,6 +187,7 @@ change_options
 change_status
 changed
 changes
+character
 characters
 chat
 check
@@ -233,6 +236,7 @@ computer_name
 computers
 conditional
 config
+configuration
 configured
 confirmed
 connect
@@ -318,6 +322,7 @@ dn
 dns
 do
 docker
+documentation
 does
 doesn
 domain
@@ -462,6 +467,7 @@ hardware
 has
 hash
 have
+header
 hello
 help
 helps
@@ -757,6 +763,7 @@ password
 passwords
 paste
 path
+paths
 pem
 people
 percent
@@ -829,6 +836,7 @@ reaches
 read
 read-only
 readable
+reader
 reading
 reads
 ready
@@ -836,6 +844,7 @@ real
 really
 reason
 reasons
+recognize
 recognized
 record
 ref
@@ -1056,6 +1065,7 @@ tool
 tools
 top
 traffic
+tried
 tries
 true
 trust
@@ -1167,6 +1177,8 @@ writes
 written
 wrong
 wrote
+x-api-key
+xn--
 yaml
 year
 years

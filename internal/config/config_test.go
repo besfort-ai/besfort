@@ -4,6 +4,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -142,6 +143,21 @@ func TestRejects(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		} else if name == "token in config" && !strings.Contains(err.Error(), "token") {
 			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestAPIDeviceTwice(t *testing.T) {
+	const fw, box = `"fortigate":[{"name":"fw","url":"https://10.0.0.1:8443","credential":"env:X"}],`, `{"name":"%s","url":"%s","credential":"env:X"}`
+	for urls, want := range map[[2]string]string{
+		{"https://10.0.0.2", "https://10.0.0.3"}:                   "",
+		{"https://10.0.0.2", "https://10.0.0.2:8443"}:              "",
+		{"https://box.example.lan", "https://BOX.example.lan:443"}: "has the same address",
+		{"https://10.0.0.2", "https://10.0.0.1"}:                   "with the reader that the relay has for it",
+	} {
+		_, err := Load(write(t, "{"+fw+`"api_devices":[`+fmt.Sprintf(box, "a", urls[0])+","+fmt.Sprintf(box, "b", urls[1])+"]}"))
+		if (want == "") != (err == nil) || want != "" && !strings.Contains(err.Error(), want) {
+			t.Errorf("%v: %v, want %q", urls, err, want)
 		}
 	}
 }

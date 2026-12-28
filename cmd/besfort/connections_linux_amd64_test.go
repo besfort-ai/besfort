@@ -317,6 +317,7 @@ func TestNoOtherConnection(t *testing.T) {
 	edit(t, s.cfg, `{"fortigate"`, `{"calls_per_minute":600,"fortigate"`) // or it stops most of the calls below
 	addSwitches(t, s.cfg)
 	addSNMPDevice(t, s.cfg)
+	_, hall := addAPIDevice(t, s.cfg)
 	domain := "connect " + addDomain(t, s.cfg)
 	devices := []string{fortigate, domain}
 	cfg, err := config.Load(s.cfg)
@@ -326,7 +327,7 @@ func TestNoOtherConnection(t *testing.T) {
 	for _, d := range slices.Concat(cfg.Switches, cfg.SNMPDevices) {
 		devices = append(devices, "connect "+d.Address)
 	}
-	devices = append(devices, "connect "+addOPNsense(t, s.cfg), "connect "+addVeeam(t, s.cfg), "connect "+addUniFi(t, s.cfg), "connect "+addEntra(t, s.cfg, s.keys))
+	devices = append(devices, "connect "+hall, "connect "+addOPNsense(t, s.cfg), "connect "+addVeeam(t, s.cfg), "connect "+addUniFi(t, s.cfg), "connect "+addEntra(t, s.cfg, s.keys))
 	slices.Sort(devices)
 	backup := filepath.Join(t.TempDir(), "backup.conf")
 	if err := os.WriteFile(backup, []byte("#config-version=FGT60F-7.4.14-FW-build2829-260101:opmode=0:vdom=0:user=admin\nconfig system global\n    set hostname \"fw\"\nend\nconfig system interface\nend\nconfig firewall policy\nend\n"), 0o600); err != nil {
@@ -379,7 +380,7 @@ func TestNoOtherConnection(t *testing.T) {
 	}
 	for _, tool := range tools.Tools {
 		answered := false
-		for _, device := range []string{"lab", "sw1", "sw2", "nas-1", "office", "edge", "backup", "home", "cloud"} {
+		for _, device := range []string{"lab", "sw1", "sw2", "nas-1", "office", "edge", "backup", "home", "hall-1", "cloud"} {
 			args := map[string]any{"device": device}
 			switch tool.Name {
 			case "find_machines_without_backup":
@@ -390,6 +391,8 @@ func TestNoOtherConnection(t *testing.T) {
 				args["group"] = "Administrators"
 			case "get_entra_group_members":
 				args["group"] = "VPN Users"
+			case "read_api_path":
+				args["path"] = "/api/v1/status"
 			case "find_object_uses":
 				args["name"] = "all"
 			case "explain_vpn_tunnel":
@@ -413,8 +416,8 @@ func TestNoOtherConnection(t *testing.T) {
 			}
 			if tool.Name == "list_end_dates" && err == nil {
 				b, _ := json.Marshal(res.Content[0])
-				if days, none := strings.Count(string(b), `\"ends\":\"20`), strings.Count(string(b), `\"reason\":`); days != 9 || none != 3 {
-					t.Errorf("%d days and %d devices without one, want 6 certificates, 3 days inside the FortiGate the 2 switches and the storage system: %s", days, none, b)
+				if days, none := strings.Count(string(b), `\"ends\":\"20`), strings.Count(string(b), `\"reason\":`); days != 10 || none != 3 {
+					t.Errorf("%d days and %d devices without one, want 7 certificates, 3 days inside the FortiGate the 2 switches and the storage system: %s", days, none, b)
 				}
 			}
 		}
@@ -448,8 +451,8 @@ func TestNoOtherConnection(t *testing.T) {
 	for end := time.Now().Add(20 * time.Second); len(told) == 0 && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
 		told, _ = c.Devices()
 	}
-	if len(told) != 9 {
-		t.Errorf("the server hears of %d devices, want 9", len(told))
+	if len(told) != 10 {
+		t.Errorf("the server hears of %d devices, want 10", len(told))
 	}
 	if err := cmd.Process.Kill(); err != nil { // the relay ends with it
 		t.Fatal(err)

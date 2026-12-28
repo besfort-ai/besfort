@@ -54,6 +54,12 @@ func (h heard) judge() Found {
 	return f
 }
 
+// HasReader reports whether a certificate is the one of a device that the relay reads in its own way. A device with a
+// certificate of somebody else can't be recognized by it.
+func HasReader(c *x509.Certificate) bool {
+	return heard{certificates: []*x509.Certificate{c}}.judge().State == Recognized || strings.Contains(namesOf(c), "veeam")
+}
+
 // namesOf are the names in a certificate that say what the device is, in small letters. The authority behind it says nothing about
 // that: many people make their own on a firewall, and then sign the certificates of all their servers with it.
 func namesOf(c *x509.Certificate) string {

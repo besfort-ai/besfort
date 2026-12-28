@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/besfort-ai/relay/connectors/activedirectory"
+	"github.com/besfort-ai/relay/connectors/apidevices"
 	"github.com/besfort-ai/relay/connectors/azure"
 	"github.com/besfort-ai/relay/connectors/entra"
 	"github.com/besfort-ai/relay/connectors/fortigate"
@@ -27,7 +28,7 @@ var toolRE = regexp.MustCompile(`\b(list|get|find|review|test|trace|explain|chec
 
 // An AI client goes by the texts of the tools. So each tool that one of them names must be there.
 func TestTextsNameToolsThatExist(t *testing.T) {
-	d := devices{fortigate: new(fortigate.Connector), switches: new(switches.Connector), snmp: new(snmpdevices.Connector), directory: new(activedirectory.Connector), opnsense: new(opnsense.Connector), veeam: new(veeam.Connector), unifi: new(unifi.Connector), entra: new(entra.Connector), azure: new(azure.Connector)}
+	d := devices{fortigate: new(fortigate.Connector), switches: new(switches.Connector), snmp: new(snmpdevices.Connector), directory: new(activedirectory.Connector), opnsense: new(opnsense.Connector), veeam: new(veeam.Connector), unifi: new(unifi.Connector), api: new(apidevices.Connector), entra: new(entra.Connector), azure: new(azure.Connector)}
 	names, texts := map[string]bool{"list_devices": true, "list_end_dates": true}, map[string]string{} // these are made by the server
 	for _, c := range d.all() {
 		for _, tool := range c.Tools() {
@@ -54,8 +55,8 @@ func TestTextsNameToolsThatExist(t *testing.T) {
 // The page about devices and versions is made from the connectors that the relay really has.
 func TestDevicesPage(t *testing.T) {
 	const path = "../../docs/devices.md"
-	d := devices{fortigate: new(fortigate.Connector), switches: new(switches.Connector), snmp: new(snmpdevices.Connector), directory: new(activedirectory.Connector), opnsense: new(opnsense.Connector), veeam: new(veeam.Connector), unifi: new(unifi.Connector), entra: new(entra.Connector), azure: new(azure.Connector)}
-	about := map[string]tried.Kind{"fortigate": fortigate.Tried, "switches": switches.Tried, "snmpdevices": snmpdevices.Tried, "activedirectory": activedirectory.Tried, "opnsense": opnsense.Tried, "veeam": veeam.Tried, "unifi": unifi.Tried, "entra": entra.Tried, "azure": azure.Tried}
+	d := devices{fortigate: new(fortigate.Connector), switches: new(switches.Connector), snmp: new(snmpdevices.Connector), directory: new(activedirectory.Connector), opnsense: new(opnsense.Connector), veeam: new(veeam.Connector), unifi: new(unifi.Connector), api: new(apidevices.Connector), entra: new(entra.Connector), azure: new(azure.Connector)}
+	about := map[string]tried.Kind{"fortigate": fortigate.Tried, "switches": switches.Tried, "snmpdevices": snmpdevices.Tried, "activedirectory": activedirectory.Tried, "opnsense": opnsense.Tried, "veeam": veeam.Tried, "unifi": unifi.Tried, "apidevices": apidevices.Tried, "entra": entra.Tried, "azure": azure.Tried}
 	var kinds []tried.Kind
 	for _, c := range d.all() {
 		k, ok := about[c.Name()]
@@ -71,7 +72,7 @@ func TestDevicesPage(t *testing.T) {
 		if k.Name == "" || k.MadeFor == "" || k.Others == "" {
 			t.Errorf("%s: a text is missing", c.Name())
 		}
-		if below := []string{"snmpdevices", "entra", "azure"}; (k.Tried == "") != slices.Contains(below, c.Name()) {
+		if below := []string{"snmpdevices", "apidevices", "entra", "azure"}; (k.Tried == "") != slices.Contains(below, c.Name()) {
 			t.Errorf("%s: Tried is %q. Only %v stand below the table", c.Name(), k.Tried, below)
 		}
 		kinds = append(kinds, k)

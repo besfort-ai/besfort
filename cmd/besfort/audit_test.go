@@ -44,12 +44,12 @@ func record(t *testing.T, start time.Time, events ...audit.Event) string {
 	return path
 }
 
-// inZone sets the time zone of the computer for one test.
+// inZone sets the time zone of the record for one test.
 func inZone(t *testing.T, hours int) {
 	t.Helper()
-	before := time.Local
-	time.Local = time.FixedZone("here", hours*3600)
-	t.Cleanup(func() { time.Local = before })
+	before := here
+	here = time.FixedZone("here", hours*3600)
+	t.Cleanup(func() { here = before })
 }
 
 func TestAuditShowsTheCalls(t *testing.T) {

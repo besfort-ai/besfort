@@ -128,6 +128,15 @@ after two minutes.
 | `list_neighbors` | LLDP-MIB | What is it connected to? |
 | `get_device_health` | HOST-RESOURCES-MIB, Printer-MIB, UPS-MIB | How full are the disks? What does the printer need? How long does the battery last? |
 
+## Any other device with an API
+
+**Not in v0.8.2 and older. Not tested:** every answer says so in `not_tested`. See the [guide](api-device-setup.md).
+
+| Tool | Reads | Answers |
+|---|---|---|
+| `list_api_paths` | nothing on the device | Which paths gave an answer since the relay started, and the names of their first fields? How many new ones can be tried? |
+| `read_api_path` | the path that the AI names, with GET | What the device says there, as JSON |
+
 ## The names
 
 The names say what a tool does, not whose device it is. The first sentence of each tool's
