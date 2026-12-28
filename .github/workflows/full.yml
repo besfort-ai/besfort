@@ -71,9 +71,8 @@ jobs:
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - run: scripts/third-party-notices.sh --check
 
-  # Macs with an Apple chip are short at GitHub, and a job often gets none. So the tests run on an
-  # Intel Mac here. release.yml runs them on an Apple chip too. This is a stopgap: GitHub takes
-  # macos-15-intel away on 29 November 2027 (https://github.com/actions/runner-images/issues/15456).
+  # The tests run on an Intel Mac here, until GitHub takes macos-15-intel away on 29 November 2027.
+  # release.yml runs them on an Apple chip too.
   other-os:
     strategy:
       fail-fast: false
