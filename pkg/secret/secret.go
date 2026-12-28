@@ -170,6 +170,34 @@ var forms = []form{
 	{[]string{"eyJ"}, false, like(start+`(eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]*){1,3})`, nil)},                                                                                                     // a signed or encrypted token (JWT)
 	{[]string{"token"}, true, like(`(?i)(forti[ _-]?token(?:[ _-]?codes?)?["']?[\s:=]+["']?)([0-9]{6,8})(?:$|[^0-9a-z])`, nil)},                                                                                      // a code that a FortiToken shows
 	{[]string{"://"}, false, inAddress}, // https://user:password@host
+	{[]string{"pass", "pwd", "pw", "kennwort", "psk", "shared", "contrase", "secret", "api", "access", "community"}, true, like(sentence, madeUp)}, // "the password is ..."
+	{[]string{"pass", "pwd", "pw", "kennwort", "psk", "shared", "contrase", "secret", "api", "access", "community"}, true, like(withWord, madeUp)}, // "sign in with password ..."
+}
+
+const (
+	ofSentence = `(?:pass(?:words?|wort|code|phrase|wd)|pwd|pw|kennwort|psk|(?:pre-?)?shared\s+key|mot\s+de\s+passe|contrase(?:ñ|n)a|secret|(?:api|access)(?:\s+|-)?key|community(?:\s+string)?)`
+	// A few words may stand between, as in "the password for the switch in room 4 is ...".
+	sentence = `(?i)((?:^|[^\pL\pN_-])` + ofSentence + `(?:\s+(?:for|of|to|on|at|in|für|von|vom|am|auf|im|pour|de|du|para)(?:\s+[^\s.,;:!?]+){1,5}?)?` +
+		`\s+(?:is|are|was|has been|will be|ist|sind|war|wurde|lautet|est|es)(?:\s+(?:now|currently|still|always|again|jetzt|noch|immer|nun))?` +
+		`(?:\s+(?:changed|set|reset|geändert)\s+(?:to|auf))?\s*[:=]?\s*["'(]?)([^\s"'<>]{6,})`
+	withWord = `(?i)((?:^|[^\pL\pN_-])(?:with|use|using|and|mit|und|avec|et|con|default|temporary|new|old|admin|root|login)\s+(?:(?:the|dem|le|la)\s+)?` + ofSentence + `\s+["'(]?)([^\s"'<>]{6,})`
+)
+
+var (
+	// Also with more behind it, as in "AES-256-GCM", "WPA2-Enterprise" and "802.1X-based".
+	method = regexp.MustCompile(`(?i)^(?:(?:aes|3?des|sha|md|rsa|hmac|pbkdf|bcrypt|scrypt|wpa|wep|utf|base|ntlmv?|argon|type|ike|ikev|tls|ssl)[-_]?[0-9]{0,3}(?:crypt)?|802\.1x|[0-9]-?fa(?:ctor)?)` +
+		`(?:[-_/](?:gcm|cbc|ctr|ccmp?|hmac|rsa|psk|sae|eap|tls|enterprise|personal|only|based|protected|hash(?:ed)?|encrypted|encryption|mixed|transition|128|192|256|384|512|(?:sha|wpa)[0-9]{1,3}))*$`)
+	howLong = regexp.MustCompile(`(?i)^[0-9]+\+?-?(?:(?:to-?)?[0-9]+-?)?(?:characters?|chars?|digits?|letters?|bits?|bytes?|days?|weeks?|months?|years?|yrs?|hours?|minutes?|stellig|zeichen|tage?|wochen?|jahre?)$`)
+	aDay    = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}(?:$|T)`)
+	place   = regexp.MustCompile(`(?i)^(?:https?://|[~.]*/)|^\$\{[a-z0-9_.]+\}?$|^(?:AS)?[0-9]+L?:[0-9]+$`) // where it is kept, a variable, or a community of BGP
+)
+
+// madeUp reports whether a word of a sentence looks like a password: letters together with a digit or a sign in it, and
+// not how passwords are kept, how long they are, or a day.
+func madeUp(w string) bool {
+	w = strings.TrimRight(w, ".,;:!?)]}")
+	return len(w) >= 6 && strings.ContainsFunc(w, unicode.IsLetter) && (strings.ContainsFunc(w, unicode.IsDigit) || strings.ContainsAny(w, "!#$%^&*@")) &&
+		!method.MatchString(w) && !howLong.MatchString(w) && !aDay.MatchString(w) && !place.MatchString(w)
 }
 
 var allForms = everyForm()
