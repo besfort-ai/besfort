@@ -103,9 +103,10 @@ func loadChanges(ctx context.Context, cfgPath string, cfg *config.Config, log *a
 	if err != nil {
 		return nil, err
 	}
-	own := ""
+	own, server := "", ""
 	if c, err := loadConnection(cfgPath); err == nil && c.Name != "" {
 		name, own = c.Name, c.Relay // as people see it on the page
+		server = c.Server
 	}
 	r := &change.Relay{Name: name, ID: own, Here: func(change.Preview) bool { return file.Here }, Version: version, Dir: changesDir(cfg), Log: log, Devices: map[string]change.Device{}, Now: func() time.Time { return changeClock() }}
 	r.Hides = func(device string) bool {
@@ -141,7 +142,15 @@ func loadChanges(ctx context.Context, cfgPath string, cfg *config.Config, log *a
 		if err != nil {
 			return nil, err
 		}
-		dev, err := fortichange.New(fortichange.Config{Name: f.Name, URL: f.URL, VDOM: f.VDOM, Token: key, CAFile: f.CAFile, PinSHA256: f.PinSHA256})
+		reads, err := stores.Resolve(ctx, f.Credential)
+		if err != nil {
+			return nil, err
+		}
+		reader, err := changeReader(f, reads)
+		if err != nil {
+			return nil, err
+		}
+		dev, err := fortichange.New(fortichange.Config{Name: f.Name, URL: f.URL, VDOM: f.VDOM, Token: key, CAFile: f.CAFile, PinSHA256: f.PinSHA256, Known: reader.ObjectNames, Ways: waysThrough(reader, server)})
 		if err != nil {
 			return nil, err
 		}
@@ -393,7 +402,7 @@ type stepArgs struct {
 	Before string              `json:"right_before,omitempty" jsonschema:"for add and move: the id of the one that comes right after it. Without it, it goes to the end"`
 }
 
-// Unlisted are the three calls of the page on the Besfort server where a person approves a change.
+// Unlisted are the four calls of the page on the Besfort server where a person approves a change.
 // change_sign checks the signature of the person's passkey before anything begins.
 func (c changer) Unlisted() []*sdk.Tool {
 	sign := sdk.MustTool("change_sign", "Approve a change", "Starts a change that the person signed with their passkey.", sdk.Read, c.sign)
@@ -401,6 +410,7 @@ func (c changer) Unlisted() []*sdk.Tool {
 	return []*sdk.Tool{
 		sdk.MustTool("change_preview", "Show a change", "The change as the relay prepared it, for the page where the person approves it.", sdk.Read, c.preview),
 		sign,
+		sdk.MustTool("change_back", "Take a change back", "Prepares the change that undoes this one, for the page. Nothing happens on the device until the person approves that one.", sdk.Read, c.back),
 		sdk.MustTool("approver_offer", "Offer a passkey", "Keeps the new passkey of the person for an hour, until an administrator adds it at the relay's own computer.", sdk.Read, c.offer),
 	}
 }
@@ -444,6 +454,8 @@ type page struct {
 	SHA256 string `json:"sha256"`
 	// Here says that a passkey is not enough for this change.
 	Here bool `json:"only_at_the_relay"`
+	// Back says that change_back can prepare the way back, and that the person has a passkey for it.
+	Back bool `json:"can_go_back_here"`
 }
 
 func (c changer) own(ctx context.Context, id string) (change.State, error) {
@@ -460,7 +472,19 @@ func (c changer) own(ctx context.Context, id string) (change.State, error) {
 }
 
 func (c changer) pageOf(s change.State) page {
-	return page{c.answerFor(s), s.Text(), s.Hash(), c.relay.Here(s.Preview)}
+	return page{c.answerFor(s), s.Text(), s.Hash(), c.relay.Here(s.Preview), s.Where == change.Done && c.relay.App != "" && len(c.relay.Passkeys[s.For.ID]) > 0}
+}
+
+func (c changer) back(ctx context.Context, in previewArgs) (any, error) {
+	s, err := c.own(ctx, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	p, err := c.relay.TakeBack(ctx, s.ID, s.For)
+	if err != nil {
+		return nil, err
+	}
+	return c.pageOf(change.State{Preview: p, Where: change.Prepared}), nil
 }
 
 // pageLook is how long a page waits for the devices. The server gives a page 15 seconds in all.

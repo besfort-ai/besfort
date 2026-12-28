@@ -125,6 +125,30 @@ func TestApprovedOnThePage(t *testing.T) {
 	if err != nil || !strings.Contains(string(record), `"approver":"passkey:ann"`) {
 		t.Errorf("%v: the record doesn't say who approved", err)
 	}
+	// The way back is a change of its own, prepared from the page and signed there.
+	if !p.Back {
+		t.Error("the page doesn't learn that it can offer the way back")
+	}
+	if failed, text := ask("bob", "change_back", id, nil); !failed {
+		t.Errorf("another person takes it back: %s", text)
+	}
+	was := p.Change
+	failed, text = ask("ann", "change_back", id, nil)
+	p = page{}
+	if err := json.Unmarshal([]byte(text), &p); failed || err != nil || p.Change == was || p.State != change.Prepared || p.Back || !strings.Contains(p.Text, "Undoes:   "+was) || fgt.Rule(5)["comments"] != "new text" {
+		t.Fatalf("%v %s", err, text)
+	}
+	sum = sha256.Sum256([]byte(p.Text))
+	a.Change = p.Change
+	if failed, text = ask("ann", "change_sign", signed(b), nil); failed || fgt.Rule(5)["comments"] != "old text" {
+		t.Fatalf("%s", text)
+	}
+	if _, text = ask("ann", "change_preview", id, nil); !strings.Contains(text, `"state":"taken back"`) || !strings.Contains(text, `"undone_by":"`+p.Change+`"`) || !strings.Contains(text, `"can_go_back_here":false`) {
+		t.Error(text)
+	}
+	if failed, text := ask("ann", "change_back", id, nil); !failed {
+		t.Errorf("it goes back twice: %s", text)
+	}
 	if _, text := ask("ann", "prepare_change", `{"device":"edge","steps":[{"action":"edit","object":"rule","id":"5","fields":{"status":["disable"]}}]}`, nil); strings.Contains(text, "in a terminal") || !strings.Contains(text, "/changes/") {
 		t.Error(text)
 	}
@@ -134,7 +158,7 @@ func TestApprovedOnThePage(t *testing.T) {
 func TestPageCallsAreOnlyForPages(t *testing.T) {
 	cfg, _, _ := changeable(t)
 	cs := overStdio(t, cfg)
-	page := []string{"approver_offer", "change_preview", "change_sign"}
+	page := []string{"approver_offer", "change_back", "change_preview", "change_sign"}
 	for _, name := range append([]string{"prepare_change"}, page...) {
 		if _, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: name, Arguments: map[string]any{"id": "x"}}); err == nil || !strings.Contains(err.Error(), "unknown tool") {
 			t.Errorf("%s: %v", name, err)
