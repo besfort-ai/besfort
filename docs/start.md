@@ -29,7 +29,7 @@ says it next to "System type". With ARM in it, take `arm64`. For every other PC 
 [Apple menu > About This Mac](https://support.apple.com/en-us/116943) has a line "Chip" with an Apple chip, and a line "Processor"
 with one from Intel.
 
-In the commands on this page, `FILE` is the whole name of that file, for example `besfort-v0.8.2-windows-amd64.zip`.
+In the commands on this page, `FILE` is the whole name of that file, for example `besfort-v0.9.1-windows-amd64.zip`.
 
 Check that it is the file we built. With the [GitHub CLI](https://cli.github.com) in version 2.67 or
 newer that you are signed in to, in the folder of the download:
@@ -242,7 +242,7 @@ What the assistant reads goes to the company that runs its AI model, unless the 
 ## Newer than the release
 
 The guides here are always the newest ones, so that corrections reach you. So a part can be about something that the newest
-release, v0.8.2, doesn't have. Such a part begins with **Not in v0.8.2**. If you need it now, build the relay
+release, v0.9.1, doesn't have. Such a part begins with **Not in v0.9.1**. If you need it now, build the relay
 yourself, with [Go](https://go.dev/dl/) 1.27.5 or newer:
 
 ```sh

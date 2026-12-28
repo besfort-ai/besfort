@@ -10,7 +10,7 @@ and it writes down every call.
 - "Can somebody reach our admin pages from the internet?"
 - "What should we fix first?"
 
-The newest release is [v0.8.2](https://github.com/besfort-ai/relay/releases/tag/v0.8.2) of 28 December 2026. `besfort --version` shows yours.
+The newest release is [v0.9.1](https://github.com/besfort-ai/relay/releases/tag/v0.9.1) of 28 December 2026. `besfort --version` shows yours.
 
 [What you can connect today](#what-works-today)
 
