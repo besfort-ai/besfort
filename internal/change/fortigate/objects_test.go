@@ -349,3 +349,20 @@ func TestObjectsOnTheWay(t *testing.T) {
 		}
 	}
 }
+
+// Without Objects, the relay offers rules alone, and prepares nothing else.
+func TestOffersRulesAlone(t *testing.T) {
+	w := withObjects(t)
+	w.dev.offersObjects = false
+	if all := w.dev.Table(); len(all) != 1 || all[change.RuleObject].Fields == nil {
+		t.Errorf("it offers %d kinds", len(all))
+	}
+	for _, s := range []change.Step{of(change.Add, addressObject, "printer 7", value("network", "192.0.2.7")), of(change.Edit, serviceObject, "phones", value("tcp_ports", "5060")), of(change.Delete, addressGroup, "sites")} {
+		if _, err := w.relay.Prepare(t.Context(), change.Wish{Device: "edge", For: ann, Steps: []change.Step{s}}); err == nil || !strings.Contains(err.Error(), "knows no such change") {
+			t.Errorf("%s of %s: %v", s.Action, s.Object, err)
+		}
+	}
+	if _, err := w.relay.Prepare(t.Context(), change.Wish{Device: "edge", For: ann, Steps: []change.Step{of(change.Edit, change.RuleObject, "6", value("source", "office"))}}); err != nil {
+		t.Errorf("a rule that takes an address: %v", err)
+	}
+}

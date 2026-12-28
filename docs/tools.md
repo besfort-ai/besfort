@@ -528,7 +528,7 @@ Only there when an administrator [turned it on](change-rules.md).
 | Tool | Reads | Answers |
 |---|---|---|
 | `change_options` | nothing | What can be changed on this device: the actions, and each field with what it takes |
-| `prepare_change` | the rules, and the addresses, services or aliases | Prepares one change, or undoes one that is done, and gives back its text and its number. It changes nothing |
+| `prepare_change` | the rules, and the aliases of an OPNsense | Prepares one change, or undoes one that is done, and gives back its text and its number. It changes nothing |
 | `change_status` | the relay's own files | What became of this change? |
 
 ## Safety rules in the code

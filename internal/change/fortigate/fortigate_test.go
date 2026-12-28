@@ -67,7 +67,7 @@ func start(t *testing.T) *world {
 	ts.StartTLS()
 	t.Cleanup(ts.Close)
 	sum := sha256.Sum256(ts.Certificate().Raw)
-	dev, err := New(Config{Name: "edge", URL: ts.URL, VDOM: "root", Token: "change-key", PinSHA256: devicetls.FormatPin(sum[:])})
+	dev, err := New(Config{Name: "edge", URL: ts.URL, VDOM: "root", Token: "change-key", PinSHA256: devicetls.FormatPin(sum[:]), Objects: true})
 	if err != nil {
 		t.Fatal(err)
 	}

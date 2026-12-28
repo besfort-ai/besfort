@@ -36,6 +36,8 @@ type Config struct {
 	Known func(ctx context.Context, kind string) ([]string, error)
 	// Ways are how the relay reaches its server, one for each address. Without any, the person is told to look after it.
 	Ways func(ctx context.Context) []Way
+	// Objects offers addresses, services and groups of them, too. Without it, only rules can be changed.
+	Objects bool
 }
 
 // Client is a FortiGate whose rules may be changed.
@@ -45,6 +47,7 @@ type Client struct {
 	http              *http.Client
 	known             func(ctx context.Context, kind string) ([]string, error)
 	ways              func(ctx context.Context) []Way
+	offersObjects     bool
 }
 
 var _ change.Device = (*Client)(nil)
@@ -65,7 +68,7 @@ func New(cfg Config) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("FortiGate %s: %w", cfg.Name, err)
 	}
-	return &Client{name: cfg.Name, vdom: cfg.VDOM, token: cfg.Token, known: cfg.Known, ways: cfg.Ways, base: &url.URL{Scheme: "https", Host: u.Host}, http: &http.Client{
+	return &Client{name: cfg.Name, vdom: cfg.VDOM, token: cfg.Token, known: cfg.Known, ways: cfg.Ways, offersObjects: cfg.Objects, base: &url.URL{Scheme: "https", Host: u.Host}, http: &http.Client{
 		Timeout: perAsk,
 		// No connection is used twice: on an old one, Go could send a request again by itself.
 		Transport:     only{&http.Transport{DialContext: devicetls.Dial(perAsk), TLSClientConfig: tls, DisableKeepAlives: true}},
@@ -79,7 +82,12 @@ func (c *Client) Name() string { return c.name }
 const noTraffic = "only the comment. No traffic changes"
 
 // Table says what the relay can change here.
-func (c *Client) Table() change.Table { return table }
+func (c *Client) Table() change.Table {
+	if c.offersObjects {
+		return table
+	}
+	return change.Table{change.RuleObject: table[change.RuleObject]}
+}
 
 // ask sends one request, about one object or without an ID about all of its kind. refused is true when the FortiGate answered and said no.
 func (c *Client) ask(ctx context.Context, method, object, id string, more url.Values, body []byte, e *change.Exchange) (answer []byte, refused bool, err error) {
