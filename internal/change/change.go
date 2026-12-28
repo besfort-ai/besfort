@@ -391,6 +391,9 @@ func (r *Relay) prepare(ctx context.Context, w Wish, undo *State) (Preview, erro
 		if slices.ContainsFunc(steps[:i], func(o Step) bool { return s.ID != "" && o.Object == s.Object && o.ID == s.ID }) {
 			return Preview{}, fmt.Errorf("two steps are about the same %s", s.Object)
 		}
+		if s.Action == Add && d.Table()[s.Object].Again && slices.ContainsFunc(steps[:i], func(o Step) bool { return o.Object == s.Object && o.Action == Delete }) {
+			return Preview{}, fmt.Errorf("this device can give a new %s the number or name of the one that is deleted before it. Add the new one first and delete the old one after it, or make two changes", s.Object)
+		}
 		var err error
 		if steps[i], err = r.fill(ctx, d, s, lists, was, got); err != nil {
 			return Preview{}, err

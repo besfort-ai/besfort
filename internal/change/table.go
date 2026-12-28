@@ -40,6 +40,9 @@ type Object struct {
 	Private []string
 	// Blind are the actions of which the device never shows whether it does what it saved.
 	Blind []string
+	// Again says that a new object can get the ID of one that is gone. Then one change can't delete one first and add
+	// another after it.
+	Again bool
 	// Effects are for each action a sentence for the person who approves, such as what doesn't come back after a delete. Under
 	// Return stands the one for a deleted object that comes back.
 	Effects map[string]string

@@ -236,6 +236,51 @@ func TestRefusedBeforeTheApproval(t *testing.T) {
 	}
 }
 
+// A FortiGate can give a new rule the number of one that is gone.
+func TestNewAndDeletedInOneChange(t *testing.T) {
+	gone := change.Step{Action: change.Delete, Object: change.RuleObject, ID: "7"}
+	w := threeRules(t)
+	if _, err := w.steps(gone, newRule("6")); err == nil || !strings.Contains(err.Error(), "Add the new one first") {
+		t.Errorf("the rule goes first: %v", err)
+	}
+	if got := w.fgt.Changes(); len(got) != 0 {
+		t.Errorf("the device got %q", got)
+	}
+	p, err := w.steps(newRule("6"), gone)
+	if s := w.does(p, err); s.Where != change.Done || !slices.Equal(w.fgt.Numbers(), []int{5, 8, 6}) {
+		t.Fatalf("it ended as %q (%s), the order is %v", s.Where, s.Why, w.fgt.Numbers())
+	}
+	u, err := w.relay.TakeBack(t.Context(), p.ID, ann)
+	if b := w.does(u, err); b.Where != change.Done || !slices.Equal(w.fgt.Numbers(), []int{5, 7, 6}) {
+		t.Fatalf("taking it back ended as %q (%s), the order is %v", b.Where, b.Why, w.fgt.Numbers())
+	}
+
+	// In two changes the new rule gets the free number. The old rule comes back only after the new one is gone.
+	first, err := w.steps(gone)
+	if s := w.does(first, err); s.Where != change.Done {
+		t.Fatalf("the first ended as %q (%s)", s.Where, s.Why)
+	}
+	second, err := w.steps(newRule(""))
+	if s := w.does(second, err); s.Where != change.Done || !slices.Equal(w.fgt.Numbers(), []int{5, 6, 7}) {
+		t.Fatalf("the second ended as %q (%s), the order is %v", s.Where, s.Why, w.fgt.Numbers())
+	}
+	u, err = w.relay.TakeBack(t.Context(), first.ID, ann)
+	if err == nil {
+		if b, err := w.relay.Approve(t.Context(), u.ID, u.Hash(), "terminal:root"); b.Where != change.NotDone || w.fgt.Rule(7)["name"] != "Printers" {
+			t.Errorf("the old rule comes back to a number in use: %q (%s) %v", b.Where, b.Why, err)
+		}
+	}
+	for _, id := range []string{second.ID, first.ID} {
+		u, err := w.relay.TakeBack(t.Context(), id, ann)
+		if b := w.does(u, err); b.Where != change.Done {
+			t.Fatalf("taking back ended as %q (%s)", b.Where, b.Why)
+		}
+	}
+	if got := w.fgt.Numbers(); !slices.Equal(got, []int{5, 7, 6}) || w.fgt.Rule(7)["name"] != "Old remote access" {
+		t.Errorf("the order is %v", got)
+	}
+}
+
 func TestNotes(t *testing.T) {
 	w := threeRules(t)
 	w.fgt.Edit(7, map[string]any{"srcaddr-negate": "enable", "utm-status": "enable", "groups": list("staff")})

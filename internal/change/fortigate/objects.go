@@ -67,7 +67,7 @@ func object(right string, fields map[string]change.Field) change.Object {
 	fields[change.Comment] = change.Field{Name: "comment", Is: change.Words, Effect: func(_, _ []string) string { return noTraffic }}
 	return change.Object{
 		Actions: []string{change.Add, change.Edit, change.Delete}, Right: right, Fields: fields,
-		Given: []string{"uuid", "uuid-idx", "q_origin_key"},
+		Given: []string{"uuid", "uuid-idx", "q_origin_key"}, Again: true,
 		Effects: map[string]string{
 			change.Add:    "No traffic changes until a rule uses it",
 			change.Delete: "No rule and no group uses it, so no traffic changes",

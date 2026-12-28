@@ -19,6 +19,9 @@ It needs relay v0.7.0 and server v0.4.0 or newer. Relay v0.7.0 and v0.7.1 only c
 You can take each of them back. On another version, the relay changes nothing. The same goes for a rule with a field
 that the relay doesn't know: then it says which one.
 
+On a FortiGate, one change can also add a new rule and delete an old one. The new one comes first, because the FortiGate can give a new rule the number of
+a deleted one.
+
 On an OPNsense, a new rule and the aliases that it needs can be one change, with one approval. Taking it back removes all of it, except what
 something else uses by then. On a FortiGate, a rule takes addresses and services that the device has already.
 

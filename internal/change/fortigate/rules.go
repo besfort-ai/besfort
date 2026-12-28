@@ -35,7 +35,7 @@ var table = change.Table{
 	change.RuleObject: {
 		Actions: []string{change.Add, change.Edit, change.Delete, change.Move}, Ordered: true, Right: "Firewall: Policy",
 		Off:   change.Value{Field: change.Status, After: []string{"disable"}},
-		Given: []string{"policyid", "uuid", "uuid-idx", "q_origin_key"},
+		Given: []string{"policyid", "uuid", "uuid-idx", "q_origin_key"}, Again: true,
 		Effects: map[string]string{
 			change.Add:    "THIS CHANGES TRAFFIC. The new rule decides from its place on, before the rules below it. What isn't named here gets this: the rule is on, at any time, without NAT, without security profiles, and logs only security events",
 			change.Delete: "THIS CHANGES TRAFFIC. The rule is gone, and the rules below it decide. Connections can break. Taking it back brings the rule back, but not its counters",
