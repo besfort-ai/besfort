@@ -55,7 +55,7 @@ var kinds = map[string]kind{
 }
 
 const (
-	valid    = 5 * time.Minute  // how long a preview can be approved
+	valid    = 24 * time.Hour   // how long a preview can be approved
 	toWrite  = 30 * time.Second // how long after the start the change may still be sent
 	settled  = 2 * time.Minute  // after this, nothing of a started change can still be under way
 	longest  = 1023             // bytes of a comment in FortiOS
@@ -97,6 +97,9 @@ type Device interface {
 	// Check says what a person has to know before these steps. An error means that they must not be done. mine are the
 	// objects that the relay changed itself so lately that the device can still show their old state.
 	Check(ctx context.Context, steps []Step, mine []string) (notes []string, err error)
+	// Uses are the objects that the rules of these steps use, and the rules that use an object of these steps, as they are on
+	// the device now. What the steps themselves add isn't in it.
+	Uses(ctx context.Context, steps []Step) ([]Use, error)
 	// Backup is what the device says now about what these steps touch, for the file that the relay keeps.
 	Backup(ctx context.Context, steps []Step) ([]byte, error)
 	// Do sends one step, once, and returns everything that went over the line. For add, id is the new one, if the device
@@ -109,6 +112,16 @@ type Device interface {
 	// Slow is how long after a change Waits can still be about the time before it.
 	Slow() time.Duration
 }
+
+// Use is something that a change relies on without touching it.
+type Use struct {
+	Kind string `json:"kind"` // such as "address"
+	Name string `json:"name"`
+	// Inside is a hash of all that is in it. It is empty when the relay can't read that.
+	Inside string `json:"sha256,omitempty"`
+}
+
+func (u Use) String() string { return u.Kind + " " + strconv.Quote(u.Name) }
 
 // ErrRefused is an answer of the device that it did not do it. After every other error nobody knows.
 var ErrRefused = errors.New("the device refused the change")
@@ -146,10 +159,12 @@ type Preview struct {
 	TakesBack string            `json:"takes_back,omitempty"` // the change that this one undoes
 	Stays     []string          `json:"stays,omitempty"`      // what that change added and something else uses by now
 	Finding   string            `json:"finding,omitempty"`    // the check whose finding this change is for
-	Notes     []string          `json:"notes,omitempty"`
-	For       audit.Party       `json:"for"`
-	Made      time.Time         `json:"made"`
-	Until     time.Time         `json:"until"`
+	// Uses is what the change relies on, as it was at the preview.
+	Uses  []Use       `json:"uses"`
+	Notes []string    `json:"notes,omitempty"`
+	For   audit.Party `json:"for"`
+	Made  time.Time   `json:"made"`
+	Until time.Time   `json:"until"`
 }
 
 // Text is what the person reads, and what the approval is about, word for word.
@@ -446,23 +461,77 @@ func (r *Relay) prepare(ctx context.Context, w Wish, undo *State) (Preview, erro
 			return Preview{}, errors.New("the review has no such finding for this rule now")
 		}
 	}
+	uses, unread, err := r.uses(ctx, d, steps)
+	if err != nil {
+		return Preview{}, err
+	}
+	notes = append(notes, unread...)
 	now := r.Now().UTC().Truncate(time.Second)
-	p := Preview{ID: rand.Text(), Relay: r.Name, RelayID: r.ID, Device: w.Device, Kind: w.Kind, Steps: steps, Order: orders(lists), Finding: w.Finding, Notes: notes, For: w.For, Made: now, Until: now.Add(valid)}
+	p := Preview{ID: rand.Text(), Relay: r.Name, RelayID: r.ID, Device: w.Device, Kind: w.Kind, Steps: steps, Order: orders(lists), Finding: w.Finding, Notes: notes, Uses: uses, For: w.For, Made: now, Until: now.Add(valid)}
 	if undo != nil {
 		p.TakesBack, p.Stays = undo.ID, stays
 	}
 	err = r.alone(func() error {
-		there, err := r.room(p, w.Instead)
+		there, old, err := r.room(p, w.Instead)
 		if err != nil {
 			return err
 		}
 		if there != nil {
 			p = *there
+		} else if err := r.save(State{Preview: p, Where: Prepared}); err != nil {
+			return err // the old one still waits
+		}
+		if old == nil {
 			return nil
 		}
-		return r.save(State{Preview: p, Where: Prepared})
+		return r.drop(*old, "A newer change took its place.")
 	})
 	return p, err
+}
+
+// uses are what the steps rely on, in a fixed order, and a note about those that the relay can't look into.
+func (r *Relay) uses(ctx context.Context, d Device, steps []Step) (all []Use, notes []string, err error) {
+	if all, err = d.Uses(ctx, steps); err != nil {
+		return nil, nil, err
+	}
+	slices.SortFunc(all, func(a, b Use) int { return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Name, b.Name)) })
+	all = append([]Use{}, slices.Compact(all)...)
+	var unread []string
+	for _, u := range all {
+		if u.Inside == "" {
+			unread = append(unread, r.nameOf(ctx, d, u))
+		}
+	}
+	unread = slices.Compact(unread)
+	if n := len(unread); n > mostUnread {
+		unread = append(unread[:mostUnread], fmt.Sprintf("and %d more", n-mostUnread))
+	}
+	if len(unread) != 0 {
+		notes = []string{"the relay can't look into these, so it only knows their names: " + strings.Join(unread, ", ")}
+	}
+	return all, notes, nil
+}
+
+const mostUnread = 10 // that a note names
+
+// nameOf is an object as people may see it.
+func (r *Relay) nameOf(ctx context.Context, d Device, u Use) string {
+	if r.hides(d.Name()) || shown(ctx, u.Name) != nil {
+		return u.Kind + " (name not shown)"
+	}
+	return u.String()
+}
+
+// another names the first thing that isn't as it was, and nothing when all are.
+func (r *Relay) another(ctx context.Context, d Device, was, is []Use) string {
+	for _, two := range [][2][]Use{{was, is}, {is, was}} {
+		for _, u := range two[0] {
+			if !slices.Contains(two[1], u) {
+				return "The " + r.nameOf(ctx, d, u)
+			}
+		}
+	}
+	return ""
 }
 
 // keeps refuses a step for a text that a setting keeps in the relay.
@@ -743,6 +812,8 @@ func (r *Relay) approve(ctx context.Context, id, hash, approver string) (State, 
 		return s, errors.New("what was approved is not what the relay prepared. Nothing was done")
 	case approver == "":
 		return s, errors.New("nobody approved this change")
+	case s.Uses == nil:
+		return s, errors.New("another version of the relay prepared this change, and this one can't check it. Prepare it again. Nothing was done")
 	case now.After(s.Until) || now.Before(s.Made.Add(-time.Second)):
 		return s, errors.New("this preview is no longer valid. Nothing was done")
 	}
@@ -817,7 +888,11 @@ func (r *Relay) approve(ctx context.Context, id, hash, approver string) (State, 
 	}
 	if notes, err := d.Check(ctx, s.Steps, mine); err != nil {
 		return r.end(ctx, s, NotDone, "It can't be done any more: "+text(err)+".")
-	} else if !slices.Equal(notes, s.Notes) {
+	} else if uses, unread, err := r.uses(ctx, d, s.Steps); err != nil {
+		return r.end(ctx, s, NotDone, "What this change relies on could not be read again: "+text(err)+".")
+	} else if other := r.another(ctx, d, s.Uses, uses); other != "" {
+		return r.end(ctx, s, NotDone, other+" changed since the preview.")
+	} else if !slices.Equal(append(notes, unread...), s.Notes) {
 		return r.end(ctx, s, NotDone, "Something else on the device changed since the preview.")
 	}
 	if s.Backup, err = r.backup(ctx, d, s); err != nil {
@@ -1510,14 +1585,13 @@ func (r *Relay) all() (all []State, err error) {
 	return all, nil
 }
 
-// room makes sure that one more change can wait. instead is the one that it replaces. Does the same change of this person wait
-// already, that one comes back.
-func (r *Relay) room(p Preview, instead string) (there *Preview, err error) {
+// room makes sure that one more change can wait. instead is the number of the one that it replaces, and old is that one. Does the
+// same change of this person wait already, it is there.
+func (r *Relay) room(p Preview, instead string) (there *Preview, old *State, err error) {
 	all, err := r.all()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var old *State
 	wait := 0
 	for _, s := range all {
 		if s.For.ID != p.For.ID || !r.waits(s) {
@@ -1526,7 +1600,10 @@ func (r *Relay) room(p Preview, instead string) (there *Preview, err error) {
 		if s.like(p) {
 			there = &s.Preview
 		}
-		if s.ID == instead && s.Device == p.Device {
+		if s.ID == instead && s.Device != p.Device {
+			return nil, nil, errors.New("the change that this one replaces is for another device, so nothing was prepared. End that one, and prepare this one without instead_of")
+		}
+		if s.ID == instead {
 			old = &s
 		} else {
 			wait++
@@ -1534,13 +1611,13 @@ func (r *Relay) room(p Preview, instead string) (there *Preview, err error) {
 	}
 	switch {
 	case instead != "" && old == nil:
-		return nil, errors.New("the change that this one replaces doesn't wait any more, so nothing was prepared. Look at its state first")
+		return nil, nil, errors.New("the change that this one replaces doesn't wait any more, so nothing was prepared. Look at its state first")
 	case there == nil && wait >= mostWait:
-		return nil, fmt.Errorf("%d changes of this person wait already. First they approve or skip one of them", wait)
-	case old == nil || there != nil && there.ID == old.ID:
-		return there, nil
+		return nil, nil, fmt.Errorf("%d changes of this person wait already. First they approve or skip one of them", wait)
+	case there != nil && old != nil && there.ID == old.ID:
+		return there, nil, nil // it is as they want it already
 	}
-	return there, r.drop(*old, "A newer change took its place.")
+	return there, old, nil
 }
 
 // like says whether a preview is the same but for its number and its time.

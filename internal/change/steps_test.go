@@ -4,6 +4,7 @@
 package change
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -21,6 +23,7 @@ import (
 
 // device is a made-up firewall in memory, with rules in an order and addresses without one.
 type device struct {
+	uses             []Use
 	rules, addresses []Thing
 	next             int
 	load             int
@@ -85,6 +88,7 @@ func (d *device) Check(_ context.Context, steps []Step, _ []string) ([]string, e
 	return nil, nil
 }
 func (d *device) Backup(context.Context, []Step) ([]byte, error)   { return []byte("all"), nil }
+func (d *device) Uses(context.Context, []Step) ([]Use, error)      { return slices.Clone(d.uses), nil }
 func (d *device) Place(s Step, _ []Thing) (string, error)          { return s.Next, nil }
 func (d *device) Reverts() bool                                    { return d.reverts }
 func (d *device) Slow() time.Duration                              { return 0 }
@@ -512,5 +516,108 @@ func TestTheTextOfWhatComesAndGoes(t *testing.T) {
 		if text := (Preview{Steps: []Step{{Action: action, Object: RuleObject, ID: "7", Name: "x", Values: values}}}).Text(); !strings.Contains(text, want) || strings.Contains(text, "Before") {
 			t.Errorf("%s:\n%s", action, text)
 		}
+	}
+}
+
+// What a change relies on is as it was at the preview, or nothing is sent. The reason names it, but no name that stays in the relay.
+func TestReliesOn(t *testing.T) {
+	office, web := Use{"address", "Office", "aa"}, Use{"service", "web", "bb"}
+	for name, c := range map[string]struct {
+		was, is []Use
+		hide    bool
+		where   string
+		why     string
+	}{
+		"the same":              {[]Use{office, web}, []Use{web, office}, false, Done, ""},
+		"another inside":        {[]Use{office, web}, []Use{{"address", "Office", "cc"}, web}, false, NotDone, `The address "Office" changed since the preview.`},
+		"gone":                  {[]Use{office, web}, []Use{office}, false, NotDone, `The service "web" changed since the preview.`},
+		"one more":              {[]Use{office}, []Use{office, web}, false, NotDone, `The service "web" changed since the preview.`},
+		"not readable any more": {[]Use{office}, []Use{{"address", "Office", ""}}, false, NotDone, `The address "Office" changed since the preview.`},
+		"never readable":        {[]Use{{"schedule", "nights", ""}}, []Use{{"schedule", "nights", ""}}, false, Done, ""},
+		"with a hidden name":    {[]Use{office}, []Use{{"address", "Office", "cc"}}, true, NotDone, "The address (name not shown) changed since the preview."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, d, now := relay(t)
+			r.Hides = func(string) bool { return c.hide }
+			d.uses = c.was
+			p, err := r.Prepare(t.Context(), Wish{Device: "fw", Steps: []Step{{Action: Edit, Object: RuleObject, ID: "1", Values: []Value{{Field: "port", After: []string{"8443"}}}}}, For: bea})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if name == "never readable" && !strings.Contains(p.Text(), `so it only knows their names: schedule "nights"`) {
+				t.Errorf("the person doesn't learn it: %s", p.Text())
+			}
+			d.uses = c.is
+			*now = now.Add(23 * time.Hour)
+			s, err := r.Approve(t.Context(), p.ID, p.Hash(), "root")
+			if err != nil || s.Where != c.where || s.Why != c.why || (d.came != 0) != (c.where == Done) {
+				t.Errorf("%v %s %q, %d steps", err, s.Where, s.Why, d.came)
+			}
+		})
+	}
+}
+
+// A change waits through a clean-up and a new start of the relay. One of another version that says less doesn't begin.
+func TestWaitsThroughANewStart(t *testing.T) {
+	r, d, now := relay(t)
+	var all []Preview
+	for _, port := range []string{"8443", "9443"} {
+		p, err := r.Prepare(t.Context(), Wish{Device: "fw", Steps: []Step{{Action: Edit, Object: RuleObject, ID: "1", Values: []Value{{Field: "port", After: []string{port}}}}}, For: bea})
+		if err != nil {
+			t.Fatal(err)
+		}
+		all = append(all, p)
+	}
+	*now = now.Add(23 * time.Hour)
+	r = &Relay{Name: r.Name, ID: r.ID, Version: "the next", Dir: r.Dir, Log: r.Log, Devices: r.Devices, Hides: r.Hides, Now: r.Now}
+	if err := r.Finish(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if open, err := r.Open(); err != nil || len(open) != 2 {
+		t.Fatalf("%v, %d wait", err, len(open))
+	}
+	file := r.path(all[0].ID, ".json")
+	b, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, bytes.Replace(b, []byte(`"uses":[],`), nil, 1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Approve(t.Context(), all[0].ID, all[0].Hash(), "root"); err == nil || !strings.Contains(err.Error(), "another version of the relay prepared this change") || d.came != 0 {
+		t.Errorf("%v, %d steps", err, d.came)
+	}
+	if s, err := r.Approve(t.Context(), all[1].ID, all[1].Hash(), "root"); err != nil || s.Where != Done {
+		t.Errorf("%v %+v", err, s)
+	}
+}
+
+// Can the corrected change not be written down, the one before still waits. One of another device is never replaced.
+func TestTheOldOneStays(t *testing.T) {
+	r, d, _ := relay(t)
+	r.Devices["other"] = d
+	wish := func(device, port, instead string) (Preview, error) {
+		return r.Prepare(t.Context(), Wish{Device: device, Instead: instead, Steps: []Step{{Action: Edit, Object: RuleObject, ID: "1", Values: []Value{{Field: "port", After: []string{port}}}}}, For: bea})
+	}
+	first, err := wish("fw", "8443", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wish("other", "9443", first.ID); err == nil || !strings.Contains(err.Error(), "is for another device") {
+		t.Error(err)
+	}
+	if os.Geteuid() != 0 && runtime.GOOS != "windows" { // nothing stops root
+		if err := os.Chmod(r.Dir, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := wish("fw", "9443", first.ID); err == nil {
+			t.Error("it was written")
+		}
+		if err := os.Chmod(r.Dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s, err := r.State(first.ID); err != nil || s.Where != Prepared {
+		t.Errorf("%v %+v", err, s)
 	}
 }

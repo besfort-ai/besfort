@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"maps"
 	"net/netip"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -140,8 +141,10 @@ func (t Table) check(ctx context.Context, s Step) error {
 		if s.Name == "" {
 			return fmt.Errorf("a new %s needs a name", s.Object)
 		}
-		if err := shown(ctx, s.Name); err != nil && s.All == nil {
-			return fmt.Errorf("the name: %w", err)
+		if s.All == nil {
+			if err := written(ctx, s.Name); err != nil {
+				return fmt.Errorf("the name: %w", err)
+			}
 		}
 	}
 	if s.Action == Move && !o.Ordered {
@@ -179,6 +182,17 @@ func (t Table) check(ctx context.Context, s Step) error {
 	return nil
 }
 
+// removed is what stands in an answer in place of a text: the relay's own words, and the signs of a device for a password.
+var removed = regexp.MustCompile(`(?i)removed by relay:|\[removed:|cut by relay:|\((?:name |secret, |about people, )?not shown\)|^\s*(?:\*{4,}|ENC(?:\s+X+)?)\s*$`)
+
+// written refuses a new value that shown refuses, or that only stands in the place of another one.
+func written(ctx context.Context, s string) error {
+	if removed.MatchString(s) {
+		return errors.New("it holds a text that stands in the place of something that isn't shown. Leave this field out, and it stays as it is")
+	}
+	return shown(ctx, s)
+}
+
 // Takes says why the relay doesn't write these values into the field.
 func (f Field) Takes(ctx context.Context, all []string) error {
 	if (f.Is == Words || f.Is == Choice) && len(all) != 1 {
@@ -191,7 +205,7 @@ func (f Field) Takes(ctx context.Context, all []string) error {
 		return fmt.Errorf("it has more than %d values", mostValues)
 	}
 	for i, v := range all {
-		if err := shown(ctx, v); err != nil {
+		if err := written(ctx, v); err != nil {
 			return err
 		}
 		if slices.Contains(all[:i], v) {

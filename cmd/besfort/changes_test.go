@@ -7,9 +7,11 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -22,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/besfort-ai/relay/connectors/fortigate"
 	"github.com/besfort-ai/relay/internal/audit"
 	"github.com/besfort-ai/relay/internal/change"
 	"github.com/besfort-ai/relay/internal/config"
@@ -203,6 +206,11 @@ func TestPrepareAndApprove(t *testing.T) {
 	if b, text := ask("change_status", mine); b.State != change.Done || fgt.Rule(5)["comments"] != "new text" {
 		t.Errorf("%s", text)
 	}
+	for _, v := range []string{"[removed by relay: secret]", "[removed by relay: looks like a key]", "Uplink [Removed by relay: secret] old", "removed by relay: secret", "[removed: secret]", "(name not shown)", "(secret, not shown)", "Uplink (not shown)", "ENC XXXX", "********"} {
+		if _, text := ask("prepare_change", strings.Replace(wishFor5, "new text", v, 1)); !strings.Contains(text, "stands in the place of something") {
+			t.Errorf("%s: %s", v, text)
+		}
+	}
 	if _, text := ask("prepare_change", strings.Replace(wishFor5, "new text", "password: Tr0ub4dor-and-3", 1)); !strings.Contains(text, "does not show") || strings.Contains(text, "Tr0ub") {
 		t.Errorf("%s", text)
 	}
@@ -241,6 +249,51 @@ func TestARuleWithItsAddress(t *testing.T) {
 	back := prepared(fmt.Sprintf(`{"device":"edge","take_back":%q}`, a.Change))
 	if code, out := approve(cfg, back.Change[:8]+"\n", back.Change); code != 0 || fgt.Object(fortios.Addresses, "Printer 3") != nil || strings.Contains(fmt.Sprint(fgt.Rule(5)["dstaddr"]), "Printer 3") || !slices.Equal(fgt.Numbers(), numbers) {
 		t.Errorf("%d %s", code, out)
+	}
+}
+
+// Between the preview and the approval, somebody puts more into an address that the rule uses. Then nothing is sent.
+func TestAnotherAddressBehindTheName(t *testing.T) {
+	typedByPerson(t)
+	cfg, fgt, _ := changeable(t)
+	list := func(names ...string) (all []any) {
+		for _, n := range names {
+			all = append(all, map[string]any{"name": n})
+		}
+		return all
+	}
+	fgt.Edit(5, map[string]any{"srcintf": list("port1"), "dstintf": list("port2"), "srcaddr": list("Staff"), "dstaddr": list("all"), "service": list("HTTPS"), "schedule": "always"})
+	set := func(subnet string) {
+		t.Helper()
+		for path, all := range map[string][]map[string]any{
+			fortigate.PathAddresses:     {{"name": "all", "type": "ipmask", "subnet": "0.0.0.0 0.0.0.0"}, {"name": "Office", "type": "ipmask", "subnet": subnet}},
+			fortigate.PathAddrGroups:    {{"name": "Staff", "member": list("Office")}},
+			fortigate.PathServices:      {{"name": "HTTPS", "protocol": "TCP/UDP/SCTP", "tcp-portrange": "443"}, {"name": "SSH", "protocol": "TCP/UDP/SCTP", "tcp-portrange": "22"}},
+			fortigate.PathServiceGroups: {},
+		} {
+			if err := fgt.SetResults(path, all); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	set("192.0.2.0 255.255.255.0")
+	ask := serverAsks(t, cfg)
+	for _, c := range []struct{ port, subnet, state string }{{"SSH", "0.0.0.0 0.0.0.0", "not done"}, {"SSH", "0.0.0.0 0.0.0.0", "done"}} {
+		failed, text := ask("ann", "prepare_change", `{"device":"edge","steps":[{"action":"edit","object":"rule","id":"5","fields":{"service":["`+c.port+`"]}}]}`, nil)
+		var a changeAnswer
+		if err := json.Unmarshal([]byte(text), &a); failed || err != nil {
+			t.Fatalf("%v %s", err, text)
+		}
+		set(c.subnet)
+		sent := len(fgt.Changes())
+		code, out := approve(cfg, "5\n", a.Change)
+		_, text = ask("ann", "change_status", fmt.Sprintf(`{"change":%q}`, a.Change), nil)
+		if !strings.Contains(text, `"state":"`+c.state+`"`) || (code == 0) != (c.state == "done") || (len(fgt.Changes()) == sent) != (c.state == "not done") {
+			t.Errorf("%d %s\n%s", code, out, text)
+		}
+		if c.state == "not done" && !strings.Contains(text, `The address \"Staff\" changed since the preview.`) {
+			t.Error(text)
+		}
 	}
 }
 
@@ -440,5 +493,82 @@ func TestNameOfTheRelayInAChange(t *testing.T) {
 	}
 	if text := prepare("new text").Text(); !strings.HasPrefix(text, "Relay:    \"office\"\n") {
 		t.Error(text)
+	}
+}
+
+// Somebody approves more for an address that a rule uses through a group. When that rule is another one by then, nothing is sent.
+func TestAnotherRuleAroundTheAddress(t *testing.T) {
+	typedByPerson(t)
+	cfg, fgt, _ := changeable(t)
+	list := func(name string) []any { return []any{map[string]any{"name": name}} }
+	ask := serverAsks(t, cfg)
+	run := func(wish string, between func()) (string, string) {
+		t.Helper()
+		failed, text := ask("ann", "prepare_change", wish, nil)
+		var a changeAnswer
+		if err := json.Unmarshal([]byte(text), &a); failed || err != nil || a.State != change.Prepared {
+			t.Fatalf("%v %s", err, text)
+		}
+		between()
+		_, out := approve(cfg, a.Change[:8]+"\n", a.Change)
+		_, state := ask("ann", "change_status", fmt.Sprintf(`{"change":%q}`, a.Change), nil)
+		return state, out
+	}
+	nothing := func() {}
+	for _, step := range []string{
+		`{"action":"add","object":"address","name":"Office 2","fields":{"network":["192.0.2.0/28"]}}`,
+		`{"action":"add","object":"address_group","name":"Staff 2","fields":{"members":["Office 2"]}}`,
+	} {
+		if state, out := run(`{"device":"edge","steps":[`+step+`]}`, nothing); !strings.Contains(state, `"state":"done"`) {
+			t.Fatal(state, out)
+		}
+	}
+	fgt.Edit(5, map[string]any{"srcaddr": list("Staff 2"), "action": "deny"})
+	more := `{"device":"edge","steps":[{"action":"edit","object":"address","id":"Office 2","fields":{"network":["192.0.2.0/24"]}}]}`
+	state, out := run(more, func() { fgt.Edit(5, map[string]any{"action": "accept"}) })
+	if !strings.Contains(state, `"state":"not done"`) || !strings.Contains(state, "changed since the preview") || fgt.Object(fortios.Addresses, "Office 2")["subnet"] != "192.0.2.0 255.255.255.240" {
+		t.Errorf("%s\n%s", state, out)
+	}
+	if state, out := run(more, nothing); !strings.Contains(state, `"state":"done"`) {
+		t.Errorf("%s\n%s", state, out)
+	}
+}
+
+// A rule gets a group as its source, or comes with it. When an address in that group is another one by then, nothing is sent.
+func TestAnotherAddressInTheNewSource(t *testing.T) {
+	typedByPerson(t)
+	cfg, fgt, _ := changeable(t)
+	office := func(subnet string) { // what the reading key sees
+		if err := errors.Join(
+			fgt.SetResults(fortios.Addresses, []map[string]any{{"name": "all", "type": "ipmask", "subnet": "0.0.0.0 0.0.0.0"}, {"name": "Office 2", "type": "ipmask", "subnet": subnet}}),
+			fgt.SetResults(fortios.AddressGroups, []map[string]any{{"name": "Staff 2", "type": "default", "exclude": "disable", "member": []any{map[string]any{"name": "Office 2"}}}}),
+		); err != nil {
+			t.Fatal(err)
+		}
+	}
+	office("192.0.2.0 255.255.255.240")
+	fgt.Edit(5, map[string]any{"srcaddr": []any{map[string]any{"name": "all"}}})
+	ask := serverAsks(t, cfg)
+	for step, typed := range map[string]string{
+		`{"action":"edit","object":"rule","id":"5","fields":{"source":["Staff 2"]}}`: "5",
+		`{"action":"add","object":"rule","name":"Way in","fields":{"action":["accept"],"from_interface":["any"],"to_interface":["any"],"source":["Staff 2"],"destination":["all"],"service":["ALL"]}}`: "",
+	} {
+		for _, other := range []bool{true, false} {
+			failed, text := ask("ann", "prepare_change", `{"device":"edge","steps":[`+step+`]}`, nil)
+			var a changeAnswer
+			if err := json.Unmarshal([]byte(text), &a); failed || err != nil || a.State != change.Prepared {
+				t.Fatalf("%v %s", err, text)
+			}
+			want := `"state":"done"`
+			if other {
+				office("0.0.0.0 128.0.0.0")
+				want = `address \"Staff 2\" changed since the preview`
+			}
+			_, out := approve(cfg, cmp.Or(typed, a.Change[:8])+"\n", a.Change)
+			if _, state := ask("ann", "change_status", fmt.Sprintf(`{"change":%q}`, a.Change), nil); !strings.Contains(state, want) {
+				t.Errorf("%s, changed meanwhile: %v\n%s\n%s", step, other, state, out)
+			}
+			office("192.0.2.0 255.255.255.240")
+		}
 	}
 }

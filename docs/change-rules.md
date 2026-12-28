@@ -130,8 +130,12 @@ On a FortiGate (not in v0.8.2 and older), what belongs to the FortiGate itself, 
 comment of an address or a service that something other than rules and groups may use, such as a VPN, of an address that routes may use
 (`allow-routing`), and of one in another form, such as an address with a name of the DNS.
 
-You can approve a change once, within five minutes after it was prepared. Right before the change, the relay reads again what the change touches.
-If it is different from the preview, the relay changes nothing.
+A change can be approved for 24 hours, and once. It also waits while the relay starts again or gets an update.
+
+Right before the change, the relay reads everything again: the rule, its place, and the interfaces, addresses, services, schedules or
+aliases that it uses, with what is in them. If one of them is different, the relay changes nothing and names it. Then ask the assistant to
+prepare the change again. The text that you approve names what the relay can't look into, such as a security
+profile, a user group or a gateway.
 
 Not in v0.8.2 and older:
 
@@ -163,6 +167,8 @@ By hand: `approve --show NUMBER` says what the value was before and where the ba
 | It says | What to do |
 |---|---|
 | `nobody knows yet how change ... ended` | Wait 6 minutes. The relay looks again, and changes nothing else on this device until it knows |
+| `... changed since the preview` | Nothing was changed. Ask for the change again and read the new text |
+| `another version of the relay prepared this change ...` | The same |
 | `different` | Look at the device: what the change touches is neither as before nor as approved |
 | `this rule could let the relay itself in` | Change this rule on the device. The relay leaves it alone, because it could lock itself out |
 | `after this change, the relay might not reach its Besfort server ...` | Make this change on the device. The relay leaves it alone, because it could cut itself off |

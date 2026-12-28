@@ -5,6 +5,8 @@ package opnsense
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -65,6 +67,42 @@ func (c *Connector) Version(ctx context.Context, device string) (string, error) 
 		return "", err
 	}
 	return st.Version, nil
+}
+
+// Interfaces is for each interface a hash of what says where it leads, by its short name such as lan. An address that the
+// firewall gets from somewhere isn't in it. Can the relay not read them all, the answer is empty.
+func (c *Connector) Interfaces(ctx context.Context, device string) (map[string]string, error) {
+	cl, err := c.client(ctx, device)
+	if err != nil {
+		return nil, err
+	}
+	all, err := cl.networks(ctx)
+	if errors.Is(err, ErrIncomplete) {
+		return map[string]string{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	by := map[string]string{}
+	for _, n := range all {
+		if n.NotAssigned {
+			continue
+		}
+		is := []any{n.ID, n.Name, n.Device, string(n.VLAN), n.Enabled, slices.Sorted(slices.Values(n.members)), n.links[0], n.links[1]}
+		if n.links[0] == "static" {
+			is = append(is, n.Address)
+		}
+		if n.links[1] == "static" {
+			is = append(is, n.Address6)
+		}
+		b, err := json.Marshal(is)
+		if err != nil {
+			return nil, err
+		}
+		sum := sha256.Sum256(b)
+		by[n.ID] = hex.EncodeToString(sum[:])
+	}
+	return by, nil
 }
 
 // Ports are the ranges that the port of a rule stands for, also as one of these aliases. They are in the words of OPNsense. An error

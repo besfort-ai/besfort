@@ -136,7 +136,7 @@ func (w *world) check(id, where, comment string, sent int, states ...string) {
 func TestApproved(t *testing.T) {
 	w := start(t)
 	p := w.prepare("new text")
-	for _, part := range []string{`"office"`, `"edge"`, `5 "Office to web"`, `Before:   "old text"`, `After:    "new text"`, "2026-12-27T12:05:00Z", p.ID, p.Steps[0].Whole, `"Ann" "u1"`} {
+	for _, part := range []string{`"office"`, `"edge"`, `5 "Office to web"`, `Before:   "old text"`, `After:    "new text"`, "2026-12-28T12:00:00Z", p.ID, p.Steps[0].Whole, `"Ann" "u1"`} {
 		if !strings.Contains(p.Text(), part) {
 			t.Errorf("%s is missing in\n%s", part, p.Text())
 		}
@@ -238,7 +238,7 @@ func TestNotApproved(t *testing.T) {
 		want string
 	}{
 		"another text":     {func(_ *world, p *change.Preview) { p.Steps[0].Values[0].After = []string{"something else"} }, "not what the relay prepared"},
-		"too late":         {func(w *world, _ *change.Preview) { w.later(5*time.Minute + time.Second) }, "no longer valid"},
+		"too late":         {func(w *world, _ *change.Preview) { w.later(24*time.Hour + time.Second) }, "no longer valid"},
 		"the clock jumped": {func(w *world, _ *change.Preview) { w.later(-time.Hour) }, "no longer valid"},
 		"device taken out": {func(w *world, _ *change.Preview) { delete(w.relay.Devices, "edge") }, "not allowed|no change is allowed"},
 		"now hidden":       {func(w *world, _ *change.Preview) { w.hide = true }, "keeps the comments"},
@@ -378,7 +378,7 @@ func TestSeveralWait(t *testing.T) {
 	if open, err := w.relay.Open(); err != nil || len(open) != 3 {
 		t.Errorf("%d wait, %v", len(open), err)
 	}
-	w.later(4 * time.Minute)
+	w.later(23 * time.Hour)
 	if s, err := w.relay.Approve(t.Context(), third.ID, third.Hash(), "root"); err != nil || s.Where != change.Done {
 		t.Errorf("%v %+v", err, s)
 	}
@@ -444,7 +444,7 @@ func TestDecline(t *testing.T) {
 		t.Error(err)
 	}
 	late := w.prepare("three")
-	w.later(6 * time.Minute)
+	w.later(25 * time.Hour)
 	if err := w.relay.Decline(late.ID); err != nil {
 		t.Error(err)
 	}
@@ -811,7 +811,7 @@ func TestMostWait(t *testing.T) {
 	if err := ask("from Bob", audit.Party{ID: "u2", Name: "Bob"}); err != nil {
 		t.Errorf("another person: %v", err)
 	}
-	w.later(6 * time.Minute)
+	w.later(25 * time.Hour)
 	if err := ask("later", ann); err != nil {
 		t.Error(err)
 	}
@@ -976,7 +976,7 @@ func TestSign(t *testing.T) {
 	}
 	late := wish(change.Comment, "late")
 	signed = signs(t, anns, late)
-	w.later(6 * time.Minute)
+	w.later(25 * time.Hour)
 	if _, err := w.relay.Sign(t.Context(), late.ID, signed); err == nil || !strings.Contains(err.Error(), "no longer valid") {
 		t.Error(err)
 	}
@@ -1011,5 +1011,30 @@ func TestSwitchingOffWithAPasskey(t *testing.T) {
 	}
 	if s, err := w.relay.Sign(t.Context(), on.ID, signs(t, b, on)); err != nil || s.Where != change.Done || w.fgt.Rule(5)["status"] != "enable" {
 		t.Error(err)
+	}
+}
+
+// Who the person is counts at the approval, not at the preparing: a passkey or a device that is out of the config by then can't do it.
+func TestStillAllowedAtTheApproval(t *testing.T) {
+	for name, c := range map[string]struct {
+		do   func(*world)
+		want string
+	}{
+		"the passkey is gone": {func(w *world) { delete(w.relay.Passkeys, ann.ID) }, "doesn't know this passkey"},
+		"the device is gone":  {func(w *world) { delete(w.relay.Devices, "edge") }, ""},
+	} {
+		w := start(t)
+		anns := person(t, w, ann.ID)
+		p, err := w.relay.Prepare(t.Context(), change.Wish{Device: "edge", Kind: change.Comment, Rule: "5", After: "new text", For: ann})
+		if err != nil {
+			t.Fatal(err)
+		}
+		signed := signs(t, anns, p)
+		w.later(23 * time.Hour)
+		c.do(w)
+		s, err := w.relay.Sign(t.Context(), p.ID, signed)
+		if err == nil || !strings.Contains(err.Error(), c.want) || s.Where == change.Done || len(w.fgt.Changes()) != 0 {
+			t.Errorf("%s: %v %s, %d changes", name, err, s.Where, len(w.fgt.Changes()))
+		}
 	}
 }

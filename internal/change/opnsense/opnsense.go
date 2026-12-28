@@ -54,19 +54,22 @@ type Config struct {
 	Ports func(ctx context.Context, device, port string, aliases []map[string]any) ([][2]int, error)
 	// Version is the one that the firewall has now.
 	Version func(ctx context.Context, device string) (string, error)
+	// Interfaces is a hash of the settings of each interface, by its short name such as lan.
+	Interfaces func(ctx context.Context, device string) (map[string]string, error)
 	// Ways are all connections that the relay needs: to this firewall and to its server. None when nobody knows them.
 	Ways func(ctx context.Context) []Way
 }
 
 // Client is an OPNsense whose rules may be changed.
 type Client struct {
-	name    string
-	base    *url.URL
-	keys    map[string]Key // by the method
-	ports   func(ctx context.Context, device, port string, aliases []map[string]any) ([][2]int, error)
-	version func(ctx context.Context, device string) (string, error)
-	ways    func(ctx context.Context) []Way
-	http    *http.Client
+	name       string
+	base       *url.URL
+	keys       map[string]Key // by the method
+	ports      func(ctx context.Context, device, port string, aliases []map[string]any) ([][2]int, error)
+	version    func(ctx context.Context, device string) (string, error)
+	interfaces func(ctx context.Context, device string) (map[string]string, error)
+	ways       func(ctx context.Context) []Way
+	http       *http.Client
 }
 
 var _ change.Device = (*Client)(nil)
@@ -84,7 +87,7 @@ func New(cfg Config) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("OPNsense %s: %w", cfg.Name, err)
 	}
-	return &Client{name: cfg.Name, ports: cfg.Ports, version: cfg.Version, ways: cfg.Ways, base: &url.URL{Scheme: "https", Host: host}, keys: map[string]Key{http.MethodGet: cfg.Read, http.MethodPost: cfg.Change}, http: &http.Client{
+	return &Client{name: cfg.Name, ports: cfg.Ports, version: cfg.Version, interfaces: cfg.Interfaces, ways: cfg.Ways, base: &url.URL{Scheme: "https", Host: host}, keys: map[string]Key{http.MethodGet: cfg.Read, http.MethodPost: cfg.Change}, http: &http.Client{
 		Timeout: perAsk,
 		// No connection is used twice: on an old one, Go could send a request again by itself.
 		Transport:     only{&http.Transport{DialContext: devicetls.Dial(perAsk), TLSClientConfig: tls, DisableKeepAlives: true}},

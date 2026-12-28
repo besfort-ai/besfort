@@ -160,9 +160,9 @@ func written(s change.Step) (map[string]any, error) {
 			return nil, errOther
 		}
 		if slices.Contains(listed, v.Field) {
-			names := []map[string]string{}
+			names := []any{} // in the form in which the answers of a FortiGate are read
 			for _, one := range v.After {
-				names = append(names, map[string]string{"name": one})
+				names = append(names, map[string]any{"name": one})
 			}
 			r[f.Name] = names
 			continue
@@ -506,7 +506,7 @@ func (c *Client) place(ctx context.Context, s change.Step) (url.Values, error) {
 }
 
 // standard are names that every FortiGate has from the beginning.
-var standard = map[string][]string{"interface": {"any"}, "address": {"all", "none"}, "service": {"ALL"}, "schedule": {"always"}}
+var standard = map[string][]string{"interface": {"any"}, "address": {"all", "none"}, "service": {"ALL"}, "schedule": {"always"}, address6: {"all", "none"}}
 
 // fits refuses a step that FortiOS would take in another way than the person reads it, or a name that isn't there.
 func (c *Client) fits(ctx context.Context, s change.Step, now lists) error {

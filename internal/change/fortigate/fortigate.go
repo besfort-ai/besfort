@@ -34,6 +34,9 @@ type Config struct {
 	// Known are the names of the interfaces, addresses, services or schedules that are there, read with the other key. The
 	// kind is one of these words, without the s. Without it, a rule only takes a name that a rule has already.
 	Known func(ctx context.Context, kind string) ([]string, error)
+	// Inside is a hash for each of these names of what is behind it, read with the other key. A name that it can't look into
+	// isn't in the answer.
+	Inside func(ctx context.Context, kind string, names []string) (map[string]string, error)
 	// Ways are how the relay reaches its server, one for each address. Without any, the person is told to look after it.
 	Ways func(ctx context.Context) []Way
 	// Objects offers addresses, services and groups of them, too. Without it, only rules can be changed.
@@ -46,6 +49,7 @@ type Client struct {
 	base              *url.URL
 	http              *http.Client
 	known             func(ctx context.Context, kind string) ([]string, error)
+	inside            func(ctx context.Context, kind string, names []string) (map[string]string, error)
 	ways              func(ctx context.Context) []Way
 	offersObjects     bool
 }
@@ -68,7 +72,7 @@ func New(cfg Config) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("FortiGate %s: %w", cfg.Name, err)
 	}
-	return &Client{name: cfg.Name, vdom: cfg.VDOM, token: cfg.Token, known: cfg.Known, ways: cfg.Ways, offersObjects: cfg.Objects, base: &url.URL{Scheme: "https", Host: u.Host}, http: &http.Client{
+	return &Client{name: cfg.Name, vdom: cfg.VDOM, token: cfg.Token, known: cfg.Known, inside: cfg.Inside, ways: cfg.Ways, offersObjects: cfg.Objects, base: &url.URL{Scheme: "https", Host: u.Host}, http: &http.Client{
 		Timeout: perAsk,
 		// No connection is used twice: on an old one, Go could send a request again by itself.
 		Transport:     only{&http.Transport{DialContext: devicetls.Dial(perAsk), TLSClientConfig: tls, DisableKeepAlives: true}},

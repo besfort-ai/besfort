@@ -369,7 +369,7 @@ func TestTwoPreviewsOfOneRule(t *testing.T) {
 	if _, err := w.wish(open); err != nil { // it can wait
 		t.Error(err)
 	}
-	w.later(p.ID, 6*time.Minute)
+	w.later(p.ID, 25*time.Hour)
 	if s, err := w.relay.State(bobs.ID); err != nil || s.Where != change.NotDone || s.Why != "Nobody approved it in time." {
 		t.Errorf("%v %+v", err, s)
 	}

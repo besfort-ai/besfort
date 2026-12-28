@@ -150,7 +150,7 @@ func loadChanges(ctx context.Context, cfgPath string, cfg *config.Config, log *a
 		if err != nil {
 			return nil, err
 		}
-		dev, err := fortichange.New(fortichange.Config{Name: f.Name, URL: f.URL, VDOM: f.VDOM, Token: key, CAFile: f.CAFile, PinSHA256: f.PinSHA256, Known: reader.ObjectNames, Ways: waysThrough(reader, server), Objects: true})
+		dev, err := fortichange.New(fortichange.Config{Name: f.Name, URL: f.URL, VDOM: f.VDOM, Token: key, CAFile: f.CAFile, PinSHA256: f.PinSHA256, Known: reader.ObjectNames, Inside: reader.Inside, Ways: waysThrough(reader, server), Objects: true})
 		if err != nil {
 			return nil, err
 		}
@@ -182,7 +182,7 @@ func loadChanges(ctx context.Context, cfgPath string, cfg *config.Config, log *a
 			return nil, err
 		}
 		dev, err := opnchange.New(opnchange.Config{Name: o.Name, URL: o.URL, CAFile: o.CAFile, PinSHA256: o.PinSHA256,
-			Read: opnchange.Key{Key: o.User, Secret: reads}, Change: opnchange.Key{Key: c.User, Secret: secret}, Ports: readers[o.Name].Ports, Version: readers[o.Name].Version, Ways: waysAround(readers[o.Name], o.Name, o.URL, server)})
+			Read: opnchange.Key{Key: o.User, Secret: reads}, Change: opnchange.Key{Key: c.User, Secret: secret}, Ports: readers[o.Name].Ports, Version: readers[o.Name].Version, Interfaces: readers[o.Name].Interfaces, Ways: waysAround(readers[o.Name], o.Name, o.URL, server)})
 		if err != nil {
 			return nil, err
 		}
@@ -260,8 +260,8 @@ func cmdApprove(ctx context.Context, cfgPath string, args []string, stdin io.Rea
 		fmt.Fprintf(stdout, "Change %s: %s. %s\n", s.ID, s.Where, s.Why)
 		return nil
 	}
-	word, what := s.ID, "the number of the change" // for a new object, or more than one
-	if len(s.Steps) == 1 && s.Steps[0].ID != "" {
+	word, what := s.ID, "the number of the change" // for a new object, one that has only a name, or more than one
+	if len(s.Steps) == 1 && s.Steps[0].ID != "" && s.Steps[0].ID != s.Steps[0].Name {
 		word, what = s.Steps[0].ID, "the number of the "+s.Steps[0].Object
 	}
 	if len(word) > 8 {
@@ -557,6 +557,7 @@ type changeAnswer struct {
 	Gone    string `json:"finding_gone,omitempty"`
 	InUse   string `json:"device_does_it,omitempty"` // by its own counters, minutes later
 	Undone  string `json:"undone_by,omitempty"`
+	Made    string `json:"prepared_at"`
 	Until   string `json:"can_be_approved_until"`
 	Next    string `json:"next"`
 }
@@ -784,7 +785,7 @@ func asker(ctx context.Context) (audit.Party, error) {
 }
 
 func (c changer) answerFor(s change.State) changeAnswer {
-	a := changeAnswer{Change: s.ID, State: s.Where, Why: s.Why, Device: s.Device, Kind: s.Kind, Finding: s.Finding, Gone: s.Gone, InUse: s.InUse, Undone: s.UndoneBy, Until: s.Until.UTC().Format(time.RFC3339)}
+	a := changeAnswer{Change: s.ID, State: s.Where, Why: s.Why, Device: s.Device, Kind: s.Kind, Finding: s.Finding, Gone: s.Gone, InUse: s.InUse, Undone: s.UndoneBy, Made: s.Made.UTC().Format(time.RFC3339), Until: s.Until.UTC().Format(time.RFC3339)}
 	for i, one := range s.Steps {
 		id := one.ID
 		if i < len(s.Got) {
