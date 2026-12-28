@@ -59,7 +59,7 @@ if ($Part) {
 
     if ($Part -eq 'setup') {
         Step 'init'
-        if (-not ($said -like "Wrote $config.*")) { throw "init did not name $config" }
+        if (-not ($said -like "Wrote $config with a FortiGate*")) { throw "init did not name $config" }
 
         Step 'fingerprint', "https://$address"
         $pin = ($said -match '^SHA-256: ') -replace '^SHA-256:\s*', ''

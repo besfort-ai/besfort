@@ -90,7 +90,7 @@ done
 kill -0 "$mock_id" 2>/dev/null || stop "the made-up FortiGate did not start"
 
 step "besfort init" besfort init
-grep -qF "Wrote $config." "$work/said" || stop "init did not name $config"
+grep -qF "Wrote $config with a FortiGate" "$work/said" || stop "init did not name $config"
 
 step "besfort fingerprint" besfort fingerprint "https://$address"
 pin=$(sed -n 's/^SHA-256:  *//p' "$work/said")

@@ -590,11 +590,23 @@ func TestWrongToken(t *testing.T) {
 
 func TestInit(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "sub", "config.json")
-	if _, errOut, code := runCLI(t, "--config", cfg, "init"); code != 0 {
+	out, errOut, code := runCLI(t, "--config", cfg, "init")
+	if code != 0 {
 		t.Fatal(errOut)
 	}
 	if _, _, code := runCLI(t, "--config", cfg, "init"); code == 0 {
 		t.Error("init overwrote an existing config")
+	}
+	// These two scripts try the files of a release and look for this sentence.
+	const said = "Wrote %s with a FortiGate"
+	if !strings.HasPrefix(out, fmt.Sprintf(said, cfg)) {
+		t.Errorf("init says something else than the scripts look for:\n%s", out)
+	}
+	for _, script := range []string{"try-start.sh", "try-start.ps1"} {
+		text, err := os.ReadFile(filepath.Join("..", "..", "scripts", script))
+		if err != nil || !strings.Contains(string(text), `"`+fmt.Sprintf(said, "$config")) {
+			t.Errorf("%s doesn't look for what init says: %v", script, err)
+		}
 	}
 }
 
