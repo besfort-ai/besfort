@@ -68,8 +68,9 @@ type Row struct {
 type statusError int64
 
 const (
-	tooBig  = 1
-	general = 5
+	tooBig     = 1
+	noSuchName = 2 // from the first version of SNMP. Some devices still say it when one of the values isn't there
+	general    = 5
 )
 
 func (e statusError) Error() string {

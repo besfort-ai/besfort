@@ -227,6 +227,55 @@ func TestErrorInsteadOfFewerRows(t *testing.T) {
 	}
 }
 
+// Some devices give one error for all values when one of them isn't there, and an error at the end of all that they have.
+func TestErrorForAMissingValue(t *testing.T) {
+	const there, missing, last = "1.3.6.1.2.1.1.5.0", "1.3.6.1.2.1.33.1.1.1.0", "1.3.6.1.9.1"
+	asked := 0
+	s := open(t, start(t, agent(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked++
+		names := r.URL.Query()["oid"]
+		switch {
+		case slices.Contains(names, missing), names[0] == last && r.URL.Path == "/bulk":
+			w.WriteHeader(http.StatusGone)
+		case r.URL.Path == "/bulk":
+			_ = json.NewEncoder(w).Encode(mock.Answer{Rows: []mock.Row{{OID: last, Type: "int", Value: 7}}})
+		default:
+			var rows []mock.Row
+			for _, name := range names {
+				rows = append(rows, mock.Row{OID: name, Type: "text", Value: "hall"})
+			}
+			_ = json.NewEncoder(w).Encode(mock.Answer{Rows: rows})
+		}
+	}), config()))
+	rows, err := s.Get(MustOID(there), MustOID(missing), MustOID(there))
+	if err != nil || len(rows) != 3 || string(rows[0].Value.Bytes) != "hall" || rows[1].Value.Exists() || string(rows[2].Value.Bytes) != "hall" || asked != 4 {
+		t.Errorf("%+v %v after %d requests", rows, err, asked)
+	}
+	if rows, err := s.Get(MustOID(missing)); err != nil || len(rows) != 1 || rows[0].Value.Exists() {
+		t.Errorf("alone: %+v %v", rows, err)
+	}
+	if names, err := walk(s, "1.3.6.1.9"); err != nil || len(names) != 1 {
+		t.Errorf("the last table: %v %v", names, err)
+	}
+	const left = 3
+	s = open(t, start(t, agent(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { // an error as soon as fewer rows are left
+		from, _ := strconv.Atoi(strings.TrimPrefix(strings.TrimPrefix(r.URL.Query().Get("oid"), "1.3.6.1.9"), "."))
+		n, _ := strconv.Atoi(r.URL.Query().Get("rows"))
+		if from+n > left {
+			w.WriteHeader(http.StatusGone)
+			return
+		}
+		var rows []mock.Row
+		for i := range n {
+			rows = append(rows, mock.Row{OID: "1.3.6.1.9." + strconv.Itoa(from+i+1), Type: "int", Value: 7})
+		}
+		_ = json.NewEncoder(w).Encode(mock.Answer{Rows: rows})
+	}), config()))
+	if names, err := walk(s, "1.3.6.1.9"); err != nil || len(names) != left {
+		t.Errorf("a table at the end of all: %v %v", names, err)
+	}
+}
+
 // Some devices give an error when they are asked for too many columns at once.
 func TestErrorForManyColumns(t *testing.T) {
 	all, asked := values().Handler(), 0

@@ -163,6 +163,9 @@ func (a *Agent) run(request *ber.Packet, h http.Handler, limit int) (answer *ber
 	if rec.Code == http.StatusRequestEntityTooLarge {
 		return pdu(2, request.Children[0], 1)
 	}
+	if rec.Code == http.StatusGone {
+		return pdu(2, request.Children[0], 2)
+	}
 	if err := body.Decode(&got); err != nil || rec.Code != http.StatusOK {
 		return pdu(2, request.Children[0], 5)
 	}

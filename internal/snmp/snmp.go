@@ -148,6 +148,20 @@ func (s *Session) Close() {
 // Get reads single values. The answer has one row for each name, in the same order.
 func (s *Session) Get(names ...OID) ([]Row, error) {
 	rows, err := s.ask(request{kind: getRequest, names: names})
+	if errors.Is(err, statusError(noSuchName)) { // the error is for all of them, so ask for each by itself
+		if len(names) == 1 {
+			return []Row{{OID: names[0], Value: Value{Kind: noSuchInstance}}}, nil
+		}
+		rows = nil
+		for _, name := range names {
+			one, err := s.Get(name)
+			if err != nil {
+				return nil, err
+			}
+			rows = append(rows, one...)
+		}
+		return rows, nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -191,9 +205,12 @@ func (s *Session) walk(table OID, expected int, each func(index OID, v Value) er
 			n = min(most, expected-count+1)
 		}
 		rows, err := s.ask(request{kind: getBulk, names: []OID{from}, repetitions: int64(n)})
-		if n > 1 && (errors.Is(err, statusError(tooBig)) || errors.Is(err, statusError(general))) { // Net-SNMP says the second when so many rows don't fit
+		if n > 1 && (errors.Is(err, statusError(tooBig)) || errors.Is(err, statusError(general)) || errors.Is(err, statusError(noSuchName))) { // Net-SNMP says the second when so many rows don't fit
 			most = n / 2
 			continue
+		}
+		if errors.Is(err, statusError(noSuchName)) { // nothing comes behind this name
+			return count, nil
 		}
 		if err != nil {
 			return count, err
