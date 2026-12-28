@@ -143,7 +143,7 @@ func TestDeviceWithoutACheck(t *testing.T) {
 	var log strings.Builder
 	c, tools := newChecked(t, &log)
 	c.set("fw", nil)
-	if got := tools.Devices(t.Context()); len(got) != 1 || got[0].Reachable || got[0].Problem != "the relay has no check for this device" || log.Len() != 0 {
+	if got := tools.Devices(t.Context()); len(got) != 1 || got[0].Reachable || got[0].Problem != "the relay has no check for this device" || strings.Contains(log.String(), "crashed") {
 		t.Errorf("%+v, log: %s", got, log.String())
 	}
 }
@@ -416,5 +416,36 @@ func TestLimitGrowsWithTheDevices(t *testing.T) {
 			all.Wait()
 			tools.Flush() // the count of the refused calls waits for a timer
 		})
+	}
+}
+
+// The log has one line when a device stops answering and one when it answers again, and none in between.
+func TestTheLogSaysWhenADeviceIsAway(t *testing.T) {
+	var log strings.Builder
+	c, tools := newChecked(t, &log)
+	for i, step := range []struct {
+		err  error
+		want string
+	}{
+		{nil, ""},
+		{errors.New("fortigate fw: no answer, with the password=hunter2"), `level=WARN msg="a device can't be reached" device=list/fw why="The call failed.`},
+		{errors.New("fortigate fw: another reason"), ""},
+		{nil, `level=INFO msg="a device answers again" device=list/fw`},
+		{nil, ""},
+		{errors.New("fortigate fw: no answer"), `level=WARN msg="a device can't be reached" device=list/fw why="fortigate fw: no answer"`},
+	} {
+		log.Reset()
+		c.devices = nil
+		c.set("fw", answers("v1", step.err))
+		tools.Devices(t.Context())
+		if l := log.String(); (step.want == "") != (l == "") || !strings.Contains(l, step.want) || strings.Count(l, "\n") > 1 || strings.Contains(l, "hunter2") {
+			t.Errorf("look %d: %q", i+1, l)
+		}
+	}
+	c, tools = newChecked(t, &log) // a device that is away from the beginning
+	c.set("fw", answers("", errors.New("fortigate fw: no answer")))
+	log.Reset()
+	if tools.Devices(t.Context()); strings.Count(log.String(), "can't be reached") != 1 {
+		t.Errorf("at the start: %q", log.String())
 	}
 }

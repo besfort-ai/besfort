@@ -134,7 +134,14 @@ func (ts *Tools) Devices(ctx context.Context) []link.Device {
 	for i, key := range keys {
 		all[i].Since = now
 		about := all[i].Version // an answer without a version has a note too
-		if before, ok := ds.last[key]; ok {
+		before, ok := ds.last[key]
+		switch reachable := all[i].Reachable; {
+		case !reachable && (!ok || before.Reachable):
+			ts.opts.Logger.Warn("a device can't be reached", "device", key, "why", all[i].Problem)
+		case reachable && ok && !before.Reachable:
+			ts.opts.Logger.Info("a device answers again", "device", key)
+		}
+		if ok {
 			if before.Reachable == all[i].Reachable {
 				all[i].Since = before.Since
 			}

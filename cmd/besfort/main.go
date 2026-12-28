@@ -169,7 +169,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "fingerprint":
 		err = cmdFingerprint(ctx, rest[1:], stdout)
 	case "secret":
-		err = cmdSecret(ctx, rest[1:], stdin, stderr)
+		err = cmdSecret(ctx, rest[1:], stdin, stdout, stderr)
 	case "entra-key":
 		err = cmdEntraKey(ctx, *cfgPath, rest[1:], stdout)
 	case "check":
@@ -270,7 +270,8 @@ func cmdInit(path string, stdout io.Writer) error {
 	if err := os.WriteFile(path, fmt.Appendf(nil, exampleConfig, cred), 0o600); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "Wrote %s. Next:\n  1. besfort fingerprint https://<your FortiGate>\n  2. edit the file: url and pin_sha256\n%s", path, steps)
+	fmt.Fprintf(stdout, "Wrote %s with a FortiGate as an example. For another device, take the example out and follow its guide:\n"+
+		"https://github.com/besfort-ai/relay/blob/main/README.md#what-works-today\n\nNext, for a FortiGate:\n  1. besfort fingerprint https://<your FortiGate>\n  2. edit the file: url and pin_sha256\n%s", path, steps)
 	return nil
 }
 
@@ -312,7 +313,7 @@ func cmdFingerprint(ctx context.Context, args []string, stdout io.Writer) error 
 	return nil
 }
 
-func cmdSecret(ctx context.Context, args []string, stdin io.Reader, stderr io.Writer) error {
+func cmdSecret(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if len(args) != 2 || args[0] != "set" {
 		return errors.New("usage: besfort secret set BACKEND:KEY")
 	}
@@ -357,7 +358,7 @@ func cmdSecret(ctx context.Context, args []string, stdin io.Reader, stderr io.Wr
 		return err
 	}
 	if s, ok := store.(interface{ ReadableBy() string }); ok {
-		fmt.Fprintf(stderr, "Stored for %s.\n", s.ReadableBy())
+		fmt.Fprintf(stdout, "Stored for %s.\n", s.ReadableBy())
 	}
 	return nil
 }

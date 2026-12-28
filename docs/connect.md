@@ -193,6 +193,8 @@ If the relay ever ends, Windows starts it again within five minutes. While it ru
 - **macOS:** in the terminal where `besfort run` runs. With `besfort run --log`, in
   `~/Library/Application Support/besfort/relay/relay.log`.
 
+With a server, it also says when a device can't be reached and why, and when it answers again (not in v0.8.2 and older).
+
 This is not the record of the calls. That one is the audit file.
 The relay never deletes anything in the audit file. It holds what somebody asked for, also names of people, and with a server also who asked.
 That stays when a colleague leaves. To begin a new file, stop the relay, move the old one to a place that only you can open, and start

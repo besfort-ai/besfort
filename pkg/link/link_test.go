@@ -468,7 +468,11 @@ func waitsAre(t *testing.T, r *Relay, want ...time.Duration) {
 	waits := make(chan time.Duration, 100)
 	r.Log = slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
 		if a.Key == "next_try_in" {
-			waits <- a.Value.Duration()
+			wait, err := time.ParseDuration(a.Value.String())
+			if err != nil || a.Value.Kind() != slog.KindString {
+				t.Errorf("%v isn't written for people", a.Value)
+			}
+			waits <- wait
 		}
 		return a
 	}}))

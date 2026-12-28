@@ -433,7 +433,7 @@ func TestConnectRunDisconnect(t *testing.T) {
 	s.cli(0, "Disconnected from "+s.url, "disconnect")
 	s.wantEnd(last, 1, "was disconnected")
 	messages, err := os.ReadFile(filepath.Join(filepath.Dir(s.cfg), "relay.log"))
-	for _, want := range []string{"connected to the server", `"msg":"besfort started","version":"` + version + `"`, "the relay ended", "was disconnected"} {
+	for _, want := range []string{"connected to the server", `"msg":"besfort started","version":"` + version + `"`, `"level":"INFO","msg":"the relay ended","why":"this relay was disconnected`} {
 		if err != nil || !bytes.Contains(messages, []byte(want)) {
 			t.Errorf("relay.log without %q: %v %s", want, err, messages)
 		}
@@ -1028,5 +1028,22 @@ func TestFindingKey(t *testing.T) {
 	}
 	if other, err := findingKey(bytes.Repeat([]byte{8}, 32)); err != nil || bytes.Equal(other, key) {
 		t.Errorf("two relays have the same: %v", err)
+	}
+}
+
+// The log tells a stop that somebody wanted from a fault.
+func TestTheLogSaysWhyTheRelayEnded(t *testing.T) {
+	for want, err := range map[string]error{
+		`"level":"INFO","msg":"the relay was stopped"`:                                     nil,
+		`"level":"INFO","msg":"the relay ended","why":"this relay was disconnected`:        errDisconnected,
+		`"level":"ERROR","msg":"the relay ended","error":"the relay's own key is damaged"`: errStay{errors.New("the relay's own key is damaged")},
+	} {
+		path := filepath.Join(t.TempDir(), "relay.log")
+		if got := withLog(path, io.Discard, func(io.Writer) error { return err }); !errors.Is(got, err) {
+			t.Errorf("%v became %v", err, got)
+		}
+		if text, err := os.ReadFile(path); err != nil || !strings.Contains(string(text), want) {
+			t.Errorf("without %s: %v %s", want, err, text)
+		}
 	}
 }

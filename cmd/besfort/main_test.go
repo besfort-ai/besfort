@@ -941,7 +941,7 @@ func TestSecretSetSaysWhoCanReadIt(t *testing.T) {
 	if code := run([]string{"secret", "set", "dpapi:fw1"}, strings.NewReader("made-up-token\n"), &out, &errOut); code != 0 {
 		t.Fatalf("%d %s", code, errOut.String())
 	}
-	if !strings.Contains(errOut.String(), "Stored for nobody but you.") || strings.Contains(out.String()+errOut.String(), "made-up-token") {
+	if out.String() != "Stored for nobody but you.\n" || strings.Contains(out.String()+errOut.String(), "made-up-token") {
 		t.Errorf("%q %q", out.String(), errOut.String())
 	}
 	if v, err := store.Get(t.Context(), "fw1"); err != nil || v != "made-up-token" {

@@ -412,11 +412,19 @@ func withLog(path string, stderr io.Writer, do func(messages io.Writer) error) e
 	log.SetOutput(quietLog{messages})
 	defer log.SetOutput(quietLog{stderr})
 	err = do(messages)
-	if err != nil {
-		slog.New(slog.NewJSONHandler(messages, nil)).Error("the relay ended", "error", err.Error())
+	switch log := slog.New(slog.NewJSONHandler(messages, nil)); {
+	case err == nil:
+		log.Info("the relay was stopped")
+	case errors.Is(err, errDisconnected):
+		log.Info("the relay ended", "why", err.Error())
+	default:
+		log.Error("the relay ended", "error", err.Error())
 	}
 	return err
 }
+
+// errDisconnected ends a relay whose connection somebody took away on this computer.
+var errDisconnected = errors.New("this relay was disconnected or connected anew on this computer")
 
 // maxLog is the size at which the next start begins a new log file.
 const maxLog = 10 << 20
@@ -556,7 +564,7 @@ func keepConnected(ctx context.Context, cfgPath string, stderr io.Writer) error 
 			}
 		case <-tick.C:
 			if after, err := os.ReadFile(connectionPath(cfgPath)); err != nil || !bytes.Equal(before, after) {
-				stop(errors.New("this relay was disconnected or connected anew on this computer"))
+				stop(errDisconnected)
 			}
 		case err := <-done:
 			if ctx.Err() == nil {

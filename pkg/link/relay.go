@@ -165,7 +165,7 @@ func (r *Relay) Connect(ctx context.Context) error {
 		pause = min(pause, longest)
 		// A random part, so that many relays do not all come back in the same second.
 		wait := pause/2 + mathrand.N(pause/2) //nolint:gosec // no secret
-		c.Log.Warn("not connected to the server", "err", err, "next_try_in", wait.Round(time.Millisecond))
+		c.Log.Warn("not connected to the server", "err", err, "next_try_in", wait.Round(time.Millisecond).String())
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
