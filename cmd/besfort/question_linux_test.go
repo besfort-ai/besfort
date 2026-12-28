@@ -25,6 +25,18 @@ func shows(t *testing.T, program *os.File) bool {
 	return state.Lflag&unix.ECHO != 0
 }
 
+func hide(t *testing.T, program *os.File) {
+	t.Helper()
+	state, err := unix.IoctlGetTermios(int(program.Fd()), unix.TCGETS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.Lflag &^= unix.ECHO
+	if err := unix.IoctlSetTermios(int(program.Fd()), unix.TCSETS, state); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Ctrl+C ends a question at once, and the terminal shows again what somebody types.
 func TestStopAtTheQuestion(t *testing.T) {
 	person, program := terminal(t)
@@ -47,8 +59,16 @@ func TestStopAtTheQuestion(t *testing.T) {
 	if !<-hidden || !shows(t, program) || asked.String() != "The word (not shown): \n" {
 		t.Errorf("the terminal shows what somebody types: %v, asked %q", shows(t, program), asked.String())
 	}
-	if _, err := person.WriteString("\n"); err != nil { // the reading that goes on ends too
+	// The reading goes on by itself until an answer comes. Wait for its end: the next test can get a terminal with the same
+	// number, and this reading would take the answer there. The last thing it does is to show again what somebody types.
+	hide(t, program)
+	if _, err := person.WriteString("\n"); err != nil {
 		t.Fatal(err)
+	}
+	for until := time.Now().Add(20 * time.Second); !shows(t, program); time.Sleep(time.Millisecond) {
+		if time.Now().After(until) {
+			t.Fatal("the reading didn't end")
+		}
 	}
 }
 

@@ -75,7 +75,7 @@ in changes.json, a passkey is not enough.
 
 Look at the page where the passkey was made. Is its whole code here, next to the right person?
 Then type the first 4 characters of it. Anything else does nothing: `)
-	line, _ := bufio.NewReader(stdin).ReadString('\n')
+	line, _ := unlessStopped(ctx, func() (string, error) { return bufio.NewReader(stdin).ReadString('\n') })
 	word := strings.ToUpper(strings.TrimSpace(line))
 	all = slices.DeleteFunc(all, func(o change.Offer) bool {
 		return approverCode(o.App, o.For.ID, o.ID, o.Public)[:4] != word

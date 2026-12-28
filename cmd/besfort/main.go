@@ -375,17 +375,18 @@ var errNoAnswer = errors.New("stopped before there was an answer, so nothing was
 // readSecret asks for something that nobody else should see. what says it in the terminal.
 func readSecret(ctx context.Context, what string, stdin io.Reader, stderr io.Writer) (string, error) {
 	if f, ok := stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
-		before, err := term.GetState(int(f.Fd()))
+		fd := int(f.Fd()) // once: the reading below can go on after this has ended
+		before, err := term.GetState(fd)
 		if err != nil {
 			return "", err
 		}
 		fmt.Fprint(stderr, what+" (not shown): ")
 		text, err := unlessStopped(ctx, func() (string, error) {
-			b, err := term.ReadPassword(int(f.Fd()))
+			b, err := term.ReadPassword(fd)
 			return string(b), err
 		})
 		if errors.Is(err, errNoAnswer) {
-			err = errors.Join(err, term.Restore(int(f.Fd()), before)) // or the terminal goes on hiding what somebody types
+			err = errors.Join(err, term.Restore(fd, before)) // or the terminal goes on hiding what somebody types
 		}
 		fmt.Fprintln(stderr)
 		return strings.TrimSpace(text), err

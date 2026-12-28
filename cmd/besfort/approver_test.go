@@ -56,6 +56,36 @@ func offerOf(app string, b *browser.Browser) string {
 	return fmt.Sprintf(`{"app":%q,"id":%q,"public":%q}`, app, b.ID(), b.Public())
 }
 
+// Ctrl+C at the question ends it at once, and adds nothing.
+func TestStopBeforeThePasskeyIsAdded(t *testing.T) {
+	typedByPerson(t)
+	cfg, _, _ := changeable(t)
+	if failed, text := serverAsks(t, cfg)("ann", "approver_offer", offerOf(app, newBrowser(t)), nil); failed {
+		t.Fatal(text)
+	}
+	file := filepath.Join(filepath.Dir(cfg), "changes.json")
+	before, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	never, writer := io.Pipe()
+	defer writer.Close()
+	ctx, stop := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer stop()
+	var out bytes.Buffer
+	ended := make(chan error, 1)
+	go func() { ended <- cmdApprover(ctx, cfg, []string{"add"}, never, &out) }()
+	select {
+	case err = <-ended:
+	case <-time.After(20 * time.Second):
+		t.Fatal("it still waits for an answer")
+	}
+	after, readErr := os.ReadFile(file)
+	if err != nil || readErr != nil || !strings.HasSuffix(out.String(), "\nNothing was done.\n") || !bytes.Equal(before, after) {
+		t.Errorf("%v %v %s", err, readErr, &out)
+	}
+}
+
 // A person gets a passkey, reads their change on the page and signs it.
 func TestApprovedOnThePage(t *testing.T) {
 	typedByPerson(t)
