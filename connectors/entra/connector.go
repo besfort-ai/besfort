@@ -140,5 +140,5 @@ func (c *Connector) Tools() []*sdk.Tool {
 				"signed_in_at is the time of the last sign-in. A permission that somebody has just given can take some minutes until it shows here: then ask again. One that somebody took away can still show for about an hour. "+
 				"With rights_note, the relay couldn't see what its app may do. admin_roles is about this app only, and no proof that it has none. It says nothing about users and groups: the tools list_entra_users, list_entra_groups and get_entra_group_members do. Who has an admin role is a question for list_entra_admins, and that needs the permission RoleManagement.Read.Directory. Nothing here says whether Microsoft 365 works.",
 			sdk.Read, func(ctx context.Context, a DeviceArg) (any, error) { return c.Status(ctx, a.Device) }),
-	}, append(c.people(), c.roles()...)...)
+	}, append(append(c.people(), c.roles()...), c.review())...)
 }

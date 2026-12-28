@@ -458,6 +458,10 @@ doesn't ask for it.
 | `list_entra_groups` | `groups` | Which groups are there, of which kind, and which may have admin roles or get their members by a rule? |
 | `get_entra_group_members` | `groups`, and `groups/{id}/members` for the group and each group inside | Who is in a group, also through other groups? |
 | `list_entra_admins` | `roleDefinitions`, `roleAssignments` and `roleEligibilityScheduleInstances` of `roleManagement/directory`, and `roleDefinitions/{id}` for a role that the relay doesn't find in the first list (not in v0.7.0 and older). When a group has a role, also `groups` and `groups/{id}/members` | Who has an admin role, directly or through a group, for the whole directory or a part of it? Who may switch one on? |
+| `review_entra` (not in v0.7.1 and older) | the same, and `users` when the relay can't tell from the roles who is a guest or switched off | What should worry me? Five [checks](checks.md#microsoft-entra-id): guests and switched-off accounts with an admin role, only one global administrator or more than four, and who gets a role through a group |
+
+**`review_entra` doesn't know who has a second factor:** the relay doesn't ask for it. `besfort review --device NAME` prints the whole review. If something
+could not be judged, such as who is in a group, it says what and why and ends with exit code 3.
 
 **The last sign-in of a user is not there.** The relay doesn't ask Microsoft for it. For accounts of a
 domain, `list_directory_users` has it.

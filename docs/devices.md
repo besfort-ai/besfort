@@ -77,4 +77,5 @@ The names of the tools, with what they read, are on the page of [all tools](tool
 | List Microsoft Entra groups | | | | | | | yes | |
 | Members of a Microsoft Entra group | | | | | | | yes | |
 | List Microsoft Entra admins | | | | | | | yes | |
+| Review Microsoft Entra admins | | | | | | | yes | |
 | List public addresses | | | | | | | | yes |

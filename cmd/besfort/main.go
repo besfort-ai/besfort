@@ -1462,19 +1462,19 @@ func (d devices) reviews() (all []*review) {
 			return r, len(r.NotChecked), nil
 		}, &azure.Report{}})
 	}
+	for _, e := range d.entra.Devices() {
+		all = append(all, &review{e.Name, "review_entra", "Microsoft Entra ID", entra.Checks.Checks, func(ctx context.Context) (report, int, error) {
+			r, err := d.entra.Review(ctx, e.Name)
+			if err != nil {
+				return nil, 0, err
+			}
+			return r, len(r.NotChecked), nil
+		}, &entra.Report{}})
+	}
 	return all
 }
 
-var errNoReview = errors.New("the config has nothing to review: the review is for a FortiGate, an OPNsense, a switch, an Active Directory, a UniFi console, a Veeam backup server and Microsoft Azure")
-
-// withoutReview names the devices that have none.
-func (d devices) withoutReview() string {
-	var names []string
-	for _, e := range d.entra.Devices() {
-		names = append(names, e.Name+" (Microsoft Entra ID)")
-	}
-	return strings.Join(names, ", ")
-}
+var errNoReview = errors.New("the config has nothing to review: the review is for a FortiGate, an OPNsense, a switch, an Active Directory, a UniFi console, a Veeam backup server, Microsoft Azure and Microsoft Entra ID")
 
 // markdown is the report for people.
 func (chosen *review) markdown(found []byte) (string, error) {
@@ -1500,9 +1500,6 @@ func (d devices) review(name string) (*review, error) {
 	}
 	if len(all) == 0 {
 		return nil, errNoReview
-	}
-	if slices.ContainsFunc(d.entra.Devices(), func(e sdk.Device) bool { return e.Name == name }) {
-		return nil, fmt.Errorf("there is no review for the directory %s of Microsoft Entra ID; these can be reviewed: %s", name, strings.Join(names, ", "))
 	}
 	if name != "" {
 		return nil, fmt.Errorf("unknown device %q; these can be reviewed: %s", name, strings.Join(names, ", "))

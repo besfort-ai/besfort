@@ -735,3 +735,78 @@ No finding about these does not mean that they are fine.
 - Whether a part of a larger place is in maintenance or sealed.
 - Storage that Veeam has in other lists, such as external repositories, and tapes.
 - The version of Veeam, and who may sign in to it. Veeam tells both only to its administrators.
+
+## Microsoft Entra ID
+
+### ENT-001: A guest has an admin role
+
+**Not in v0.7.1 and older.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
+
+- Severity: medium, high when Microsoft calls one of the roles privileged and it counts for the whole directory
+- Example: Somebody from a service company was invited as a guest and got the role User Administrator. The work ended last year, and the role is still there.
+- Why it matters: Another organization decides how well this account is protected, and whether it still belongs to somebody who works there.
+- What to do: Give the person an account of your own directory for this work, or take the role away.
+- Where: Microsoft Entra admin center > Entra ID > Roles & admins, open the role, Assignments. For somebody who has it through a group: Groups > the group > Members.
+- Fine to leave: When this company looks after your directory by contract, only for the roles that it needs, and somebody checks the list from time to time.
+- [Documentation of the maker](https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/best-practices)
+
+### ENT-002: A switched-off account still has an admin role
+
+**Not in v0.7.1 and older.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
+
+- Severity: low
+- Example: Somebody left. The account can't sign in any more, and it is still Exchange Administrator.
+- Why it matters: Whoever switches it on again, by mistake or on purpose, gets an administrator at once.
+- What to do: Take the roles away from each switched-off account, also those that it has through a group.
+- Where: Microsoft Entra admin center > Entra ID > Users > the user > Assigned roles. For a role through a group: Groups > the group > Members.
+- Fine to leave: For a short time, while somebody is away and comes back to the same work.
+- [Documentation of the maker](https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/best-practices)
+
+### ENT-003: Only one person is global administrator
+
+**Not in v0.7.1 and older.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
+
+- Severity: medium
+- Example: The owner of the office is the only global administrator, and the phone with the second factor breaks.
+- Why it matters: When this account is locked, lost or its owner is away, nobody can repair the directory any more.
+- What to do: Make a second account for emergencies, with a long password and a second factor of its own, both kept in a safe place.
+- Where: Microsoft Entra admin center > Entra ID > Users, make the account. Then Entra ID > Roles & admins > Global Administrator > Add assignments.
+- Fine to leave: Never for long. Even a small office needs a second way in.
+- [Documentation of the maker](https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/security-emergency-access)
+
+### ENT-004: More than 4 people are global administrators
+
+**Not in v0.7.1 and older.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
+
+- Severity: medium
+- Example: Nine people of the IT team have the role, because it was the quickest way when they started.
+- Why it matters: Each of them can do everything in the directory. One stolen sign-in is enough.
+- What to do: Keep a few, and give everybody else only the role for their work, such as User Administrator or Exchange Administrator.
+- Where: Microsoft Entra admin center > Entra ID > Roles & admins > Global Administrator. Give the smaller role first, then remove this one.
+- Fine to leave: In a large organization, when each of them has an account of its own for this and uses another one for daily work.
+- [Documentation of the maker](https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/best-practices)
+
+### ENT-005: A group gives an admin role to everybody in it
+
+**Not in v0.7.1 and older.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
+
+- Severity: info
+- Example: The group IT Support has the role Helpdesk Administrator, and somebody who changed the department two years ago is still in it.
+- Why it matters: Whoever may add somebody to the group makes an administrator. That is easy to overlook.
+- What to do: Look at who is in the group, and who may change that. Take out everybody who doesn't need the role.
+- Where: Microsoft Entra admin center > Groups > the group > Members and Owners.
+- Fine to leave: This is a good way to give a role when somebody looks at the group regularly.
+- [Documentation of the maker](https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/groups-concept)
+
+### What the Microsoft Entra ID review does not look at
+
+No finding about these does not mean that they are fine.
+
+- Whether an administrator has a second factor, and which one. The relay doesn't ask Microsoft for it.
+- When an administrator signed in last. The relay doesn't ask Microsoft for it.
+- The rules for signing in (Conditional Access) and the security defaults.
+- Apps with permissions that make them as powerful as an administrator. ENT-001 to ENT-004 look only at people.
+- Who may switch on the membership in a group with a role for a time.
+- Rights in Azure, and roles that exist only inside a service such as Exchange.
+- The staff of a Microsoft partner who looks after the directory.
+- What the roles of your own may do. The review takes over from Microsoft whether a role is privileged.

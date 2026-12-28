@@ -119,6 +119,12 @@ type inside struct {
 	odd     map[string]bool     // somebody or something of an unknown kind is in it, which can be a new group
 	outer   map[string][]string // the groups around a group. around fills it
 	code    int                 // with which Microsoft refused one, the smallest
+	closed  map[string]bool     // the relay can't see who is in it. everybody fills it
+	unsure  map[string]bool     // it isn't known whether it hides its members. everybody fills it, too
+}
+
+func newInside() *inside {
+	return &inside{read: map[string]bool{}, members: map[string][]account{}, groups: map[string][]string{}, refused: map[string]bool{}, gone: map[string]bool{}, odd: map[string]bool{}, closed: map[string]bool{}, unsure: map[string]bool{}}
 }
 
 // full reports whether the relay may not look into one more group.
@@ -238,8 +244,16 @@ func (q *question) withMissing(ctx context.Context, defined []role, given []assi
 	return defined, nil
 }
 
-func (c *Client) admins(ctx context.Context, a AdminArgs) (*Page[Admin], error) {
-	q := &question{c: c, inside: &inside{read: map[string]bool{}, members: map[string][]account{}, groups: map[string][]string{}, refused: map[string]bool{}, gone: map[string]bool{}, odd: map[string]bool{}}}
+// roleLists are what the directory has about the admin roles.
+type roleLists struct {
+	defined  []role
+	given    []assignment
+	eligible int // how many of them somebody may only switch on
+	refused  int // the code with which the list of these was refused, or 0
+}
+
+// given reads the three lists about the admin roles, and each role that is missing in the first one.
+func (q *question) given(ctx context.Context) (*roleLists, error) {
 	defined, err := listWith[role](ctx, q, rolesPath+"roleDefinitions", url.Values{})
 	if err != nil {
 		return nil, err
@@ -277,10 +291,40 @@ func (c *Client) admins(ctx context.Context, a AdminArgs) (*Page[Admin], error) 
 		}
 	}
 
-	roles, fits := map[string]role{}, map[string]bool{}
-	allShown := true // the name of each role, as it is
-	for _, r := range defined {
+	return &roleLists{defined, given, len(possible), code}, nil
+}
+
+// byID are the roles by their ID in lower case.
+func (l *roleLists) byID() map[string]role {
+	roles := map[string]role{}
+	for _, r := range l.defined {
 		roles[strings.ToLower(r.ID)] = r
+	}
+	return roles
+}
+
+// eligibleNote says what is not known about who may switch on a role.
+func (l *roleLists) eligibleNote() string {
+	switch {
+	case l.refused != 0:
+		return fmt.Sprintf("Who may switch on a role for a time (eligible, in Privileged Identity Management) is not known, so never say that nobody can: Microsoft refused that list with HTTP %d. The app of the relay can lack the permission RoleManagement.Read.Directory, or the directory doesn't offer this list.", l.refused)
+	case l.eligible == 0:
+		return "Microsoft names nobody who may switch on a role for a time (eligible). That is no proof that nobody can."
+	}
+	return ""
+}
+
+func (c *Client) admins(ctx context.Context, a AdminArgs) (*Page[Admin], error) {
+	q := &question{c: c, inside: newInside()}
+	lists, err := q.given(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defined, given, code := lists.defined, lists.given, lists.refused
+
+	roles, fits := lists.byID(), map[string]bool{}
+	allShown := true // the name of each role, as it is
+	for _, r := range roles {
 		name, ok := c.shown(ctx, r.Name)
 		allShown = allShown && ok && name != "" && name == r.Name
 		fits[strings.ToLower(r.ID)] = ok && c.has(ctx, strings.ToLower(name), strings.ToLower(a.Role))
@@ -302,10 +346,10 @@ func (c *Client) admins(ctx context.Context, a AdminArgs) (*Page[Admin], error) 
 	if err != nil {
 		return nil, err
 	}
-	if code != 0 {
-		notes = append([]string{fmt.Sprintf("Who may switch on a role for a time (eligible, in Privileged Identity Management) is not known, so never say that nobody can: Microsoft refused that list with HTTP %d. The app of the relay can lack the permission RoleManagement.Read.Directory, or the directory doesn't offer this list.", code)}, notes...)
-	} else if len(possible) == 0 {
-		notes = append(notes, "Microsoft names nobody who may switch on a role for a time (eligible). That is no proof that nobody can.")
+	if note := lists.eligibleNote(); code != 0 {
+		notes = append([]string{note}, notes...)
+	} else if note != "" {
+		notes = append(notes, note)
 	}
 	if noRole > 0 {
 		notes = append(notes, fmt.Sprintf("Left out by the filter role, because the name of their role is not known: %d. Each of them can be one that you look for. Ask without role to see them.", noRole))
@@ -493,9 +537,11 @@ func (q *question) everybody(ctx context.Context, given []assignment, roles map[
 	for id := range q.inside.read {
 		if closed[id] = q.inside.refused[id] || known[id].hides() == "yes"; !closed[id] && known[id].hides() == notKnown {
 			unsure++
+			q.inside.unsure[id] = true
 		}
 	}
 	maps.DeleteFunc(closed, func(_ string, is bool) bool { return !is })
+	maps.Copy(q.inside.closed, closed)
 	bad := maps.Clone(closed) // the groups with somebody inside who can be missing here
 	maps.Copy(bad, q.inside.odd)
 	for _, inside := range q.inside.groups {

@@ -123,6 +123,7 @@ base
 be
 became
 because
+become
 before
 began
 begin
@@ -440,6 +441,7 @@ gets
 give
 given
 gives
+global
 go
 goes
 gone

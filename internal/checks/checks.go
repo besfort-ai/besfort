@@ -102,7 +102,7 @@ func Page(systems []System, newest string, has func(id string) bool) string {
 			}
 			fmt.Fprintf(&b, "\n### %s: %s\n\n", c.ID, c.Title)
 			if !has(c.ID) {
-				fmt.Fprintf(&b, "**Not in %s.** To use this now, [build the relay yourself](start.md#newer-than-the-release).\n\n", newest)
+				fmt.Fprintf(&b, "**Not in %s and older.** To use this now, [build the relay yourself](start.md#newer-than-the-release).\n\n", newest)
 			}
 			fmt.Fprintf(&b, "- Severity: %s\n- Example: %s\n- Why it matters: %s\n- What to do: %s\n- Where: %s\n- Fine to leave: %s\n",
 				severity, c.Example, c.Reason, c.Fix, c.Repair, c.Leave)

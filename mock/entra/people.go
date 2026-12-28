@@ -18,6 +18,22 @@ import (
 // ID is the made-up ID of a user, a group or something else in the directory.
 func ID(n int) string { return fmt.Sprintf("1d000000-0000-4000-8000-%012d", n) }
 
+// GlobalAdmin is the ID of the role Global Administrator, by which the relay finds it.
+const GlobalAdmin = "62e90394-69f5-4237-9190-012177145e10"
+
+// SameIDs gives the made-up Global Administrator, number 301, the ID by which the relay finds the role.
+func (s *Server) SameIDs() {
+	for field, lists := range map[string][][]Object{"id": {s.Definitions}, "roleDefinitionId": {s.Assignments, s.Eligible}} {
+		for _, list := range lists {
+			for _, one := range list {
+				if one[field] == ID(301) {
+					one[field] = GlobalAdmin
+				}
+			}
+		}
+	}
+}
+
 // The types of what can be in a group, by the permission that shows more than its ID.
 var types = map[string]string{
 	"#microsoft.graph.user": "User.Read.All", "#microsoft.graph.group": "GroupMember.Read.All", "#microsoft.graph.device": "Device.Read.All",

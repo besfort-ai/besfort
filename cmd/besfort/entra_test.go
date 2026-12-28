@@ -107,6 +107,7 @@ func TestEntraFromTheKeyToTheAnswer(t *testing.T) {
 	writeText(t, cfg, "{"+part+"}")
 	file := filepath.Join(filepath.Dir(cfg), "entra-office.cer")
 	sim, _ := microsoft(t, stored, file)
+	sim.SameIDs()
 	_, c := pairOf(t, stored, file)
 	ends := c.NotAfter.UTC().Format("2006-01-02")
 	out, errOut, code := runCLI(t, "--config", cfg, "check")
@@ -121,13 +122,11 @@ func TestEntraFromTheKeyToTheAnswer(t *testing.T) {
 			t.Errorf("%s is missing in %s", want, answer)
 		}
 	}
-	if tools, err := cs.ListTools(t.Context(), nil); err != nil || len(tools.Tools) != 7 {
+	if tools, err := cs.ListTools(t.Context(), nil); err != nil || len(tools.Tools) != 8 {
 		t.Errorf("tools: %v %v", tools, err)
 	}
-	for device, want := range map[string]string{"": "the config has nothing to review", "office": "the config has nothing to review"} {
-		if _, errOut, code := runCLI(t, "--config", cfg, "review", "--device", device); code != 1 || !strings.Contains(errOut, want) {
-			t.Errorf("review of %q: %d %s", device, code, errOut)
-		}
+	if out, errOut, code := runCLI(t, "--config", cfg, "review", "--device", "office"); code != 0 || !strings.Contains(out, "# Directory review: office") || !strings.Contains(out, "ENT-003") {
+		t.Errorf("review: %d %s%s", code, out, errOut)
 	}
 	help := supportFile(t, cfg)
 	record, err := os.ReadFile(filepath.Join(filepath.Dir(cfg), "audit.jsonl"))
@@ -140,7 +139,7 @@ func TestEntraFromTheKeyToTheAnswer(t *testing.T) {
 			t.Errorf("%s holds the token", what)
 		}
 	}
-	if sim.Wrong() != 0 || sim.SignIns() != 3 { // of the check, of the client and for support
+	if sim.Wrong() != 0 || sim.SignIns() != 4 { // of the check, of the client, of the review and for support
 		t.Errorf("%d sign-ins, and %d requests that were neither one nor a GET", sim.SignIns(), sim.Wrong())
 	}
 }
@@ -242,7 +241,7 @@ func TestEntraWithoutItsKey(t *testing.T) {
 	if got := call(t, cs, "get_device_status", "office"); !strings.Contains(got, "besfort check says why") || strings.Contains(got, "credential") {
 		t.Errorf("the directory: %s", got)
 	}
-	if _, errOut, code := runCLI(t, "--config", cfg, "review", "--device", "office"); code != 1 || !strings.Contains(errOut, "there is no review for the directory office of Microsoft Entra ID; these can be reviewed: lab") {
+	if _, errOut, code := runCLI(t, "--config", cfg, "review", "--device", "office"); code != 1 || !strings.Contains(errOut, "credential in "+ownStore[runtime.GOOS]) {
 		t.Errorf("review: %d %s", code, errOut)
 	}
 	writeText(t, cfg, "{"+part+"}")

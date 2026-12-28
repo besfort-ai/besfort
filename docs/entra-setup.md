@@ -8,6 +8,7 @@ The relay can read a directory of Microsoft Entra ID, the one behind Microsoft 3
 - "Is the account of Anna disabled?"
 - "Who is in the group VPN Users, also through other groups?"
 - "Who has an admin role in Microsoft 365, and which of them are guests?"
+- "What should worry me about our admins in Microsoft 365?" (not in v0.7.1 and older)
 - "Can the relay sign in to Microsoft Entra, and when does its certificate end?"
 
 It doesn't say when somebody last signed in, or whether Microsoft 365 works.
@@ -227,6 +228,8 @@ To move the relay to another computer, make a new key there. The old one can't b
 - **Admins that are missing:** the answer says when the relay can't see who is in a group with a role. `members` is then "not known" for this group and for each one
   around it, and also when something of an unknown kind is in it, because that can be a new group. The people whom the relay can see are there all the same. It never shows who may switch on the membership in such a group, because that needs one more permission. Rights in Azure, roles that exist only inside a service such as Exchange,
   and apps that are powerful through their permissions are not in this list. Look in the portal, too, which rights the staff of a Microsoft partner has.
+- **The review** (not in v0.7.1 and older): [five checks](checks.md#microsoft-entra-id) about who has an admin role, with the permissions that the app has already.
+  What the relay can't judge stands in the report with the reason.
 - **"not known" is not a no.** The relay got no value or one that it doesn't know, and the answer counts how often. For groups that is
   normal. A filter leaves out the accounts where the answer is not known, and says so.
 - **Members without a name:** the app may not read the names of devices and contacts, so they are in the list with
@@ -240,7 +243,7 @@ To move the relay to another computer, make a new key there. The old one can't b
 
 With `"hide_users_and_public_addresses": true` for this directory in the config, the names and sign-in names of people get a text such
 as `user-abc-1` or `mail-abc-1` instead, and descriptions of groups are left out. E-mail addresses and public IP addresses in other
-texts get one, too. The people are then sorted by their ID, because the order would tell something about the names. The AI can ask
+texts get one, too. The review names people by the ID of their account. The people are then sorted by their ID, because the order would tell something about the names. The AI can ask
 with such a text, but it finds nobody by a real name.
 
 **Names of groups and of admin roles still go out,** also when somebody put the name of a person in one. So do the IDs of the accounts and the dates. The FortiGate guide says

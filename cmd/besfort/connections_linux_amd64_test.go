@@ -477,7 +477,7 @@ func TestReviewAllKinds(t *testing.T) {
 	if !regexp.MustCompile(`\n\| edge \| OPNsense \|( \d+ \|){4} [1-9]\d* \|\n`).MatchString(out) {
 		t.Errorf("the checks without an answer aren't counted in\n%.900s", out)
 	}
-	for _, want := range []string{" 5 of 5 devices have a report.", "| lab | FortiGate | ", "| edge | OPNsense | ", "| office | Active Directory | ", "| backup | Veeam | ", "\n# Veeam review: backup\n", "There is no review for these: cloud (Microsoft Entra ID).\n",
+	for _, want := range []string{" 6 of 6 devices have a report.", "| lab | FortiGate | ", "| edge | OPNsense | ", "| office | Active Directory | ", "| backup | Veeam | ", "\n# Veeam review: backup\n", "| cloud | Microsoft Entra ID | ", "\n# Directory review: cloud\n",
 		"\n# Firewall review: lab\n", "\n# Firewall review: edge\n", "\n# Active Directory review: office\n", "| home | UniFi | ", "\n# UniFi review: home\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("%q is missing in\n%.2500s", want, out)
