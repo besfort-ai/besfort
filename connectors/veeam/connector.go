@@ -180,10 +180,10 @@ func (c *Connector) Tools() []*sdk.Tool {
 				return cl.machines(ctx, a.Search, a.Offset, a.Limit)
 			}),
 		sdk.MustTool("find_machines_without_backup", "Find machines without a backup",
-			forVeeam+"Which of these computers Veeam has in no backup. Give it names that you got from another place, such as list_directory_computers of a domain or the person, at most 100 at once. "+
+			forVeeam+"Which of these computers Veeam has in no backup. Give it names that you got from another place, such as list_directory_computers of a domain, list_public_addresses of Microsoft Azure or the person, at most 100 at once. "+
 				"The result of each name: \"not found\" first, then \"in a backup, but without a copy\", then \"maybe\" with the names in Veeam that look like it, such as the same name in another domain, or something with this name that isn't surely a machine, then \"in a backup\". results counts them. "+
 				"names_in_veeam beside \"in a backup\" are names with the same host in another spelling: show them. A backup can hold only a part of a machine. "+
-				"The relay compares only names. So not found doesn't prove that a computer has no backup, and maybe is for the person to decide. Say which computers you asked for, because nobody looked for the others.",
+				"The relay compares only names. So not found doesn't prove that a computer has no backup: a machine in Azure can have one in Azure itself, which the relay doesn't read. It is for the person to look there, and maybe is for the person to decide. Say which computers you asked for, because nobody looked for the others.",
 			sdk.Read, func(ctx context.Context, a NameArgs) (any, error) {
 				cl, err := c.client(ctx, a.Device)
 				if err != nil {

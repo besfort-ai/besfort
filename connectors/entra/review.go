@@ -398,6 +398,6 @@ func (c *Connector) review() *sdk.Tool {
 	return sdk.MustTool("review_entra", "Review Microsoft Entra admins",
 		forEntra+"Reviews who has an admin role in the directory behind Microsoft 365: guests with a role, switched-off accounts that still have one, only one global administrator or more than four, and who gets a role through a group. "+
 			"Findings come worst first; why each matters and how to fix it stands once for each check. When there are many, ask for one check at a time with check: total, findings, checks and not_checked are only about that one then, and the counts still about all. not_checked names what could not be judged: tell the user. "+
-			"This tool doesn't know who has a second factor or when somebody signed in last, so never say anything about that from it. For the whole list of admins ask list_entra_admins.",
+			"This tool doesn't know who has a second factor or when somebody signed in last, so never say anything about that from it. For the whole list of admins ask list_entra_admins. An account that is switched off in the office's own domain can still be on here. So when a domain is in list_devices, look for each admin in list_directory_users, too.",
 		sdk.Read, func(ctx context.Context, a ReviewArgs) (any, error) { return c.reviewed(ctx, a) })
 }

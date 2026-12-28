@@ -219,7 +219,7 @@ func (c *Connector) Tools() []*sdk.Tool {
 				"default_rule marks the rules that Azure made itself. "+
 				"In sources and destinations, * is every address, and a word such as Internet, VirtualNetwork or Storage is a service tag, a list of addresses that Microsoft keeps. A text that begins with /subscriptions/ is the ID of an application security group, a group of network cards. "+
 				"notes, at a rule or a group, say what is odd or not known there: pass them on. The text that somebody wrote about a rule in Azure, its description, is left out. subscriptions says of which ones the rules are missing here, and why. groups are those of the rules in this part of the list. "+
-				"This tool doesn't say what really passed, or which subnets and network cards have no group. It doesn't read the rules of Azure Virtual Network Manager, which come before these, or the rules of an Azure Firewall.",
+				"This tool doesn't say what really passed, or which subnets and network cards have no group. It has no names of virtual machines: list_public_addresses names those with a public address, and their groups. It doesn't read the rules of Azure Virtual Network Manager, which come before these, or the rules of an Azure Firewall.",
 			sdk.Read, func(ctx context.Context, a RuleArgs) (any, error) { return c.Rules(ctx, a) }),
 		sdk.MustTool("list_public_addresses", "List public addresses",
 			"Works for Microsoft Azure. The public IP addresses in each subscription that the relay may use, what uses each of them, and which network security groups stand in front of it. "+

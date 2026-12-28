@@ -57,7 +57,7 @@ var errNoEnd = errors.New("the relay knows no such date for this kind of device"
 func (ts *Tools) listEndDates() *sdk.Tool {
 	return sdk.MustTool("list_end_dates", "What runs out soon?",
 		"When do certificates run out? Asks all devices in one call for the certificate at their address, for Microsoft Entra ID and Microsoft Azure the one with which the relay signs in, and lists the days (UTC), the first one on top. "+
-			"When note is there, it is soon or over: tell the user. not_known names the devices without a date: tell the user, and never say that they are fine. Look at each reason: when it says that the certificate expired, the relay can't connect any more, and that is the most urgent one. inside is what else runs out in a FortiGate: its licenses and support contract, and the certificates that somebody put there, such as for a VPN. For other devices the relay doesn't look at these.",
+			"When note is there, it is soon or over: tell the user. not_known names the devices without a date: tell the user, and never say that they are fine. Look at each reason: when it says that the certificate expired, the relay can't connect any more, and that is the most urgent one. inside is what else runs out in a FortiGate: its licenses and support contract, and the certificates that somebody put there, such as for a VPN. For other devices the relay doesn't look at these. Which Windows computers get no more free updates, or only for 180 more days, isn't here either: when a domain is in list_devices, ask list_directory_computers for that, too.",
 		sdk.Read, func(ctx context.Context, _ struct{}) (any, error) {
 			only, _ := ctx.Value(onlyKey{}).(only)
 			var all []sdk.Device
