@@ -344,7 +344,7 @@ func cmdSecret(ctx context.Context, args []string, stdin io.Reader, stderr io.Wr
 		fmt.Fprintln(stderr, "macOS asks for the API token or password now (it is not shown while you type).")
 		return setter.Set(ctx, key, "")
 	}
-	value, err := readSecret("API token or password", stdin, stderr)
+	value, err := readSecret(ctx, "API token or password", stdin, stderr)
 	if err != nil {
 		return err
 	}
@@ -369,19 +369,54 @@ func notInEnv(system string) string {
 	return "env: the relay only reads variables. In the terminal that starts the relay, run  read -rs NAME && export NAME  with your name for NAME, and paste the key" + never
 }
 
+// errNoAnswer is the end of a question that somebody stopped, for example with Ctrl+C.
+var errNoAnswer = errors.New("stopped before there was an answer, so nothing was done")
+
 // readSecret asks for something that nobody else should see. what says it in the terminal.
-func readSecret(what string, stdin io.Reader, stderr io.Writer) (string, error) {
+func readSecret(ctx context.Context, what string, stdin io.Reader, stderr io.Writer) (string, error) {
 	if f, ok := stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
+		before, err := term.GetState(int(f.Fd()))
+		if err != nil {
+			return "", err
+		}
 		fmt.Fprint(stderr, what+" (not shown): ")
-		b, err := term.ReadPassword(int(f.Fd()))
+		text, err := unlessStopped(ctx, func() (string, error) {
+			b, err := term.ReadPassword(int(f.Fd()))
+			return string(b), err
+		})
+		if errors.Is(err, errNoAnswer) {
+			err = errors.Join(err, term.Restore(int(f.Fd()), before)) // or the terminal goes on hiding what somebody types
+		}
 		fmt.Fprintln(stderr)
-		return strings.TrimSpace(string(b)), err
+		return strings.TrimSpace(text), err
 	}
-	line, err := bufio.NewReader(stdin).ReadString('\n')
+	line, err := unlessStopped(ctx, func() (string, error) { return bufio.NewReader(stdin).ReadString('\n') })
 	if err != nil && !errors.Is(err, io.EOF) {
 		return "", err
 	}
 	return strings.TrimSpace(line), nil
+}
+
+// unlessStopped waits for what somebody types, but no longer than ctx. Nothing can end the reading itself, so it goes
+// on until the program ends, and what comes then is thrown away.
+func unlessStopped(ctx context.Context, read func() (string, error)) (string, error) {
+	type answer struct {
+		text string
+		err  error
+	}
+	typed := make(chan answer, 1)
+	go func() {
+		text, err := read()
+		typed <- answer{text, err}
+	}()
+	select {
+	case a := <-typed:
+		if ctx.Err() == nil {
+			return a.text, a.err
+		}
+	case <-ctx.Done():
+	}
+	return "", errNoAnswer
 }
 
 // devices are the connectors for everything in the config.

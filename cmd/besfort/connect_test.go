@@ -793,6 +793,35 @@ func TestConnectAsksForTheCode(t *testing.T) {
 	}
 }
 
+// stoppedLate is a context where the answer comes first, and right after it the stop.
+type stoppedLate struct{ context.Context }
+
+func (stoppedLate) Done() <-chan struct{} { return nil }
+
+// An answer that comes after the stop counts for nothing.
+func TestStoppedQuestions(t *testing.T) {
+	stopped, stop := context.WithCancel(t.Context())
+	stop()
+	for _, ctx := range []context.Context{stopped, stoppedLate{stopped}} {
+		if text, err := readSecret(ctx, "The word", strings.NewReader("made-up\n"), io.Discard); text != "" || !errors.Is(err, errNoAnswer) {
+			t.Errorf("%q %v", text, err)
+		}
+	}
+	never, writer := io.Pipe()
+	defer writer.Close()
+	ctx, end := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer end()
+	if text, err := readSecret(ctx, "The word", never, io.Discard); text != "" || !errors.Is(err, errNoAnswer) {
+		t.Errorf("%q %v", text, err)
+	}
+	s := newBesfortServer(t)
+	var out bytes.Buffer
+	if err := cmdConnect(stopped, s.cfg, []string{"--ca-file", s.ca, s.url}, strings.NewReader("good-code\n"), &out, &out); !errors.Is(err, errNoAnswer) || err.Error() != errNoAnswer.Error() {
+		t.Errorf("connect: %v\n%s", err, &out)
+	}
+	s.cli(1, "not connected to a server", "status")
+}
+
 // Somebody copied the whole folder from another computer, or the folder of the keys isn't mounted.
 // disconnect is the way out, but it must not say that it deleted the key.
 func TestDisconnectWhenTheKeyIsNotThere(t *testing.T) {

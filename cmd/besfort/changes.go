@@ -268,7 +268,7 @@ func cmdApprove(ctx context.Context, cfgPath string, args []string, stdin io.Rea
 		word, what = word[:8], "the first 8 characters of "+strings.Replace(what, "number", "ID", 1)
 	}
 	fmt.Fprintf(stdout, "%s\nTo do this, type %s. Anything else does nothing: ", s.Text(), what)
-	line, _ := bufio.NewReader(stdin).ReadString('\n')
+	line, _ := unlessStopped(ctx, func() (string, error) { return bufio.NewReader(stdin).ReadString('\n') })
 	if strings.TrimSpace(line) != word || ctx.Err() != nil {
 		fmt.Fprintln(stdout, "\nNothing was done.")
 		return nil

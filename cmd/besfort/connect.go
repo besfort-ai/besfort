@@ -265,7 +265,9 @@ func cmdConnect(ctx context.Context, cfgPath string, args []string, stdin io.Rea
 
 	code := fs.Arg(1)
 	if fs.NArg() == 1 {
-		if code, err = readSecret(`Code from the page "Relay"`, stdin, stderr); err != nil {
+		if code, err = readSecret(ctx, `Code from the page "Relay"`, stdin, stderr); errors.Is(err, errNoAnswer) {
+			return err
+		} else if err != nil {
 			return fmt.Errorf("the code cannot be read: %w", err)
 		} else if code == "" {
 			return errors.New("there was no code, so this relay is not connected. Run this command again and paste the code when it asks")
