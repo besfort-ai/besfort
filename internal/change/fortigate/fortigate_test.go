@@ -20,6 +20,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -368,16 +369,38 @@ func TestNewerTakesItsPlace(t *testing.T) {
 	w.check(first.ID, change.NotDone, "two", 1)
 }
 
-// Many approvals at the same moment are one change.
+// Many approvals at the same moment are one change, also while others ask for its state.
 func TestApprovedAtOnce(t *testing.T) {
 	w := start(t)
 	p := w.prepare("new text")
 	var wg sync.WaitGroup
-	for range 20 {
-		wg.Go(func() { _, _ = w.relay.Approve(context.WithoutCancel(t.Context()), p.ID, p.Hash(), "root") })
+	var worked atomic.Int32
+	why := make(chan error, 20)
+	for range cap(why) {
+		wg.Go(func() {
+			s, err := w.relay.Approve(context.WithoutCancel(t.Context()), p.ID, p.Hash(), "root")
+			if err == nil && s.Where == change.Done {
+				worked.Add(1)
+			}
+			why <- err
+		})
+		wg.Go(func() {
+			for range 50 {
+				if _, err := w.relay.State(p.ID); err != nil {
+					t.Errorf("the state: %v", err)
+				}
+			}
+		})
 	}
 	wg.Wait()
+	close(why)
 	w.check(p.ID, change.Done, "new text", 1, "opened", "done")
+	if n := worked.Load(); n != 1 {
+		t.Errorf("%d approvals did the change, want 1", n)
+		for err := range why {
+			t.Log(err)
+		}
+	}
 }
 
 func isPut(r *http.Request) bool { return r.Method == http.MethodPut }

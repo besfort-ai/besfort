@@ -204,7 +204,8 @@ type Relay struct {
 	App      string
 	Passkeys map[string][]passkey.Key // by the ID of the person
 
-	mu sync.Mutex // the lock of the file is for other programs
+	mu    sync.Mutex   // the lock of the file is for other programs
+	files sync.RWMutex // Windows doesn't replace a file that somebody reads
 }
 
 // Wish is what an AI client asks for.
@@ -393,7 +394,10 @@ func (r *Relay) approve(ctx context.Context, id, hash, approver string) (State, 
 			s.Turn = max(s.Turn, o.Turn+1)
 		}
 		s.Where, s.Approver, s.At = Started, approver, now.UTC()
-		return r.save(s) // when this fails, it is claimed and never starts again
+		if err := r.save(s); err != nil { // it is claimed and never starts again
+			return fmt.Errorf("the relay could not write down that this change starts, so nothing was done. Prepare it again: %w", err)
+		}
+		return nil
 	}); err != nil {
 		return s, err
 	}
@@ -790,7 +794,9 @@ func (r *Relay) load(id string) (s State, err error) {
 	if !isID.MatchString(id) {
 		return s, errors.New("there is no change with this number")
 	}
+	r.files.RLock()
 	b, err := os.ReadFile(r.path(id, ".json"))
+	r.files.RUnlock()
 	if errors.Is(err, os.ErrNotExist) {
 		return s, errors.New("there is no change with this number")
 	}
@@ -812,6 +818,8 @@ func (r *Relay) save(s State) error {
 	if err := os.MkdirAll(r.Dir, 0o700); err != nil {
 		return err
 	}
+	r.files.Lock()
+	defer r.files.Unlock()
 	return write(r.Dir, r.path(s.ID, ".json"), b)
 }
 
