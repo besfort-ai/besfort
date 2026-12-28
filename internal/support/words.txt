@@ -54,6 +54,7 @@ again
 age
 ago
 ai
+alarms
 alike
 all
 allow
@@ -634,6 +635,7 @@ mcpserver
 mean
 means
 meant
+medical
 member
 memberof
 members
@@ -695,6 +697,7 @@ note
 noted
 nothing
 now
+nowhere
 null
 number
 number/hash
@@ -793,6 +796,7 @@ printers
 prints
 priv
 priv_credential
+private
 privileged
 problem
 profile
@@ -832,6 +836,7 @@ real
 really
 reason
 reasons
+recognized
 record
 ref
 reference
@@ -901,6 +906,7 @@ sd-wan
 sdk
 sealed
 search
+searched
 searches
 second
 seconds
@@ -1064,6 +1070,7 @@ turns
 twice
 two
 type
+typed
 udp
 unchanged
 under
@@ -1122,6 +1129,7 @@ wan
 wanted
 wants
 was
+watches
 way
 web
 websocket
@@ -1162,6 +1170,7 @@ wrote
 yaml
 year
 years
+yes
 yet
 you
 your

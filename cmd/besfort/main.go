@@ -65,6 +65,7 @@ Usage:
 
 Set up:
   init                 write an example config file, and say what to do next
+  search [RANGE]       look which devices there are in your network
   fingerprint URL      show the fingerprint of a device's certificate, for the config
   secret set REF       store the key of a device
   entra-key NAME       make a key and a certificate for Microsoft Entra
@@ -118,7 +119,7 @@ func (q quietLog) Write(p []byte) (int, error) {
 }
 
 // commands are the ones in the switch of run.
-var commands = []string{"init", "fingerprint", "secret", "entra-key", "check", "review", "compare", "mcp", "extension", "connect", "run", "status", "disconnect", "audit", "support", "approve", "approver", "version", "help"}
+var commands = []string{"init", "search", "fingerprint", "secret", "entra-key", "check", "review", "compare", "mcp", "extension", "connect", "run", "status", "disconnect", "audit", "support", "approve", "approver", "version", "help"}
 
 // alone are the commands that take nothing. The others look at what stands behind them by themselves.
 var alone = []string{"init", "check", "extension", "status", "disconnect", "support", "version"}
@@ -162,6 +163,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "besfort %s (%s, %s/%s)\n", shownVersion(version), runtime.Version(), runtime.GOOS, runtime.GOARCH)
 	case "init":
 		err = cmdInit(*cfgPath, stdout)
+	case "search":
+		err = cmdSearch(ctx, *cfgPath, rest[1:], stdin, stdout)
 	case "fingerprint":
 		err = cmdFingerprint(ctx, rest[1:], stdout)
 	case "secret":

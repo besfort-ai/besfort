@@ -1,7 +1,7 @@
 # What leaves my network?
 
 The relay itself sends nothing to its makers: no statistics, no crash reports, no search for updates.
-It opens no port. It connects only to the devices and the key store in its config, to two addresses of Microsoft if the config names a
+It opens no port. It connects only to the devices and the key store in its config, to a private range when you [search in it](search.md), to two addresses of Microsoft if the config names a
 directory of Microsoft Entra, to your Besfort server if you connect
 one, or to the company proxy that `HTTPS_PROXY` names on the way there, and to the name server of the computer for their
 names. `besfort fingerprint` connects to the address that you name.
@@ -30,11 +30,12 @@ password, so write none into comments and names on your devices.
 | `login.microsoftonline.com`, for each directory of Microsoft Entra in the config | `check`, `support`, the first call of a tool, and then about once an hour when a tool is asked or with `run`. While a permission is missing, a question can sign in again after a minute | HTTPS: the sign-in, with the two IDs from the config and a text signed with the relay's key. The key stays here |
 | `graph.microsoft.com`, for each directory of Microsoft Entra in the config | each question about users, groups, members or admin roles | HTTPS requests that only read, with the token from the sign-in. Names that you or the AI search for don't go there: the relay reads the whole list and searches in it here |
 | `login.microsoftonline.com` and `management.azure.com`, for each part for Microsoft Azure in the config | the sign-in as for Entra, and `check`, `review`, `support` and each question about subscriptions, rules or public addresses | HTTPS: the sign-in as for Entra, and requests that only read, with the token from it. They name the IDs of the subscriptions and of the relay's app |
-| Each switch in the config | `check`, `support`, each call of a tool, and about once a minute with `run` | SNMP requests that only read. With SNMPv3 they are signed and encrypted, but the first question, for the device's id, and the user name can be read on the way. With SNMPv2c, which you have to allow for each switch, others on the way can read the community and every answer |
+| Each switch in the config | `check`, `support`, each call of a tool, about once a minute with `run`, and [`search`](search.md) (not in v0.8.2 and older) | SNMP requests that only read. With SNMPv3 they are signed and encrypted, but the first question, for the device's id, and the user name can be read on the way. With SNMPv2c, which you have to allow for each switch, others on the way can read the community and every answer |
 | Each other device with SNMP in the config (**not in v0.8.2 and older**) | the same | The same. The list of programs that some devices offer goes into no answer |
 | The domain controller of each Active Directory in the config | `check`, `review`, `support`, each call of a tool, and about once a minute with `run` | LDAPS: the sign-in of the account you made for the relay, and searches |
+| Every address of a private range that you name (**not in v0.8.2 and older**) | [`search`](search.md), after you typed `yes` | The start of an encrypted connection to the ports 443 and 8443, a connection to port 22 over which the relay says nothing, and one question for the SNMPv3 id, repeated when nothing comes. No key, no password, no name |
 | An address that you name | `fingerprint` | The start of an encrypted connection, HTTPS or LDAPS, to read the certificate. No key |
-| OpenBao or Infisical, if [your keys are there](openbao.md) | When the relay starts, and with `check`, `review` and `support` | HTTPS requests with the sign-in that you gave the relay. The keys come back |
+| OpenBao or Infisical, if [your keys are there](openbao.md) | When the relay starts, and with `check`, `review`, `support` and [`search`](search.md) (not in v0.8.2 and older) | HTTPS requests with the sign-in that you gave the relay. The keys come back |
 | Your Besfort server, if you [connect one](connect.md) | `connect`, and all the time with `run` | See below |
 | Your company proxy, if `HTTPS_PROXY` names one and `NO_PROXY` doesn't leave the server out | `connect` and `run`, instead of the Besfort server | The same. A proxy that opens encrypted traffic [can read it](connect.md#behind-a-company-proxy) |
 | The name server of the computer | Before each of these, if the config holds a name and not an IP address | That name |

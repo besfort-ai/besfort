@@ -122,6 +122,8 @@ The relay reads from these devices, and it changes nothing by default. If you tu
 
 The versions of each one are in [devices and versions](docs/devices.md).
 
+Not sure what you have? [Search your network](docs/search.md) (**not in v0.8.2 and older**).
+
 Yours is another device? [Tell us which one](https://github.com/besfort-ai/relay/issues), or
 [add it yourself](docs/add-a-device.md).
 

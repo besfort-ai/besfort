@@ -12,6 +12,21 @@ Writes an example config and says what to do next. It never writes over a file t
 Example, with a config in another place than usual:
   besfort --config ./config.json init
 `,
+	"search": `besfort search [RANGE]
+
+Looks which devices there are. First each switch in the config says what is connected to it. With a range, the relay
+then asks each address in it: is there a web page with a certificate, SSH or SNMP? It reads only what a device says
+by itself. It tries no password, opens no page, and stores the list nowhere.
+
+RANGE is private IPv4 only, at most 1,024 addresses. Before it starts, you have to type "yes": a search can set off
+security alarms, and some machines and medical devices stop when somebody asks them something.
+
+Each device is "Recognized", "Not tested" or "Not recognized", and the next step stands below it.
+
+Examples:
+  besfort search
+  besfort search 192.168.1.0/24
+`,
 	"fingerprint": `besfort fingerprint URL
 
 Shows the SHA-256 fingerprint of a device's certificate, for pin_sha256 in the config. With it, the relay

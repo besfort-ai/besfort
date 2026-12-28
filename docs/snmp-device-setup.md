@@ -7,6 +7,8 @@ relay reads the standard tables that they share, whoever made the device.
 answers with the device. A [switch](switch-setup.md) or another
 [device with a reader of its own](devices.md) belongs in its own part of the config: the relay reads more there.
 
+You don't know which devices you have? [Search for them](search.md).
+
 ## What it reads
 
 | Question | Reads |
