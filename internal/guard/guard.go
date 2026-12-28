@@ -326,7 +326,7 @@ func (r *Result) kindOf(k string) *fieldKind {
 	if kind := r.names[k]; kind != nil {
 		return kind
 	}
-	kind := &fieldKind{secret: len(k) > maxName || anyForm(k, secret.Field), label: isLabel(k), value: called(k, "value"), marked: hasOwnMark(k)}
+	kind := &fieldKind{secret: len(k) > maxName || anyReading(k, secret.Field), label: isLabel(k), value: called(k, "value"), marked: hasOwnMark(k)}
 	if len(k) <= keptName && len(r.names) < keptNames {
 		if r.names == nil {
 			r.names = map[string]*fieldKind{}
@@ -443,12 +443,16 @@ func start(s string, n int) string {
 func check(ctx context.Context, raw, clean string) (text, reason string) {
 	// One of our marks that only another reading shows isn't from the relay. One in clean gets named by the caller.
 	own := hasOwnMark(clean)
+	holds := func(form string) bool {
+		found, err := secret.InContext(ctx, form)
+		return found || err != nil
+	}
 	bad := func(form string) bool { return looksLikeInstruction(ctx, form) || !own && hasOwnMark(form) }
 	for form := range forms(raw, clean) {
 		if holdsOwn(ctx, form) {
 			return removedSecret, "secret"
 		}
-		if found, err := secret.InContext(ctx, form); found || err != nil {
+		if holds(form) {
 			return removedSecret, "secret"
 		}
 		if bad(form) {
@@ -462,7 +466,7 @@ func check(ctx context.Context, raw, clean string) (text, reason string) {
 			if looksLikeInstruction(ctx, plain) {
 				return removedInstruction, "instruction"
 			}
-			if found, err := secret.InContext(ctx, plain); found || err != nil {
+			if holds(plain) {
 				return removedSecret, "secret"
 			}
 		}
@@ -477,18 +481,18 @@ func check(ctx context.Context, raw, clean string) (text, reason string) {
 		if form = plain; bad(Visible(form)) {
 			return removedInstruction, "instruction"
 		}
-	}
-	form = clean
-	for range codedTimes {
-		plain := alike(html.UnescapeString(decodedLetters(decoded(form))))
-		if plain == form {
-			break
+		if holds(Visible(form)) {
+			return removedSecret, "secret"
 		}
-		if form = plain; anyForm(form, bad) {
+	}
+	for form := range deeper(clean) {
+		if anyForm(form, bad) {
 			return removedInstruction, "instruction"
 		}
+		if anyForm(form, holds) {
+			return removedSecret, "secret"
+		}
 	}
-	// Still not found: letters that look alike in the name of a field, and secrets in a text that is coded like this.
 	return clean, ""
 }
 
@@ -536,6 +540,33 @@ func forms(raw, clean string) iter.Seq[string] {
 func anyForm(s string, is func(string) bool) bool {
 	for form := range forms(s, Visible(s)) {
 		if is(form) {
+			return true
+		}
+	}
+	return false
+}
+
+// deeper returns s with what programs write for each other, such as %20 or &lt;, and with letters that look alike as our own,
+// read once, twice and so on.
+func deeper(s string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for range codedTimes {
+			plain := alike(html.UnescapeString(decodedLetters(decoded(s))))
+			if plain == s || !yield(plain) {
+				return
+			}
+			s = plain
+		}
+	}
+}
+
+// anyReading is anyForm also for the deeper readings of s.
+func anyReading(s string, is func(string) bool) bool {
+	if anyForm(s, is) {
+		return true
+	}
+	for form := range deeper(s) {
+		if anyForm(form, is) {
 			return true
 		}
 	}
@@ -616,7 +647,7 @@ func withoutSecrets(v any) (out any, found bool) {
 		for _, k := range slices.Sorted(maps.Keys(t)) {
 			name, inName := withoutSecrets(k)
 			value, inValue := withoutSecrets(t[k])
-			if (anyForm(k, secret.Field) || labeled && called(k, "value")) && !isEmpty(t[k]) {
+			if (anyReading(k, secret.Field) || labeled && called(k, "value")) && !isEmpty(t[k]) {
 				value, inValue = removedSecret, true
 			}
 			field := name.(string)
@@ -636,7 +667,7 @@ func withoutSecrets(v any) (out any, found bool) {
 		}
 		return t, found
 	case string:
-		if anyForm(t, func(form string) bool { return holdsOwn(context.Background(), form) }) || anyForm(t, secret.In) {
+		if anyForm(t, func(form string) bool { return holdsOwn(context.Background(), form) }) || anyReading(t, secret.In) {
 			return removedSecret, true
 		}
 	case json.Number:
@@ -654,7 +685,7 @@ func hasLabel(ctx context.Context, fields map[string]any, isLabel func(string) b
 		if ctx.Err() != nil {
 			return false
 		}
-		if text, ok := v.(string); ok && isLabel(k) && (len(text) > maxName || anyForm(text, secret.Field)) {
+		if text, ok := v.(string); ok && isLabel(k) && (len(text) > maxName || anyReading(text, secret.Field)) {
 			return true
 		}
 	}
@@ -665,7 +696,7 @@ func isLabel(field string) bool { return called(field, "name", "key") }
 
 // called reports whether a field has one of these names, however it is written.
 func called(field string, names ...string) bool {
-	return len(field) <= maxName && anyForm(field, func(s string) bool {
+	return len(field) <= maxName && anyReading(field, func(s string) bool {
 		return slices.ContainsFunc(names, func(name string) bool { return strings.EqualFold(strings.TrimSpace(s), name) })
 	})
 }

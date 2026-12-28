@@ -273,6 +273,40 @@ func TestSecretBehindOtherLetters(t *testing.T) {
 	}
 }
 
+// The name of a field can be written in other letters, or the way programs write for each other. The same for a text.
+func TestSecretInAnotherForm(t *testing.T) {
+	for _, name := range []string{"p\u0430ssword", "\uff50assword", "p\u0430ss\u200bword", "pass%77ord", "pass%2577ord", "p%D0%B0ssword", "\U0001d429\U0001d41a\U0001d42c\U0001d42c\U0001d430\U0001d428\U0001d42b\U0001d41d", `p\u0430ssword`, "&#112;assword", "snmp_c\u043emmunity"} {
+		for _, v := range []any{map[string]any{name: "corpnet"}, map[string]any{"name": name, "value": "corpnet"}, map[string]any{"n\u0430me": name, "v%61lue": "corpnet"}} {
+			res, err := Check(v, 0)
+			if err != nil || strings.Contains(string(res.JSON), "corpnet") {
+				t.Errorf("%q goes out: %v %s", name, err, res.JSON)
+			}
+			b, err := json.Marshal(v)
+			if out := Arguments(b); err != nil || strings.Contains(string(out), "corpnet") {
+				t.Errorf("%q stands in the record: %s", name, out)
+			}
+		}
+	}
+	for _, s := range []string{"password%3Dcorpnet42", "password%253Dcorpnet42", "passw%6Frd: corpnet42", "&#112;assword: corpnet42", `\x70assword: corpnet42`, "p%D0%B0ssword%3A corpnet42", `p\u0430ssword: corpnet42`, "https://a.example/?x=1%26password%3Dcorpnet42"} {
+		if clean, reason := Text(t.Context(), s); reason != "secret" {
+			t.Errorf("%q becomes %q, %q", s, clean, reason)
+		}
+		b, err := json.Marshal(map[string]string{"q": s})
+		if out := Arguments(b); err != nil || strings.Contains(string(out), "corpnet42") {
+			t.Errorf("%q stands in the record: %s", s, out)
+		}
+	}
+	// What has nothing to do with a secret stays, with its own letters.
+	for _, s := range []string{"\u0418\u043c\u044f", "50%25 of LAN", "https://wiki.example/Password%20policy", "https://a.example/a%20b?c=d%26e", "0x3a 0x41", "R&amp;D", "\uff21\uff22 1"} {
+		name := strings.Replace(s, "Password%20policy", "Rules%20", 1) // as a name, "Password%20policy" counts as a secret
+		res, err := Check(map[string]any{name: s}, 0)
+		var got map[string]string
+		if err != nil || json.Unmarshal(res.JSON, &got) != nil || got[name] != s {
+			t.Errorf("%q becomes %s", s, res.JSON)
+		}
+	}
+}
+
 func TestText(t *testing.T) {
 	const secret = "c2VjcmV0c2VjcmV0c2VjcmV0"
 	for _, s := range []string{

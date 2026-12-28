@@ -310,6 +310,7 @@ directory
 disabled
 disconnect
 disconnected
+disk
 dn
 dns
 do
@@ -738,6 +739,7 @@ package
 page
 pages
 part
+partner
 parts
 pass
 passes
@@ -800,7 +802,6 @@ protocol
 prove
 proxy
 public
-purpose
 put
 query
 question
@@ -985,12 +986,12 @@ subscriptions
 success
 such
 sudo
+summer
 support
 support_unknown
 supported
 sure
 surely
-swap
 swapped
 switch
 switched
