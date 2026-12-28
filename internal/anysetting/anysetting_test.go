@@ -15,6 +15,8 @@ func TestWhatIsHidden(t *testing.T) {
 		"password": true, "passwd": true, "vpnPassphrase": true, "private-key": true, "privkey": true, "psksecret": true, "pre_shared_key": true, "apiKey": true, "api-key": true,
 		"key": true, "ssl_key": true, "token": true, "otp_seed": true, "prv": true, "prv_payload": true, "auth_server_shared_secret": true, "community": true, "sae-password": true,
 		"http-headers": true, "script": true, "webhook": true, "credentials": true, "secretkey": true, "passcode": true, "keytab": true, "keydata": true, "history0": true, "crl_private": true, "tls_auth": true, "auth_string": true,
+		"communityString": true, "readCommunity": true, "preJobScript": true, "postThawScript": true, "scriptText": true, "authHeader": true, "code": true, "voucherCode": true, "voucher_code": true,
+		"description2": false, "countryCode": false, "country_code": false, "zipCode": false, "scripted": false, "authorName": false, "pinnedHosts": false,
 		"history": false, "log-history": false,
 		"name": false, "comment": false, "server": false, "monkey-bar": false, "interface": false, "description": false, "primary": false, "pinned": false, "compass": false, "bypass": false,
 	} {

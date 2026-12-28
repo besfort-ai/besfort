@@ -63,7 +63,10 @@ const (
 )
 
 // secretRE is a word in the name of a field that can mean a secret.
-var secretRE = regexp.MustCompile(`(?i)pass(w|wd|word|phrase|code)?s?([^a-z]|$)|passw|passphrase|keytab|key[_-]?data|history\d|secret|psk|(^|[^a-z])keys?([^a-z]|$)|key$|token|priv|prv|(^|[^a-z])(otp|pin|seed|hash|salt|auth|credentials?|community|cookie|script|headers?|body|cli|commands?)([^a-z]|$)|seed$|webhook`)
+var secretRE = regexp.MustCompile(`(?i)pass(w|wd|word|phrase|code)?s?([^a-z]|$)|passw|passphrase|keytab|key[_-]?data|history\d|secret|psk|(^|[^a-z])keys?([^a-z]|$)|key$|token|priv|prv|(^|[^a-z])(otp|pin|seed|hash|salt|auth|credentials?|community|cookie|script|headers?|body|cli|commands?)([^a-z]|$)|seed$|webhook|^code$|voucher[_-]?codes?$`)
+
+// wordRE is where a word begins inside a name such as preJobScript.
+var wordRE = regexp.MustCompile(`([a-z0-9])([A-Z])`)
 
 // noSecretRE are words that only have one of these in them.
 var noSecretRE = regexp.MustCompile(`(?i)bypass|compass`)
@@ -80,7 +83,10 @@ func (f *Field) hidden(inside bool) bool {
 }
 
 // sounds reports whether the name can mean a secret.
-func (f *Field) sounds() bool { return secretRE.MatchString(noSecretRE.ReplaceAllString(f.Name, "x")) }
+func (f *Field) sounds() bool {
+	name := noSecretRE.ReplaceAllString(f.Name, "x")
+	return secretRE.MatchString(name) || secretRE.MatchString(wordRE.ReplaceAllString(name, "${1}_$2"))
+}
 
 // Entry is one entry as it may be shown.
 type Entry struct {

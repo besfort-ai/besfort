@@ -7,8 +7,11 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/besfort-ai/relay/internal/anysetting"
 )
 
 type wentOut struct{ paths []string }
@@ -38,6 +41,16 @@ func TestKinds(t *testing.T) {
 			if like.MatchString(f.Name) && !f.Hidden() && !f.Harmless && !strings.Contains(" boolean integer number option reference port network ", " "+f.Type+" ") {
 				t.Errorf("%s: %s (%s) would be shown", name, f.Name, f.Type)
 			}
+		}
+	}
+}
+
+// These names sound like a secret, and the values are what somebody asks for.
+func TestNoSecrets(t *testing.T) {
+	for kind, name := range map[string]string{"kea/dhcpv4/option": "code", "kea/dhcpv6/option": "code", "captiveportal/zone": "authEnforceGroup"} {
+		k := kinds[kind]
+		if k == nil || !slices.ContainsFunc(k.Fields, func(f anysetting.Field) bool { return f.Name == name && !f.Hidden() }) {
+			t.Errorf("%s: %s is hidden or missing", kind, name)
 		}
 	}
 }

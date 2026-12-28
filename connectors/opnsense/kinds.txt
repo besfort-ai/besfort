@@ -94,7 +94,7 @@ captiveportal/zone list captiveportal/settings/search_zones page-services-captiv
  authservers authenticationserver
  roaming boolean
  alwaysSendAccountingReqs boolean
- authEnforceGroup authgroup
+ authEnforceGroup authgroup harmless
  idletimeout integer
  hardtimeout integer
  concurrentlogins boolean
@@ -850,7 +850,7 @@ kea/dhcpv4 page kea/dhcpv4/get page-dhcp-kea-v4 dhcpv4
  ha.this_server_name text
  ha.max_unacked_clients integer
 kea/dhcpv4/option list kea/dhcpv4/search_option page-dhcp-kea-v4 -
- code jsonkeyvaluestore
+ code jsonkeyvaluestore harmless
  encoding option
  data keaoptiondata
  force boolean
@@ -950,7 +950,7 @@ kea/dhcpv6 page kea/dhcpv6/get page-dhcp-kea-v6 dhcpv6
  ha.this_server_name text
  ha.max_unacked_clients integer
 kea/dhcpv6/option list kea/dhcpv6/search_option page-dhcp-kea-v6 -
- code jsonkeyvaluestore
+ code jsonkeyvaluestore harmless
  encoding option
  data keaoptiondata
  force boolean
