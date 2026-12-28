@@ -54,6 +54,7 @@ import (
 	"github.com/besfort-ai/relay/internal/openbao"
 	"github.com/besfort-ai/relay/internal/secrets"
 	"github.com/besfort-ai/relay/internal/snmp"
+	"github.com/besfort-ai/relay/internal/versions"
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
 
@@ -1101,6 +1102,7 @@ func checkAPIDevice(ctx context.Context, conn *apidevices.Connector, name string
 
 func checkUniFi(ctx context.Context, conn *unifi.Connector, name string) checked {
 	version, sites, note, err := conn.Try(ctx, name)
+	version = cmp.Or(version, versions.Unknown)
 	if err != nil {
 		return checked{err: err}
 	}

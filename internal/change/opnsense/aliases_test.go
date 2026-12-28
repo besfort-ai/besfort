@@ -232,7 +232,7 @@ func TestOnlyWholeAliases(t *testing.T) {
 		`{"alias":{"name":"A"}}`: false, `{"alias":{"type":"host"}}`: false, `{"alias":{"name":"A","type":"urltable"}}`: false, `{"alias":{"password":"x"}}`: false,
 		`{"alias":{}}`: false, `{"alias":{"content":null}}`: false, `{"alias":{"content":"a"},"x":{}}`: false, `{}`: false,
 	} {
-		if isAlias([]byte(body)) != want {
+		if isAlias(t.Context(), []byte(body)) != want {
 			t.Error(body)
 		}
 	}

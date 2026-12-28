@@ -35,7 +35,7 @@ func TestEachFieldMissing(t *testing.T) {
 		if strings.HasPrefix(text, "error: ") {
 			return true
 		}
-		for _, word := range []string{"not known", "not_known", "could not read", "doesn't name", `"note"`} {
+		for _, word := range []string{"not known", "not_known", "could not read", "doesn't name", "doesn't know this version", `"note"`} {
 			if strings.Count(text, word) > strings.Count(before[tool], word) {
 				return true
 			}

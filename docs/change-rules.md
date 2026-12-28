@@ -4,7 +4,7 @@ The relay changes nothing by default. If you turn it on, it can make changes, on
 
 It needs relay v0.7.0 and server v0.4.0 or newer. Relay v0.7.0 and v0.7.1 only change the comment of a rule (on a FortiGate), log every session of a rule, and switch a rule off. There, somebody approves switching a rule off, and taking a change back, at the relay's own computer. The rest needs relay v0.8.2 and server v0.5.0 or newer.
 
-| | FortiGate 7.4 (from 7.4.14) | OPNsense 26.7 (from 26.7.11) |
+| | FortiGate | OPNsense |
 |---|---|---|
 | Add a rule, delete it, move it | yes | yes |
 | Change source, destination, service or port, action | yes | yes |
@@ -17,8 +17,22 @@ It needs relay v0.7.0 and server v0.4.0 or newer. Relay v0.7.0 and v0.7.1 only c
 | Add, change or delete an alias: hosts, networks, ports, or a group of aliases | no | yes |
 | How you approve each of them, also taking it back | with your passkey on the page "Changes", or at the relay's own computer | the same |
 
-You can take each of them back. On another version, the relay changes nothing. The same goes for anything with a field
-that the relay doesn't know: then it says which one.
+You can take each of them back.
+
+**Versions:** The changes are made for FortiOS 7.4 from 7.4.14 on, and for OPNsense 26.7 from 26.7.11 on. They work on other versions, too
+(not in v0.9.1 and older). Then the preview says so: `Besfort was made for OPNsense 26.7. This one has 27.1. Please check the preview before you approve`.
+An OPNsense before 26.7 is the exception: the relay can't read its rules, so it changes nothing there.
+
+**Fields that the relay doesn't know:** A newer version can have some. The preview names them, without their values, and says what happens to them:
+
+- When you change or move something, they stay as they are.
+- When you delete something and take that back, they come back as they were.
+- When you add something, the device sets them by itself.
+
+The relay can't say what such a field does. So look at it on the device before you approve.
+
+When a field is missing that the relay needs, it changes nothing and names the field. It needs those that say what a rule does, where it stands,
+and whether it lets the relay itself through.
 
 On a FortiGate, one change can also add a new rule and delete an old one. The new one comes first, because the FortiGate can give a new rule the number of
 a deleted one.
@@ -160,7 +174,7 @@ Ask for it: "Take back the last change on fw2." You approve it like the change i
 
 A deleted rule comes back with its place and its number or ID. Its counters begin at 0.
 
-By hand: `approve --show NUMBER` says what the value was before and where the backup is. Put it back on the device. You need this after an update to a version that the relay doesn't change, too.
+By hand: `approve --show NUMBER` says what the value was before and where the backup is. Put it back on the device. You need this, too, when the device lost a field of a deleted rule in an update. Then the relay can't bring the rule back as it was.
 
 ## When something goes wrong
 
@@ -173,8 +187,12 @@ By hand: `approve --show NUMBER` says what the value was before and where the ba
 | `this rule could let the relay itself in` | Change this rule on the device. The relay leaves it alone, because it could lock itself out |
 | `after this change, the relay might not reach its Besfort server ...` | Make this change on the device. The relay leaves it alone, because it could cut itself off |
 | `this rule has settings that a rule that denies may not keep ...` | Switch the rule off, or put a rule that denies before it. Both can be taken back |
-| `the relay changes rules only on the versions in its guide` | Change it on the device. The table above has the versions |
-| `the device sent this one without the field ...`, `with the field ...` or `the field ... in a form` | Change it on the device |
+| `Besfort was made for ... This one has ...` | The device has another version. Compare the preview with the device, and approve it only when both say the same |
+| `the relay can't read which version this device has ...` | Change it on the device |
+| `the relay changes rules only on the versions in its guide` | This comes from relay v0.9.1 or older. [Update the relay](update.md), or change it on the device |
+| `the device sent this one without the field ...`, `with a field whose name ...` or `the field ... in a form` | Change it on the device |
+| `the device sent the field ... in a form that the relay can't put back ...` | Delete it on the device |
+| `the device no longer sends the field ...` | Make the rule again on the device. The backup has what it said |
 
 Every change stands in the [record of calls](tools.md): who asked, who approved, what was sent and what the device answered.
 Of an answer that is long or holds something that the relay doesn't show, only the length and the SHA-256 stand there.

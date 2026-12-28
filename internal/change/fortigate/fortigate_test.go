@@ -166,32 +166,43 @@ func TestApproved(t *testing.T) {
 	w.check(back.ID, change.Done, "old text", 2, "opened", "done", "backup removed")
 }
 
-// The relay changes rules on 7.4 from 7.4.14 on. Another version gets no preview, and an update since the preview stops the change.
-func TestOnlyListedVersions(t *testing.T) {
+// The relay is made for 7.4 from 7.4.14 on. On another version the preview says so, and an update since the preview stops the
+// change. A version that nobody can read gets no preview.
+func TestEachVersion(t *testing.T) {
 	w := start(t)
-	wish := func(version string) error {
+	const note = "Besfort was made for FortiOS 7.4"
+	wish := func(version string) (string, error) {
 		w.fgt.Version = version
-		_, err := w.relay.Prepare(t.Context(), change.Wish{Device: "edge", Kind: change.Comment, Rule: "5", After: "another text", For: ann})
-		return err
+		p, err := w.relay.Prepare(t.Context(), change.Wish{Device: "edge", Kind: change.Comment, Rule: "5", After: "another text", For: ann})
+		return p.Text(), err
 	}
 	for _, version := range []string{"v7.4.14", "7.4.14", "v7.4.15", "v7.4.99", "v7.4.100"} {
-		if err := wish(version); err != nil {
-			t.Errorf("%q: %v", version, err)
+		if text, err := wish(version); err != nil || strings.Contains(text, note) {
+			t.Errorf("%q: %v\n%s", version, err, text)
 		}
 	}
 	w.fgt.Version = "v7.4.15"
 	p := w.prepare("new text")
-	for _, version := range []string{"v7.4.13", "v7.4.9", "v7.6.0", "v7.6.14", "v8.0.0", "v17.4.14", "v7.4", "v7.4.14x", "v7.4.9999", " v7.4.14", ""} {
-		if err := wish(version); !errors.Is(err, change.ErrVersion) {
+	for _, version := range []string{"v7.4.13", "v7.4.9", "v7.6.0", "v7.6.14", "v8.0.0", "v17.4.14"} {
+		if text, err := wish(version); err != nil || !strings.Contains(text, note) || !strings.Contains(text, "This one has "+version[1:]+". Please") {
+			t.Errorf("%q: %v\n%s", version, err, text)
+		}
+	}
+	if text, _ := wish("v7.4.13"); !strings.Contains(text, note+" from 7.4.14 on.") {
+		t.Error(text)
+	}
+	for _, version := range []string{"v7.4", "v7.4.14x", "v7.4.9999", " v7.4.14", ""} {
+		if _, err := wish(version); !errors.Is(err, change.ErrVersion) {
 			t.Errorf("%q: %v", version, err)
 		}
 	}
-	if s, err := w.relay.Approve(t.Context(), p.ID, p.Hash(), "local:root"); err != nil || s.Where != change.NotDone || !strings.Contains(s.Why, "only on the versions in its guide") || len(w.fgt.Changes()) != 0 {
+	w.fgt.Version = "v7.6.0"
+	if s, err := w.relay.Approve(t.Context(), p.ID, p.Hash(), "local:root"); err != nil || s.Where != change.NotDone || !strings.Contains(s.Why, "changed since the preview") || len(w.fgt.Changes()) != 0 {
 		t.Errorf("%v %+v", err, s)
 	}
 }
 
-// A rule with a field that is missing, new or of another kind stays as it is, and the answer names the field.
+// A rule with a field that is missing or of another kind stays as it is, and the answer names the field. The preview names a new one.
 func TestOnlyKnownFields(t *testing.T) {
 	const none = "-"
 	for name, c := range map[string]struct {
@@ -201,9 +212,9 @@ func TestOnlyKnownFields(t *testing.T) {
 	}{
 		"a missing one":              {"schedule", none, `without the field "schedule"`},
 		"a missing number":           {"tcp-mss-sender", none, `without the field "tcp-mss-sender"`},
-		"a new one":                  {"allow-all", "enable", `with the field "allow-all", which`},
-		"a new one that is empty":    {"allow-all", "", `with the field "allow-all", which`},
-		"a new one without a value":  {"allow-all", nil, `with the field "allow-all", which`},
+		"a new one":                  {"allow-all", "enable", ""},
+		"a new one that is empty":    {"allow-all", "", ""},
+		"a new one without a value":  {"allow-all", nil, ""},
 		"a text that is a list now":  {"action", []any{}, `the field "action" in a form`},
 		"a text that is a switch":    {"nat", true, `the field "nat" in a form`},
 		"a number that is a text":    {"vlan-cos-fwd", "255", `the field "vlan-cos-fwd" in a form`},
@@ -221,7 +232,10 @@ func TestOnlyKnownFields(t *testing.T) {
 			} else {
 				w.fgt.Edit(5, map[string]any{c.field: c.value})
 			}
-			_, err := w.relay.Prepare(t.Context(), change.Wish{Device: "edge", Kind: change.Comment, Rule: "5", After: "new text", For: ann})
+			p, err := w.relay.Prepare(t.Context(), change.Wish{Device: "edge", Kind: change.Comment, Rule: "5", After: "new text", For: ann})
+			if strings.HasPrefix(name, "a new one") != strings.Contains(p.Text(), `this field of rule 5 does: "allow-all". It stays as it is`) {
+				t.Errorf("the note is not right:\n%s", p.Text())
+			}
 			if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want) || strings.Contains(err.Error(), "Ignore")) {
 				t.Error(err)
 			}

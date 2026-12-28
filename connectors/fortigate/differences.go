@@ -353,7 +353,7 @@ func readWhole(file io.Reader) (*wholeFile, error) {
 		return nil, badBackup("it is larger than %d MB, the most the relay reads", maxResponseBytes>>20)
 	}
 	text = bytes.ReplaceAll(bytes.TrimPrefix(text, []byte("\ufeff")), []byte("\r\n"), []byte("\n"))
-	head := backupHead.FindSubmatch(text)
+	head := headOf(text)
 	switch {
 	case head == nil:
 		return nil, badBackup("it doesn't begin like a backup of a FortiGate. %s", howToSave)

@@ -104,6 +104,11 @@ type row struct {
 	ReplyTo        text `json:"replyto"`
 	ReplyToOwn     text `json:"reply-to"` // the spelling of the old form
 	NoReplyTo      set  `json:"disablereplyto"`
+	ScrubNoDF      text `json:"scrub_no_df"` // what the firewall changes in the packets, since OPNsense 27.1
+	ScrubRandomID  text `json:"scrub_random_id"`
+	ScrubMSS       text `json:"scrub_max_mss"`
+	ScrubTTL       text `json:"scrub_min_ttl"`
+	ScrubTOS       text `json:"scrub_set_tos"`
 	MaxStates      text `json:"max"`
 	MaxPerSource   text `json:"max-src-states"`
 	MaxNodes       text `json:"max-src-nodes"`
@@ -231,7 +236,7 @@ func (r *row) rule(place int) Rule {
 		Place: place, ID: string(r.UUID), Description: string(r.Description), Enabled: bool(*r.Enabled),
 		NotApplied: strings.HasPrefix(string(r.Order), gone+"."),
 		Automatic:  r.own(), OldForm: bool(r.Legacy) && !r.own(),
-		Action: word(r.Action, "pass", "block", "reject"), Quick: r.quick(),
+		Action: word(r.Action, "pass", "block", "reject", onlyMatches), Quick: r.quick(),
 		Interfaces: split(r.InterfaceNames), AllBut: bool(r.InterfaceNot),
 		Direction: word(r.Direction, "in", "out", "any"), IPVersion: ipVersion(r.IPProtocol), Protocol: orAny(r.Protocol),
 		Sources: orAnywhere(r.SourceNet), SourcePort: string(r.SourcePort),
@@ -257,8 +262,15 @@ func (r *row) rest() []string {
 	if states == "keep" {
 		states = ""
 	}
-	return []string{"tag " + string(r.Tag), "states " + states, "bound " + string(r.StatePolicy), "too many go to " + string(r.Overload),
+	all := []string{"tag " + string(r.Tag), "states " + states, "bound " + string(r.StatePolicy), "too many go to " + string(r.Overload),
 		fmt.Sprint("IP options ", bool(r.Options)), "answers to " + string(cmp.Or(r.ReplyTo, r.ReplyToOwn)), fmt.Sprint("answers by the routes ", bool(r.NoReplyTo))}
+	// Only OPNsense 27.1 and newer has these, so they are named only when somebody set them.
+	for _, one := range []struct{ name, value string }{{"no DF", string(r.ScrubNoDF)}, {"random ID", string(r.ScrubRandomID)}, {"MSS", string(r.ScrubMSS)}, {"TTL", string(r.ScrubTTL)}, {"TOS", string(r.ScrubTOS)}} {
+		if one.value != "" && one.value != "0" {
+			all = append(all, "writes "+one.name+" "+one.value)
+		}
+	}
+	return all
 }
 
 // midway reports whether a rule that lets traffic through also takes TCP packets in the middle of a

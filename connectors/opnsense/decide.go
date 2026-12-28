@@ -294,20 +294,20 @@ func (t *traffic) remember(misses []string) {
 // walk looks at the rules in the order in which they decide, and says in one sentence what came out. pass are the rules
 // that let the traffic in, if they decide.
 func (t *traffic) walk(ctx context.Context, d *Decision, all []Rule, p packet) (sentence string, pass []*Rule) {
-	var order []*Rule
-	for i := range all {
-		if all[i].Quick {
-			order = append(order, &all[i])
-		}
-	}
-	for i := len(all) - 1; i >= 0; i-- {
-		if !all[i].Quick {
-			order = append(order, &all[i])
-		}
-	}
 	var later, near []nearRule
 	actions := map[string]bool{} // what can happen to the traffic
-	for _, r := range order {
+	first := func(n nearRule) {
+		if actions[n.Action] = true; len(d.Before) < shownBefore {
+			d.Before = append(d.Before, n)
+		} else {
+			d.MoreBefore++
+		}
+	}
+	var matched []string            // rules that fit or may fit, and that never decide
+	mayEnd, foreign := false, false // one with quick among them may fit, and a rule with an action that the relay doesn't know
+	end, ending := -1, ""           // the place and the name of one with quick among them that surely fits
+	for _, i := range inOrder(all) {
+		r := &all[i]
 		if ctx.Err() != nil {
 			break
 		}
@@ -337,19 +337,29 @@ func (t *traffic) walk(ctx context.Context, d *Decision, all []Rule, p packet) (
 				near = append(near, n)
 			}
 		case len(misses) > 0:
+		case end >= 0 && (r.Quick || i > end):
+			if len(unsure) == 0 && r.Action != onlyMatches && !r.Automatic {
+				n.Why = "it fits, but OPNsense ends its search before it, at a rule with the action match and quick"
+				later = append(later, n)
+			}
+		case r.Action == onlyMatches && !r.Quick:
+			matched = append(matched, ruleLabel(r))
 		case d.Rule != nil:
 			if len(unsure) == 0 && r.Action != d.Rule.Action && !r.Automatic {
 				n.Why = "it fits, but the rule that decides comes before it"
 				later = append(later, n)
 			}
+		case r.Action == onlyMatches && len(unsure) == 0:
+			end, ending = i, ruleLabel(r)
+		case r.Action == onlyMatches:
+			mayEnd = true
+			first(n)
+		case !knownAction(r):
+			n.Unsure, foreign = append(unsure, "action"), true
+			first(n)
 		case len(unsure) > 0:
-			if actions[r.Action] = true; r.Action == "pass" {
+			if first(n); r.Action == "pass" {
 				pass = append(pass, r)
-			}
-			if len(d.Before) < shownBefore {
-				d.Before = append(d.Before, n)
-			} else {
-				d.MoreBefore++
 			}
 		default:
 			if actions[r.Action] = true; r.Action == "pass" {
@@ -375,11 +385,25 @@ func (t *traffic) walk(ctx context.Context, d *Decision, all []Rule, p packet) (
 		last = "No rule fits for sure. What no rule allows, OPNsense blocks."
 	case d.Rule.Automatic && !d.Rule.Quick && d.Rule.Action == "block":
 		last = "No rule that somebody made fits for sure, so the rule of OPNsense that blocks all the rest is left."
+	case !d.Rule.Quick && end >= 0:
+		last = "This rule is the last one without quick before it that fits in everything, so it decides."
 	case !d.Rule.Quick:
 		last = "No rule with quick fits for sure, and this is the last one without quick that fits in everything, so it decides."
 	}
+	if end >= 0 {
+		last = "Rule " + ending + " has the action match and quick. It neither lets through nor blocks, but OPNsense looks at no rule below it. " + last
+	}
 	if d.Before != nil {
 		last += " But if one in may_come_first fits, that one decides: unsure says what nobody can tell from here."
+	}
+	if mayEnd {
+		last += " One there with the action match doesn't decide itself. If it fits, OPNsense looks at no rule below it."
+	}
+	if foreign {
+		last += " The relay doesn't know what the action of one of them does."
+	}
+	if len(matched) != 0 {
+		last += " The action match neither lets through nor blocks, so this never decides, whether it fits or not: " + these(matched) + "."
 	}
 	return last, pass
 }
@@ -781,7 +805,7 @@ func (t *traffic) stopsLeaving(ctx context.Context, all []Rule, p packet) string
 		if ctx.Err() != nil {
 			return ""
 		}
-		if r.Automatic || r.NotApplied || r.Action == "pass" {
+		if r.Automatic || r.NotApplied || r.Action == "pass" || r.Action == onlyMatches {
 			continue
 		}
 		fits, misses := rules.Yes, []string(nil)

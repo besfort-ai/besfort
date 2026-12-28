@@ -807,3 +807,17 @@ func TestNoCertificateYet(t *testing.T) {
 		t.Errorf("a domain controller without a certificate: %v", err)
 	}
 }
+
+// A functional level that the relay doesn't know, or none, keeps nobody from reading.
+func TestUnknownLevel(t *testing.T) {
+	for _, level := range []string{"99", "zebra", ""} {
+		l := newLab(t, 0)
+		l.dir.Set("", "domainFunctionality", level)
+		if d, err := call[activedirectory.Domain](l, l.conn, "get_directory_domain", `{}`); err != nil || d.Level != "unknown" {
+			t.Errorf("%q: %+v %v", level, d, err)
+		}
+		if v, err := l.conn.Devices()[0].Check(t.Context()); err != nil || v != "functional level unknown" {
+			t.Errorf("%q: %q %v", level, v, err)
+		}
+	}
+}

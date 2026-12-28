@@ -70,7 +70,7 @@ func (c *Connector) Try(ctx context.Context, device string) (version string, sit
 	if err == nil && len(all) > 0 {
 		_, err = list[deviceRow](ctx, cl, "sites/"+all[0].ID+"/devices")
 	}
-	return version, len(all), shown.Certificate(time.Now(), cl.pinned).CertificateNote, err
+	return version, len(all), strings.TrimSpace(noteOf(version) + " " + shown.Certificate(time.Now(), cl.pinned).CertificateNote), err
 }
 
 // Version reads the version and nothing else.
@@ -127,6 +127,8 @@ type Page[T any] struct {
 	Items  []T      `json:"items"`
 	More   bool     `json:"more"`
 	Notes  []string `json:"notes,omitempty"`
+	// VersionNote says that the relay doesn't know the version.
+	VersionNote string `json:"version_note,omitempty"`
 }
 
 var errNegative = &sdk.ArgError{Err: errors.New("offset and limit must not be negative")}
@@ -146,7 +148,8 @@ func page[T any](ctx context.Context, c *Connector, a PageArgs, read func(*sessi
 	if err != nil {
 		return nil, err
 	}
-	if _, err := cl.version(ctx); err != nil { // an older one lacks some lists
+	version, err := cl.version(ctx) // an older one lacks some lists
+	if err != nil {
 		return nil, err
 	}
 	all, err := read(cl)
@@ -154,7 +157,7 @@ func page[T any](ctx context.Context, c *Connector, a PageArgs, read func(*sessi
 		return nil, err
 	}
 	from, to := part(len(all), a.Offset, a.Limit)
-	return &Page[T]{Device: cl.name, Total: len(all), Offset: a.Offset, Items: all[from:to], More: to < len(all)}, nil
+	return &Page[T]{Device: cl.name, Total: len(all), Offset: a.Offset, Items: all[from:to], More: to < len(all), VersionNote: noteOf(version)}, nil
 }
 
 const (

@@ -84,6 +84,7 @@ func TestOpenToInternetAfterABlock(t *testing.T) {
 		"on a group":                 {first: []object{{"interface": "Inside", "%interface": "Inside"}}, doubt: true},
 		"on the way out":             {first: []object{{"direction": "out", "interface": "lan", "%interface": "LAN"}}, doubt: true},
 		"an unknown action":          {first: []object{{"action": "perhaps"}}, doubt: true},
+		"match with quick":           {first: []object{{"action": "match"}}, doubt: true},
 
 		"with a gateway":         {first: []object{{"gateway": "WAN_GW"}}, doubt: true},
 		"a computer by its name": {first: []object{{"destination_net": "Names"}}, doubt: true},
@@ -109,6 +110,8 @@ func TestOpenToInternetAfterABlock(t *testing.T) {
 		"another server":              {first: []object{{"destination_net": "192.0.2.81"}}, want: server},
 		"another port":                {first: []object{{"destination_port": "3389"}}, want: server},
 		"on the inside":               {first: []object{{"interface": "lan", "%interface": "LAN"}}, want: server},
+		"match on the way out":        {first: []object{{"action": "match", "quick": "0", "direction": "out", "interface": "lan", "%interface": "LAN"}}, want: server},
+		"match without quick":         {first: []object{{"action": "match", "quick": "0"}}, want: server},
 		"without quick":               {first: []object{{"quick": "0"}}, want: server},
 		"only IPv4":                   {first: []object{{}}, last: object{"ipprotocol": "inet46", "destination_net": "SRV_FILES,2001:db8::9"}, want: "|2001:db8::9|||TCP 443"},
 		"one port of all":             {first: []object{{"destination_port": "3389"}}, last: object{"protocol": "any", "destination_port": ""}, want: "SRV_FILES|192.0.2.80|||every port (without TCP 3389)"},

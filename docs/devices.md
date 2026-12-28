@@ -35,9 +35,9 @@ The relay reads what these tell by themselves, whoever made them. Compare import
 - **Network switch:** the relay doesn't look at brand or version. The answer names what a switch gives no data for.
 - **Any other device with SNMP:** the relay doesn't look at brand or version. Each answer says "General support. A value can be missing or wrong, so compare important ones with the device."
 - **Active Directory:** the relay reads each version in the same way, so compare important answers with the domain controller.
-- **OPNsense:** the relay refuses a version before 26.7. From the next line on, such as 27.1, it says with the answer for which version it is made. For every 26.7 it gives no note, so compare important answers there, too.
+- **OPNsense:** the relay refuses a version before 26.7. From the next line on, such as 27.1, it says with the answer for which version it is made. When it doesn't know a version at all, it reads on, and the answer says that. For every 26.7 it gives no note, so compare important answers there, too.
 - **Veeam:** the relay signs in with an application that you create in Veeam. If your Veeam doesn't offer that, the relay can't connect. Every request names the edition of the API that came with 13.2. The relay can't see the version, because Veeam tells it only to its administrators.
-- **UniFi console:** the relay refuses a version before 10.1. With a newer one it says nothing, and a kind of device or of protection that it doesn't know is `not known`. Other new words go out as UniFi sends them.
+- **UniFi console:** the relay refuses a version before 10.1. With a newer one it says nothing. When it doesn't know a version at all, it reads on, and the answer says that. A kind of device or of protection that it doesn't know is `not known`. Other new words go out as UniFi sends them.
 - **Any other device with an API:** the relay doesn't look at brand or version. Each answer says "General support. A value can be missing or wrong, so compare important ones with the device. An answer can hold a password that the relay doesn't recognize."
 - **Microsoft Entra ID:** when the relay can't read what its app may do, it goes on, and every answer says so.
 - **Microsoft Azure:** an answer that the relay can't read is an error, or the part that it can't read is named.

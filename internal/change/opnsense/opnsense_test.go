@@ -530,36 +530,39 @@ func TestConfig(t *testing.T) {
 	}
 }
 
-// The relay changes rules on 26.7 from 26.7.11 on. Another version gets no preview, and an update since the preview stops the change.
-func TestOnlyListedVersions(t *testing.T) {
+// The relay is made for 26.7 from 26.7.11 on. On another version the preview says so, and an update since the preview stops the change.
+func TestEachVersion(t *testing.T) {
 	w := start(t)
 	info := w.fw.Answers["diagnostics/system/system_information"].(map[string]any)
-	wish := func(version string) error {
+	const note = "Besfort was made for OPNsense 26.7"
+	wish := func(version string) (string, error) {
 		info["versions"] = []any{"OPNsense " + version + "-amd64"}
-		_, err := w.wish(open)
-		return err
+		p, err := w.wish(open)
+		return p.Text(), err
 	}
 	for _, version := range []string{"26.7.11", "26.7.11p3", "26.7.11_1", "26.7.12", "26.7.100"} {
-		if err := wish(version); err != nil {
-			t.Errorf("%s: %v", version, err)
+		if text, err := wish(version); err != nil || strings.Contains(text, note) {
+			t.Errorf("%s: %v\n%s", version, err, text)
 		}
 	}
 	p := w.prepare()
-	for _, version := range []string{"26.7", "26.7.1", "26.7.10", "26.7.10p11", "26.10.11", "27.1", "27.1.11", "27.7.11"} {
-		if err := wish(version); !errors.Is(err, change.ErrVersion) {
-			t.Errorf("%s: %v", version, err)
+	for _, version := range []string{"26.7", "26.7.1", "26.7.10", "26.7.10p11", "26.10.11", "27.1", "27.1.11", "27.7.11", "27.1.b_317", "27.1.r1"} {
+		if text, err := wish(version); err != nil || !strings.Contains(text, note) || !strings.Contains(text, "This one has "+version+". Please") {
+			t.Errorf("%s: %v\n%s", version, err, text)
 		}
 	}
-	if s := w.approve(p); s.Where != change.NotDone || !strings.Contains(s.Why, "only on the versions in its guide") || len(w.fw.Sent()) != 0 {
+	if s := w.approve(p); s.Where != change.NotDone || !strings.Contains(s.Why, "changed since the preview") || len(w.fw.Sent()) != 0 {
 		t.Errorf("%+v", s)
 	}
-	info["versions"] = []any{}
-	if _, err := w.wish(open); err == nil {
-		t.Error("a change without a version")
+	for _, versions := range []any{[]any{}, nil, "x", []any{"OPNsense 27.1.custom-amd64"}, []any{"Other 26.7.11-amd64"}} {
+		info["versions"] = versions
+		if _, err := w.wish(open); !errors.Is(err, change.ErrVersion) || len(w.fw.Sent()) != 0 {
+			t.Errorf("a change on %v: %v", versions, err)
+		}
 	}
 }
 
-// A rule with a field that is missing, new or of another kind stays as it is, and the answer names the field.
+// A rule with a field that is missing or of another kind stays as it is, and the answer names the field. The preview names a new one.
 func TestOnlyKnownFields(t *testing.T) {
 	for name, c := range map[string]struct {
 		field string
@@ -567,9 +570,9 @@ func TestOnlyKnownFields(t *testing.T) {
 		want  string
 	}{
 		"a missing one":             {"sched", nil, `without the field "sched"`},
-		"a new one":                 {"allow-all", "1", `with the field "allow-all", which`},
-		"a new one that is shown":   {"%allow-all", "Yes", `with the field "%allow-all", which`},
-		"the old form":              {"legacy", false, `with the field "legacy", which`},
+		"a new one":                 {"allow-all", "1", ""},
+		"a new one that is shown":   {"%allow-all", "Yes", ""},
+		"the old form":              {"legacy", false, ""},
 		"a text that is a switch":   {"quick", true, `the field "quick" in a form`},
 		"a text that is a list":     {"interface", []any{}, `the field "interface" in a form`},
 		"a counter that is a text":  {"packets", "7", `the field "packets" in a form`},
@@ -580,7 +583,10 @@ func TestOnlyKnownFields(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := start(t)
 			w.fw.Edit(open, map[string]any{c.field: c.value})
-			_, err := w.wish(open)
+			p, err := w.wish(open)
+			if isNew := strings.HasPrefix(name, "a new one") || name == "the old form"; isNew != strings.Contains(p.Text(), fmt.Sprintf("does: %q", c.field)) {
+				t.Errorf("the note is not right:\n%s", p.Text())
+			}
 			if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
 				t.Error(err)
 			}

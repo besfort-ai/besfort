@@ -118,6 +118,12 @@ func inOrder(all []Rule) (places []int) {
 // takesPart reports whether the checks can judge the rule. One that is off is only named.
 func takesPart(r *Rule) bool { return !r.Enabled || !r.NotApplied && knownAction(r) }
 
+// onlyMatches is the action of a rule that neither lets traffic through nor blocks it, since OPNsense 27.1. With quick, the firewall
+// still looks at no rule below it.
+// https://github.com/opnsense/src/blob/stable/26.7/sys/netpfil/pf/pf.c (pf_match_rule, 27 December 2026)
+const onlyMatches = "match"
+
+// knownAction says whether the rule lets through or blocks.
 func knownAction(r *Rule) bool { return slices.Contains([]string{"pass", "block", "reject"}, r.Action) }
 
 // learn notes what the names of a rule hold.

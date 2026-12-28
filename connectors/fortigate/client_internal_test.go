@@ -755,3 +755,44 @@ func TestHalfAnAnswerAtTheEndOfTheTime(t *testing.T) {
 		}
 	}
 }
+
+// Whatever stands in the place of the version, the answer is read.
+func TestOpenWithAnyVersion(t *testing.T) {
+	for version, want := range map[string]string{`"v7.4.14"`: "v7.4.14", `"zebra"`: "zebra", `8.0`: "", `null`: "", `{"major":8}`: "", `["v8.0.1"]`: "v8.0.1"} {
+		env, err := (&Client{}).open("/x", http.StatusOK, []byte(`{"status":"success","version":`+version+`,"results":[]}`))
+		if err != nil || string(env.Version) != want {
+			t.Errorf("%s: %+v %v", version, env, err)
+		}
+	}
+}
+
+// A backup of a special build is read, too, and nothing is taken for granted that depends on the version.
+func TestHeadOfABackup(t *testing.T) {
+	const more = ":opmode=0:vdom=0:user=admin\n"
+	for head, want := range map[string]string{
+		"FGT60F-7.4.14-FW-build2829-251201": "7.4.14 2829", "FGT-VM_1-7.4.14-FW-build2829-251201": "7.4.14 2829", "FGT60F-8.0.0-BETA1-FW-build0021-270101": "8.0.0 0021",
+		"FGT60F-zebra-FW-build7-270101": "zebra 7", "FGT60F-8.1-build7-270101": "8.1 7", "FGT60F-FW-251201": "", "FGT60F": "",
+	} {
+		got := ""
+		if m := headOf([]byte("#config-version=" + head + more)); m != nil {
+			got = string(m[1]) + " " + string(m[2])
+		}
+		if got != want {
+			t.Errorf("%s: %q, want %q", head, got, want)
+		}
+	}
+	if _, there := passwordPolicy(nil, "vzebra")["status"]; there {
+		t.Error("the relay says whether the password policy is on by default in a version that it doesn't know")
+	}
+	if passwordPolicy(nil, "v7.4.14")["status"] != "disable" {
+		t.Error("the default of 7.4.14 is gone")
+	}
+	c, err := ReadBackup("x", strings.NewReader("#config-version=FGT60F-zebra-FW-build7-270101"+more+"config system interface\nend\nconfig firewall policy\nend\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := c.SystemStatus(t.Context())
+	if err != nil || !strings.Contains(st.VersionNote, "in a way that this relay can't read") {
+		t.Errorf("%+v %v", st, err)
+	}
+}

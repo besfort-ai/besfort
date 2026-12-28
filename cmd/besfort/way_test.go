@@ -122,6 +122,36 @@ func TestANewRuleAndTheWay(t *testing.T) {
 	}
 }
 
+// An address with something in a field that the relay doesn't know can hold less than it seems. Then the person learns that nobody can
+// tell which rule lets the relay through.
+func TestUnknownFieldsOfAddressesAndTheWay(t *testing.T) {
+	cfg, fgt, _ := changeable(t)
+	was := ownWays
+	t.Cleanup(func() { ownWays = was })
+	ownWays = func(context.Context, string) []fortigate.TrafficArgs {
+		return []fortigate.TrafficArgs{{SourceIP: "192.168.10.7", DestinationIP: "172.16.10.9", Port: 443}}
+	}
+	list := func(name string) []any { return []any{map[string]any{"name": name}} }
+	fgt.Rules[5] = fortios.Policy(map[string]any{"policyid": 5, "name": "Out", "status": "enable", "action": "accept", "nat": "enable", "logtraffic": "utm", "schedule": "always",
+		"srcintf": list("any"), "dstintf": list("any"), "srcaddr": list("Relays"), "dstaddr": list("all"), "service": list("ALL")})
+	fgt.Order = []int{5}
+	fgt.SetObject(fortios.Addresses, "all", map[string]any{"type": "ipmask", "subnet": "0.0.0.0 0.0.0.0"})
+	fgt.SetObject(fortios.Addresses, "Branch-LAN", map[string]any{"type": "ipmask", "subnet": "10.20.0.0 255.255.0.0"})
+	const told = "make sure that it still can"
+	for value, want := range map[string]bool{"": false, "disable": false, "only-at-night": true} {
+		fgt.SetObject(fortios.Addresses, "Relays", map[string]any{"type": "ipmask", "subnet": "192.168.10.0 255.255.255.0", "a-new-field": value})
+		ask := serverAsks(t, cfg)
+		_, text := ask("ann", "prepare_change", `{"device":"edge","steps":[{"action":"edit","object":"address","id":"Branch-LAN","fields":{"comment":["Second office"]}},{"action":"add","object":"rule","name":"New one","right_before":"5","fields":{"from_interface":["any"],"to_interface":["any"],"action":["deny"],"source":["Branch-LAN"],"destination":["all"],"service":["ALL"]}}]}`, nil)
+		m := regexp.MustCompile(`"change":"([A-Z0-9]+)"`).FindStringSubmatch(text)
+		if m == nil {
+			t.Fatal(text)
+		}
+		if _, all := ask("ann", "change_preview", `{"id":"`+m[1]+`"}`, nil); strings.Contains(all, told) != want {
+			t.Errorf("%q: told %v\n%s", value, !want, all)
+		}
+	}
+}
+
 func TestOwnWays(t *testing.T) {
 	t.Setenv("HTTPS_PROXY", "")
 	t.Setenv("https_proxy", "")

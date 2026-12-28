@@ -33,3 +33,16 @@ func TestDecideStops(t *testing.T) {
 		}
 	}
 }
+
+// A rule that only matches keeps traffic out when nothing below it is asked.
+func TestMatchKeepsOut(t *testing.T) {
+	for _, c := range []struct {
+		action string
+		quick  bool
+		want   bool
+	}{{onlyMatches, true, true}, {onlyMatches, false, false}, {"block", false, true}, {"pass", true, false}} {
+		if got := keepsOut(&Rule{Enabled: true, Action: c.action, Quick: c.quick}); got != c.want {
+			t.Errorf("%s, quick %v: %v", c.action, c.quick, got)
+		}
+	}
+}

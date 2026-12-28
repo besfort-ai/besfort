@@ -4,23 +4,38 @@
 package fortigate
 
 import (
+	"context"
+	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 
 	reader "github.com/besfort-ai/relay/connectors/fortigate"
 	"github.com/besfort-ai/relay/internal/change"
 )
 
-var versionText = regexp.MustCompile(`^v?7\.4\.([0-9]{1,3})$`)
+var versionText = regexp.MustCompile(`^v?([0-9]{1,2})\.([0-9]{1,2})\.([0-9]{1,3})$`)
 
-// changes says whether the relay changes rules on this version: 7.4 from 7.4.14 on.
-func changes(version string) bool {
+// madeFor is the FortiOS that the relay is made for, from firstPatch on.
+const madeFor, firstPatch = "7.4", 14
+
+// noteVersion tells the person who approves that the relay is made for another version. made says that it is made for this one. It
+// refuses a version that it can't read.
+func noteVersion(version string) (made bool, notes []string, err error) {
 	m := versionText.FindStringSubmatch(version)
 	if m == nil {
-		return false
+		return false, nil, change.ErrVersion
 	}
-	patch, err := strconv.Atoi(m[1])
-	return err == nil && patch >= 14
+	patch, _ := strconv.Atoi(m[3])
+	switch same := m[1]+"."+m[2] == madeFor; {
+	case same && patch >= firstPatch:
+		return true, nil, nil
+	case same:
+		return false, []string{change.VersionNote(fmt.Sprintf("FortiOS %s from %s.%d on", madeFor, madeFor, firstPatch), strings.TrimPrefix(version, "v"))}, nil
+	}
+	return false, []string{change.VersionNote("FortiOS "+madeFor, strings.TrimPrefix(version, "v"))}, nil
 }
 
 // ruleFields are those of FortiOS 7.4.14. A model can have more of them, and the reader knows what those do.
@@ -56,4 +71,67 @@ ztna-tags-match-logic`,
 		return change.Known
 	}
 	return ""
-})
+}).Needs(`policyid name comments status action srcintf dstintf srcaddr dstaddr service schedule users groups fsso-groups
+srcaddr-negate dstaddr-negate service-negate internet-service internet-service-src nat ippool logtraffic
+utm-status profile-type profile-group av-profile webfilter-profile ips-sensor application-list ssl-ssh-profile inspection-mode`)
+
+// KnowsField says whether the relay knows this field in the objects behind a path of the API. It says yes for a path of which it
+// changes nothing.
+func KnowsField(path, field string) bool {
+	for object, fields := range objectFields {
+		if paths[object] == path {
+			return fields.Knows(field) || slices.Contains(aboutEntry, field)
+		}
+	}
+	return true
+}
+
+const setByIt, stays = "FortiOS sets it by itself", "It stays as it is"
+
+// inLists looks at everything that a change goes by. It refuses when a field is missing that the relay needs in any rule or object:
+// each rule can be the one that lets the relay itself in, and each group can hold the object that changes.
+func inLists(ctx context.Context, all lists) error {
+	for _, object := range slices.Sorted(maps.Keys(all)) {
+		for _, one := range all[object] {
+			if _, err := objectFields[object].Check(ctx, one, false); err != nil {
+				return fmt.Errorf("%s: %w", object, err)
+			}
+		}
+	}
+	return nil
+}
+
+// unknownIn names for one step what the relay doesn't know of the object, and refuses one that it can't read for sure. FortiOS keeps
+// what an edit doesn't send. A deleted object goes back whole, and a new one gets what FortiOS sets.
+func unknownIn(ctx context.Context, s change.Step, is map[string]any, now lists, made bool) ([]string, error) {
+	fields, of := objectFields[s.Object], "this "+strings.ReplaceAll(s.Object, "_", " ")
+	if s.Object == change.RuleObject && s.ID != "" {
+		of = "rule " + s.ID
+	}
+	switch {
+	case s.Action != change.Add:
+		unknown, err := fields.Check(ctx, is, made)
+		if err != nil {
+			return nil, err
+		}
+		then := stays
+		if s.Action == change.Delete {
+			then = "It goes and comes back with it"
+		}
+		return change.UnknownNote(unknown, of, then), nil
+	case s.All != nil:
+		goes := func(name string) bool { return !slices.Contains(notSent, name) }
+		unknown, notes, err := fields.CameBack(ctx, s.All, now[s.Object], goes, of, setByIt)
+		return append(change.UnknownNote(unknown, of, "It comes back as it was"), notes...), err
+	}
+	var names []string
+	for _, one := range now[s.Object] {
+		for name := range one {
+			if !slices.Contains(names, name) {
+				names = append(names, name)
+			}
+		}
+	}
+	unknown, err := fields.Unknown(ctx, names)
+	return change.UnknownNote(unknown, "such a "+strings.ReplaceAll(s.Object, "_", " "), setByIt), err
+}

@@ -112,11 +112,29 @@ func (c *Client) Decide(ctx context.Context, a TrafficArgs) (*Decision, error) {
 	return c.decide(ctx, a, all)
 }
 
+// knowsKey is for the function that says which fields the relay knows, see WouldAllow.
+type knowsKey struct{}
+
+// holdsLess says for WouldAllow whether something is in a field of this object that the relay doesn't know. Then the object can hold less
+// than it seems, and nobody can be sure that it fits. Elsewhere the answer is no.
+func holdsLess(ctx context.Context, path string, all map[string]any) bool {
+	knows, _ := ctx.Value(knowsKey{}).(func(path, field string) bool)
+	if knows == nil {
+		return false
+	}
+	for field, v := range all {
+		if !knows(path, field) && filled(v) {
+			return true
+		}
+	}
+	return false
+}
+
 // WouldAllow says whether the rules of the FortiGate would let some traffic through if it had these objects: yes, no, or what nobody can
 // tell. They are by the path that they come from, in the words of FortiOS and in their order, as version sends them. The rules
-// have to be among them. What isn't there is read from the FortiGate. With yes come the numbers of the rules that can be the
+// have to be among them. What isn't there is read from the FortiGate. knows says which fields of the objects the relay knows. With yes come the numbers of the rules that can be the
 // one that lets it through.
-func (c *Client) WouldAllow(ctx context.Context, a TrafficArgs, with map[string][]map[string]any, version string) (answer rules.Answer, by []int, err error) {
+func (c *Client) WouldAllow(ctx context.Context, a TrafficArgs, with map[string][]map[string]any, version string, knows func(path, field string) bool) (answer rules.Answer, by []int, err error) {
 	b, err := json.Marshal(with[PathPolicies])
 	if err != nil {
 		return rules.CantTell, nil, err
@@ -131,7 +149,7 @@ func (c *Client) WouldAllow(ctx context.Context, a TrafficArgs, with map[string]
 			return rules.CantTell, nil, err
 		}
 	}
-	ctx = context.WithValue(ctx, insteadKey{}, instead)
+	ctx = context.WithValue(context.WithValue(ctx, insteadKey{}, instead), knowsKey{}, knows)
 	d, err := c.decide(ctx, a, policiesOf(raw, version))
 	switch {
 	case err != nil:

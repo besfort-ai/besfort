@@ -5,6 +5,7 @@ package fortigate_test
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"testing"
 
@@ -32,23 +33,47 @@ func TestWouldAllow(t *testing.T) {
 	service := func(ports string) []map[string]any {
 		return []map[string]any{{"name": "ALL", "protocol": "IP", "protocol-number": 0}, {"name": "Web", "protocol": "TCP/UDP/SCTP", "tcp-portrange": ports, "udp-portrange": "", "sctp-portrange": "", "iprange": "0.0.0.0", "fqdn": ""}}
 	}
+	// with fills a field that the relay doesn't know in each object, and through lets the policy name the group.
+	with := func(all []map[string]any, value string) []map[string]any {
+		for _, one := range all {
+			one["a-new-field"] = value
+		}
+		return all
+	}
+	through := func(field string) []map[string]any {
+		one := maps.Clone(policies[0])
+		one[field] = names("Group")
+		return []map[string]any{one}
+	}
+	knows := func(_, field string) bool { return field != "a-new-field" }
 	ask := fortigate.TrafficArgs{SourceIP: "10.0.10.5", DestinationIP: "10.0.40.11", Port: 443, From: "sales", To: "print"}
 	for name, x := range map[string]struct {
 		with map[string][]map[string]any
 		want answers.Answer
 	}{
-		"as it is":             {map[string][]map[string]any{}, answers.Yes},
-		"another address":      {map[string][]map[string]any{fortigate.PathAddresses: address("10.0.40.99 255.255.255.255")}, answers.No},
-		"a network around it":  {map[string][]map[string]any{fortigate.PathAddresses: address("10.0.40.0 255.255.255.0")}, answers.Yes},
-		"another port":         {map[string][]map[string]any{fortigate.PathServices: service("8443")}, answers.No},
-		"the same port":        {map[string][]map[string]any{fortigate.PathServices: service("443")}, answers.Yes},
-		"no rule at all":       {map[string][]map[string]any{fortigate.PathPolicies: {}}, answers.CantTell},
+		"as it is":                     {map[string][]map[string]any{}, answers.Yes},
+		"another address":              {map[string][]map[string]any{fortigate.PathAddresses: address("10.0.40.99 255.255.255.255")}, answers.No},
+		"a network around it":          {map[string][]map[string]any{fortigate.PathAddresses: address("10.0.40.0 255.255.255.0")}, answers.Yes},
+		"another port":                 {map[string][]map[string]any{fortigate.PathServices: service("8443")}, answers.No},
+		"the same port":                {map[string][]map[string]any{fortigate.PathServices: service("443")}, answers.Yes},
+		"no rule at all":               {map[string][]map[string]any{fortigate.PathPolicies: {}}, answers.CantTell},
+		"an address with more":         {map[string][]map[string]any{fortigate.PathAddresses: with(address("10.0.40.0 255.255.255.0"), "only-at-night")}, answers.CantTell},
+		"an address with nothing more": {map[string][]map[string]any{fortigate.PathAddresses: with(address("10.0.40.0 255.255.255.0"), "")}, answers.Yes},
+		"a service with more":          {map[string][]map[string]any{fortigate.PathServices: with(service("443"), "only-at-night")}, answers.CantTell},
+		"a group of addresses with more": {map[string][]map[string]any{fortigate.PathAddrGroups: with([]map[string]any{{"name": "Group", "member": names("Printer"), "exclude": "disable"}}, "only-at-night"),
+			fortigate.PathAddresses: address("10.0.40.0 255.255.255.0"), fortigate.PathPolicies: through("dstaddr")}, answers.CantTell},
+		"the same without more": {map[string][]map[string]any{fortigate.PathAddrGroups: {{"name": "Group", "member": names("Printer"), "exclude": "disable"}},
+			fortigate.PathAddresses: address("10.0.40.0 255.255.255.0"), fortigate.PathPolicies: through("dstaddr")}, answers.Yes},
+		"a group of services with more": {map[string][]map[string]any{fortigate.PathServiceGroups: with([]map[string]any{{"name": "Group", "member": names("Web")}}, "only-at-night"),
+			fortigate.PathServices: service("443"), fortigate.PathPolicies: through("service")}, answers.CantTell},
+		"services without more": {map[string][]map[string]any{fortigate.PathServiceGroups: {{"name": "Group", "member": names("Web")}},
+			fortigate.PathServices: service("443"), fortigate.PathPolicies: through("service")}, answers.Yes},
 		"groups that are gone": {map[string][]map[string]any{fortigate.PathAddrGroups: {}, fortigate.PathServiceGroups: {}}, answers.Yes},
 	} {
 		if x.with[fortigate.PathPolicies] == nil {
 			x.with[fortigate.PathPolicies] = policies
 		}
-		if got, _, err := c.WouldAllow(t.Context(), ask, x.with, "v7.4.14"); err != nil || got != x.want {
+		if got, _, err := c.WouldAllow(t.Context(), ask, x.with, "v7.4.14", knows); err != nil || got != x.want {
 			t.Errorf("%s: %v %v, want %v", name, got, err, x.want)
 		}
 	}
@@ -85,7 +110,7 @@ func TestWouldAllowByTheOrder(t *testing.T) {
 		if err := json.Unmarshal(b, &list); err != nil {
 			t.Fatal(err)
 		}
-		if got, by, err := c.WouldAllow(t.Context(), ask, map[string][]map[string]any{fortigate.PathPolicies: list}, "v7.4.14"); err != nil || got != x.want || !slices.Equal(by, x.by) {
+		if got, by, err := c.WouldAllow(t.Context(), ask, map[string][]map[string]any{fortigate.PathPolicies: list}, "v7.4.14", nil); err != nil || got != x.want || !slices.Equal(by, x.by) {
 			t.Errorf("%s: %v by %v, %v, want %v by %v", name, got, by, err, x.want, x.by)
 		}
 	}

@@ -67,7 +67,7 @@ func (c *Client) AddressObjects(ctx context.Context, six bool) (map[string]Addre
 		return nil, err
 	}
 	// Groups for IPv6 can leave members out only from FortiOS 7.4 on, so an older one doesn't send the field.
-	m := versionText.FindStringSubmatch(answer.Version)
+	m := versionText.FindStringSubmatch(string(answer.Version))
 	never := six && m != nil && older(m[1], "7.4")
 	if len(raw) == 0 {
 		return nil, c.noAddresses(path)
@@ -107,6 +107,9 @@ func (c *Client) AddressObjects(ctx context.Context, six bool) (map[string]Addre
 		if ok && r.From.IsValid() {
 			o.ranges = []rules.Range{r}
 		}
+		if holdsLess(ctx, path, e.all) {
+			o.ranges, o.unclear = nil, true
+		}
 		out[e.raw.Name] = o
 	}
 	for _, g := range groups {
@@ -114,6 +117,9 @@ func (c *Client) AddressObjects(ctx context.Context, six bool) (map[string]Addre
 		o := AddressObject{members: names(g.raw.Member), excludes: excludes, unclear: g.without("member") != nil || g.raw.Name == ""}
 		if excludes {
 			o.leftOut, o.hazy = names(g.raw.LeftOut), g.raw.Exclude != "enable" || g.without("exclude-member") != nil
+		}
+		if holdsLess(ctx, groupPath, g.all) {
+			o.excludes, o.unclear, o.hazy = true, true, true
 		}
 		out[g.raw.Name] = o
 	}

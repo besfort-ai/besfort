@@ -353,6 +353,8 @@ the last one without. The rules that OPNsense makes itself count too. Rules that
 `may_come_first`, each with what the relay can't tell. The result is `pass`, `block` or `reject` only when all of these lead to the
 same. In all other cases, it is `not known`.
 
+- OPNsense 27.1 has rules with the action `match`, which neither let through nor block. So such a rule never decides, and `decision_note` names it when it
+  fits. With "quick", OPNsense looks at no rule below it, and the answer counts that. A rule with an action that the relay doesn't know is in `may_come_first`.
 - It takes one IP address on each side, a port, and TCP or UDP. ICMP, such as ping, is not in it.
 - An interface that nobody names is the one with the address in its own network. The relay doesn't read routes, so for the internet
   or a network behind a VPN somebody has to name the interface. A VPN often has none that somebody assigned. Then the names are

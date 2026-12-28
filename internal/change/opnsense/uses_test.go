@@ -48,6 +48,8 @@ func TestReliesOnTheSame(t *testing.T) {
 		"the interface":            {rule911("port", "8443"), func(w *world) { w.dev.interfaces = interfaces("another") }, `The interface "`},
 		"the rule that uses the alias": {[]change.Step{alias(change.Edit, "Printers", change.Value{Field: "content", After: []string{"192.0.2.51"}})},
 			func(w *world) { w.fw.Edit(rule(911), map[string]any{"destination_port": "9999"}) }, `The rule "` + rule(911) + `" changed since the preview.`},
+		"the same in a field since 27.1": {[]change.Step{alias(change.Edit, "Printers", change.Value{Field: "content", After: []string{"192.0.2.51"}})},
+			func(w *world) { w.fw.Edit(rule(911), map[string]any{"scrub_max_mss": "1200"}) }, `The rule "` + rule(911) + `" changed since the preview.`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := withAliases(t).knowsWays()

@@ -54,7 +54,7 @@ func keepsWay(ctx context.Context, ways []Way, now lists, steps []change.Step) (
 			return false, errLoses
 		}
 	}
-	return true, nil
+	return !now.unclear(ctx) && !next.unclear(ctx), nil // a step can bring such an alias into a rule
 }
 
 var errUnsure = errors.New("nobody can tell what the list would be")
@@ -91,7 +91,7 @@ func (n lists) after(s change.Step) (lists, error) {
 	}
 	r := maps.Clone(now)
 	if s.Action != change.Move {
-		fields, err := written(s, now)
+		fields, err := written(s, now, fieldsOf(n.rules))
 		if err != nil {
 			return n, err
 		}
@@ -159,6 +159,8 @@ func canBlock(s change.Step, before, after row) bool {
 		switch {
 		case r == nil || !is(r, "enabled", "1"):
 			return "nothing"
+		case !is(r, "action", "pass") && !is(r, "action", "block") && !is(r, "action", "reject"):
+			return "something else" // such as match, which can end the search for a rule that decides
 		case !is(r, "action", "pass"):
 			return "blocks"
 		case !is(r, "gateway", ""):
@@ -170,7 +172,7 @@ func canBlock(s change.Step, before, after row) bool {
 	switch {
 	case was == "nothing" && will == "nothing":
 		return false
-	case was == "leads elsewhere" || will == "leads elsewhere" || s.Action == change.Move:
+	case was == "something else" || will == "something else" || was == "leads elsewhere" || will == "leads elsewhere" || s.Action == change.Move:
 		return true
 	case s.Action != change.Edit || !slices.ContainsFunc(s.Values, func(v change.Value) bool { return v.Field != change.Status && v.Field != change.Logging }):
 		return was != will && (was == "passes" || will == "blocks")

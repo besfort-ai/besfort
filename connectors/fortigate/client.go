@@ -24,6 +24,7 @@ import (
 	"github.com/besfort-ai/relay/internal/crash"
 	"github.com/besfort-ai/relay/internal/devicejson"
 	"github.com/besfort-ai/relay/internal/devicetls"
+	"github.com/besfort-ai/relay/internal/versions"
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
 
@@ -186,7 +187,7 @@ type envelope struct {
 	HTTPStatus int             `json:"http_status"`
 	Results    json.RawMessage `json:"results"`
 	Serial     string          `json:"serial"`
-	Version    string          `json:"version"`
+	Version    versions.Text   `json:"version"`
 	Build      int             `json:"build"`
 	VDOM       string          `json:"vdom"`
 	// Size is how many entries the FortiGate has. Not every answer has it.
@@ -443,7 +444,7 @@ func (c *Client) decode(t *try, path string, status int, body []byte, results an
 	c.mu.Lock()
 	c.key.accepted()
 	t.settled = true
-	c.version = env.Version
+	c.version = string(env.Version)
 	c.mu.Unlock()
 	if limited(body) {
 		return nil, &RightError{Device: c.name, Path: path}

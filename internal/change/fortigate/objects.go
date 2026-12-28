@@ -404,20 +404,20 @@ var objectFields = map[string]change.Fields{
 		change.List:   `fsso-group list macaddr tagging`,
 		change.Text: `allow-routing associated-interface clearpass-spt comment country dirty fabric-object filter hw-model hw-vendor interface name
 node-ip-only obj-id obj-type os q_origin_key sdn sdn-addr-type sub-type sw-version tag-detection-level tag-type type uuid`,
-	}, some(`end-ip fqdn obj-tag q_ref start-ip subnet`)),
+	}, some(`end-ip fqdn obj-tag q_ref start-ip subnet`)).Needs(`name type allow-routing comment`),
 	addressGroup: change.NewFields(map[string]string{
 		change.Number: `color`, change.List: `exclude-member member tagging`,
 		change.Text: `allow-routing category comment exclude fabric-object name q_origin_key type uuid`,
-	}, some(counted)),
+	}, some(counted)).Needs(`name type member exclude exclude-member allow-routing comment`),
 	serviceObject: change.NewFields(map[string]string{
 		change.Number: `color tcp-halfclose-timer tcp-halfopen-timer tcp-rst-timer tcp-timewait-timer udp-idle-timer uuid-idx`,
 		change.List:   `app-category application`,
 		change.Text:   `app-service-type category check-reset-range comment fabric-object fqdn helper iprange name protocol proxy q_origin_key session-ttl uuid`,
-	}, some(`icmpcode icmptype protocol-number q_ref sctp-portrange tcp-portrange udp-portrange`)),
+	}, some(`icmpcode icmptype protocol-number q_ref sctp-portrange tcp-portrange udp-portrange`)).Needs(`name protocol comment`),
 	serviceGroup: change.NewFields(map[string]string{
 		change.Number: `color uuid-idx`, change.List: `member`,
 		change.Text: `comment fabric-object name proxy q_origin_key uuid`,
-	}, some(counted)),
+	}, some(counted)).Needs(`name member comment`),
 }
 
 // some are fields that depend on the type of the object.

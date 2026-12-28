@@ -152,7 +152,7 @@ func (c *Client) SystemStatus(ctx context.Context) (*SystemStatus, error) {
 		model = r.Model
 	}
 	var left []string
-	for _, f := range [][2]string{{"hostname", r.Hostname}, {"model", model}, {"serial", env.Serial}, {"version", env.Version}} {
+	for _, f := range [][2]string{{"hostname", r.Hostname}, {"model", model}, {"serial", env.Serial}, {"version", string(env.Version)}} {
 		if f[1] == "" {
 			left = append(left, f[0])
 		}
@@ -162,10 +162,10 @@ func (c *Client) SystemStatus(ctx context.Context) (*SystemStatus, error) {
 	}
 	return &SystemStatus{
 		NotSent:     left,
-		VersionNote: VersionNote(env.Version),
+		VersionNote: VersionNote(string(env.Version)),
 		Certificate: shown.Certificate(c.now(), c.pinned),
 		Device:      c.name, Hostname: r.Hostname, Model: model,
-		Firmware: env.Version, Support: SupportOf(env.Version, c.now()), Build: env.Build, Serial: env.Serial, VDOM: env.VDOM,
+		Firmware: string(env.Version), Support: SupportOf(string(env.Version), c.now()), Build: env.Build, Serial: env.Serial, VDOM: env.VDOM,
 	}, nil
 }
 
@@ -569,7 +569,7 @@ func (c *Client) policiesIn(ctx context.Context) (all []Policy, vdom string, err
 	if err != nil {
 		return nil, "", err
 	}
-	return policiesOf(raw, env.Version), env.VDOM, nil
+	return policiesOf(raw, string(env.Version)), env.VDOM, nil
 }
 
 // policiesOf reads the rules out of what a FortiGate with this version sends.
@@ -843,7 +843,7 @@ func (c *Client) Services(ctx context.Context) ([]Service, error) {
 		if r.FQDN != "" {
 			s.OnlyTo = append(s.OnlyTo, r.FQDN)
 		}
-		s.ByApp = r.AppType != "" && r.AppType != "disable"
+		s.ByApp = r.AppType != "" && r.AppType != "disable" || holdsLess(ctx, PathServices, e.all) // both can make it fit less
 		// The FortiGate sends these fields for other services too, where they mean nothing.
 		switch r.Protocol {
 		case "IP":
@@ -866,7 +866,8 @@ func (c *Client) Services(ctx context.Context) ([]Service, error) {
 		out = append(out, s)
 	}
 	for _, g := range groups {
-		out = append(out, Service{Name: g.raw.Name, Kind: "group", Members: names(g.raw.Member), Comment: g.raw.Comment, NotSent: append(g.notSent("name"), g.without("member")...)})
+		out = append(out, Service{Name: g.raw.Name, Kind: "group", Members: names(g.raw.Member), Comment: g.raw.Comment, NotSent: append(g.notSent("name"), g.without("member")...),
+			ByApp: holdsLess(ctx, PathServiceGroups, g.all)})
 	}
 	return out, nil
 }

@@ -60,20 +60,26 @@ const (
 // https://github.com/opnsense/core/blob/26.7.11/src/opnsense/mvc/app/models/OPNsense/Firewall/Alias.xml
 const (
 	aliasTexts = `uuid enabled name type path_expression proto interface counters updatefreq content password username authtype expire categories description categories_uuid`
-	aliasNow   = `current_items last_updated eval_nomatch eval_match in_block_p in_block_b in_pass_p in_pass_b out_block_p out_block_b out_pass_p out_pass_b`
+	// aliasYounger come with a newer OPNsense and are never sent. The first one is the same as updatefreq in another unit, the other one
+	// has the colors of the categories for the page.
+	aliasYounger = `cachelifetime category_colors`
+	aliasNow     = `current_items last_updated eval_nomatch eval_match in_block_p in_block_b in_pass_p in_pass_b out_block_p out_block_b out_pass_p out_pass_b`
 )
 
 var aliasKnown = change.NewFields(map[string]string{change.Text: aliasTexts}, func(name string) string {
 	field, shown := strings.CutPrefix(name, "%")
-	if slices.Contains(strings.Fields(aliasNow), name) || shown && slices.Contains(strings.Fields(aliasTexts), field) {
+	if slices.Contains(strings.Fields(aliasNow+" "+aliasYounger), name) || shown && slices.Contains(strings.Fields(aliasTexts+" "+aliasYounger), field) {
 		return change.Known
 	}
 	return ""
-})
+}).Needs(`uuid enabled name type path_expression interface content username password authtype description categories_uuid`)
 
 // aliasSent are the fields that the relay writes. For an alias that is there it only sends the ones that change, and OPNsense
 // keeps the others.
 var aliasSent = []string{"enabled", "name", "type", "proto", "counters", "updatefreq", "content", "expire", "categories", "description"}
+
+// holdsUnknown is a mark of the relay, like signs_in: something was in a field that the relay doesn't know.
+const holdsUnknown = "holds_unknown"
 
 // aliasList reads the aliases. What a kind has that the relay doesn't write stays out: it can be the sign-in of a web page.
 func (c *Client) aliasList(ctx context.Context) ([]row, error) {
@@ -92,7 +98,7 @@ func (c *Client) aliasList(ctx context.Context) ([]row, error) {
 			}
 			r["categories_uuid"] = strings.Join(names, ",")
 		}
-		r["signs_in"] = fmt.Sprint(r["username"], r["password"], r["authtype"], r["path_expression"], r["interface"]) != ""
+		r["signs_in"] = slices.ContainsFunc([]string{"username", "password", "authtype", "path_expression", "interface"}, func(name string) bool { return r[name] != nil && r[name] != "" })
 		for _, name := range []string{"username", "password", "authtype", "path_expression"} {
 			if _, ok := r[name]; ok {
 				r[name] = ""
@@ -100,6 +106,12 @@ func (c *Client) aliasList(ctx context.Context) ([]row, error) {
 		}
 		if !slices.Contains(kinds, fmt.Sprint(r["type"])) || r["signs_in"] == true {
 			delete(r, "content")
+			more := holdsMore(withoutMark(r), aliasKnown)
+			// Nobody knows what is in a field that the relay doesn't know, and this alias never changes here.
+			maps.DeleteFunc(r, func(name string, _ any) bool { return name != "signs_in" && !aliasKnown.Knows(name) })
+			if more { // see unclear
+				r[holdsUnknown] = true
+			}
 		}
 	}
 	return all, nil
@@ -107,7 +119,7 @@ func (c *Client) aliasList(ctx context.Context) ([]row, error) {
 
 func aliasThing(r row) change.Thing {
 	r = maps.Clone(r)
-	for _, name := range append(strings.Fields(aliasNow), "signs_in") {
+	for _, name := range append(strings.Fields(aliasNow), "signs_in", holdsUnknown) {
 		delete(r, name)
 		delete(r, "%"+name)
 	}
@@ -150,14 +162,21 @@ func aliasRow(s change.Step, now row) (whole, sent row, err error) {
 	sent = row{}
 	if s.All != nil {
 		for _, name := range aliasSent {
-			v, ok := s.All[name].(string)
+			from := name
 			if name == "categories" {
-				v, ok = s.All["categories_uuid"].(string)
+				from = "categories_uuid"
 			}
-			if !ok {
+			v, ok := s.All[from].(string)
+			if ok {
+				sent[name] = v
+			} else if aliasKnown.Needed(from) {
 				return nil, nil, fmt.Errorf("the relay doesn't know the whole alias: %s is missing", name)
 			}
-			sent[name] = v
+		}
+		for name := range s.All {
+			if v, ok := s.All[name].(string); ok && aliasGoes(name) && !aliasKnown.Knows(name) {
+				sent[name] = v
+			}
 		}
 		return maps.Clone(s.All), sent, nil
 	}
@@ -216,8 +235,65 @@ func span(one string) (from, to netip.Addr, ok bool) {
 	return a, b, err == nil && err2 == nil && a.Zone() == "" && b.Zone() == "" && a.Is4() == b.Is4() && a.Compare(b) <= 0
 }
 
+// aliasGoes says whether a field of a deleted alias is sent when the alias comes back.
+func aliasGoes(name string) bool {
+	return !strings.HasPrefix(name, "%") && name != "signs_in" && (!aliasKnown.Knows(name) || slices.Contains(aliasSent, name))
+}
+
+// ofAliases refuses when an alias comes without a field that the relay needs. Another alias can hold the one that changes.
+func ofAliases(ctx context.Context, all []row, r release) error {
+	for _, one := range all {
+		if r.made() || !slices.Contains(kinds, fmt.Sprint(one["type"])) || one["signs_in"] == true {
+			continue
+		}
+		if _, err := aliasKnown.Check(ctx, withoutMark(one), false); err != nil {
+			return fmt.Errorf("an alias: %w", err)
+		}
+	}
+	return nil
+}
+
+// withoutMark is an alias without what the relay itself wrote into it.
+func withoutMark(r row) row {
+	r = maps.Clone(r)
+	delete(r, "signs_in")
+	delete(r, holdsUnknown)
+	return r
+}
+
+// unknownInAlias names for one step what the relay doesn't know of the alias.
+func (n lists) unknownInAlias(ctx context.Context, s change.Step, r release) ([]string, error) {
+	var there []row
+	for _, one := range n.aliases {
+		if slices.Contains(kinds, fmt.Sprint(one["type"])) && one["signs_in"] != true {
+			there = append(there, withoutMark(one))
+		}
+	}
+	if s.Action != change.Add {
+		one := withoutMark(n.aliases[aliasAt(n.aliases, s.ID)])
+		unknown, err := aliasKnown.Check(ctx, one, r.made())
+		if err != nil {
+			return nil, err
+		}
+		then := stays
+		if s.Action == change.Delete {
+			then, err = comesAlong, comesBack(one, unknown)
+		}
+		return change.UnknownNote(unknown, "this alias", then), err
+	}
+	if s.All != nil {
+		return came(ctx, aliasKnown, s.All, there, aliasGoes, "this alias")
+	}
+	var names []string
+	for _, one := range there {
+		names = append(names, slices.Collect(maps.Keys(one))...)
+	}
+	unknown, err := aliasKnown.Unknown(ctx, names)
+	return change.UnknownNote(unknown, "an alias", setByIt), err
+}
+
 // fitsAlias refuses what OPNsense would refuse, or take in another way than a person reads it. now is before this step.
-func (n lists) fitsAlias(s change.Step) error {
+func (n lists) fitsAlias(ctx context.Context, s change.Step, has release) error {
 	i := aliasAt(n.aliases, s.ID)
 	if s.Action == change.Add {
 		if s.All == nil && !aliasName.MatchString(s.Name) {
@@ -234,9 +310,7 @@ func (n lists) fitsAlias(s change.Step) error {
 		if r["signs_in"] == true || !slices.Contains(kinds, fmt.Sprint(r["type"])) || !isRule.MatchString(fmt.Sprint(r["uuid"])) {
 			return errors.New("the relay only changes aliases for hosts, networks, ports and groups of networks. Change this one on the device")
 		}
-		r = maps.Clone(r)
-		delete(r, "signs_in")
-		if err := aliasKnown.Check(r); err != nil {
+		if _, err := aliasKnown.Check(ctx, withoutMark(r), has.made()); err != nil {
 			return err
 		}
 	}
@@ -463,13 +537,13 @@ func (n lists) noteAlias(s change.Step) []string {
 }
 
 // isAlias says whether a body is an alias as the relay sends it: no other field, and nothing that signs in somewhere.
-func isAlias(body []byte) bool {
+func isAlias(ctx context.Context, body []byte) bool {
 	var sent map[string]map[string]*string
 	if len(body) > maxRule || json.Unmarshal(body, &sent) != nil || len(sent) != 1 || len(sent["alias"]) == 0 {
 		return false
 	}
 	for name, v := range sent["alias"] {
-		if v == nil || !slices.Contains(aliasSent, name) {
+		if v == nil || !slices.Contains(aliasSent, name) && (!slices.Contains(unlikeIn(ctx).more, name) || aliasKnown.Knows(name)) {
 			return false
 		}
 	}
@@ -478,7 +552,7 @@ func isAlias(body []byte) bool {
 }
 
 // doAlias saves one step about an alias. saves sends one request and compares the answer.
-func (c *Client) doAlias(ctx context.Context, s change.Step, saves func(path, body, field, want string) error) (string, error) {
+func (c *Client) doAlias(ctx context.Context, s change.Step, saves func(ctx context.Context, path, body, field, want string) error) (string, error) {
 	all, err := c.aliasList(ctx)
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", change.ErrRefused, err)
@@ -503,7 +577,7 @@ func (c *Client) doAlias(ctx context.Context, s change.Step, saves func(path, bo
 		return refuse(errOther)
 	}
 	if s.Action == change.Delete {
-		return name, saves(delAlias+id, nothing, "result", "deleted")
+		return name, saves(ctx, delAlias+id, nothing, "result", "deleted")
 	}
 	_, sent, err := aliasRow(s, now)
 	if err != nil {
@@ -513,7 +587,13 @@ func (c *Client) doAlias(ctx context.Context, s change.Step, saves func(path, bo
 	if err != nil {
 		return refuse(err)
 	}
-	return name, saves(setAlias+id, string(body), "result", "saved")
+	var more []string // only a deleted alias that comes back has some
+	for field := range sent {
+		if !aliasKnown.Knows(field) {
+			more = append(more, field)
+		}
+	}
+	return name, saves(context.WithValue(ctx, unlikeKey{}, unlike{more: more}), setAlias+id, string(body), "result", "saved")
 }
 
 // saysNo says whether OPNsense answered a request about an alias with a reason, and so did not do it: this is how it does that

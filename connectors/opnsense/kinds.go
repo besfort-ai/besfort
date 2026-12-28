@@ -15,7 +15,7 @@ import (
 	"github.com/besfort-ai/relay/internal/anysetting"
 )
 
-// kindsText holds what OPNsense 26.7 has. First its rights with their names, then for each kind a line with its name, list or page, the address, the right it
+// kindsText holds what OPNsense 26.7 has, and the five fields named scrub that the rules of 27.1 have as well. First its rights with their names, then for each kind a line with its name, list or page, the address, the right it
 // needs and the name around the answer of a page, and below it the fields with their types. It comes from OPNsense's
 // public source. A field that isn't in it is not shown.
 //

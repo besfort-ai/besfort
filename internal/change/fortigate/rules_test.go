@@ -147,7 +147,9 @@ func plain(t *testing.T, rule map[string]any) string {
 	for _, v := range all {
 		entries, _ := v.([]any)
 		for _, one := range entries {
-			delete(one.(map[string]any), "q_origin_key")
+			if m, ok := one.(map[string]any); ok {
+				delete(m, "q_origin_key")
+			}
 		}
 	}
 	b, _ = json.Marshal(all)
@@ -217,7 +219,7 @@ func TestRefusedBeforeTheApproval(t *testing.T) {
 		"a long name":                  {edit(value("name", strings.Repeat("n", 36))), nil, "at most 35"},
 		"an unknown field":             {edit(value("comments"), value("source", "all")), nil, "no such change"},
 		"a new rule without a source":  {change.Step{Action: change.Add, Object: change.RuleObject, Name: "x", Values: []change.Value{value("action", "accept")}}, nil, "needs the field"},
-		"a field that nobody knows":    {change.Step{Action: change.Delete, Object: change.RuleObject, ID: "7"}, map[string]any{"new-thing": "x"}, `"new-thing"`},
+		"a field that nobody may see":  {change.Step{Action: change.Delete, Object: change.RuleObject, ID: "7"}, map[string]any{"new thing": "x"}, "whose name the relay can't show"},
 		"a place that is not there":    {change.Step{Action: change.Move, Object: change.RuleObject, ID: "7", Next: "99"}, nil, "not there"},
 	} {
 		w := threeRules(t)

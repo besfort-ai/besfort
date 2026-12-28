@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/besfort-ai/relay/internal/devicetls"
+	"github.com/besfort-ai/relay/internal/versions"
 )
 
 // Status is the firewall and its ways out.
@@ -27,7 +28,8 @@ type Status struct {
 	Note        string `json:"note,omitempty"`
 	devicetls.Certificate
 	Gateways []Gateway `json:"gateways"` // nil when they could not be read
-	release  [3]int    // the version in numbers
+	release  [3]int    // the version in numbers, as far as the relay can read them
+	unread   bool      // the relay doesn't know this version
 }
 
 // Gateway is one way out.
@@ -39,37 +41,46 @@ type Gateway struct {
 	Delay   string `json:"delay,omitempty"`
 }
 
-// versionRE also takes the number of a patch, as in 26.7.11p3.
-var versionRE = regexp.MustCompile(`^OPNsense (([0-9]{2})\.([0-9]{1,2})(\.[0-9]+)?([p_][0-9]+)?)-`)
+// versionRE also takes the number of a patch, as in 26.7.11p3, and a version before its release, as in 27.1.b_317 and 27.1.r1.
+var versionRE = regexp.MustCompile(`^OPNsense (([0-9]{2})\.([0-9]{1,2})(\.[0-9]+|\.(?:a|b|rc?)[0-9]*)?([p_][0-9]+)?)-`)
+
+// likeVersion finds the numbers in a version of another form, such as one of a build of one's own.
+var likeVersion = regexp.MustCompile(`^OPNsense ([0-9]{2})\.([0-9]{1,2})(?:\.([0-9]{1,3}))?(?:[^0-9]|$)`)
 
 // ErrTooOld means that the relay doesn't know what this version answers.
 var ErrTooOld = errors.New("the relay reads OPNsense from version 26.7 on")
 
-// version reads the name and the version. The error is ErrTooOld for one that the relay can't read.
+// version reads the name and the version. The error is ErrTooOld for one that is too old. With one that the
+// relay doesn't know, reading goes on, and a note says so.
 func (c *Client) version(ctx context.Context) (*Status, error) {
 	var answer struct {
-		Name     string   `json:"name"`
-		Versions []string `json:"versions"`
+		Name     string        `json:"name"`
+		Versions versions.Text `json:"versions"`
 	}
 	ctx, shown := devicetls.Look(ctx)
 	if err := c.get(ctx, systemPath, &answer); err != nil {
 		return nil, err
 	}
-	var m []string
-	if len(answer.Versions) > 0 {
-		m = versionRE.FindStringSubmatch(answer.Versions[0])
+	st := &Status{Device: c.name, Name: answer.Name, Version: versions.Unknown, Certificate: shown.Certificate(time.Now(), c.pinned)}
+	numbers := []string{"", "", ""}
+	if m := versionRE.FindStringSubmatch(string(answer.Versions)); m != nil {
+		st.Version, numbers = m[1], []string{m[2], m[3], strings.TrimPrefix(m[4], ".")}
+	} else {
+		st.unread, st.VersionNote = true, versions.Note("OPNsense 26.7")
+		if m := likeVersion.FindStringSubmatch(string(answer.Versions)); m != nil {
+			numbers = m[1:]
+		}
 	}
-	if m == nil {
-		return nil, c.failed(systemPath, fmt.Errorf("%w: it has no version", ErrIncomplete))
+	for i, n := range numbers {
+		st.release[i], _ = strconv.Atoi(n)
 	}
-	st := &Status{Device: c.name, Name: answer.Name, Version: m[1], Certificate: shown.Certificate(time.Now(), c.pinned)}
-	year, _ := strconv.Atoi(m[2])
-	part, _ := strconv.Atoi(m[3])
-	patch, _ := strconv.Atoi(strings.TrimPrefix(m[4], "."))
-	st.release = [3]int{year, part, patch}
-	switch {
-	case year < 26 || year == 26 && part < 7:
+	switch year, part := st.release[0], st.release[1]; {
+	case year != 0 && (year < 26 || year == 26 && part < 7):
+		if st.unread {
+			st.Version = numbers[0] + "." + numbers[1]
+		}
 		return nil, fmt.Errorf("OPNsense %s: this is version %s: %w", c.name, st.Version, ErrTooOld)
+	case st.unread:
 	case year != 26 || part != 7:
 		st.VersionNote = "This relay is made for OPNsense 26.7. This one has " + st.Version + ". A value can be missing or wrong, so compare important ones with the firewall."
 	}

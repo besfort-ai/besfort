@@ -223,7 +223,6 @@ func TestObjectsOfAnotherForm(t *testing.T) {
 		"a range":           {fortios.Addresses, "lab", map[string]any{"type": "iprange", "subnet": nil, "start-ip": "192.0.2.1", "end-ip": "192.0.2.9"}, of(change.Edit, addressObject, "lab", value("network", "192.0.2.9"))},
 		"a name in the DNS": {fortios.Addresses, "lab", map[string]any{"type": "fqdn", "fqdn": "www.example.com"}, of(change.Edit, addressObject, "lab", value("network", "192.0.2.9"))},
 		"source ports":      {fortios.Services, "phones", map[string]any{"tcp-portrange": "80:1024-65535"}, of(change.Edit, serviceObject, "phones", value("tcp_ports", "80"))},
-		"a new field":       {fortios.Addresses, "spare", map[string]any{"from-the-future": "x"}, of(change.Delete, addressObject, "spare")},
 	} {
 		w := withObjects(t)
 		w.fgt.SetObject(c.list, c.id, c.fields)

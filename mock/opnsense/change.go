@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -42,6 +43,11 @@ type Changeable struct {
 	Tables map[string]string
 	// Translates are the names of aliases that address translation uses.
 	Translates []string
+	// NewRule and NewAlias are what this version gives a new rule or alias besides, or in place of, the fields of 26.7.11. With nil
+	// it doesn't have the field.
+	NewRule, NewAlias map[string]any
+	// Bodies are the rules and aliases that arrived, word for word.
+	Bodies []string
 	// Invalid is a field that OPNsense doesn't take.
 	Invalid string
 
@@ -101,7 +107,7 @@ func (c *Changeable) setAlias(id string, r *http.Request) object {
 	var body struct {
 		Alias map[string]string `json:"alias"`
 	}
-	if json.NewDecoder(r.Body).Decode(&body) != nil || body.Alias == nil {
+	if c.read(r, &body) != nil || body.Alias == nil {
 		return object{"result": "failed"}
 	}
 	one := maps.Clone(c.aliasWith("uuid", id))
@@ -109,8 +115,12 @@ func (c *Changeable) setAlias(id string, r *http.Request) object {
 	if fresh {
 		one = object{"uuid": id, "enabled": "1", "name": "", "type": "", "%type": "", "path_expression": "", "proto": "", "interface": "", "counters": "0", "updatefreq": "", "content": "",
 			"password": "", "username": "", "authtype": "", "expire": "", "categories": "", "current_items": "", "last_updated": "", "description": "", "categories_uuid": list{}}
+		with(one, c.NewAlias)
 	}
 	for k, v := range body.Alias {
+		if _, ok := one[k]; !ok {
+			continue // OPNsense passes over what it doesn't know
+		}
 		if one[k] = v; k == "type" {
 			one["%type"] = v
 		}
@@ -139,6 +149,35 @@ func (c *Changeable) setAlias(id string, r *http.Request) object {
 		maps.Copy(c.aliasWith("uuid", id), one)
 	}
 	return object{"result": "saved"}
+}
+
+// read keeps the body and reads it.
+func (c *Changeable) read(r *http.Request, into any) error {
+	b, err := io.ReadAll(r.Body)
+	c.Bodies = append(c.Bodies, string(b))
+	return cmp.Or(err, json.Unmarshal(b, into))
+}
+
+// with writes fields into an object. nil takes one out.
+func with(o object, fields map[string]any) {
+	maps.Copy(o, fields)
+	maps.DeleteFunc(o, func(_ string, v any) bool { return v == nil })
+}
+
+// Becomes makes the firewall another version: each rule and alias that somebody made gets these fields. nil takes one out.
+func (c *Changeable) Becomes(version string, rule, alias map[string]any) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.Answers["diagnostics/system/system_information"].(object)["versions"] = list{"OPNsense " + version + "-amd64"}
+	c.NewRule, c.NewAlias = rule, alias
+	for _, r := range c.Answers[rulesAt].(list) {
+		if r := r.(object); r["legacy"] != true {
+			with(r, rule)
+		}
+	}
+	for _, a := range c.Answers[aliasesAt].(list) {
+		with(a.(object), alias)
+	}
 }
 
 func (c *Changeable) row(id string) object {
@@ -309,7 +348,7 @@ func (c *Changeable) set(id string, r *http.Request) object {
 	var body struct {
 		Rule map[string]string `json:"rule"`
 	}
-	if json.NewDecoder(r.Body).Decode(&body) != nil || body.Rule == nil {
+	if c.read(r, &body) != nil || body.Rule == nil {
 		return object{"result": "failed"}
 	}
 	if c.Invalid != "" {
@@ -332,9 +371,13 @@ func (c *Changeable) set(id string, r *http.Request) object {
 		for _, k := range []string{"evaluations", "packets", "bytes", "states", "pf_rules"} {
 			delete(row, k)
 		}
+		with(row, c.NewRule)
 		c.Answers[rulesAt] = append(slices.Clone(c.Answers[rulesAt].(list)), row)
 	}
 	for k, v := range body.Rule {
+		if _, ok := row[k]; !ok {
+			continue // OPNsense passes over what it doesn't know
+		}
 		if _, ok := row["%"+k]; ok && row[k] != v {
 			row["%"+k] = cmp.Or(display[k+" "+v], v)
 		}

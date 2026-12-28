@@ -69,7 +69,7 @@ func (c *Connector) Devices() []sdk.Device {
 				return "", cl.unusable
 			}
 			st, err := cl.version(ctx)
-			if err != nil {
+			if err != nil || st.unread {
 				return "", err
 			}
 			return st.Version, nil

@@ -41,8 +41,11 @@ func (r *Report) opener(t *translator, all []Rule) *opener {
 	return o
 }
 
-// keepsOut reports whether a rule can keep traffic out. Nobody knows here what an unknown action does.
-func keepsOut(r *Rule) bool { return r.Enabled && !r.NotApplied && r.Action != "pass" }
+// keepsOut reports whether a rule can keep traffic out. Nobody knows here what an unknown action does. One with the action match
+// does so only with quick: then the rules below it, which could let the traffic in, are not asked.
+func keepsOut(r *Rule) bool {
+	return r.Enabled && !r.NotApplied && r.Action != "pass" && (r.Action != onlyMatches || r.Quick)
+}
 
 // towardsInside reports whether the rule can be for an interface that doesn't lead to the internet.
 func (t *translator) towardsInside(r *Rule) bool {

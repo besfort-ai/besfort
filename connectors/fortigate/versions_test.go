@@ -48,7 +48,7 @@ func TestVersionNote(t *testing.T) {
 func TestOtherVersionIsNamed(t *testing.T) {
 	conn, m := lab(t, time.Now())
 	d, _ := conn.Device("")
-	for version, noted := range map[string]bool{"v7.6.3": true, "": true, "v7.4.14": false} {
+	for version, noted := range map[string]bool{"v7.6.3": true, "": true, "v8.0.1-zebra": true, "zebra": true, "v7.4.14": false} {
 		m.Version = version
 		for _, tool := range conn.Tools() {
 			b := answer(t, conn, tool.Name)

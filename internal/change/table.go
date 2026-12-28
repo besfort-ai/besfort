@@ -282,7 +282,8 @@ func (t Thing) has(values []Value) bool {
 	return true
 }
 
-// same says whether this is the object that was deleted, made again. The device gives it a new ID and a new place.
+// same says whether this is the object that was deleted, made again. The device gives it a new ID and a new place. A field that
+// it did not have before, as after an update of the device, has no value to compare with.
 func (o Object) same(t Thing, all map[string]any) (bool, error) {
 	var sums [2]string
 	for i, fields := range []map[string]any{t.Fields, all} {
@@ -290,6 +291,7 @@ func (o Object) same(t Thing, all map[string]any) (bool, error) {
 		for _, name := range slices.Concat(o.Given, o.Places, o.Private) {
 			delete(fields, name)
 		}
+		maps.DeleteFunc(fields, func(name string, _ any) bool { _, had := all[name]; return !had })
 		var err error
 		if sums[i], err = sumOf(fields); err != nil {
 			return false, err

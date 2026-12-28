@@ -197,15 +197,19 @@ func written(s change.Step) (map[string]any, error) {
 	return r, nil
 }
 
+// notSent are the numbers that FortiOS gives an object itself.
+var notSent = []string{"q_origin_key", "uuid-idx"}
+
 // again is an object that was deleted, as FortiOS takes it for a new one. A rule keeps its number, and in a list only what names
 // an entry goes back.
 func again(object string, all map[string]any) (map[string]any, error) {
-	if err := objectFields[object].Check(all); err != nil {
+	if _, err := objectFields[object].Check(context.Background(), all, false); err != nil {
 		return nil, err
 	}
 	r := maps.Clone(all)
-	delete(r, "q_origin_key")
-	delete(r, "uuid-idx")
+	for _, name := range notSent {
+		delete(r, name)
+	}
 	for name, v := range r {
 		entries, ok := v.([]any)
 		if !ok {
@@ -213,7 +217,11 @@ func again(object string, all map[string]any) (map[string]any, error) {
 		}
 		clean := make([]any, len(entries))
 		for i, one := range entries {
-			m, _ := one.(map[string]any)
+			m, ok := one.(map[string]any)
+			if !ok { // only in a field that the relay doesn't know
+				clean[i] = one
+				continue
+			}
 			m = maps.Clone(m)
 			delete(m, "q_origin_key")
 			clean[i] = m
@@ -296,6 +304,9 @@ func ours(word string, v any) ([]string, bool) {
 	return nil, false
 }
 
+// wholeKey is for the deleted object that a step brings back.
+type wholeKey struct{}
+
 // isNew says whether a body is a new object: one with fields of the table and all that it needs, or a whole one that was
 // there before.
 func isNew(ctx context.Context, object string, body []byte) bool {
@@ -304,6 +315,11 @@ func isNew(ctx context.Context, object string, body []byte) bool {
 	var sent map[string]any
 	if d.Decode(&sent) != nil {
 		return false
+	}
+	if all, ok := ctx.Value(wholeKey{}).(map[string]any); ok { // only what this object had, and all of it
+		was, err := again(object, all)
+		b, err2 := json.Marshal(was)
+		return err == nil && err2 == nil && isID(object, idOf(object, sent)) && bytes.Equal(b, body)
 	}
 	if _, ok := sent["uuid"]; ok {
 		whole := maps.Clone(sent)
@@ -314,7 +330,8 @@ func isNew(ctx context.Context, object string, body []byte) bool {
 		case addressObject, addressGroup:
 			delete(whole, "uuid-idx")
 		}
-		return isID(object, idOf(object, sent)) && objectFields[object].Check(whole) == nil
+		unknown, err := objectFields[object].Check(ctx, whole, true)
+		return err == nil && len(unknown) == 0 && isID(object, idOf(object, sent))
 	}
 	for name := range fresh[object] {
 		if _, ok := sent[name]; !ok {
@@ -432,6 +449,7 @@ func (c *Client) Do(ctx context.Context, s change.Step) (string, []change.Exchan
 		}
 		var e change.Exchange
 		b, refused, err := c.ask(ctx, method, s.Object, id, more, body, &e)
+		e.Sent = change.NotKept(e.Sent, objectFields[s.Object].Strange(slices.Collect(maps.Keys(s.All))))
 		went = append(went, e)
 		if refused {
 			err = fmt.Errorf("%w: %w", change.ErrRefused, err)
@@ -463,6 +481,9 @@ func (c *Client) Do(ctx context.Context, s change.Step) (string, []change.Exchan
 	fields, err := added(s)
 	if err != nil {
 		return refuse(err)
+	}
+	if s.All != nil {
+		ctx = context.WithValue(ctx, wholeKey{}, s.All)
 	}
 	b, err := sends(http.MethodPost, "", nil, fields)
 	if err != nil {

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/besfort-ai/relay/internal/devicetls"
+	"github.com/besfort-ai/relay/internal/versions"
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
 
@@ -29,24 +30,40 @@ var versionRE = regexp.MustCompile(`^([0-9]{1,3})\.([0-9]{1,3})(?:\.[0-9]{1,5}){
 // ErrTooOld means that this version can't answer what the relay asks.
 var ErrTooOld = errors.New("the relay reads UniFi Network from version " + oldest + " on")
 
-// version reads the version of the UniFi Network application. It is not the one of the console's own system.
+// likeVersion finds the numbers in a version of another form.
+var likeVersion = regexp.MustCompile(`^([0-9]{1,3})\.([0-9]{1,3})(?:[^0-9]|$)`)
+
+// noteOf says with an answer that the relay doesn't know the version. It is empty for the others.
+func noteOf(version string) string {
+	if version != "" {
+		return ""
+	}
+	return versions.Note("UniFi Network " + oldest + " and newer")
+}
+
+// version reads the version of the UniFi Network application. It is not the one of the console's own system. It is empty for one that
+// the relay doesn't know: reading goes on, and noteOf says so.
 func (c *session) version(ctx context.Context) (string, error) {
 	var answer struct {
-		Version string `json:"applicationVersion"`
+		Version versions.Text `json:"applicationVersion"`
 	}
 	if err := c.get(ctx, "info", "", &answer); err != nil {
 		return "", err
 	}
-	m := versionRE.FindStringSubmatch(answer.Version)
+	version := string(answer.Version)
+	m := versionRE.FindStringSubmatch(version)
 	if m == nil {
-		return "", c.failed("info", fmt.Errorf("%w: it has no version in the form 10.1.84", ErrIncomplete))
+		if m = likeVersion.FindStringSubmatch(version); m == nil {
+			return "", nil
+		}
+		version = ""
 	}
 	major, _ := strconv.Atoi(m[1])
 	minor, _ := strconv.Atoi(m[2])
 	if major < 10 || major == 10 && minor < 1 {
-		return "", fmt.Errorf("UniFi %s: this is version %s: %w", c.name, answer.Version, ErrTooOld)
+		return "", fmt.Errorf("UniFi %s: this is version %s: %w", c.name, cmp.Or(version, m[1]+"."+m[2]), ErrTooOld)
 	}
-	return answer.Version, nil
+	return version, nil
 }
 
 type site struct {
@@ -194,6 +211,8 @@ func (c *session) devices(ctx context.Context, name string) ([]Device, error) {
 type Status struct {
 	Device  string `json:"device"`
 	Version string `json:"version"`
+	// VersionNote says that the relay doesn't know this version.
+	VersionNote string `json:"version_note,omitempty"`
 	devicetls.Certificate
 	Sites     []SiteStatus `json:"sites"`
 	NotOnline []Device     `json:"not_online"` // at most 100
@@ -214,7 +233,7 @@ func (c *session) status(ctx context.Context, name string) (*Status, error) {
 	if err != nil {
 		return nil, err
 	}
-	st := &Status{Device: c.name, Version: version, Certificate: shown.Certificate(time.Now(), c.pinned), Sites: []SiteStatus{}, NotOnline: []Device{}}
+	st := &Status{Device: c.name, Version: cmp.Or(version, versions.Unknown), VersionNote: noteOf(version), Certificate: shown.Certificate(time.Now(), c.pinned), Sites: []SiteStatus{}, NotOnline: []Device{}}
 	_, err = each(ctx, c, name, "devices", func(s site, shown string, all []deviceRow) ([]Device, error) {
 		one := SiteStatus{Name: *s.Name, Devices: len(all)}
 		for _, d := range all {

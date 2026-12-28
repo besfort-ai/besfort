@@ -178,7 +178,18 @@ func TestDecide(t *testing.T) {
 		"a gateway with no address":               {[]fields{r("a", "gateway", "PPP_GW", "ipprotocol", "inet46")}, web, "not known by rest, first a? gateway"},
 		"the same for one version":                {[]fields{r("a", "gateway", "PPP_GW")}, web, "pass by a"},
 		"a group of gateways":                     {[]fields{r("a", "gateway", "Both")}, web, "not known by rest, first a? gateway"},
-		"an action that nobody knows":             {[]fields{r("a", "action", "match")}, web, "not known by a"},
+		"an action that nobody knows":             {[]fields{r("a", "action", "perhaps")}, web, "not known by rest, first a? action"},
+		"the same before one that fits":           {[]fields{r("a", "action", "perhaps"), r("b")}, web, "not known by b, first a? action"},
+		"the same, but for another port":          {[]fields{r("a", "action", "perhaps", "protocol", "TCP", "destination_port", "22"), r("b")}, web, "pass by b, nearly a destination_port"},
+		"the same further down":                   {[]fields{r("b"), r("a", "action", "perhaps")}, web, "pass by b, nearly a late"},
+		"match without quick":                     {[]fields{r("a", "action", "match", "quick", "0"), r("b")}, web, "pass by b"},
+		"match without quick, last":               {[]fields{r("b", "quick", "0"), r("a", "action", "match", "quick", "0")}, web, "pass by b"},
+		"match without quick, alone":              {[]fields{r("a", "action", "match", "quick", "0")}, web, "block by rest"},
+		"match with quick":                        {[]fields{r("a", "action", "match"), r("b")}, web, "block by rest, nearly b late"},
+		"match with quick, after one that passes": {[]fields{r("b", "quick", "0"), r("a", "action", "match"), r("c", "quick", "0", "action", "block")}, web, "pass by b, nearly c late"},
+		"match with quick, too late":              {[]fields{r("b"), r("a", "action", "match")}, web, "pass by b, nearly a late"},
+		"match with quick, perhaps":               {[]fields{r("a", "action", "match", "sched", "x"), r("b")}, web, "not known by b, first a? schedule"},
+		"match on the way out":                    {[]fields{r("a"), r("b", "interface", "wan", "%interface", "WAN", "direction", "out", "action", "match")}, web, "pass by a"},
 		"an unsure one further down":              {[]fields{r("a"), r("b", "sched", "Office_hours", "action", "block")}, web, "pass by a"},
 		"to the firewall itself":                  {[]fields{r("a", "destination_net", "(self)")}, `{"source_ip":"192.0.2.20","destination_ip":"192.0.2.1","port":22}`, "pass by a"},
 		"to its virtual address":                  {[]fields{r("a", "destination_net", "lanip")}, `{"source_ip":"192.0.2.20","destination_ip":"192.0.2.3","port":22}`, "pass by a"},
@@ -207,6 +218,26 @@ func TestDecide(t *testing.T) {
 				t.Errorf("%d may come first, and the note says: %s", len(d.Before), d.Note)
 			}
 		})
+	}
+}
+
+// The note names a rule with the action match, and says what it does and what it doesn't.
+func TestDecideSaysWhatMatchDoes(t *testing.T) {
+	const web = `{"source_ip":"192.0.2.20","destination_ip":"203.0.113.99","port":443}`
+	for name, c := range map[string]struct {
+		first fields
+		want  string
+	}{
+		"without quick":  {fields{"description": "Marks", "action": "match", "quick": "0"}, "never decides, whether it fits or not: rule 7 (Marks)."},
+		"with quick":     {fields{"description": "Marks", "action": "match"}, "Rule 7 (Marks) has the action match and quick. It neither lets through nor blocks, but OPNsense looks at no rule below it."},
+		"perhaps":        {fields{"description": "Marks", "action": "match", "sched": "x"}, "One there with the action match doesn't decide itself."},
+		"another action": {fields{"description": "Marks", "action": "perhaps"}, "doesn't know what the action of one of them does"},
+	} {
+		_, conn := deciding(t, "0", []fields{c.first, {"description": "b"}})
+		d, err := decide(t, conn, web)
+		if err != nil || !strings.Contains(d.Note, c.want) || d.Rule == nil || d.Rule.Description == "Marks" {
+			t.Errorf("%s: %v, %+v", name, err, d)
+		}
 	}
 }
 

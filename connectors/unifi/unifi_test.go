@@ -453,7 +453,7 @@ func TestSites(t *testing.T) {
 
 func TestVersions(t *testing.T) {
 	sim, c, _, _ := start(t, nil)
-	for version, want := range map[string]string{"10.1.68": "", "11.1.65": "", "10.10": "", "9.5.21": "this is version 9.5.21: the relay reads UniFi Network from version 10.1 on", "10.0.162": "this is version 10.0.162", "": "it has no version", "10.1.84-zebra": "it has no version"} {
+	for version, want := range map[string]string{"10.1.68": "", "11.1.65": "", "10.10": "", "9.5.21": "this is version 9.5.21: the relay reads UniFi Network from version 10.1 on", "10.0.162": "this is version 10.0.162", "9.5.21-zebra": "this is version 9.5: the relay reads"} {
 		sim.Answers["info"] = object{"applicationVersion": version}
 		for _, tool := range c.Tools() {
 			_, err := call(t, c, tool.Name, `{}`)
@@ -461,6 +461,28 @@ func TestVersions(t *testing.T) {
 				t.Errorf("%s, %s: %v", version, tool.Name, err)
 			}
 		}
+	}
+}
+
+// A version that the relay doesn't know keeps it from nothing. Each answer says so, without the text of the console.
+func TestUnknownVersions(t *testing.T) {
+	sim, c, _, _ := start(t, nil)
+	for name, info := range map[string]any{"a build of one's own": object{"applicationVersion": "10.1.84-zebra"}, "a word": object{"applicationVersion": "zebra"}, "none": object{}, "empty": object{"applicationVersion": ""},
+		"a number": object{"applicationVersion": 10.2}, "an object": object{"applicationVersion": object{"zebra": 10}}} {
+		sim.Answers["info"] = info
+		for _, tool := range c.Tools() {
+			got, err := call(t, c, tool.Name, `{}`)
+			if err != nil || !strings.Contains(got, `"version_note":"The relay doesn't know this version. It is made for UniFi Network 10.1 and newer.`) || strings.Contains(got, "zebra") {
+				t.Errorf("%s, %s: %v %.300s", name, tool.Name, err, got)
+			}
+		}
+		if version, _, note, err := c.Try(t.Context(), ""); err != nil || version != "" || !strings.HasPrefix(note, "The relay doesn't know this version") {
+			t.Errorf("%s: a try says %q, %v", name, version, err)
+		}
+	}
+	r, err := c.Review(t.Context(), "")
+	if err != nil || r.Version != "not known" || !strings.Contains(r.Markdown(), "Read this first:** The relay doesn't know this version") {
+		t.Errorf("%v %+v", err, r)
 	}
 }
 

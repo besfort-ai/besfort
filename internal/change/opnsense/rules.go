@@ -158,37 +158,74 @@ var notWritten = []string{"uuid", "sort_order", "prio_group", "audit"}
 
 const maxRule = 64 << 10
 
-// isWhole says whether this is a whole rule as the relay sends it: only fields of a rule, and all of them. Fields that are
-// missing would get the values of a new rule, and that one lets everything through.
-func isWhole(body []byte) bool {
+// unlike is how what goes out differs from an object of the versions that the relay is made for: what this device doesn't have, and
+// what a deleted object had besides.
+type unlike struct{ less, more []string }
+
+type unlikeKey struct{}
+
+func unlikeIn(ctx context.Context) unlike {
+	o, _ := ctx.Value(unlikeKey{}).(unlike)
+	return o
+}
+
+// isWhole says whether this is a whole rule as the relay sends it: only fields of a rule, and all of them that the device has. When
+// OPNsense makes a new rule of it, a field that is missing gets the value of a new rule, and that one lets everything through.
+func isWhole(ctx context.Context, body []byte) bool {
 	var sent map[string]map[string]*string
 	if len(body) > maxRule || json.Unmarshal(body, &sent) != nil || len(sent) != 1 {
 		return false
 	}
-	n := 0
+	o, all := unlikeIn(ctx), strings.Fields(texts)
 	for name, v := range sent["rule"] {
-		if v == nil || slices.Contains(notWritten, name) || !slices.Contains(strings.Fields(texts), name) {
+		if v == nil || !goesBack(name) || !slices.Contains(all, name) && !slices.Contains(o.more, name) {
 			return false
 		}
-		n++
 	}
-	return n == len(strings.Fields(texts))-len(notWritten)
+	for _, name := range all {
+		if _, ok := sent["rule"][name]; !ok && goesBack(name) && (!slices.Contains(o.less, name) || slices.Contains(strings.Fields(needed), name)) {
+			return false
+		}
+	}
+	return true
+}
+
+// differs says how the fields of a rule that goes out differ from all of texts.
+func differs(r row) (o unlike) {
+	all := strings.Fields(texts)
+	for _, name := range all {
+		if _, ok := r[name]; !ok {
+			o.less = append(o.less, name)
+		}
+	}
+	for name := range r {
+		if goesBack(name) && !slices.Contains(all, name) {
+			o.more = append(o.more, name)
+		}
+	}
+	return o
 }
 
 // fresh is a rule with nothing special in it. Everything that says what it lets through comes from the step.
 var fresh = map[string]string{"enabled": "1", "statetype": "keep", "quick": "1", "interfacenot": "0", "received-on-not": "0", "direction": "in", "ipprotocol": "inet",
 	"source_not": "0", "destination_not": "0", "disablereplyto": "0", "log": "0", "allowopts": "0", "nosync": "0", "nopfsync": "0", "tcpflags_any": "0"}
 
-// written is the whole rule as this step saves it. now is the rule as it is, and nil for a new one.
-func written(s change.Step, now row) (row, error) {
+// written is the whole rule as this step saves it. now is the rule as it is, and nil for a new one. has are the fields that rules
+// have on this device. A field that the relay doesn't know is only in it when a deleted rule comes back: for a rule that is there,
+// OPNsense keeps what isn't sent, and a new rule gets what OPNsense sets for one.
+// https://github.com/opnsense/core/blob/26.7.11/src/opnsense/mvc/app/models/OPNsense/Base/FieldTypes/BaseField.php (setNodes)
+func written(s change.Step, now row, has []string) (row, error) {
 	r := row{}
 	from := func(fields map[string]any) error {
-		for _, name := range strings.Fields(texts) {
-			v, ok := fields[name].(string)
-			if !ok {
+		for _, name := range strings.Fields(needed) {
+			if _, ok := fields[name].(string); !ok {
 				return fmt.Errorf("the relay doesn't know the whole rule: %s is missing", name)
 			}
-			r[name] = v
+		}
+		for name := range fields {
+			if v, ok := fields[name].(string); ok && (slices.Contains(strings.Fields(texts), name) || now == nil && goesBack(name)) {
+				r[name] = v
+			}
 		}
 		for _, word := range []string{change.Status, change.Logging} { // these two are kept in words
 			name := table[change.RuleObject].Fields[word].Name
@@ -207,7 +244,9 @@ func written(s change.Step, now row) (row, error) {
 		}
 	default:
 		for _, name := range strings.Fields(texts) {
-			r[name] = fresh[name]
+			if len(has) == 0 || slices.Contains(has, name) || slices.Contains(strings.Fields(needed), name) {
+				r[name] = fresh[name]
+			}
 		}
 		r["description"] = s.Name
 	}
@@ -315,7 +354,7 @@ func groupOf(interfaces string, all []change.Thing) string {
 		return "200000"
 	}
 	for _, t := range all {
-		if is(t.Fields, "interface", interfaces) && is(t.Fields, "interfacenot", "0") && is(t.Fields, "received-on", "") {
+		if is(t.Fields, "interface", interfaces) && is(t.Fields, "interfacenot", "0") && (t.Fields["received-on"] == nil || is(t.Fields, "received-on", "")) {
 			return fmt.Sprint(t.Fields["prio_group"])
 		}
 	}
@@ -386,8 +425,9 @@ func (c *Client) Do(ctx context.Context, s change.Step) (string, []change.Exchan
 	}
 	var went []change.Exchange
 	// saves sends one request and compares the answer.
-	saves := func(path, body, field, want string) error {
+	saves := func(ctx context.Context, path, body, field, want string) error {
 		e, err := c.send(ctx, http.MethodPost, path, "", body)
+		e.Sent = change.NotKept(e.Sent, unlikeIn(ctx).more)
 		went = append(went, e)
 		if e.Status >= 400 && e.Status < 500 || saysNo(e) { // with 5xx, a script behind the web server can still be saving it
 			return fmt.Errorf("%w: %w", change.ErrRefused, err)
@@ -417,11 +457,11 @@ func (c *Client) Do(ctx context.Context, s change.Step) (string, []change.Exchan
 		if err != nil {
 			return err
 		}
-		return saves(setPath+id, string(body), "result", "saved")
+		return saves(context.WithValue(ctx, unlikeKey{}, differs(r)), setPath+id, string(body), "result", "saved")
 	}
 	switch s.Action {
 	case change.Delete:
-		err := saves(delPath+s.ID, nothing, "result", "deleted")
+		err := saves(ctx, delPath+s.ID, nothing, "result", "deleted")
 		return s.ID, went, err
 	case change.Edit:
 		if path, want, ok := toggles(s); ok {
@@ -429,14 +469,14 @@ func (c *Client) Do(ctx context.Context, s change.Step) (string, []change.Exchan
 			if want == "ok" {
 				field = "status"
 			}
-			err := saves(path, nothing, field, want)
+			err := saves(ctx, path, nothing, field, want)
 			return s.ID, went, err
 		}
 		now, _, err := c.find(ctx, s.ID) // for a rule that is gone, OPNsense would make a new one
 		if err != nil {
 			return refuse(err)
 		}
-		r, err := written(s, now)
+		r, err := written(s, now, nil)
 		if err != nil {
 			return refuse(err)
 		}
@@ -455,7 +495,7 @@ func (c *Client) Do(ctx context.Context, s change.Step) (string, []change.Exchan
 		if !isRule.MatchString(id) {
 			return refuse(errOther)
 		}
-		r, err := written(s, nil)
+		r, err := written(s, nil, fieldsOf(rowsOf(all)))
 		if err != nil {
 			return refuse(err)
 		}
@@ -479,12 +519,16 @@ func (c *Client) Do(ctx context.Context, s change.Step) (string, []change.Exchan
 		if all, err = c.List(ctx, s.Object); err != nil {
 			return id, went, err
 		}
-		if i := slices.IndexFunc(all, func(t change.Thing) bool { return t.ID == id }); i < 0 || !is(all[i].Fields, "prio_group", group) {
+		if i := slices.IndexFunc(all, func(t change.Thing) bool { return t.ID == id }); i < 0 || !is(all[i].Fields, "prio_group", group) || !saved(all[i], s) {
 			// Nothing is loaded yet, so this rule did nothing.
-			if err := saves(delPath+id, nothing, "result", "deleted"); err != nil && !errors.Is(err, change.ErrRefused) {
+			if err := saves(ctx, delPath+id, nothing, "result", "deleted"); err != nil && !errors.Is(err, change.ErrRefused) {
 				return id, went, err
 			}
-			return "", went, fmt.Errorf("%w: %w", change.ErrRefused, errGroup)
+			why := errGroup
+			if i >= 0 && is(all[i].Fields, "prio_group", group) {
+				why = errors.New("the device did not save the new rule as it was sent")
+			}
+			return "", went, fmt.Errorf("%w: %w", change.ErrRefused, why)
 		}
 	}
 	i, me := slices.IndexFunc(all, func(t change.Thing) bool { return t.ID == s.Next }), slices.IndexFunc(all, func(t change.Thing) bool { return t.ID == id })
@@ -492,7 +536,7 @@ func (c *Client) Do(ctx context.Context, s change.Step) (string, []change.Exchan
 		return id, went, fmt.Errorf("%w: the rule is not there", change.ErrRefused)
 	}
 	if i >= 0 && is(all[i].Fields, "prio_group", fmt.Sprint(all[me].Fields["prio_group"])) {
-		err := saves(movePath+id+"/"+s.Next, nothing, "status", "ok")
+		err := saves(ctx, movePath+id+"/"+s.Next, nothing, "status", "ok")
 		return id, went, err
 	}
 	if s.Action == change.Add {
@@ -509,11 +553,23 @@ func (c *Client) Do(ctx context.Context, s change.Step) (string, []change.Exchan
 	if last == "" {
 		return id, went, fmt.Errorf("%w: it is alone in its group", change.ErrRefused)
 	}
-	if err := saves(movePath+id+"/"+last, nothing, "status", "ok"); err != nil {
+	if err := saves(ctx, movePath+id+"/"+last, nothing, "status", "ok"); err != nil {
 		return id, went, err
 	}
-	err = saves(movePath+last+"/"+id, nothing, "status", "ok")
+	err = saves(ctx, movePath+last+"/"+id, nothing, "status", "ok")
 	return id, went, err
+}
+
+// saved says whether a new rule has the values of its step.
+func saved(t change.Thing, s change.Step) bool {
+	return s.All != nil || !slices.ContainsFunc(s.Values, func(v change.Value) bool { return !slices.Equal(t.Values[v.Field], v.After) })
+}
+
+func rowsOf(all []change.Thing) (rows []row) {
+	for _, t := range all {
+		rows = append(rows, t.Fields)
+	}
+	return rows
 }
 
 // toggles says for a step that only switches a rule or its logging which address does that.

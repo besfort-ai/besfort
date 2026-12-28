@@ -197,34 +197,39 @@ func (c *Client) Read(ctx context.Context, object, id string) (change.Thing, err
 	return c.thing(object, all[0])
 }
 
-// Check refuses every version that the relay doesn't change, and an object with other fields than it knows.
+// Check refuses a version that nobody can read, and an object without a field that the relay needs. On a version that the relay isn't
+// made for, and for a field that it doesn't know, the person who approves gets a note.
 func (c *Client) Check(ctx context.Context, steps []change.Step, _ []string) (know []string, err error) {
-	before, version := lists{}, ""
+	before, version, made := lists{}, "", false
 	for _, object := range needs(steps) {
 		of, v, err := c.objects(ctx, object, "")
 		if err != nil {
 			return nil, err
 		}
-		if before[object] = of; !changes(v) || version != "" && v != version {
-			return nil, change.ErrVersion
+		if version != "" && v != version {
+			return nil, errors.New("the device got another version while the relay read it, so the relay changes nothing")
 		}
-		version = v
+		before[object], version = of, v
+		if made, know, err = noteVersion(v); err != nil {
+			return nil, err
+		}
+	}
+	if !made {
+		if err := inLists(ctx, before); err != nil {
+			return nil, err
+		}
 	}
 	now := before
 	for _, s := range steps {
 		is := now.one(s.Object, s.ID)
-		if s.Action != change.Add {
-			if is == nil {
-				return nil, fmt.Errorf("FortiGate %s: %s %s is not there", c.name, s.Object, s.ID)
-			}
-			if err := objectFields[s.Object].Check(is); err != nil {
-				return nil, err
-			}
-		} else if s.All != nil {
-			if err := objectFields[s.Object].Check(s.All); err != nil {
-				return nil, err
-			}
+		if s.Action != change.Add && is == nil {
+			return nil, fmt.Errorf("FortiGate %s: %s %s is not there", c.name, s.Object, s.ID)
 		}
+		more, err := unknownIn(ctx, s, is, now, made)
+		if err != nil {
+			return nil, err
+		}
+		know = append(know, more...)
 		if err := c.fits(ctx, s, now); err != nil {
 			return nil, err
 		}

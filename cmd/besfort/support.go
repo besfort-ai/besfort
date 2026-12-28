@@ -468,6 +468,9 @@ func deviceList(cfg *config.Config, res *secrets.Resolver) []device {
 				return "", err
 			}
 			version, err := conn.Version(ctx, d.Name)
+			if version == "" && err == nil {
+				return ", UniFi Network in a version that the relay doesn't know", nil
+			}
 			return ", UniFi Network " + version, err // the connector takes only digits and points
 		}})
 	}

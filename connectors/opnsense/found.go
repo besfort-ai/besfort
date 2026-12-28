@@ -66,6 +66,9 @@ func (c *Connector) Version(ctx context.Context, device string) (string, error) 
 	if err != nil {
 		return "", err
 	}
+	if st.unread {
+		return "", nil
+	}
 	return st.Version, nil
 }
 

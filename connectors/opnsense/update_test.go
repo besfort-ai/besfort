@@ -46,7 +46,7 @@ func TestEachFieldMissing(t *testing.T) {
 		return all
 	}
 	says := func(text string) bool {
-		return strings.HasPrefix(text, "error: ") || strings.Contains(text, "is not complete") || strings.Contains(text, "did not say")
+		return strings.HasPrefix(text, "error: ") || strings.Contains(text, "is not complete") || strings.Contains(text, "did not say") || strings.Contains(text, "doesn't know this version")
 	}
 	before, tried := ask(), 0
 	for path, answer := range sim.Answers {

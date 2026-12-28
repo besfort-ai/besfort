@@ -135,7 +135,7 @@ func (c *Client) Uses(ctx context.Context, steps []change.Step) (all []change.Us
 					break
 				}
 				is := row{}
-				for _, name := range append(strings.Fields(texts), "legacy") {
+				for _, name := range append(strings.Fields(texts+" "+younger), "legacy") {
 					is[name] = r[name]
 				}
 				if err := add(change.RuleObject, fmt.Sprint(r["uuid"]), is); err != nil {
@@ -160,7 +160,7 @@ func (c *Client) Uses(ctx context.Context, steps []change.Step) (all []change.Us
 			if s.Action == change.Edit {
 				was = r
 			}
-			fields, err := written(s, was)
+			fields, err := written(s, was, fieldsOf(list))
 			if err != nil {
 				return nil, err
 			}

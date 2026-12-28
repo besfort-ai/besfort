@@ -101,6 +101,17 @@ func partName(name string) bool {
 
 var backupHead = regexp.MustCompile(`^#config-version=[A-Za-z0-9_-]{1,40}-(\d{1,3}\.\d{1,3}\.\d{1,3})-[A-Za-z0-9]{1,20}-build(\d{1,6})-\d{1,8}:opmode=\d:vdom=(\d):user=`)
 
+// otherHead is the same for a version of a form that the relay doesn't know, such as one of a special build.
+var otherHead = regexp.MustCompile(`^#config-version=[A-Za-z0-9_-]{1,40}?-([A-Za-z0-9._]{1,40})-(?:[A-Za-z0-9._-]{1,40}-)?build(\d{1,6})-\d{1,8}:opmode=\d:vdom=(\d):user=`)
+
+// headOf finds the version, the build and whether there are several VDOMs. It is nil for a file that begins in another way.
+func headOf(text []byte) [][]byte {
+	if head := backupHead.FindSubmatch(text); head != nil {
+		return head
+	}
+	return otherHead.FindSubmatch(text)
+}
+
 // oneVDOM is in the head of a backup of a single VDOM, when the FortiGate has several.
 var oneVDOM = regexp.MustCompile(`(?m)^#global_vdom=0:vd_name=`)
 
@@ -115,6 +126,9 @@ func passwordPolicy(set map[string]string, version string) map[string]string {
 	out := map[string]string{"status": "enable", "apply-to": "admin-password"}
 	if before(version, "7.6", 5) {
 		out["status"] = "disable"
+	}
+	if !versionText.MatchString(version) { // nobody knows what it does by itself
+		delete(out, "status")
 	}
 	maps.Copy(out, set)
 	return out
@@ -131,7 +145,7 @@ func ReadBackup(name string, file io.Reader) (*Client, error) {
 		return nil, badBackup("it is larger than %d MB, the most the relay reads", maxResponseBytes>>20)
 	}
 	text = bytes.ReplaceAll(bytes.TrimPrefix(text, []byte("\ufeff")), []byte("\r\n"), []byte("\n"))
-	head := backupHead.FindSubmatch(text)
+	head := headOf(text)
 	switch {
 	case head == nil:
 		return nil, badBackup("it doesn't begin like a backup of a FortiGate. %s", howToSave)

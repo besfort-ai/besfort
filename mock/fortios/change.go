@@ -25,6 +25,9 @@ type Changeable struct {
 	Before func(r *http.Request) bool
 	// After is called when a change is done and not yet answered. When it returns false, nobody gets the answer.
 	After func() bool
+	// New is what this version gives a new rule or object besides, or in place of, the fields of 7.4.14, by the address of the list.
+	// With nil it doesn't have the field.
+	New map[string]map[string]any
 	// Refuse is the status that a change gets in place of being done.
 	Refuse int
 
@@ -105,6 +108,37 @@ tcp-portrange udp-portrange sctp-portrange`,
 	maps.Copy(all, fields)
 	all["name"], all["q_origin_key"], all["uuid"] = name, name, "made anew"
 	return all
+}
+
+// fresh gives a new entry what this version has besides. What was sent stays.
+func fresh(all, sent, more map[string]any) map[string]any {
+	for name, v := range more {
+		if _, ok := sent[name]; !ok || v == nil {
+			all[name] = v
+		}
+		if v == nil {
+			delete(all, name)
+		}
+	}
+	return all
+}
+
+// Policies is the address of the list of rules.
+const Policies = allPolicies
+
+// Becomes makes the FortiGate another version: each rule and object gets these fields, by the address of its list. nil takes one out.
+func (c *Changeable) Becomes(version string, fields map[string]map[string]any) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.Version, c.New = version, fields
+	for _, r := range c.Rules {
+		fresh(r, nil, fields[allPolicies])
+	}
+	for list, all := range c.Objects {
+		for _, o := range all {
+			fresh(o, nil, fields[list])
+		}
+	}
 }
 
 // mark writes into each entry of a list what FortiOS writes there.
@@ -227,7 +261,7 @@ func (c *Changeable) serveObject(w http.ResponseWriter, r *http.Request, list st
 			}
 			c.Objects[list] = map[string]map[string]any{}
 		}
-		c.Objects[list][name], answer["mkey"] = object(list, name, fields), name
+		c.Objects[list][name], answer["mkey"] = fresh(object(list, name, fields), fields, c.New[list]), name
 	default:
 		sayNo(w, r.Method)
 		return
@@ -393,7 +427,7 @@ func (c *Changeable) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		fields["policyid"], fields["q_origin_key"], fields["uuid-idx"] = n, n, 1000+n
-		c.Rules[n], c.Order = Policy(fields), append(c.Order, n)
+		c.Rules[n], c.Order = fresh(Policy(fields), fields, c.New[allPolicies]), append(c.Order, n)
 	default:
 		writeStatus(w, http.StatusMethodNotAllowed)
 		return

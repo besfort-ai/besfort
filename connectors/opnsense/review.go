@@ -134,7 +134,7 @@ func (r *Report) look(ctx context.Context, all []Rule, networks []Network, alias
 		place int
 	}
 	var list []found
-	var actions []string
+	var actions, matching, ending []string
 	stopped := map[int]bool{} // rules that let nothing in, because an earlier one stops all of it
 	for _, f := range result.Findings {
 		if f.HiddenBy > 0 && common[f.HiddenBy-1].Stops {
@@ -169,7 +169,14 @@ func (r *Report) look(ctx context.Context, all []Rule, networks []Network, alias
 		list = append(list, found{f.Finding, from[f.Place]})
 	}
 	for i, rule := range all {
-		if rule.Enabled && !rule.NotApplied && !knownAction(&all[i]) {
+		switch {
+		case !rule.Enabled || rule.NotApplied || knownAction(&all[i]):
+		case rule.Action == onlyMatches && rule.Quick:
+			ending = append(ending, ruleLabel(&all[i]))
+			matching = append(matching, ruleLabel(&all[i]))
+		case rule.Action == onlyMatches:
+			matching = append(matching, ruleLabel(&all[i]))
+		default:
 			actions = append(actions, ruleLabel(&all[i])+" with "+checks.Name(rule.Action))
 		}
 		if rule.Automatic {
@@ -199,6 +206,12 @@ func (r *Report) look(ctx context.Context, all []Rule, networks []Network, alias
 	}
 	if len(actions) > 0 {
 		r.gap("Not judged: "+these(actions)+". The relay doesn't know what this action does, so it can't tell either whether other rules still apply.", checkEverything, checkOpens, checkNoLog, checkHidden)
+	}
+	if len(ending) > 0 {
+		r.gap("Not judged: "+these(ending)+". With the action match and quick, OPNsense looks at no rule below for the traffic that fits. So the relay can't tell whether other rules still apply.", checkEverything, checkOpens, checkNoLog, checkHidden)
+	}
+	if len(matching) > 0 {
+		r.Notes = append(r.Notes, "The action match neither lets through nor blocks, so no check counts it as either: "+these(matching)+".")
 	}
 	var limited [2][]string // what is open there depends on more than is known: everything, and a risky service
 	var mayHide []string

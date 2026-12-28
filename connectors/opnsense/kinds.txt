@@ -369,6 +369,11 @@ firewall/filter/rule list firewall/filter/search_rule page-filter-api custom
  tcpflags1 option
  tcpflags2 option
  tcpflags_any boolean
+ scrub_no_df boolean
+ scrub_random_id boolean
+ scrub_max_mss integer
+ scrub_min_ttl integer
+ scrub_set_tos tos
  categories reference
  sched schedule
  tos tos

@@ -214,8 +214,7 @@ func TestGaps(t *testing.T) {
 	}{
 		"an old version":            {"list_interfaces", "this is version 26.1.11: the relay reads OPNsense from version 26.7 on", version("OPNsense 26.1.11-amd64")},
 		"a much older version":      {"get_device_status", "this is version 25.10: the relay reads OPNsense from version 26.7 on", version("OPNsense 25.10-amd64")},
-		"no version":                {"list_interfaces", "it has no version", version()},
-		"another product":           {"list_interfaces", "it has no version", version("Other 26.7-amd64")},
+		"an old one of one's own":   {"list_interfaces", "this is version 26.1: the relay reads OPNsense from version 26.7 on", version("OPNsense 26.1.x-zebra")},
 		"no list":                   {"list_interfaces", "it has no list", set("interfaces/overview/interfaces_info", map[string]any{"total": 0})},
 		"no number":                 {"list_interfaces", "it has no list", set("interfaces/overview/interfaces_info", map[string]any{"rows": []any{}})},
 		"another form":              {"list_interfaces", "not in the form OPNsense uses", set("interfaces/overview/interfaces_info", "text")},
@@ -365,6 +364,28 @@ func TestWrongCertificate(t *testing.T) {
 	}
 	if _, err := c.Status(t.Context(), ""); err == nil || !strings.Contains(err.Error(), "pinned") || asked != 0 {
 		t.Errorf("%v, asked %d times", err, asked)
+	}
+}
+
+// A version that the relay doesn't know keeps no tool from its answer. Each one says so, without the text of the firewall.
+func TestUnknownVersionInEveryTool(t *testing.T) {
+	const at, note = "diagnostics/system/system_information", `"version_note":"The relay doesn't know this version. It is made for OPNsense 26.7. A value can be missing or wrong, so compare important ones with the device."`
+	for name, versions := range map[string]any{"a build of one's own": []any{"OPNsense 27.1.zebra7-amd64"}, "another product": []any{"zebra 26.7-amd64"}, "a text": "zebra", "none": []any{}, "null": nil, "a number": []any{27.1}, "an object": map[string]any{"zebra": 1}} {
+		sim, c, _, _ := start(t, 0, nil)
+		sim.Answers[at] = map[string]any{"name": "fw", "versions": versions}
+		for _, tool := range c.Tools() {
+			args := map[string]string{"find_deciding_rule": `{"source_ip":"192.0.2.20","destination_ip":"203.0.113.99","port":443}`, "find_object_uses": `{"name":"Web_servers"}`, "explain_vpn_tunnel": `{"tunnel":"Branch"}`, "read_settings": `{"kind":"firewall/alias"}`}[tool.Name]
+			if args == "" {
+				args = `{}`
+			}
+			got, err := call(t, c, tool.Name, args)
+			if err != nil || strings.Contains(got, "zebra") || !strings.Contains(got, note) && !strings.Contains(got, "The relay doesn't know this version") {
+				t.Errorf("%s, %s: %v %.300s", name, tool.Name, err, got)
+			}
+		}
+		if version, err := c.Version(t.Context(), ""); err != nil || version != "" {
+			t.Errorf("%s: %q %v", name, version, err)
+		}
 	}
 }
 

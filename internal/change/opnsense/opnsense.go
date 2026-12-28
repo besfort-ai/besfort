@@ -121,7 +121,7 @@ func (o only) RoundTrip(r *http.Request) (*http.Response, error) {
 	if !reads {
 		body, err := io.ReadAll(io.LimitReader(r.Body, maxRule+1))
 		_ = r.Body.Close()
-		known := isElse.MatchString(r.URL.Path) && string(body) == nothing || isSet.MatchString(r.URL.Path) && isWhole(body) || isSetAlias.MatchString(r.URL.Path) && isAlias(body)
+		known := isElse.MatchString(r.URL.Path) && string(body) == nothing || isSet.MatchString(r.URL.Path) && isWhole(r.Context(), body) || isSetAlias.MatchString(r.URL.Path) && isAlias(r.Context(), body)
 		if err != nil || !known {
 			return nil, errOther
 		}
@@ -273,22 +273,29 @@ var wayIn = []int{53, 443, 500, 853, 1194, 4500, 51820}
 
 // Check refuses a change that takes the relay one of its own ways. When nobody can tell that from the rules, it refuses each rule
 // whose port can be the relay's own or one of wayIn, also when that isn't sure. When it is told, only a change that can block
-// something is refused for the ports of tunnels and of names. Check also refuses every version that the relay doesn't change,
-// and a rule with other fields than it knows.
+// something is refused for the ports of tunnels and of names. On a version that the relay isn't made for, and for a field that it
+// doesn't know, the person who approves gets a note.
 func (c *Client) Check(ctx context.Context, steps []change.Step, mine []string) ([]string, error) {
 	version, err := c.version(ctx, c.name)
 	if err != nil {
 		return nil, err
 	}
-	if !changes(version) {
-		return nil, change.ErrVersion
+	has, err := releaseOf(version)
+	if err != nil {
+		return nil, err
 	}
 	all, err := c.list(ctx, rulesPath, allFields)
 	if err != nil {
 		return nil, err
 	}
+	if err := ofRules(ctx, all, has); err != nil {
+		return nil, err
+	}
 	aliases, err := c.aliasList(ctx)
 	if err != nil {
+		return nil, err
+	}
+	if err := ofAliases(ctx, aliases, has); err != nil {
 		return nil, err
 	}
 	var ways []Way
@@ -301,15 +308,19 @@ func (c *Client) Check(ctx context.Context, steps []change.Step, mine []string) 
 	if err != nil {
 		return nil, err
 	}
-	not, notes := c.closed(told), []string(nil)
+	not, notes := c.closed(told), has.notes()
 	now := lists{all, aliases} // before each step
 	for _, s := range steps {
 		old := now
 		if s.Object == aliasObject {
-			if err := now.fitsAlias(s); err != nil {
+			if err := now.fitsAlias(ctx, s, has); err != nil {
 				return nil, err
 			}
-			notes = append(notes, now.noteAlias(s)...)
+			more, err := now.unknownInAlias(ctx, s, has)
+			if err != nil {
+				return nil, err
+			}
+			notes = append(append(notes, more...), now.noteAlias(s)...)
 			if now, err = now.after(s); err != nil {
 				return nil, err
 			}
@@ -328,13 +339,15 @@ func (c *Client) Check(ctx context.Context, steps []change.Step, mine []string) 
 			if before, err = c.one(all, s.ID); err != nil {
 				return nil, err
 			}
-			if err := ruleFields.Check(before); err != nil {
-				return nil, err
-			}
 			after = before
 		}
+		more, err := unknownInRule(ctx, s, before, all, has)
+		if err != nil {
+			return nil, err
+		}
+		notes = append(notes, more...)
 		if s.Action != change.Delete && s.Action != change.Move {
-			if after, err = written(s, before); err != nil {
+			if after, err = written(s, before, fieldsOf(all)); err != nil {
 				return nil, err
 			}
 			if err := namesOf(all, now.aliases).check(s, after); err != nil {

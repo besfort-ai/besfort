@@ -39,7 +39,7 @@ func waysThrough(reader *fortigate.Client, server string) func(context.Context) 
 				for object, all := range list {
 					with[fortichange.Path(object)] = all
 				}
-				a, by, err := reader.WouldAllow(ctx, t, with, version)
+				a, by, err := reader.WouldAllow(ctx, t, with, version, fortichange.KnowsField)
 				if err != nil {
 					return rules.CantTell, nil
 				}

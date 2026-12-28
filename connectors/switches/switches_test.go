@@ -413,8 +413,12 @@ func TestCheck(t *testing.T) {
 		change func(mock.Values)
 		want   string
 	}{
-		"software":         {func(mock.Values) {}, "4.2.1"},
-		"no software":      {without(softwareOf), ""},
+		"software":    {func(mock.Values) {}, "4.2.1"},
+		"no software": {without(softwareOf), ""},
+		"its own form": {func(v mock.Values) {
+			v.Set(softwareOf+"0", "text", "7.99beta4 (testing) zebra")
+			v.Set(softwareOf+"1", "text", "7.99beta4 (testing) zebra")
+		}, "7.99beta4 (testing) zebra"},
 		"no units":         {without("1.3.6.1.2.1.47."), ""},
 		"may read nothing": {without("1.3.6.1.2.1."), "does not even tell its name"},
 	} {

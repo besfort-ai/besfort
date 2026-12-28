@@ -183,7 +183,7 @@ func (s *space) read(ctx context.Context, c *Client, services *[]vipName) (g gap
 			}
 			open = open || name == "" || e.without("member") != nil
 			if strings.HasSuffix(l.kind, "address group") { // the others leave nothing out
-				never := l.path == PathAddrGroups6 && before(env.Version, "7.4", 0) // it didn't have the field
+				never := l.path == PathAddrGroups6 && before(string(env.Version), "7.4", 0) // it didn't have the field
 				open = open || e.raw.Exclude != "disable" && !never && e.without("exclude-member") != nil
 			}
 			if name == "" { // nobody can find it in a rule

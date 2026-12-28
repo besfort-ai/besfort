@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/besfort-ai/relay/internal/checks"
+	"github.com/besfort-ai/relay/internal/versions"
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
 
@@ -38,6 +39,7 @@ type Report struct {
 	Sites       int            `json:"sites_reviewed"`
 	Devices     *int           `json:"devices_reviewed"` // nil when not all could be read, like WiFis
 	WiFis       *int           `json:"wifi_networks_on"`
+	VersionNote string         `json:"version_note,omitempty"` // the relay doesn't know this version
 	Counts      map[string]int `json:"counts"`
 	CountsByID  map[string]int `json:"counts_by_id"`
 	// NotChecked are checks without an answer, or with one that has gaps.
@@ -61,10 +63,14 @@ func (c *Connector) Review(ctx context.Context, device string) (*Report, error) 
 
 // Markdown renders the report for people.
 func (r *Report) Markdown() string {
+	heading := fmt.Sprintf("# UniFi review: %s\n\nUniFi Network %s. Generated %s. Sites: %d. Devices: %s. WiFi networks that are on: %s.",
+		r.Device, r.Version, r.GeneratedAt.Format("2 Jan 2006 15:04 MST"), r.Sites, number(r.Devices), number(r.WiFis))
+	if r.VersionNote != "" {
+		heading += "\n\n**Read this first:** " + r.VersionNote
+	}
 	return checks.Report{
-		Heading: fmt.Sprintf("# UniFi review: %s\n\nUniFi Network %s. Generated %s. Sites: %d. Devices: %s. WiFi networks that are on: %s.",
-			r.Device, r.Version, r.GeneratedAt.Format("2 Jan 2006 15:04 MST"), r.Sites, number(r.Devices), number(r.WiFis)),
-		Counts: r.Counts, NotChecked: r.NotChecked, Findings: r.Findings, Checks: r.Checks, Notes: r.Notes,
+		Heading: heading,
+		Counts:  r.Counts, NotChecked: r.NotChecked, Findings: r.Findings, Checks: r.Checks, Notes: r.Notes,
 	}.Markdown()
 }
 
@@ -98,7 +104,7 @@ func (c *session) review(ctx context.Context) (*Report, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &Report{Devices: new(int), WiFis: new(int), Device: c.name, Version: version, GeneratedAt: time.Now().UTC(), Counts: map[string]int{}, CountsByID: map[string]int{}, NotChecked: []checks.Gap{}, Findings: []checks.Finding{}, Notes: []string{}}
+	r := &Report{VersionNote: noteOf(version), Devices: new(int), WiFis: new(int), Device: c.name, Version: cmp.Or(version, versions.Unknown), GeneratedAt: time.Now().UTC(), Counts: map[string]int{}, CountsByID: map[string]int{}, NotChecked: []checks.Gap{}, Findings: []checks.Finding{}, Notes: []string{}}
 	many := len(sites) > 1
 	if n := len(sites) - maxSites; n > 0 {
 		sites = sites[:maxSites]
