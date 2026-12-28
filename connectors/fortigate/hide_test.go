@@ -117,12 +117,15 @@ func TestNobodyLeavesTheRelay(t *testing.T) {
 	for hide := range found {
 		tools, all := peopledTools(t, hide)
 		for _, tool := range all {
-			for _, args := range []string{`{}`, `{"source_ip":"10.20.1.1","destination_ip":"192.168.10.50"}`, `{"name":"all"}`, `{"ip_address":"192.168.10.47"}`, `{"tunnel":"to_branch"}`, aim} {
+			for _, args := range []string{`{}`, `{"source_ip":"10.20.1.1","destination_ip":"192.168.10.50"}`, `{"name":"all"}`, `{"ip_address":"192.168.10.47"}`, `{"tunnel":"to_branch"}`, `{"kind":"firewall/policy"}`, aim} {
 				res := tools.RunLink(t.Context(), link.Call{Tool: tool.Name, Args: json.RawMessage(args)})
-				if res.Failed && args == `{}` && !slices.Contains([]string{"find_object_uses", "find_deciding_rule", "find_hardware_address", "explain_vpn_tunnel"}, tool.Name) { // these need more
+				if res.Failed && args == `{}` && !slices.Contains([]string{"find_object_uses", "find_deciding_rule", "find_hardware_address", "explain_vpn_tunnel", "read_settings"}, tool.Name) { // these need more
 					t.Errorf("%s: %v", tool.Name, res.Texts)
 				}
 				if res.Failed && args == aim && tool.Name == "find_deciding_rule" {
+					t.Errorf("%s: %v", tool.Name, res.Texts)
+				}
+				if res.Failed && tool.Name == "read_settings" && strings.Contains(args, "kind") {
 					t.Errorf("%s: %v", tool.Name, res.Texts)
 				}
 				if res.Failed && strings.Contains(res.Texts[0], "invalid arguments") {
@@ -136,14 +139,14 @@ func TestNobodyLeavesTheRelay(t *testing.T) {
 						}
 					}
 				}
-				if hide && args == `{}` && !res.Failed && tool.Name != "get_firewall_rule_hits" && !strings.Contains(res.Texts[len(res.Texts)-1], "hidden_notice") {
+				if hide && args == `{}` && !res.Failed && tool.Name != "get_firewall_rule_hits" && tool.Name != "list_settings" && !strings.Contains(res.Texts[len(res.Texts)-1], "hidden_notice") {
 					t.Errorf("%s doesn't say that something is hidden: %s", tool.Name, res.Texts[len(res.Texts)-1])
 				}
 			}
 		}
 	}
 	// Without the setting, nearly every tool names somebody. So the check above can find them.
-	if names := slices.Sorted(maps.Keys(found[false])); len(names) < 9 || !found[false]["find_object_uses"] || !found[false]["find_hardware_address"] {
+	if names := slices.Sorted(maps.Keys(found[false])); len(names) < 9 || !found[false]["find_object_uses"] || !found[false]["find_hardware_address"] || !found[false]["read_settings"] {
 		t.Errorf("only these name anybody: %v", names)
 	}
 }

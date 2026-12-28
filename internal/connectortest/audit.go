@@ -88,13 +88,17 @@ func (s *suite) checkAudit() {
 	}
 
 	// One call is allowed, all others are refused.
-	busy := s.lab(labOptions{callsPerMinute: 1})
-	if busy == nil {
-		return
-	}
-	defer busy.close()
-	busy.call(s.calls[0])
-	for _, c := range s.calls {
+	var busy *lab
+	for i, c := range s.calls {
+		if i%10 == 0 { // after many refused calls in a minute, the relay only counts them
+			if busy != nil {
+				busy.close()
+			}
+			if busy = s.lab(labOptions{callsPerMinute: 1}); busy == nil {
+				return
+			}
+			busy.call(s.calls[0])
+		}
 		before := busy.device.count()
 		busy.log.take()
 		res := busy.call(c)
@@ -107,6 +111,9 @@ func (s *suite) checkAudit() {
 		if busy.device.count() != before {
 			s.failf(c.tool, "asks the device although the call was refused")
 		}
+	}
+	if busy != nil {
+		busy.close()
 	}
 
 	mute := s.lab(labOptions{audit: brokenLog{}})

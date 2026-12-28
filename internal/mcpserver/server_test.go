@@ -122,6 +122,8 @@ func TestVersionNoteStandsOnTop(t *testing.T) {
 			args["name"] = "all"
 		case "explain_vpn_tunnel":
 			args["tunnel"] = "to_branch"
+		case "read_settings":
+			args["kind"] = "system/ntp"
 		case "find_hardware_address":
 			args["ip_address"] = "192.168.10.47"
 		case "find_deciding_rule":
@@ -143,7 +145,7 @@ func TestListAndCall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tools.Tools) != 15 {
+	if len(tools.Tools) != 17 {
 		t.Errorf("got %d tools", len(tools.Tools))
 	}
 	for _, tool := range tools.Tools {

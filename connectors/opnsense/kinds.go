@@ -68,8 +68,6 @@ const settingsNote = "What OPNsense 26.7 has. Settings of plugins and of old pag
 
 type settingsOf struct{ *Client }
 
-var _, _ = anysetting.Source(settingsOf{}), settingsNote
-
 // Name implements [anysetting.Source].
 func (s settingsOf) Name() string { return s.name }
 

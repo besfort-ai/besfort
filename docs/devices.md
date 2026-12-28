@@ -61,6 +61,8 @@ The names of the tools, with what they read, are on the page of [all tools](tool
 | Explain a VPN tunnel | yes | | | | yes | | | | | |
 | Find a hardware address | yes | | | | | | | | | |
 | Review a firewall | yes | | | | yes | | | | | yes |
+| Kinds of settings | yes | | | | yes | | | | | |
+| Read settings | yes | | | | yes | | | | | |
 | List ports without a link | | yes | | | | | | | | |
 | List ports with errors | | yes | | | | | | | | |
 | List VLANs | | yes | | | | | yes | | | |

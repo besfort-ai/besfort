@@ -128,7 +128,7 @@ Not sure what you have? [Search your network](docs/search.md) (**not in v0.8.2 a
 Yours is another device? [Tell us which one](https://github.com/besfort-ai/relay/issues), or
 [add it yourself](docs/add-a-device.md).
 
-More to read: [all tools](docs/tools.md), [all checks](docs/checks.md), [threat model](docs/threat-model.md),
+More to read: [all tools](docs/tools.md), [any setting of a firewall](docs/any-setting.md) (**not in v0.8.2 and older**), [all checks](docs/checks.md), [threat model](docs/threat-model.md),
 [every connection the relay opens](docs/network.md)
 
 ## Build

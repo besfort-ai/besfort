@@ -117,6 +117,9 @@ func New(token string) (*Server, error) {
 		}
 		s.results[path] = b
 	}
+	for path, entries := range settingsEntries {
+		s.results[path] = json.RawMessage(entries)
+	}
 	s.hits = labHits
 	return s, nil
 }
@@ -224,6 +227,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		results = complete(r.URL.Path, s.Version, raw, s.LeaveOut[r.URL.Path])
 	}
 	s.mu.Unlock()
+	if r.URL.Query().Get("action") == "schema" {
+		results = described(r.URL.Path)
+	}
 	if raw, ok := results.(json.RawMessage); ok {
 		results = onlyAsked(raw, r.URL.Query().Get("format"))
 	}

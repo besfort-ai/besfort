@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/besfort-ai/relay/internal/anysetting"
 	"github.com/besfort-ai/relay/internal/checks"
 	"github.com/besfort-ai/relay/internal/devicetls"
 	"github.com/besfort-ai/relay/internal/guard"
@@ -178,7 +179,7 @@ const forOPNsense = "Works for OPNsense. "
 
 // Tools implements sdk.Connector. Every tool here is read-only.
 func (c *Connector) Tools() []*sdk.Tool {
-	return []*sdk.Tool{
+	return append([]*sdk.Tool{
 		sdk.MustTool("get_device_status", "Device status",
 			forOPNsense+"Name and version, and the gateways with loss and delay. Status not watched means that OPNsense does not test this gateway. Gateways that are switched off are missing. When the gateways could not be read, the note says why. If version_note is there, tell the user what it says. "+devicetls.ForTools,
 			sdk.Read, func(ctx context.Context, a DeviceArg) (any, error) { return c.Status(ctx, a.Device) }),
@@ -331,5 +332,11 @@ func (c *Connector) Tools() []*sdk.Tool {
 				}
 				return cl.ExplainTunnel(ctx, a)
 			}),
-	}
+	}, anysetting.Tools(forOPNsense, settingsNote, func(ctx context.Context, device string) (anysetting.Source, error) {
+		cl, err := c.client(ctx, device)
+		if err != nil {
+			return nil, err
+		}
+		return settingsOf{cl}, nil
+	})...)
 }

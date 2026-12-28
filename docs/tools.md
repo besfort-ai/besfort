@@ -20,6 +20,7 @@ Which question goes to which device, and which versions it is made for: [devices
 | `list_vpn_tunnels` | `monitor/vpn/ipsec` | Which tunnels are down? |
 | `explain_vpn_tunnel` | `monitor/vpn/ipsec`, some fields of `cmdb/vpn.ipsec/phase1-interface` and `phase2-interface`, the policies, interfaces and zones | Why is this tunnel down, or why does nothing come through? |
 | `find_hardware_address` | `monitor/network/arp`, `monitor/system/dhcp` | Which hardware address (MAC address) belongs to this IP address or this computer? |
+| `list_settings`, `read_settings` (not in v0.8.2 and older) | one table of `cmdb`, and its description with `action=schema` | [Any other kind of setting](any-setting.md), in the words of the firewall, without the passwords and keys that the relay recognizes |
 | `review_firewall` | the status, interfaces, policies, hits, addresses and services above, `cmdb/firewall/address6`, `addrgrp6` when a policy names one, `cmdb/system/zone`, `cmdb/system/sdwan`, `cmdb/system/password-policy`, `cmdb/firewall.schedule/onetime`, `group`. The virtual IPs of `list_nat_rules` only when a Besfort server asks what a finding is about | The firewall review (below). With `check`: only one kind of finding, such as `FGT-006`. Without it, a long list of policies in `notes` or `not_checked` has the first 20 and how many more there are. |
 
 **`find_hardware_address` is for one computer.** The AI gets its entry, never the whole list. With the hardware address, `find_device_port` can say at which
@@ -336,6 +337,7 @@ that the review of a FortiGate or an OPNsense [lists what is open](#what-is-open
 | `list_nat_rules` | `firewall/d_nat/search_rule` | Which port forwards are there, where do they lead, and does one let traffic in without a rule? |
 | `list_address_objects` | `firewall/alias/search_item` | What is behind the name of an alias? |
 | `find_object_uses` | version, aliases, rules and port forwards | Which rules, port forwards and other aliases use this alias? |
+| `list_settings`, `read_settings` (not in v0.8.2 and older) | one list or page from a fixed list | [Any other kind of setting](any-setting.md), in the words of the firewall, without the passwords and keys that the relay recognizes |
 | `review_firewall` | version, rules, port forwards, aliases and interfaces | Which rules and port forwards are too open, and which rules never apply or do nothing? Seven [checks](checks.md). With `check`: only one of them, such as `OPN-004`. |
 | `list_vpn_tunnels` | `ipsec/sessions/search_phase1`, `openvpn/service/search_sessions`, `wireguard/service/show` | Which VPN connections work? |
 | `explain_vpn_tunnel` | `ipsec/sessions/search_phase1`, the interfaces and the rules | Why is this IPsec connection down, or why does nothing come through? |
@@ -560,7 +562,7 @@ Only there when an administrator [turned it on](change-rules.md).
   Use a FortiGate API admin with a read-only profile as the third layer.
   For Active Directory a gate on the connection lets only sign-in, search and sign-out
   through, and only searches for attributes from a fixed list.
-  For OPNsense, too, the tools that read send only GET, and only to nine addresses. This list
+  For OPNsense, too, the tools that read send only GET, and only to addresses from a fixed list (nine in v0.8.2 and older). This list
   is what keeps them from changing anything.
   From Veeam, the relay only reads. To sign in there, it sends one request, everything else are GET requests.
   The code allows only this one sign-in, with its address and its content, and only eight addresses to read (seven in v0.7.0 and older).

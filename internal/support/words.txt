@@ -1,3 +1,4 @@
+/api/v2/cmdb/
 /api/v2/cmdb/firewall.schedule/group
 /api/v2/cmdb/firewall.schedule/onetime
 /api/v2/cmdb/firewall.service/custom
@@ -295,6 +296,7 @@ deletes
 denied
 deny
 depends
+describe
 descriptions
 desktop
 destination_ip
@@ -410,6 +412,7 @@ finds
 fine
 fingerprint
 firewall
+firewall/address
 firewalls
 first
 fit
@@ -705,6 +708,7 @@ noted
 nothing
 now
 nowhere
+ntp
 null
 number
 number/hash
@@ -836,6 +840,7 @@ reached
 reaches
 read
 read-only
+read_settings
 readable
 reader
 reading
@@ -1020,12 +1025,14 @@ switch
 switched
 switches
 system
+system/ntp
 systemd
 systemd-creds
 systems
 t
 tab
 table
+tables
 tagged
 take
 take_back

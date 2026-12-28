@@ -3,7 +3,7 @@
 The relay reads OPNsense firewalls through their API, from version 26.7 on, and port forwards from 26.7.4 on.
 Compare important answers with what the firewall itself shows.
 
-**With this key, the relay only reads.** It sends nothing but GET, and only to nine addresses. Give the key only the rights below.
+**With this key, the relay only reads.** It sends nothing but GET, and only to addresses from a fixed list. Give the key only the rights below.
 
 - The right "System: Deny config write" in step 1 makes OPNsense refuse changes to its settings with this key.
 - The key can also read secrets in the settings of the internet line and the sign-in of a web page that fills an alias. Its rights

@@ -141,7 +141,8 @@ func TestNoToolGuessesTheDevice(t *testing.T) {
 	for name, other := range map[string]string{"office": "branch", "branch": "office"} {
 		for _, tool := range tools {
 			before, others := asked(name), asked(other)
-			if _, err := tool.Call(t.Context(), with(tool.Name, `"device":"`+name+`"`)); err != nil || asked(name) == before || asked(other) != others {
+			own := tool.Name == "list_settings" // it has the list itself, and asks no device
+			if _, err := tool.Call(t.Context(), with(tool.Name, `"device":"`+name+`"`)); err != nil || (asked(name) == before) != own || asked(other) != others {
 				t.Errorf("%s for %s: %v, asked %s %d times, %s %d times", tool.Name, name, err, name, asked(name)-before, other, asked(other)-others)
 			}
 		}

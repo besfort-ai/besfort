@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/besfort-ai/relay/internal/anysetting"
 	"github.com/besfort-ai/relay/internal/devicetls"
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
@@ -154,7 +155,7 @@ const forFortiGates = "Works for FortiGate firewalls. "
 
 // Tools implements sdk.Connector. Every tool here is read-only.
 func (c *Connector) Tools() []*sdk.Tool {
-	return []*sdk.Tool{
+	return append([]*sdk.Tool{
 		sdk.MustTool("get_device_status", "Device status",
 			forFortiGates+"Model, hostname, firmware version and serial number of a device, and until when Fortinet makes regular fixes for this line of FortiOS and supports it (firmware_support). These dates come from a list in the relay, not from the FortiGate. They are not about the model. "+devicetls.ForTools+" "+readNotes,
 			sdk.Read, func(ctx context.Context, a DeviceArg) (any, error) {
@@ -332,7 +333,13 @@ func (c *Connector) Tools() []*sdk.Tool {
 				}
 				return rep.Page(a.Offset, a.Limit, a.Check)
 			}),
-	}
+	}, anysetting.Tools(forFortiGates, settingsNote, func(ctx context.Context, device string) (anysetting.Source, error) {
+		d, err := c.ask(ctx, device)
+		if err != nil {
+			return nil, err
+		}
+		return settingsOf{d}, nil
+	})...)
 }
 
 // Review reads what the review needs from one device and runs it.

@@ -395,6 +395,8 @@ func TestNoOtherConnection(t *testing.T) {
 				args["path"] = "/api/v1/status"
 			case "find_object_uses":
 				args["name"] = "all"
+			case "read_settings":
+				args["kind"] = "system/ntp"
 			case "explain_vpn_tunnel":
 				args["tunnel"] = "to_branch"
 			case "find_hardware_address":

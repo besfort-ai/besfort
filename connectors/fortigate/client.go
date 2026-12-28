@@ -17,6 +17,7 @@ import (
 	"net/http/httptrace"
 	"net/url"
 	"reflect"
+	"regexp"
 	"sync"
 	"time"
 
@@ -82,11 +83,14 @@ type Client struct {
 // ErrNotReadOnly is returned when anything tries a request that is not GET.
 var ErrNotReadOnly = errors.New("FortiGate: only GET requests are allowed (read-only connector)")
 
+// pathRE is the form of every address that the relay reads.
+var pathRE = regexp.MustCompile(`^/api/v2/(cmdb|monitor)(/[A-Za-z0-9+_-]+(\.[A-Za-z0-9+_-]+)*)+$`)
+
 // readOnlyTransport refuses every request that could change the device.
 type readOnlyTransport struct{ next http.RoundTripper }
 
 func (t readOnlyTransport) RoundTrip(r *http.Request) (*http.Response, error) {
-	if r.Method != http.MethodGet {
+	if r.Method != http.MethodGet || !pathRE.MatchString(r.URL.Path) || r.URL.RawPath != "" {
 		return nil, ErrNotReadOnly
 	}
 	return t.next.RoundTrip(r)
@@ -205,7 +209,7 @@ func (e *APIError) Error() string {
 	case http.StatusUnauthorized:
 		hint = ": token refused; check on the FortiGate that the API admin is enabled, that the relay has the newest token of this admin, and that its trusted hosts hold the address of the relay's computer, then restart the relay; if the FortiGate was just starting, the key can be right: then only restart the relay once it is up; by itself the relay tries a refused key at most once more, after 5 minutes, because the FortiGate would block its address"
 	case http.StatusForbidden:
-		hint = ": permission denied; the API admin's profile needs read access to this area, see the table in docs/fortigate-setup.md"
+		hint = ": permission denied; the API admin's profile needs read access to this area, see the table in docs/fortigate-setup.md, and for read_settings the one in docs/any-setting.md"
 	case http.StatusNotFound, http.StatusBadRequest:
 		hint = ": not found on this FortiOS version or VDOM"
 	case http.StatusFailedDependency:
@@ -358,6 +362,9 @@ func (c *Client) send(ctx context.Context, t *try, path, destination string) (a 
 	}
 	if fields := onlyFields[path]; fields != "" {
 		query.Set("format", fields)
+	}
+	if ctx.Value(describeKey{}) != nil {
+		query.Set("action", "schema")
 	}
 	u.RawQuery = query.Encode()
 	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { t.sent.Store(true) }})
