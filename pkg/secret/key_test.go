@@ -147,3 +147,32 @@ func TestMoreForms(t *testing.T) {
 		}
 	}
 }
+
+func TestKeysInAddresses(t *testing.T) {
+	const x = "canary99Xyz"
+	for text, stays := range map[string]string{
+		"https://api.example.com/v1/items?key=" + x + x:               "https://api.example.com/v1/items?key=-",
+		"see api.example.com/v1?a=1&key=" + x + "b7, thanks":          "see api.example.com/v1?a=1&key=-, thanks",
+		"admin:" + x + "@db.example.com:5432/app":                     "admin:-@db.example.com:5432/app",
+		"backup to svc:" + x + "!@nas/share":                          "backup to svc:-@nas/share",
+		"app:canary99xyz@db:5432/app, and more":                       "app:-@db:5432/app, and more",
+		"app:canary99xyz@db.example.com:5432":                         "app:-@db.example.com:5432",
+		"admin:" + x + "@192.0.2.7":                                   "admin:-@192.0.2.7",
+		"https://hooks.example.com/services/T0AB/B0CD/" + x + x:       "https://hooks.example.com/-",
+		"https://chat.example.com/api/webhooks/1234567890/" + x + x:   "https://chat.example.com/api/webhooks/-",
+		"chat.example.com/api/webhooks/1234567890/" + x + x + "?a=1":  "chat.example.com/api/webhooks/-?a=1",
+		"https://a.webhook.example.com/webhookb2/" + x + x + "@b/c/d": "https://a.webhook.example.com/-",
+		"https://api.example.org/bot1234567:" + x + x + x + "/send":   "https://api.example.org/bot-/send",
+	} {
+		if out := secret.Hide(text, "-"); out != stays {
+			t.Errorf("%s: %s", text, out)
+		}
+	}
+	for _, text := range []string{"https://docs.example.com/webhooks/how-to-set-up-a-webhook", "https://git.example.com/hooks/pre-commit-example", "https://x.example.com/list?key=office", "https://x.example.com/list?key=ports-of-the-office",
+		"mail:anna.muster@example.org", "mailto:anna1990@example.org", "E-Mail:it2024@example.org", "sip:phone4021@pbx.example.org", "contact:support24@example.com",
+		"rule:net10-24@site.example.org", "vpn:branch01@hq/lan", "Mail:Anna1990@example.org", "contact:anna@example.org", "ssh root@192.0.2.7", "git@example.com:team/network.git", "image:latest@sha256:0123456789abcdef", "vlan:office12 at 7:30", "webhook/notification", "https://example.com/robot123"} {
+		if secret.In(text) {
+			t.Errorf("%s has no key: %s", text, secret.Hide(text, "-"))
+		}
+	}
+}

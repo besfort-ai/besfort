@@ -178,7 +178,11 @@ var forms = []form{
 	{[]string{"sk-"}, false, like(start+`(sk-[A-Za-z0-9_-]{16,})`, func(s string) bool { return random(s[3:], 16) })},           // OpenAI, Anthropic and others
 	{[]string{"eyJ"}, false, like(start+`(eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]*){1,3})`, nil)},                // a signed or encrypted token (JWT)
 	{[]string{"token"}, true, like(`(?i)(forti[ _-]?token(?:[ _-]?codes?)?["']?[\s:=]+["']?)([0-9]{6,8})(?:$|[^0-9a-z])`, nil)}, // a code that a FortiToken shows
-	{[]string{"://"}, false, inAddress}, // https://user:password@host
+	{[]string{"://"}, false, inAddress},                                               // https://user:password@host
+	{[]string{"key="}, true, like(`(?i)([?&;]key=)([a-z0-9_~+/=.%-]{12,})`, longKey)}, // https://host/path?key=...
+	{[]string{"@"}, false, withoutScheme},                                             // user:password@host
+	{[]string{"hook"}, true, like(`(?i)([a-z0-9-]\.[a-z0-9.:-]+/(?:[^\s"'<>?#]*/)?[^\s"'<>?#/]*hook[a-z0-9_-]*/|//[^\s"'<>?#/]*hook[a-z0-9.:-]*/)([^\s"'<>?#]{16,})`, longPart)},
+	{[]string{"/bot"}, false, like(`(/bot)([0-9]{6,}(?::|%3[Aa])[A-Za-z0-9_-]{30,})`, nil)},                                                        // Telegram
 	{[]string{"pass", "pwd", "pw", "kennwort", "psk", "shared", "contrase", "secret", "api", "access", "community"}, true, like(sentence, madeUp)}, // "the password is ..."
 	{[]string{"pass", "pwd", "pw", "kennwort", "psk", "shared", "contrase", "secret", "api", "access", "community"}, true, like(withWord, madeUp)}, // "sign in with password ..."
 }
@@ -246,6 +250,40 @@ func inAddress(text string) (found [][2]int) {
 			}
 		}
 		at = next
+	}
+	return found
+}
+
+// computer is the name of one, as it stands behind the "@" of an address: with a point, a port or a path.
+const computer = `(?:[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+|[A-Za-z0-9-]+(?::[0-9]|/)|\[[0-9A-Fa-f:]+\]|localhost)`
+
+// longKey reports whether a value in an address is made by a machine: one piece of letters and digits, or what random says.
+func longKey(s string) bool {
+	return random(s, 20) || !strings.ContainsFunc(s, isSeparator) && strings.ContainsFunc(s, unicode.IsDigit) && strings.ContainsFunc(s, unicode.IsLetter)
+}
+
+// longPart is longKey for a path. One long part is enough.
+func longPart(s string) bool {
+	return slices.ContainsFunc(strings.Split(s, "/"), func(part string) bool { return len(part) >= 16 && longKey(part) })
+}
+
+var (
+	nameAndMore = regexp.MustCompile(`(?:^|[\s"'<>()\[\],;=])([A-Za-z][A-Za-z0-9._-]*):([^\s"'<>@:/]{6,})@` + computer)
+	// ofPeople stands before an address of a person, and not before a password.
+	ofPeople = regexp.MustCompile(`(?i)^(?:(?:e[-_.]?)?mail(?:to|s)?|contact|kontakt|sips?|tel|phone|xmpp|cc|bcc|from|to)$`)
+)
+
+// withoutScheme finds the password in "user:password@host". "rule:net10-24@site.example.org" has none: without a sign
+// that names don't have, it takes letters of both kinds and a digit, or a port behind the computer.
+func withoutScheme(text string) (found [][2]int) {
+	for _, m := range nameAndMore.FindAllStringSubmatchIndex(text, -1) {
+		word := text[m[4]:m[5]]
+		has := func(kind func(rune) bool) bool { return strings.ContainsFunc(word, kind) }
+		port := text[m[1]-1] >= '0' && text[m[1]-1] <= '9' && strings.Contains(text[m[5]:m[1]], ":") || hasPort.MatchString(text[m[1]:])
+		if !ofPeople.MatchString(text[m[2]:m[3]]) && (strings.ContainsAny(word, "!#$%^&*+=?") ||
+			has(unicode.IsDigit) && (has(unicode.IsUpper) && has(unicode.IsLower) || port && has(unicode.IsLetter))) {
+			found = append(found, [2]int{m[4], m[5]})
+		}
 	}
 	return found
 }
