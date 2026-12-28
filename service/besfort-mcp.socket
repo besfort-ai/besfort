@@ -6,7 +6,7 @@ Documentation=https://github.com/besfort-ai/relay
 [Socket]
 ListenStream=/run/besfort-mcp.sock
 Accept=yes
-MaxConnections=8
+MaxConnections=32
 RemoveOnStop=yes
 # Only root can ask, until a drop-in says who else may: SocketUser=NAME
 SocketMode=0600

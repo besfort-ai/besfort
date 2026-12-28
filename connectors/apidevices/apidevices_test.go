@@ -227,9 +227,9 @@ func TestTries(t *testing.T) {
 	}
 	d.get(t, "/guess/more", 0, "20 new paths were tried and gave nothing")
 	d.get(t, status, 1, "Example 24") // what worked goes on
-	d.now = d.now.Add(9 * time.Minute)
+	d.now = d.now.Add(59 * time.Second)
 	d.get(t, "/guess/more", 0, "20 new paths")
-	d.now = d.now.Add(time.Minute)
+	d.now = d.now.Add(time.Second)
 	d.get(t, "/guess/more", 1, "HTTP 404")
 }
 

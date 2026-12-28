@@ -21,7 +21,7 @@ import (
 )
 
 // maxClients is how many AI clients one relay answers at the same time, as MaxConnections= says on Linux.
-const maxClients = 8
+const maxClients = 32
 
 // serveSocket answers every AI client that connects to the socket at path. All of them share the limit of calls. The
 // rights of the folder say who gets to the socket, so nobody else may be able to open that folder.

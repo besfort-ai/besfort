@@ -26,7 +26,7 @@ besfort search 192.168.1.0/24
 **Before you start:** a search can set off security alarms, so tell whoever watches them. Leave out networks with machines or
 medical devices: some of them stop when somebody asks them something. The relay says this too, and starts only after you type `yes`.
 
-- The range has to be private: inside `10.0.0.0/8`, `172.16.0.0/12` or `192.168.0.0/16`, and at most 1,024 addresses.
+- The range has to be private: inside `10.0.0.0/8`, `172.16.0.0/12` or `192.168.0.0/16`, and at most 4,096 addresses.
 - It asks about 20 addresses a second. For each one it looks at the ports 443, 8443 and 22, and at SNMP (161).
 - It reads only what a device says by itself: its certificate, the first line of SSH, and the id of SNMPv3, which holds a number
   for the maker. It opens no web page, signs in nowhere, and tries no password and no community, not even `public`.

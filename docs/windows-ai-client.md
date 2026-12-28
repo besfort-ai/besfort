@@ -115,8 +115,8 @@ Register-ScheduledTask -TaskName "Besfort relay for AI clients" -Action $run -Tr
 Start-ScheduledTask -TaskName "Besfort relay for AI clients"
 ```
 
-If the relay ever ends, Windows starts it again within five minutes. While it runs, nothing happens. Up to eight clients can
-use it at the same time.
+If the relay ever ends, Windows starts it again within five minutes. While it runs, nothing happens. Up to 32 clients can
+use it at the same time (eight in v0.8.2 and older).
 
 ## 4. The AI client
 

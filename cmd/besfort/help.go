@@ -18,7 +18,7 @@ Looks which devices there are. First each switch in the config says what is conn
 then asks each address in it: is there a web page with a certificate, SSH or SNMP? It reads only what a device says
 by itself. It tries no password, opens no page, and stores the list nowhere.
 
-RANGE is private IPv4 only, at most 1,024 addresses. Before it starts, you have to type "yes": a search can set off
+RANGE is private IPv4 only, at most 4,096 addresses. Before it starts, you have to type "yes": a search can set off
 security alarms, and some machines and medical devices stop when somebody asks them something.
 
 Each device is "Recognized", "Not tested" or "Not recognized", and the next step stands below it.
@@ -115,7 +115,7 @@ of the AI client, which then starts it. In a terminal it only waits for a client
 
   --socket PATH  hand everything to a relay that runs under a user of its own, through this socket.
                  So the AI client can't read the keys, and this command needs neither config nor key
-  --listen PATH  the other side of it, for Windows: run all the time, and answer up to eight AI clients that come through
+  --listen PATH  the other side of it, for Windows: run all the time, and answer up to 32 AI clients that come through
                  this socket. Whoever can open its folder can ask there, so the folder must be closed for others
   --log          with --listen: write the messages to mcp.log next to the default config
 

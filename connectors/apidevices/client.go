@@ -38,7 +38,7 @@ const (
 	maxAnswer = 1 << 20
 	// tries is how many new paths that give nothing the relay asks a device for, until nobody asked for one during rest.
 	tries = 20
-	rest  = 10 * time.Minute
+	rest  = time.Minute
 	// mostKnown is how many paths that worked the relay remembers for a device.
 	mostKnown = 200
 )
@@ -49,7 +49,7 @@ var (
 	ErrRefused = errors.New("the device refused the key, so the relay doesn't use the key again until it starts again. Tell the user to look at the key and its rights, and then to start the relay again")
 	errPublic  = errors.New("the address is on the internet. The relay reads such a device only in the own network")
 	errReader  = errors.New("the relay has its own reader for this device, which knows what in its answers is secret. Set it up with that one instead")
-	errTries   = fmt.Errorf("%d new paths were tried and gave nothing. Tell the user what you tried, and ask which paths the device's own documentation names. The relay tries new ones again after %d minutes without a try", tries, int(rest.Minutes()))
+	errTries   = fmt.Errorf("%d new paths were tried and gave nothing. Tell the user what you tried, and ask which paths the device's own documentation names. The relay tries new ones again after a minute without a try", tries)
 )
 
 // gate refuses every request that isn't a plain GET to the one address, before anything is sent.

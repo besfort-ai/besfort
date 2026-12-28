@@ -25,7 +25,7 @@ import (
 )
 
 // Most is how many addresses one search has.
-const Most = 1024
+const Most = 4096
 
 // Range reads a range such as 192.168.1.0/24. It takes only private IPv4 addresses.
 func Range(text string) (netip.Prefix, error) {
@@ -37,8 +37,8 @@ func Range(text string) (netip.Prefix, error) {
 	switch {
 	case !p.Addr().Is4() || !private(p):
 		return netip.Prefix{}, errors.New("the relay searches only private IPv4 addresses: inside 10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16")
-	case p.Bits() < 22:
-		return netip.Prefix{}, fmt.Errorf("this range is too large: at most %d addresses at once, so /22 or smaller", Most)
+	case p.Bits() < 20:
+		return netip.Prefix{}, fmt.Errorf("this range is too large: at most %d addresses at once, so /20 or smaller", Most)
 	}
 	return p, nil
 }

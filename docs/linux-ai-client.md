@@ -195,8 +195,8 @@ in another terminal. Make a new key on the FortiGate, store it as in step 1, and
 
 ## What the client can do now
 
-- It can ask everything that the [tools](tools.md) answer, up to eight clients at the same time. Everybody who is
-  `SocketUser` can do that, with any program.
+- It can ask everything that the [tools](tools.md) answer, up to 32 clients at the same time (eight in v0.8.2 and older).
+  Everybody who is `SocketUser` can do that, with any program.
 - As long as it can't become root, it can't read the key or the config, and it can't change the record of calls. It can't
   send the key to another address, because only root can change the config.
 
@@ -211,7 +211,7 @@ Check the record with `sudo /usr/local/bin/besfort audit verify`. It is the file
 |---|---|---|
 | `no relay listens at` | The socket is off, or its path is another one | `systemctl status besfort-mcp.socket` |
 | `this user may not ask the relay` | `SocketUser` is somebody else, or it isn't set | Step 3, then `sudo systemctl restart besfort-mcp.socket` |
-| `the relay stopped before it said anything` | The relay found a mistake, for example in the config, or it has no key. Or eight clients are connected already | `sudo journalctl -u 'besfort-mcp@*' -n 20` shows its message. Quit a client you don't need |
+| `the relay stopped before it said anything` | The relay found a mistake, for example in the config, or it has no key. Or as many clients as it takes are connected already | `sudo journalctl -u 'besfort-mcp@*' -n 20` shows its message. Quit a client you don't need |
 
 ## Remove it
 

@@ -67,7 +67,7 @@ Do you have the documentation of the device's API? Give the AI the names of the 
 |---|---|
 | Only GET, only to this one address, and no redirect | The key goes nowhere else |
 | No path with a word such as `reboot`, `open`, `delete`, `password`, `token` or `backup`, and none for the whole configuration, such as `/config.json` | Such a path does something, or gives away keys |
-| 20 new paths that give nothing, then a pause until nobody tried one for 10 minutes | Trying isn't endless. Paths that work don't count |
+| 20 new paths that give nothing, then a pause until nobody tried one for a minute | Trying isn't endless. Paths that work don't count |
 | One request after the other. When the device is too busy, a pause of at least a minute | Small devices have little power |
 | When the device refuses the key, the relay doesn't use it again until it starts again | Some devices lock an account after a few wrong tries |
 | Only JSON, at most 1 MB | A page for people isn't an answer |
