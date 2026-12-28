@@ -130,6 +130,23 @@ func TestCheckWithoutADevice(t *testing.T) {
 	}
 }
 
+func TestCheckSaysWhenTheRecordIsLong(t *testing.T) {
+	was := longRecord
+	defer func() { longRecord = was }()
+	cfg := labConfig(t)
+	const word = "relay reads all of it at each start"
+	if out, _, code := runCLI(t, "--config", cfg, "check"); code != 0 || strings.Contains(out, word) {
+		t.Errorf("a short record: %d %s", code, out)
+	}
+	if _, errOut, code := runCLI(t, "--config", cfg, "review"); code != 0 { // it writes a line
+		t.Fatal(errOut)
+	}
+	longRecord = 100
+	if out, _, code := runCLI(t, "--config", cfg, "check"); code != 0 || !strings.Contains(out, word) || !strings.Contains(out, "docs/problems.md#when-the-record-gets-long") {
+		t.Errorf("a long record: %d %s", code, out)
+	}
+}
+
 func TestWithoutRecord(t *testing.T) {
 	for unwritable, want := range map[error]string{nil: "", audit.ErrNoRoom: "there is no room, or almost none", audit.ErrChanged: "was changed", errors.New("closed"): "does not start"} {
 		if err := withoutRecord(unwritable); (err == nil) != (want == "") || err != nil && !strings.Contains(err.Error(), want) {

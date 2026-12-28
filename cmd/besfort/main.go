@@ -1080,6 +1080,9 @@ func checkAzure(ctx context.Context, conn *azure.Connector, name string) checked
 	return checked{what: fmt.Sprintf("signed in to Microsoft Azure, subscriptions that the relay may use: %d of %d, the certificate of the relay ends on %s", used, len(st.Subscriptions), st.CertificateEnds), note: strings.Join(append(notes, st.RightsNote), " ")}
 }
 
+// longRecord is the size from which besfort check says that the audit file is long. The relay then needs more than 10 seconds to start.
+var longRecord int64 = 500e6
+
 func cmdCheck(ctx context.Context, cfgPath string, stdout io.Writer) error {
 	fmt.Fprintf(stdout, "besfort %s\n", shownVersion(version))
 	cfg, err := config.Read(cfgPath)
@@ -1118,6 +1121,8 @@ func cmdCheck(ctx context.Context, cfgPath string, stdout io.Writer) error {
 			unwritable = err
 		} else if err != nil {
 			return err
+		} else if info, err := os.Stat(cfg.AuditFile); err == nil && info.Size() >= longRecord {
+			fmt.Fprintf(stdout, "  The audit file has %d MB. The relay reads all of it at each start and never deletes anything in it. To begin a new one: %sproblems.md#when-the-record-gets-long\n", info.Size()/1e6, docs)
 		}
 	}
 	if cfg.Devices() == 0 {
