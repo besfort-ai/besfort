@@ -113,8 +113,8 @@ The relay reads from these devices, and it changes nothing by default. If you tu
 | FortiGate firewall with FortiOS 7.4 | rules and their use, which rule decides about a connection, addresses, services, interfaces, VPN tunnels, status, and the review | [Guide](docs/fortigate-setup.md) |
 | Network switch of any brand, over SNMP | ports, VLANs, neighbors, hardware addresses, power over Ethernet, and the review | [Guide](docs/switch-setup.md) |
 | Active Directory on Windows Server 2025 | accounts, groups, admins and computers, and the review | [Guide](docs/active-directory-setup.md) |
-| Microsoft Entra ID | users, groups and who is in one, who has an admin role, whether the relay can sign in, when its certificate ends, and the review (not in v0.7.1 and older). Not the last sign-in of somebody | [Guide](docs/entra-setup.md) |
-| Microsoft Azure | the rules of network security groups, public addresses and what stands in front of them, and the review. Not the rules of an Azure Firewall or of Azure Virtual Network Manager | [Guide](docs/azure-setup.md) |
+| Microsoft Entra ID | users, groups and who is in one, who has an admin role, whether the relay can sign in, when its certificate ends, and the review | [Guide](docs/entra-setup.md) |
+| Microsoft Azure | the rules of network security groups, public addresses and what stands in front of them, and the review | [Guide](docs/azure-setup.md) |
 | OPNsense firewall, from version 26.7 on | rules, port forwards (from 26.7.4 on), aliases, interfaces, gateways and VPNs, and the review | [Guide](docs/opnsense-setup.md) |
 | UniFi console in your own network, from Network 10.1 on | access points, switches and gateways, connected clients, networks and WiFi networks, and the review | [Guide](docs/unifi-setup.md) |
 | Veeam Backup & Replication 13.2 | jobs, their runs in the last days, the newest copy of each machine, how full the storage is, which of your computers have no backup there, whether the backup server answers, and the review | [Guide](docs/veeam-setup.md) |
