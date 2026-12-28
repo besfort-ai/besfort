@@ -13,8 +13,53 @@ import (
 	"github.com/besfort-ai/relay/mock/fortios"
 )
 
-// The answer comes from the list that the caller gives, and not from the rules on the device.
+// The answer to what would be comes from the lists that the caller names, and only the others from the FortiGate.
 func TestWouldAllow(t *testing.T) {
+	conn, _ := branch(t, `"dstaddr":[{"name":"Printer"}],"service":[{"name":"Web"}],"srcaddr":[{"name":"PC"}]`)
+	c, err := conn.Device("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var policies []map[string]any
+	b, _ := json.Marshal([]map[string]any{fortios.Policy(map[string]any{"policyid": 1, "name": "x", "status": "enable", "action": "accept", "srcintf": names("sales"), "dstintf": names("print"), "srcaddr": names("PC"), "dstaddr": names("Printer"), "service": names("Web"), "schedule": "always",
+		"srcaddr-negate": "disable", "dstaddr-negate": "disable", "service-negate": "disable", "internet-service": "disable", "internet-service-src": "disable"})})
+	if err := json.Unmarshal(b, &policies); err != nil {
+		t.Fatal(err)
+	}
+	address := func(printer string) []map[string]any {
+		return []map[string]any{{"name": "PC", "type": "ipmask", "subnet": "10.0.10.5 255.255.255.255"}, {"name": "Printer", "type": "ipmask", "subnet": printer}}
+	}
+	service := func(ports string) []map[string]any {
+		return []map[string]any{{"name": "ALL", "protocol": "IP", "protocol-number": 0}, {"name": "Web", "protocol": "TCP/UDP/SCTP", "tcp-portrange": ports, "udp-portrange": "", "sctp-portrange": "", "iprange": "0.0.0.0", "fqdn": ""}}
+	}
+	ask := fortigate.TrafficArgs{SourceIP: "10.0.10.5", DestinationIP: "10.0.40.11", Port: 443, From: "sales", To: "print"}
+	for name, x := range map[string]struct {
+		with map[string][]map[string]any
+		want answers.Answer
+	}{
+		"as it is":             {map[string][]map[string]any{}, answers.Yes},
+		"another address":      {map[string][]map[string]any{fortigate.PathAddresses: address("10.0.40.99 255.255.255.255")}, answers.No},
+		"a network around it":  {map[string][]map[string]any{fortigate.PathAddresses: address("10.0.40.0 255.255.255.0")}, answers.Yes},
+		"another port":         {map[string][]map[string]any{fortigate.PathServices: service("8443")}, answers.No},
+		"the same port":        {map[string][]map[string]any{fortigate.PathServices: service("443")}, answers.Yes},
+		"no rule at all":       {map[string][]map[string]any{fortigate.PathPolicies: {}}, answers.CantTell},
+		"groups that are gone": {map[string][]map[string]any{fortigate.PathAddrGroups: {}, fortigate.PathServiceGroups: {}}, answers.Yes},
+	} {
+		if x.with[fortigate.PathPolicies] == nil {
+			x.with[fortigate.PathPolicies] = policies
+		}
+		if got, _, err := c.WouldAllow(t.Context(), ask, x.with, "v7.4.14"); err != nil || got != x.want {
+			t.Errorf("%s: %v %v, want %v", name, got, err, x.want)
+		}
+	}
+	// Nothing of it stays for the next question.
+	if d, err := decide(t, conn, `{"source_ip":"10.0.10.5","destination_ip":"10.0.40.11","port":443}`); err != nil || d.String() != "accept by 1" {
+		t.Errorf("%+v %v", d, err)
+	}
+}
+
+// The answer comes from the list that the caller gives, and not from the rules on the device.
+func TestWouldAllowByTheOrder(t *testing.T) {
 	conn, _ := branch(t, `"dstaddr":[{"name":"Printer"}],"srcaddr":[{"name":"PC"}]`)
 	c, err := conn.Device("")
 	if err != nil {
@@ -40,7 +85,7 @@ func TestWouldAllow(t *testing.T) {
 		if err := json.Unmarshal(b, &list); err != nil {
 			t.Fatal(err)
 		}
-		if got, by, err := c.WouldAllow(t.Context(), ask, list, "v7.4.14"); err != nil || got != x.want || !slices.Equal(by, x.by) {
+		if got, by, err := c.WouldAllow(t.Context(), ask, map[string][]map[string]any{fortigate.PathPolicies: list}, "v7.4.14"); err != nil || got != x.want || !slices.Equal(by, x.by) {
 			t.Errorf("%s: %v by %v, %v, want %v by %v", name, got, by, err, x.want, x.by)
 		}
 	}

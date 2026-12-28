@@ -18,8 +18,8 @@ import (
 )
 
 // Way says whether the relay reaches one address of its server with these rules, in the words of FortiOS and in their order.
-// With yes come the numbers of the rules that can be the one that lets it through.
-type Way func(ctx context.Context, list []map[string]any, version string) (answer rules.Answer, by []int)
+// With yes come the numbers of the rules that can be the one that lets it through. The other lists are those that the change touches, by the kind of object. What isn't there is as on the device.
+type Way func(ctx context.Context, list map[string][]map[string]any, version string) (answer rules.Answer, by []int)
 
 var errWay = errors.New("after this change, the relay might not reach its Besfort server through this firewall any more. So it can only be done on the device")
 
@@ -27,15 +27,11 @@ const mayLoseWay = "if the relay reaches its Besfort server through this firewal
 
 // keepsWay refuses a change that takes the relay the way to its server. When nobody can tell which rule lets the relay
 // through now, the person learns that. The way to the FortiGate itself doesn't depend on these rules.
-func (c *Client) keepsWay(ctx context.Context, steps []change.Step, before []map[string]any, version string) (know []string, err error) {
+func (c *Client) keepsWay(ctx context.Context, steps []change.Step, before, after lists, version string) (know []string, err error) {
 	if !slices.ContainsFunc(steps, func(s change.Step) bool {
 		return canBlock(s, before)
 	}) {
 		return nil, nil
-	}
-	after, err := following(steps, before)
-	if err != nil {
-		return nil, err
 	}
 	var ways []Way
 	if c.ways != nil {
@@ -49,10 +45,10 @@ func (c *Client) keepsWay(ctx context.Context, steps []change.Step, before []map
 			continue
 		}
 		is, now := through(ctx, after, version)
-		if is != rules.Yes || !same(translates, before, by, after, now) {
+		if is != rules.Yes || !same(translates, before[change.RuleObject], by, after[change.RuleObject], now) {
 			return nil, cmp.Or(ctx.Err(), errWay)
 		}
-		sure = sure && same(others, before, by, after, now)
+		sure = sure && same(others, before[change.RuleObject], by, after[change.RuleObject], now)
 	}
 	if !sure {
 		know = []string{mayLoseWay}
@@ -123,7 +119,7 @@ func translates(r map[string]any) string {
 func same(does func(r map[string]any) string, before []map[string]any, by []int, after []map[string]any, now []int) bool {
 	of := func(list []map[string]any, ids []int) (all []string, ok bool) {
 		for _, id := range ids {
-			i := at(list, strconv.Itoa(id))
+			i := lists{change.RuleObject: list}.at(change.RuleObject, strconv.Itoa(id))
 			if i < 0 {
 				return nil, false
 			}
@@ -137,13 +133,17 @@ func same(does func(r map[string]any) string, before []map[string]any, by []int,
 }
 
 // canBlock says whether this step can end a connection that works now.
-func canBlock(s change.Step, list []map[string]any) bool {
+func canBlock(s change.Step, now lists) bool {
+	if s.Object != change.RuleObject {
+		return len(noteObject(s, now)) != 0 && len(now.rulesWith(family(s.Object), s.ID)) != 0
+	}
+	list := now[s.Object]
 	isOff := func(status any) bool { return status == off }
 	if s.Action == change.Add {
 		r, err := added(s)
 		return err != nil || !isOff(r["status"])
 	}
-	i := at(list, s.ID)
+	i := now.at(s.Object, s.ID)
 	if i < 0 {
 		return true
 	}
@@ -162,10 +162,6 @@ func canBlock(s change.Step, list []map[string]any) bool {
 	return loud && (!was || !is)
 }
 
-func at(list []map[string]any, id string) int {
-	return slices.IndexFunc(list, func(r map[string]any) bool { return fmt.Sprint(r["policyid"]) == id })
-}
-
 // whole is a new rule as FortiOS sends it once it is there. Until then it has a number that no rule has.
 func whole(fields map[string]any, id int) map[string]any {
 	r := maps.Clone(unset)
@@ -174,46 +170,50 @@ func whole(fields map[string]any, id int) map[string]any {
 	return r
 }
 
-// following is the list as it is after these steps.
-func following(steps []change.Step, list []map[string]any) ([]map[string]any, error) {
-	list = slices.Clone(list)
-	for n, s := range steps {
-		var r map[string]any
-		if s.Action == change.Add {
-			var err error
-			if r, err = added(s); err != nil {
-				return nil, err
-			}
-			if s.All == nil {
-				r = whole(r, -1-n)
-			}
-		} else {
-			i := at(list, s.ID)
-			if i < 0 {
-				return nil, errOther
-			}
-			r = list[i]
-			if s.Action == change.Edit {
-				fields, err := written(s)
-				if err != nil {
-					return nil, err
-				}
-				list[i] = maps.Clone(r)
-				maps.Copy(list[i], fields)
-				continue
-			}
-			list = slices.Delete(list, i, i+1)
-			if s.Action == change.Delete {
-				continue
-			}
+// after is what is there once this step is done.
+func (l lists) after(s change.Step) (lists, error) {
+	l = maps.Clone(l)
+	list := slices.Clone(l[s.Object])
+	i := l.at(s.Object, s.ID)
+	var o map[string]any
+	switch {
+	case s.Action == change.Add:
+		var err error
+		if o, err = added(s); err != nil {
+			return nil, err
 		}
-		to := len(list)
-		if s.Next != "" {
-			if to = at(list, s.Next); to < 0 {
-				return nil, errOther
+		if s.Object == change.RuleObject && s.All == nil {
+			id := -1
+			for l.at(s.Object, strconv.Itoa(id)) >= 0 {
+				id--
 			}
+			o = whole(o, id)
 		}
-		list = slices.Insert(list, to, r)
+	case i < 0:
+		return nil, errOther
+	case s.Action == change.Edit:
+		fields, err := written(s)
+		if err != nil {
+			return nil, err
+		}
+		list[i] = maps.Clone(list[i])
+		maps.Copy(list[i], fields)
+		l[s.Object] = list
+		return l, nil
+	default:
+		o = list[i]
+		list = slices.Delete(list, i, i+1)
 	}
-	return list, nil
+	l[s.Object] = list
+	if s.Action == change.Delete {
+		return l, nil
+	}
+	to := len(list)
+	if s.Next != "" {
+		if to = l.at(s.Object, s.Next); to < 0 {
+			return nil, errOther
+		}
+	}
+	l[s.Object] = slices.Insert(list, to, o)
+	return l, nil
 }

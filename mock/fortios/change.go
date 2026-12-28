@@ -8,6 +8,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -33,6 +34,198 @@ type Changeable struct {
 	Puts  []string // the body of each change that arrived, and for one without a body its method and address
 	// Names are the objects that are there. A rule that names another one is refused. Empty takes everything.
 	Names []string
+	// Objects are addresses, services and groups, by the address of their list and their name.
+	Objects map[string]map[string]map[string]any
+	// Elsewhere is how often something else than a rule or a group uses an object, such as a VPN, by its name.
+	Elsewhere map[string]int
+}
+
+// The lists of Objects, each with the fields of its own list and of the rules that can name an entry.
+const (
+	Addresses     = "/api/v2/cmdb/firewall/address"
+	AddressGroups = "/api/v2/cmdb/firewall/addrgrp"
+	Services      = "/api/v2/cmdb/firewall.service/custom"
+	ServiceGroups = "/api/v2/cmdb/firewall.service/group"
+)
+
+// Object is a copy of an address, a service or a group as it is now.
+func (c *Changeable) Object(list, name string) map[string]any {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return maps.Clone(c.Objects[list][name])
+}
+
+// SetObject makes or changes an address, a service or a group as another admin would. Without fields it goes away.
+func (c *Changeable) SetObject(list, name string, fields map[string]any) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.Objects[list] == nil {
+		if c.Objects == nil {
+			c.Objects = map[string]map[string]map[string]any{}
+		}
+		c.Objects[list] = map[string]map[string]any{}
+	}
+	switch {
+	case fields == nil:
+		delete(c.Objects[list], name)
+	case c.Objects[list][name] == nil:
+		c.Objects[list][name] = object(list, name, fields)
+	default:
+		maps.Copy(c.Objects[list][name], fields)
+	}
+}
+
+// object is an entry with all the fields that a FortiGate 7.4.14 sends for it.
+func object(list, name string, fields map[string]any) map[string]any {
+	texts, lists := map[string]string{
+		Addresses: `allow-routing associated-interface clearpass-spt comment country dirty fabric-object filter hw-model hw-vendor interface
+node-ip-only obj-id obj-type os sdn sdn-addr-type sub-type sw-version tag-detection-level tag-type type uuid`,
+		AddressGroups: `allow-routing category comment exclude fabric-object type uuid`,
+		Services: `app-service-type category check-reset-range comment fabric-object fqdn helper iprange protocol proxy session-ttl uuid
+tcp-portrange udp-portrange sctp-portrange`,
+		ServiceGroups: `comment fabric-object proxy uuid`,
+	}[list], map[string]string{
+		Addresses: `fsso-group list macaddr tagging`, AddressGroups: `exclude-member member tagging`, Services: `app-category application`, ServiceGroups: `member`,
+	}[list]
+	all := map[string]any{"color": 0}
+	for _, f := range strings.Fields(map[string]string{
+		Addresses: `cache-ttl route-tag`, Services: `tcp-halfclose-timer tcp-halfopen-timer tcp-rst-timer tcp-timewait-timer udp-idle-timer uuid-idx`, ServiceGroups: `uuid-idx`,
+	}[list]) {
+		all[f] = 0
+	}
+	for _, f := range strings.Fields(texts) {
+		all[f] = ""
+	}
+	for _, f := range strings.Fields(lists) {
+		all[f] = []any{}
+	}
+	if _, ok := all["allow-routing"]; ok {
+		all["allow-routing"] = "disable" // what a new one has
+	}
+	maps.Copy(all, fields)
+	all["name"], all["q_origin_key"], all["uuid"] = name, name, "made anew"
+	return all
+}
+
+// mark writes into each entry of a list what FortiOS writes there.
+func mark(fields map[string]any) {
+	for _, v := range fields {
+		entries, _ := v.([]any)
+		for _, one := range entries {
+			if m, ok := one.(map[string]any); ok && m["name"] != nil {
+				m["q_origin_key"] = m["name"]
+			}
+		}
+	}
+}
+
+// inUse says whether something uses this entry. FortiOS keeps it then.
+func (c *Changeable) inUse(list, name string) bool { return c.usesOf(list, name) != 0 }
+
+// usesOf counts the places that name this entry: in rules, in groups, and elsewhere.
+func (c *Changeable) usesOf(list, name string) (n int) {
+	named := func(o map[string]any, fields ...string) {
+		for _, f := range fields {
+			b, _ := json.Marshal(o[f])
+			var all []struct{ Name string }
+			_ = json.Unmarshal(b, &all)
+			for _, one := range all {
+				if one.Name == name {
+					n++
+				}
+			}
+		}
+	}
+	rule, group := []string{"service"}, ServiceGroups
+	if list == Addresses || list == AddressGroups {
+		rule, group = []string{"srcaddr", "dstaddr"}, AddressGroups
+	}
+	for _, r := range c.Rules {
+		named(r, rule...)
+	}
+	for _, g := range c.Objects[group] {
+		named(g, "member", "exclude-member")
+	}
+	return n + c.Elsewhere[name]
+}
+
+// serveObject answers for one of the lists of Objects.
+func (c *Changeable) serveObject(w http.ResponseWriter, r *http.Request, list string, name string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	all := c.Objects[list]
+	if name != "" && all[name] == nil {
+		writeStatus(w, http.StatusNotFound)
+		return
+	}
+	answer := map[string]any{"http_method": r.Method, "mkey": name, "vdom": r.URL.Query().Get("vdom"), "version": c.Version, "status": "success", "http_status": 200}
+	send := func() {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(answer)
+	}
+	if r.Method == http.MethodGet {
+		found := []any{}
+		for _, one := range slices.Sorted(maps.Keys(all)) {
+			if name == "" || one == name {
+				entry := maps.Clone(all[one])
+				if name == "" && r.URL.Query().Get("with_meta") == "1" {
+					for _, f := range []string{"q_class", "q_global_entry", "q_mkey_type", "q_name", "q_no_edit", "q_no_rename", "q_path", "q_static", "q_type"} {
+						entry[f] = "about the entry"
+					}
+					entry["q_ref"] = c.usesOf(list, one)
+				}
+				found = append(found, entry)
+			}
+		}
+		answer["results"] = found
+		send()
+		return
+	}
+	b, _ := io.ReadAll(r.Body)
+	var fields map[string]any
+	if len(b) != 0 && json.Unmarshal(b, &fields) != nil {
+		writeStatus(w, http.StatusBadRequest)
+		return
+	}
+	if len(b) == 0 {
+		b = []byte(r.Method + " " + name)
+	}
+	c.Puts = append(c.Puts, string(b))
+	if c.Refuse != 0 {
+		writeStatus(w, c.Refuse)
+		return
+	}
+	if !c.takes(0, map[string]any{"member": fields["member"]}) {
+		sayNo(w, r.Method)
+		return
+	}
+	mark(fields)
+	switch {
+	case r.Method == http.MethodPut && name != "":
+		maps.Copy(all[name], fields)
+	case r.Method == http.MethodDelete && name != "" && !c.inUse(list, name):
+		delete(all, name)
+	case r.Method == http.MethodPost && name == "":
+		name, _ = fields["name"].(string)
+		if name == "" || all[name] != nil {
+			sayNo(w, r.Method)
+			return
+		}
+		if c.Objects[list] == nil {
+			if c.Objects == nil {
+				c.Objects = map[string]map[string]map[string]any{}
+			}
+			c.Objects[list] = map[string]map[string]any{}
+		}
+		c.Objects[list][name], answer["mkey"] = object(list, name, fields), name
+	default:
+		sayNo(w, r.Method)
+		return
+	}
+	if c.After != nil && !c.After() {
+		panic(http.ErrAbortHandler)
+	}
+	send()
 }
 
 // order is the list as it is now.
@@ -96,6 +289,22 @@ func (c *Changeable) Changes() []string {
 
 // ServeHTTP implements http.Handler.
 func (c *Changeable) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Authorization") == "Bearer "+c.Key {
+		for _, list := range []string{Addresses, AddressGroups, Services, ServiceGroups} {
+			name, one := strings.CutPrefix(r.URL.EscapedPath(), list+"/")
+			if !one && r.URL.Path != list {
+				continue
+			}
+			if c.Before != nil && !c.Before(r) {
+				panic(http.ErrAbortHandler)
+			}
+			if name, _ = url.PathUnescape(name); !one {
+				name = ""
+			}
+			c.serveObject(w, r, list, name)
+			return
+		}
+	}
 	number, one := strings.CutPrefix(r.URL.Path, allPolicies+"/")
 	if !one && r.URL.Path != allPolicies || r.Header.Get("Authorization") != "Bearer "+c.Key {
 		c.Server.ServeHTTP(w, r)
@@ -142,14 +351,7 @@ func (c *Changeable) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		sayNo(w, r.Method)
 		return
 	}
-	for _, v := range fields {
-		entries, _ := v.([]any)
-		for _, one := range entries {
-			if m, ok := one.(map[string]any); ok && m["name"] != nil {
-				m["q_origin_key"] = m["name"] // FortiOS writes it into each entry
-			}
-		}
-	}
+	mark(fields)
 	switch {
 	case r.Method == http.MethodPut && one && q.Get("action") == "move":
 		before, _ := strconv.Atoi(q.Get("before"))

@@ -31,8 +31,12 @@ func changeReader(f config.FortiGate, key string) (*fortigate.Client, error) {
 func waysThrough(reader *fortigate.Client, server string) func(context.Context) []fortichange.Way {
 	return func(ctx context.Context) (all []fortichange.Way) {
 		for _, t := range ownWays(ctx, server) {
-			all = append(all, func(ctx context.Context, list []map[string]any, version string) (rules.Answer, []int) {
-				a, by, err := reader.WouldAllow(ctx, t, list, version)
+			all = append(all, func(ctx context.Context, list map[string][]map[string]any, version string) (rules.Answer, []int) {
+				with := map[string][]map[string]any{}
+				for object, all := range list {
+					with[fortichange.Path(object)] = all
+				}
+				a, by, err := reader.WouldAllow(ctx, t, with, version)
 				if err != nil {
 					return rules.CantTell, nil
 				}

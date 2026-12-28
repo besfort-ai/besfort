@@ -48,7 +48,7 @@ var fieldName = regexp.MustCompile(`^[%@#]?[A-Za-z0-9_.-]{1,64}$`)
 func (f Fields) Check(rule map[string]any) error {
 	for _, name := range slices.Sorted(maps.Keys(f.kinds)) {
 		if _, ok := rule[name]; !ok {
-			return fmt.Errorf("the device sent this rule without the field %q, so the relay changes nothing", name)
+			return fmt.Errorf("the device sent this one without the field %q, so the relay changes nothing", name)
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(rule)) {
@@ -60,11 +60,11 @@ func (f Fields) Check(rule map[string]any) error {
 		switch {
 		case want != "" && (want == has || want == Known && has != ""):
 		case !fieldName.MatchString(name): // the device could write anything there
-			return errors.New("the device sent this rule with a field whose name the relay can't show, so the relay changes nothing")
+			return errors.New("the device sent this one with a field whose name the relay can't show, so the relay changes nothing")
 		case want == "":
-			return fmt.Errorf("the device sent this rule with the field %q, which the relay doesn't know, so the relay changes nothing", name)
+			return fmt.Errorf("the device sent this one with the field %q, which the relay doesn't know, so the relay changes nothing", name)
 		default:
-			return fmt.Errorf("the device sent the field %q of this rule in a form that the relay doesn't know, so the relay changes nothing", name)
+			return fmt.Errorf("the device sent the field %q in a form that the relay doesn't know, so the relay changes nothing", name)
 		}
 	}
 	return nil

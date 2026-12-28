@@ -695,7 +695,7 @@ func (c changer) answerFor(s change.State) changeAnswer {
 	case change.Done:
 		a.Next = "The change is done. The relay read it again after the change. To undo it: prepare_change with take_back " + s.ID
 	case change.TakenBack:
-		a.Next = "This change was done, and a later change undid it."
+		a.Next = "This change was done, and a later change took it back."
 	case change.Different:
 		a.Next = "The device is not for sure as before, and not for sure as approved. Tell the user to look at the device."
 	default:

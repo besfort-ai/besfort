@@ -254,6 +254,9 @@ func (c *Client) get(ctx context.Context, path string, results any) (*envelope, 
 	return c.getAbout(ctx, path, "", results)
 }
 
+// insteadKey is for lists that take the place of the device's own, by their path, to see what would be.
+type insteadKey struct{}
+
 // getAbout is get with a question about one destination, for the paths that take one. No error names it.
 func (c *Client) getAbout(ctx context.Context, path, destination string, results any) (_ *envelope, err error) {
 	if c.backup != nil {
@@ -265,6 +268,9 @@ func (c *Client) getAbout(ctx context.Context, path, destination string, results
 	}
 	if err := ctx.Err(); err != nil { // so that a stopped question doesn't count as a try
 		return nil, fmt.Errorf("FortiGate %s: GET %s: %w", c.name, path, devicetls.Error(err, ErrNotReadOnly))
+	}
+	if with, _ := ctx.Value(insteadKey{}).(map[string][]byte); with[path] != nil {
+		return &envelope{VDOM: c.vdom}, json.Unmarshal(with[path], results)
 	}
 	t, err := c.holdBack()
 	if err != nil {

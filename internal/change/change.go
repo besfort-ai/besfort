@@ -102,8 +102,8 @@ type Device interface {
 	// Do sends one step, once, and returns everything that went over the line. For add, id is the new one, if the device
 	// said it.
 	Do(ctx context.Context, step Step) (id string, went []Exchange, err error)
-	// Load puts what is saved into use, once after the last step. A device that does so by itself sends nothing.
-	Load(ctx context.Context) ([]Exchange, error)
+	// Load puts what these steps saved into use, once after the last one. A device that does so by itself sends nothing.
+	Load(ctx context.Context, steps []Step) ([]Exchange, error)
 	// Reverts says whether the relay takes a change back by itself, once, when it can't see afterwards how it ended.
 	Reverts() bool
 	// Slow is how long after a change Waits can still be about the time before it.
@@ -123,6 +123,16 @@ func (e *RefusedError) Error() string {
 // Is says that this is an ErrRefused.
 func (e *RefusedError) Is(other error) bool { return other == ErrRefused }
 
+// InUseError says that an object can't be deleted, and what still uses it.
+type InUseError struct {
+	Object, ID string
+	By         []string // such as "rule 7"
+}
+
+func (e *InUseError) Error() string {
+	return "this " + e.Object + " is still in use: " + strings.Join(e.By, ", ")
+}
+
 // Preview is what a person approves. The relay makes and keeps it.
 type Preview struct {
 	ID      string `json:"id"`
@@ -134,6 +144,7 @@ type Preview struct {
 	// Order is a hash for each object whose list this change touches: which ones there are, and in which order.
 	Order     map[string]string `json:"order,omitempty"`
 	TakesBack string            `json:"takes_back,omitempty"` // the change that this one undoes
+	Stays     []string          `json:"stays,omitempty"`      // what that change added and something else uses by now
 	Finding   string            `json:"finding,omitempty"`    // the check whose finding this change is for
 	Notes     []string          `json:"notes,omitempty"`
 	For       audit.Party       `json:"for"`
@@ -153,8 +164,11 @@ func (p Preview) Text() string {
 			which = fmt.Sprintf("%d of %d, ", i+1, len(p.Steps))
 		}
 		what := strings.TrimSpace(s.ID + " " + strconv.Quote(s.Name))
-		if s.Action == Add {
+		switch {
+		case s.Action == Add:
 			what = "new, " + strconv.Quote(s.Name)
+		case s.ID == s.Name:
+			what = strconv.Quote(s.Name)
 		}
 		line("Change", which+s.Action+" one "+s.Object)
 		line(strings.ToUpper(s.Object[:1])+s.Object[1:], what)
@@ -162,17 +176,21 @@ func (p Preview) Text() string {
 			line("Effect", e)
 		}
 		for _, v := range s.Values {
-			if len(s.Values) > 1 || s.Action != Edit {
+			switch s.Action {
+			case Add:
+				line("With", v.Field+": "+quoted(v.After))
+				continue
+			case Delete:
+				line("Has", v.Field+": "+quoted(v.Before))
+				continue
+			}
+			if len(s.Values) > 1 {
 				line("Field", v.Field)
 			} else {
 				line("What", "the "+v.Field)
 			}
-			if s.Action != Add {
-				line("Before", quoted(v.Before))
-			}
-			if s.Action != Delete {
-				line("After", quoted(v.After))
-			}
+			line("Before", quoted(v.Before))
+			line("After", quoted(v.After))
 		}
 		if s.Action == Move || s.Action == Delete && s.Placed {
 			line("Is", place(s.Was, s.WasName))
@@ -189,6 +207,9 @@ func (p Preview) Text() string {
 	}
 	if p.TakesBack != "" {
 		line("Undoes", p.TakesBack)
+	}
+	for _, one := range p.Stays {
+		line("Stays", one)
 	}
 	if p.Finding != "" {
 		line("Finding", p.Finding+". The relay looks afterwards whether it is gone")
@@ -379,9 +400,26 @@ func (r *Relay) prepare(ctx context.Context, w Wish, undo *State) (Preview, erro
 	if err != nil {
 		return Preview{}, err
 	}
+	var stays []string
 	notes, err := d.Check(ctx, steps, mine)
+	for used := (*InUseError)(nil); undo != nil && errors.As(err, &used); notes, err = d.Check(ctx, steps, mine) {
+		i := slices.IndexFunc(steps, func(s Step) bool { return s.Action == Delete && s.Object == used.Object && s.ID == used.ID })
+		if i < 0 {
+			break
+		}
+		if len(steps) == 1 {
+			return Preview{}, fmt.Errorf("nothing of this change can be taken back now: %w", err)
+		}
+		stays = append(stays, "the "+used.Object+" "+strconv.Quote(steps[i].Name)+", because something else uses it by now: "+strings.Join(used.By, ", "))
+		steps = slices.Delete(steps, i, i+1)
+	}
 	if err != nil {
 		return Preview{}, err
+	}
+	if len(stays) != 0 { // the lists of which nothing goes or comes any more don't count
+		maps.DeleteFunc(lists, func(object string, _ []Thing) bool {
+			return !slices.ContainsFunc(steps, func(s Step) bool { return s.Object == object && s.Action != Edit })
+		})
 	}
 	if w.Finding != "" {
 		if len(steps) != 1 || steps[0].Object != RuleObject || steps[0].ID == "" {
@@ -401,7 +439,7 @@ func (r *Relay) prepare(ctx context.Context, w Wish, undo *State) (Preview, erro
 	now := r.Now().UTC().Truncate(time.Second)
 	p := Preview{ID: rand.Text(), Relay: r.Name, RelayID: r.ID, Device: w.Device, Kind: w.Kind, Steps: steps, Order: orders(lists), Finding: w.Finding, Notes: notes, For: w.For, Made: now, Until: now.Add(valid)}
 	if undo != nil {
-		p.TakesBack = undo.ID
+		p.TakesBack, p.Stays = undo.ID, stays
 	}
 	return p, r.alone(func() error {
 		if err := r.endOthers(p); err != nil {
@@ -836,7 +874,7 @@ func (r *Relay) send(ctx context.Context, d Device, s *State, steps []Step, firs
 			return i + 1, err
 		}
 	}
-	went, err := d.Load(ctx)
+	went, err := d.Load(ctx, steps)
 	s.Exchanges = append(s.Exchanges, clean(ctx, went)...)
 	return len(steps), err
 }

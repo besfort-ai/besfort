@@ -84,11 +84,11 @@ func (d *device) Check(_ context.Context, steps []Step, _ []string) ([]string, e
 	}
 	return nil, nil
 }
-func (d *device) Backup(context.Context, []Step) ([]byte, error) { return []byte("all"), nil }
-func (d *device) Place(s Step, _ []Thing) (string, error)        { return s.Next, nil }
-func (d *device) Reverts() bool                                  { return d.reverts }
-func (d *device) Slow() time.Duration                            { return 0 }
-func (d *device) Load(context.Context) ([]Exchange, error)       { d.load++; return nil, nil }
+func (d *device) Backup(context.Context, []Step) ([]byte, error)   { return []byte("all"), nil }
+func (d *device) Place(s Step, _ []Thing) (string, error)          { return s.Next, nil }
+func (d *device) Reverts() bool                                    { return d.reverts }
+func (d *device) Slow() time.Duration                              { return 0 }
+func (d *device) Load(context.Context, []Step) ([]Exchange, error) { d.load++; return nil, nil }
 
 func (d *device) Do(_ context.Context, s Step) (string, []Exchange, error) {
 	n := d.came
@@ -502,5 +502,15 @@ func TestTakenBack(t *testing.T) {
 			t.Errorf("%v %s, undone by %q", err, s.Where, s.UndoneBy)
 		}
 		last = p.ID
+	}
+}
+
+// A new or deleted object has one line for each field, so that a person can read all of it.
+func TestTheTextOfWhatComesAndGoes(t *testing.T) {
+	values := []Value{{Field: "source", Before: []string{"a", "b"}, After: []string{"a", "b"}}, {Field: "action", Before: []string{"block"}, After: []string{"block"}}}
+	for action, want := range map[string]string{Add: "With:     source: \"a\", \"b\"\nWith:     action: \"block\"\n", Delete: "Has:      source: \"a\", \"b\"\nHas:      action: \"block\"\n"} {
+		if text := (Preview{Steps: []Step{{Action: action, Object: RuleObject, ID: "7", Name: "x", Values: values}}}).Text(); !strings.Contains(text, want) || strings.Contains(text, "Before") {
+			t.Errorf("%s:\n%s", action, text)
+		}
 	}
 }

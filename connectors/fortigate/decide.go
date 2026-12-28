@@ -112,11 +112,12 @@ func (c *Client) Decide(ctx context.Context, a TrafficArgs) (*Decision, error) {
 	return c.decide(ctx, a, all)
 }
 
-// WouldAllow says whether the rules of the FortiGate would let some traffic through if they were these: yes, no, or what nobody can
-// tell. With yes come the numbers of the rules that can be the one that lets it through. The rules are in its own words, in
-// their order, as version sends them.
-func (c *Client) WouldAllow(ctx context.Context, a TrafficArgs, list []map[string]any, version string) (answer rules.Answer, by []int, err error) {
-	b, err := json.Marshal(list)
+// WouldAllow says whether the rules of the FortiGate would let some traffic through if it had these objects: yes, no, or what nobody can
+// tell. They are by the path that they come from, in the words of FortiOS and in their order, as version sends them. The rules
+// have to be among them. What isn't there is read from the FortiGate. With yes come the numbers of the rules that can be the
+// one that lets it through.
+func (c *Client) WouldAllow(ctx context.Context, a TrafficArgs, with map[string][]map[string]any, version string) (answer rules.Answer, by []int, err error) {
+	b, err := json.Marshal(with[PathPolicies])
 	if err != nil {
 		return rules.CantTell, nil, err
 	}
@@ -124,6 +125,13 @@ func (c *Client) WouldAllow(ctx context.Context, a TrafficArgs, list []map[strin
 	if err := json.Unmarshal(b, &raw); err != nil {
 		return rules.CantTell, nil, err
 	}
+	instead := map[string][]byte{}
+	for path, all := range with {
+		if instead[path], err = json.Marshal(all); err != nil {
+			return rules.CantTell, nil, err
+		}
+	}
+	ctx = context.WithValue(ctx, insteadKey{}, instead)
 	d, err := c.decide(ctx, a, policiesOf(raw, version))
 	switch {
 	case err != nil:

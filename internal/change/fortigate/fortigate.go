@@ -24,8 +24,7 @@ import (
 )
 
 const (
-	policies  = "/api/v2/cmdb/firewall/policy"
-	maxAnswer = 32 << 20 // of all rules
+	maxAnswer = 32 << 20 // of all objects of a kind
 	perAsk    = 15 * time.Second
 )
 
@@ -82,13 +81,17 @@ const noTraffic = "only the comment. No traffic changes"
 // Table says what the relay can change here.
 func (c *Client) Table() change.Table { return table }
 
-// ask sends one request, about one rule or without an ID about all. refused is true when the FortiGate answered and said no.
-func (c *Client) ask(ctx context.Context, method, id string, more url.Values, body []byte, e *change.Exchange) (answer []byte, refused bool, err error) {
+// ask sends one request, about one object or without an ID about all of its kind. refused is true when the FortiGate answered and said no.
+func (c *Client) ask(ctx context.Context, method, object, id string, more url.Values, body []byte, e *change.Exchange) (answer []byte, refused bool, err error) {
 	u := *c.base
 	q := url.Values{"vdom": {c.vdom}}
 	maps.Copy(q, more)
-	if u.Path, u.RawQuery = policies, q.Encode(); id != "" {
-		u.Path += "/" + id
+	path, ok := paths[object]
+	if !ok {
+		return nil, false, errOther
+	}
+	if u.Path, u.RawQuery = path, q.Encode(); id != "" {
+		u.Path, u.RawPath = path+"/"+id, path+"/"+url.PathEscape(id)
 	}
 	e.Method, e.Path, e.Sent = method, u.RequestURI(), string(body)
 	req, err := http.NewRequestWithContext(ctx, method, u.String(), bytes.NewReader(body))
@@ -130,9 +133,13 @@ func saysNo(answer []byte) bool {
 	return json.Unmarshal(answer, &a) == nil && a.Status == "error" && a.Error != nil && *a.Error != 0 && a.HTTP == http.StatusInternalServerError
 }
 
-// rules asks for one rule, or without an ID for all of them, and says which version the FortiGate has.
-func (c *Client) rules(ctx context.Context, id string) (all []map[string]any, version string, err error) {
-	b, _, err := c.ask(ctx, http.MethodGet, id, nil, nil, new(change.Exchange))
+// objects asks for one object, or without an ID for all of its kind, and says which version the FortiGate has.
+func (c *Client) objects(ctx context.Context, object, id string) (all []map[string]any, version string, err error) {
+	var more url.Values
+	if id == "" && object != change.RuleObject {
+		more = url.Values{withCount: {"1"}}
+	}
+	b, _, err := c.ask(ctx, http.MethodGet, object, id, more, nil, new(change.Exchange))
 	if err != nil {
 		return nil, "", err
 	}
@@ -147,13 +154,18 @@ func (c *Client) rules(ctx context.Context, id string) (all []map[string]any, ve
 		return nil, "", fmt.Errorf("FortiGate %s: the answer can't be read", c.name)
 	}
 	if id == "" && answer.VDOM == c.vdom && answer.Results != nil {
+		for _, one := range answer.Results {
+			if object != change.RuleObject {
+				maps.DeleteFunc(one, func(name string, _ any) bool { return slices.Contains(aboutEntry, name) })
+			}
+		}
 		return answer.Results, answer.Version, nil
 	}
 	if id == "" {
-		return nil, "", fmt.Errorf("FortiGate %s: the answer is not the list of rules in the VDOM %s", c.name, c.vdom)
+		return nil, "", fmt.Errorf("FortiGate %s: the answer is not the list of each %s in the VDOM %s", c.name, object, c.vdom)
 	}
-	if answer.VDOM != c.vdom || len(answer.Results) != 1 || fmt.Sprint(answer.Results[0]["policyid"]) != id {
-		return nil, "", fmt.Errorf("FortiGate %s: the answer is not about rule %s in the VDOM %s", c.name, id, c.vdom)
+	if answer.VDOM != c.vdom || len(answer.Results) != 1 || idOf(object, answer.Results[0]) != id {
+		return nil, "", fmt.Errorf("FortiGate %s: the answer is not about %s %s in the VDOM %s", c.name, object, id, c.vdom)
 	}
 	return answer.Results, answer.Version, nil
 }
@@ -166,61 +178,78 @@ func (c *Client) Read(ctx context.Context, object, id string) (change.Thing, err
 	if _, ok := table[object]; !ok {
 		return change.Thing{}, errOther
 	}
-	all, _, err := c.rules(ctx, id)
+	all, _, err := c.objects(ctx, object, id)
 	if err != nil {
 		return change.Thing{}, err
 	}
-	return c.thing(all[0])
+	return c.thing(object, all[0])
 }
 
-// Check refuses every version that the relay doesn't change, and a rule with other fields than it knows.
+// Check refuses every version that the relay doesn't change, and an object with other fields than it knows.
 func (c *Client) Check(ctx context.Context, steps []change.Step, _ []string) (know []string, err error) {
-	rules, version, err := c.rules(ctx, "")
-	if err != nil {
-		return nil, err
+	before, version := lists{}, ""
+	for _, object := range needs(steps) {
+		of, v, err := c.objects(ctx, object, "")
+		if err != nil {
+			return nil, err
+		}
+		if before[object] = of; !changes(v) || version != "" && v != version {
+			return nil, change.ErrVersion
+		}
+		version = v
 	}
-	if !changes(version) {
-		return nil, change.ErrVersion
-	}
+	now := before
 	for _, s := range steps {
-		var rule map[string]any
+		is := now.one(s.Object, s.ID)
 		if s.Action != change.Add {
-			i := slices.IndexFunc(rules, func(r map[string]any) bool { return fmt.Sprint(r["policyid"]) == s.ID })
-			if i < 0 {
-				return nil, fmt.Errorf("FortiGate %s: rule %s is not there", c.name, s.ID)
+			if is == nil {
+				return nil, fmt.Errorf("FortiGate %s: %s %s is not there", c.name, s.Object, s.ID)
 			}
-			rule = rules[i]
-			if err := ruleFields.Check(rule); err != nil {
+			if err := objectFields[s.Object].Check(is); err != nil {
 				return nil, err
 			}
 		} else if s.All != nil {
-			if err := ruleFields.Check(s.All); err != nil {
+			if err := objectFields[s.Object].Check(s.All); err != nil {
 				return nil, err
 			}
 		}
-		if err := c.fits(ctx, s, rule, rules); err != nil {
+		if err := c.fits(ctx, s, now); err != nil {
 			return nil, err
 		}
-		know = append(know, notes(s, rule)...)
+		if err := before.alone(s); err != nil {
+			return nil, err
+		}
+		if s.Object == change.RuleObject {
+			know = append(know, notes(s, is)...)
+		} else {
+			know = append(know, noteObject(s, now)...)
+		}
+		if now, err = now.after(s); err != nil {
+			return nil, err
+		}
 	}
-	way, err := c.keepsWay(ctx, steps, rules, version)
+	way, err := c.keepsWay(ctx, steps, before, now, version)
 	return append(know, way...), err
 }
 
-// Backup is each whole rule as the FortiGate sends it. When one is new, goes or moves, it is all rules, so that the order is
-// in it, too.
+// Backup is each whole object as the FortiGate sends it. When one is new, goes or moves, it is all of its kind, so that the
+// order of the rules is in it, too.
 func (c *Client) Backup(ctx context.Context, steps []change.Step) ([]byte, error) {
-	var ids []string
+	type what struct{ object, id string }
+	var asks []what
 	for _, s := range steps {
-		if s.Action != change.Edit {
-			ids = []string{""}
-			break
+		if one := (what{s.Object, ""}); s.Action != change.Edit && !slices.Contains(asks, one) {
+			asks = append(asks, one)
 		}
-		ids = append(ids, s.ID)
 	}
-	all := make([]json.RawMessage, len(ids))
-	for i, id := range ids {
-		b, _, err := c.ask(ctx, http.MethodGet, id, nil, nil, new(change.Exchange))
+	for _, s := range steps {
+		if s.Action == change.Edit && !slices.Contains(asks, what{s.Object, ""}) {
+			asks = append(asks, what{s.Object, s.ID})
+		}
+	}
+	all := make([]json.RawMessage, len(asks))
+	for i, one := range asks {
+		b, _, err := c.ask(ctx, http.MethodGet, one.object, one.id, nil, nil, new(change.Exchange))
 		if err != nil {
 			return nil, err
 		}
@@ -236,4 +265,4 @@ func (c *Client) Reverts() bool { return false }
 func (c *Client) Slow() time.Duration { return 0 }
 
 // Load sends nothing: what is saved is in use.
-func (c *Client) Load(context.Context) ([]change.Exchange, error) { return nil, nil }
+func (c *Client) Load(context.Context, []change.Step) ([]change.Exchange, error) { return nil, nil }

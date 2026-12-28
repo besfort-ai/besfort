@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/besfort-ai/relay/internal/change"
@@ -26,8 +27,8 @@ var yesNo = map[string]string{"yes": "enable", "no": "disable"}
 // said are the words for the fields that have some. Without them, both write the same.
 var said = map[string]map[string]string{"nat": yesNo, "source_inverted": yesNo, "destination_inverted": yesNo, "service_inverted": yesNo}
 
-// lists are the fields in which FortiOS writes a list of names.
-var lists = []string{"from_interface", "to_interface", "source", "destination", "service"}
+// listed are the fields in which FortiOS writes a list of names.
+var listed = []string{"from_interface", "to_interface", "source", "destination", "service", "members"}
 
 // table is what the relay can change on a FortiGate. The transport lets nothing else through.
 var table = change.Table{
@@ -59,14 +60,25 @@ var table = change.Table{
 			change.Status:          {Name: "status", Is: change.Choice, Of: []string{"enable", "disable"}, Whole: true, Effect: change.StatusEffect},
 		},
 	},
+	addressObject: object("Firewall: Address", map[string]change.Field{"network": {Name: "subnet", Is: change.Network, Needed: true, Effect: reaches}}),
+	addressGroup:  object("Firewall: Address", members(addressObject)),
+	serviceObject: object("Firewall: Service", map[string]change.Field{
+		"tcp_ports": {Name: "tcp-portrange", Is: change.Ports, Effect: reaches},
+		"udp_ports": {Name: "udp-portrange", Is: change.Ports, Effect: reaches},
+	}),
+	serviceGroup: object("Firewall: Service", members(serviceObject)),
 }
 
 func traffic(_, _ []string) string {
 	return "THIS CHANGES TRAFFIC. The rule fits other traffic than before, or does something else with it. Connections can break"
 }
 
-// fresh is what a new rule gets where the step says nothing. The effect of adding one tells the person.
-var fresh = map[string]any{"status": "enable", "schedule": "always", "nat": "disable", "logtraffic": "utm"}
+// fresh is what a new object gets where the step says nothing. For a rule, the effect of adding one tells the person.
+var fresh = map[string]map[string]any{
+	change.RuleObject: {"status": "enable", "schedule": "always", "nat": "disable", "logtraffic": "utm"},
+	addressObject:     {"type": "ipmask"},
+	serviceObject:     {"protocol": "TCP/UDP/SCTP"},
+}
 
 // unset is what else FortiOS 7.4 sends for a new rule, as far as it says which traffic the rule fits and what happens to it.
 // It is never sent, only used to see what the rules do after a change.
@@ -89,34 +101,31 @@ var none = []any{}
 const longestName = 35 // of a rule in FortiOS
 
 // thing has the words of the relay for what FortiOS writes.
-func (c *Client) thing(all map[string]any) (change.Thing, error) {
-	id := fmt.Sprint(all["policyid"])
+func (c *Client) thing(object string, all map[string]any) (change.Thing, error) {
+	id := idOf(object, all)
 	name, ok := all["name"].(string)
-	if !ok || !isNumber(id) {
-		return change.Thing{}, fmt.Errorf("FortiGate %s: a rule came without its number or its name", c.name)
+	if !ok || !isID(object, id) {
+		return change.Thing{}, fmt.Errorf("FortiGate %s: a %s came without its number or its name", c.name, object)
+	}
+	if _, ok := all[counted]; ok { // the number of its uses is nothing of the object itself
+		all = maps.Clone(all)
+		delete(all, counted)
 	}
 	t := change.Thing{ID: id, Name: name, Values: map[string][]string{}, Fields: all}
-	for word, f := range table[change.RuleObject].Fields {
-		if slices.Contains(lists, word) {
-			if names, ok := namesIn(all[f.Name]); ok {
-				t.Values[word] = names
-			}
-			continue
-		}
-		v, ok := all[f.Name].(string)
-		if !ok {
-			continue
-		}
-		if said[word] == nil {
-			t.Values[word] = []string{v}
-		}
-		for ours, theirs := range said[word] {
-			if v == theirs {
-				t.Values[word] = []string{ours}
-			}
+	for word, f := range table[object].Fields {
+		if v, ok := ours(word, all[f.Name]); ok {
+			t.Values[word] = v
 		}
 	}
 	return t, nil
+}
+
+// isID says whether an object can have this ID: a rule has a number, everything else its name.
+func isID(object, id string) bool {
+	if object == change.RuleObject {
+		return isNumber(id)
+	}
+	return id != "" && len(id) <= 4*longestObject && !strings.ContainsFunc(id, unicode.IsControl) && id != "." && id != ".."
 }
 
 // namesIn reads a list such as [{"name":"port1"}].
@@ -144,7 +153,7 @@ func written(s change.Step) (map[string]any, error) {
 		if !ok {
 			return nil, errOther
 		}
-		if slices.Contains(lists, v.Field) {
+		if slices.Contains(listed, v.Field) {
 			names := []map[string]string{}
 			for _, one := range v.After {
 				names = append(names, map[string]string{"name": one})
@@ -152,8 +161,19 @@ func written(s change.Step) (map[string]any, error) {
 			r[f.Name] = names
 			continue
 		}
+		if f.Is == change.Ports {
+			r[f.Name] = strings.Join(v.After, " ")
+			continue
+		}
 		if len(v.After) != 1 {
 			return nil, errOther
+		}
+		if f.Is == change.Network {
+			var err error
+			if r[f.Name], err = subnet(v.After); err != nil {
+				return nil, err
+			}
+			continue
 		}
 		r[f.Name] = v.After[0]
 		if m := said[v.Field]; m != nil {
@@ -165,10 +185,10 @@ func written(s change.Step) (map[string]any, error) {
 	return r, nil
 }
 
-// again is a rule that was deleted, as FortiOS takes it for a new one. It keeps its number, and in a list only what names
+// again is an object that was deleted, as FortiOS takes it for a new one. A rule keeps its number, and in a list only what names
 // an entry goes back.
-func again(all map[string]any) (map[string]any, error) {
-	if err := ruleFields.Check(all); err != nil {
+func again(object string, all map[string]any) (map[string]any, error) {
+	if err := objectFields[object].Check(all); err != nil {
 		return nil, err
 	}
 	r := maps.Clone(all)
@@ -191,16 +211,16 @@ func again(all map[string]any) (map[string]any, error) {
 	return r, nil
 }
 
-// added is a new rule as FortiOS takes it.
+// added is a new object as FortiOS takes it.
 func added(s change.Step) (map[string]any, error) {
 	if s.All != nil {
-		return again(s.All)
+		return again(s.Object, s.All)
 	}
 	fields, err := written(s)
 	if err != nil {
 		return nil, err
 	}
-	for name, v := range fresh {
+	for name, v := range fresh[s.Object] {
 		if _, ok := fields[name]; !ok {
 			fields[name] = v
 		}
@@ -215,16 +235,16 @@ func isNumber(s string) bool {
 }
 
 // changed says whether a body has only fields of the table, each with values that it takes.
-func changed(ctx context.Context, body []byte) bool {
+func changed(ctx context.Context, object string, body []byte, also ...string) bool {
 	var sent map[string]any
 	if json.Unmarshal(body, &sent) != nil || len(sent) == 0 {
 		return false
 	}
 	for name, v := range sent {
-		ok := false
-		for word, f := range table[change.RuleObject].Fields {
+		ok := slices.Contains(also, name) || object != change.RuleObject && fresh[object][name] != nil && fresh[object][name] == v
+		for word, f := range table[object].Fields {
 			if f.Name == name {
-				values, right := theirs(word, v)
+				values, right := ours(word, v)
 				ok = right && f.Takes(ctx, values) == nil
 			}
 		}
@@ -235,51 +255,65 @@ func changed(ctx context.Context, body []byte) bool {
 	return true
 }
 
-// theirs turns a value of a body back into the words of the relay.
-func theirs(word string, v any) ([]string, bool) {
-	if slices.Contains(lists, word) {
+// ours turns a value of FortiOS into the words of the relay. It says no when they have none for it.
+func ours(word string, v any) ([]string, bool) {
+	if slices.Contains(listed, word) {
 		return namesIn(v)
 	}
 	text, ok := v.(string)
-	if !ok || said[word] == nil {
-		return []string{text}, ok
+	switch {
+	case !ok:
+		return nil, false
+	case word == "network":
+		return network(text)
+	case word == "tcp_ports" || word == "udp_ports":
+		return portsIn(text)
+	case said[word] == nil:
+		return []string{text}, true
 	}
-	for ours, t := range said[word] {
+	for our, t := range said[word] {
 		if text == t {
-			return []string{ours}, true
+			return []string{our}, true
 		}
 	}
 	return nil, false
 }
 
-// isNew says whether a body is a new rule: one with fields of the table and all that a rule needs, or a whole one that was
+// isNew says whether a body is a new object: one with fields of the table and all that it needs, or a whole one that was
 // there before.
-func isNew(ctx context.Context, body []byte) bool {
+func isNew(ctx context.Context, object string, body []byte) bool {
 	d := json.NewDecoder(bytes.NewReader(body))
 	d.UseNumber()
 	var sent map[string]any
 	if d.Decode(&sent) != nil {
 		return false
 	}
-	if _, ok := sent["policyid"]; ok {
+	if _, ok := sent["uuid"]; ok {
 		whole := maps.Clone(sent)
-		whole["q_origin_key"], whole["uuid-idx"] = json.Number("0"), json.Number("0")
-		return isNumber(fmt.Sprint(sent["policyid"])) && ruleFields.Check(whole) == nil
+		whole["q_origin_key"], whole["uuid-idx"] = any(idOf(object, sent)), json.Number("0")
+		switch object {
+		case change.RuleObject:
+			whole["q_origin_key"] = json.Number("0")
+		case addressObject, addressGroup:
+			delete(whole, "uuid-idx")
+		}
+		return isID(object, idOf(object, sent)) && objectFields[object].Check(whole) == nil
 	}
-	for name := range fresh {
+	for name := range fresh[object] {
 		if _, ok := sent[name]; !ok {
 			return false
 		}
 	}
-	for _, f := range table[change.RuleObject].Fields {
+	for _, f := range table[object].Fields {
 		if _, ok := sent[f.Name]; f.Needed && !ok {
 			return false
 		}
 	}
-	return sent["name"] != nil && changed(ctx, body)
+	name, ok := sent["name"].(string)
+	return ok && name != "" && (object == change.RuleObject || isID(object, name)) && changed(ctx, object, body, "name")
 }
 
-// only lets through what this package is for: the rules of one VDOM, read, or changed as the table says.
+// only lets through what this package is for: the objects of one VDOM, read, or changed as the table says.
 type only struct{ next http.RoundTripper }
 
 var errOther = errors.New("FortiGate: this request is not one of the changes that the relay knows")
@@ -311,38 +345,51 @@ func known(r *http.Request, body []byte) bool {
 		return false
 	}
 	delete(q, "vdom")
-	number, one := strings.CutPrefix(r.URL.Path, policies+"/")
-	if one && !isNumber(number) || !one && r.URL.Path != policies {
+	object, id := "", ""
+	for kind, path := range paths {
+		if after, ok := strings.CutPrefix(r.URL.EscapedPath(), path); ok && (after == "" || after[0] == '/') {
+			object, id = kind, after
+		}
+	}
+	one := id != ""
+	if one {
+		if id, err = url.PathUnescape(id[1:]); err != nil || !isID(object, id) || r.URL.EscapedPath() != paths[object]+"/"+url.PathEscape(id) {
+			return false
+		}
+	}
+	if object == "" {
 		return false
 	}
 	switch {
 	case r.Method == http.MethodPut && one && len(q) != 0:
 		to := slices.Concat(q["before"], q["after"])
-		return len(q) == 2 && len(q["action"]) == 1 && q["action"][0] == "move" && len(to) == 1 && isNumber(to[0]) && to[0] != number && len(body) == 0
+		return object == change.RuleObject && len(q) == 2 && len(q["action"]) == 1 && q["action"][0] == "move" && len(to) == 1 && isNumber(to[0]) && to[0] != id && len(body) == 0
+	case r.Method == http.MethodGet && !one && object != change.RuleObject && len(q) == 1 && slices.Equal(q[withCount], []string{"1"}):
+		return len(body) == 0
 	case len(q) != 0:
 		return false
 	case r.Method == http.MethodGet, r.Method == http.MethodDelete && one:
 		return len(body) == 0
 	case r.Method == http.MethodPut && one:
-		return changed(r.Context(), body)
+		return changed(r.Context(), object, body)
 	case r.Method == http.MethodPost && !one:
-		return isNew(r.Context(), body)
+		return isNew(r.Context(), object, body)
 	}
 	return false
 }
 
-// List reads the rules of the VDOM in their order.
+// List reads the objects of one kind, the rules in their order.
 func (c *Client) List(ctx context.Context, object string) ([]change.Thing, error) {
 	if _, ok := table[object]; !ok {
 		return nil, errOther
 	}
-	rules, _, err := c.rules(ctx, "")
+	are, _, err := c.objects(ctx, object, "")
 	if err != nil {
 		return nil, err
 	}
-	all := make([]change.Thing, len(rules))
-	for i, r := range rules {
-		if all[i], err = c.thing(r); err != nil {
+	all := make([]change.Thing, len(are))
+	for i, o := range are {
+		if all[i], err = c.thing(object, o); err != nil {
 			return nil, err
 		}
 	}
@@ -354,7 +401,7 @@ func (c *Client) Do(ctx context.Context, s change.Step) (string, []change.Exchan
 	refuse := func(err error) (string, []change.Exchange, error) {
 		return "", nil, fmt.Errorf("%w: %w", change.ErrRefused, err)
 	}
-	if _, ok := table[s.Object]; !ok || s.Action != change.Add && !isNumber(s.ID) {
+	if _, ok := table[s.Object]; !ok || s.Action != change.Add && !isID(s.Object, s.ID) {
 		return refuse(errOther)
 	}
 	var went []change.Exchange
@@ -367,7 +414,7 @@ func (c *Client) Do(ctx context.Context, s change.Step) (string, []change.Exchan
 			}
 		}
 		var e change.Exchange
-		b, refused, err := c.ask(ctx, method, id, more, body, &e)
+		b, refused, err := c.ask(ctx, method, s.Object, id, more, body, &e)
 		went = append(went, e)
 		if refused {
 			err = fmt.Errorf("%w: %w", change.ErrRefused, err)
@@ -409,11 +456,11 @@ func (c *Client) Do(ctx context.Context, s change.Step) (string, []change.Exchan
 	}
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.UseNumber()
-	if err := d.Decode(&answer); err != nil || !isNumber(fmt.Sprint(answer.Key)) {
-		return "", went, fmt.Errorf("FortiGate %s: it did not say the number of the new rule", c.name)
+	if err := d.Decode(&answer); err != nil || !isID(s.Object, fmt.Sprint(answer.Key)) {
+		return "", went, fmt.Errorf("FortiGate %s: it did not say the number or name of the new %s", c.name, s.Object)
 	}
 	id := fmt.Sprint(answer.Key)
-	if s.Next == "" {
+	if s.Next == "" || s.Object != change.RuleObject {
 		return id, went, nil // a new rule stands at the end
 	}
 	if _, err = sends(http.MethodPut, id, url.Values{"action": {"move"}, "before": {s.Next}}, nil); !errors.Is(err, change.ErrRefused) {
@@ -445,7 +492,11 @@ func (c *Client) place(ctx context.Context, s change.Step) (url.Values, error) {
 var standard = map[string][]string{"interface": {"any"}, "address": {"all", "none"}, "service": {"ALL"}, "schedule": {"always"}}
 
 // fits refuses a step that FortiOS would take in another way than the person reads it, or a name that isn't there.
-func (c *Client) fits(ctx context.Context, s change.Step, rule map[string]any, rules []map[string]any) error {
+func (c *Client) fits(ctx context.Context, s change.Step, now lists) error {
+	if s.Object != change.RuleObject {
+		return c.fitsObject(ctx, s, now)
+	}
+	rule, rules := now.one(s.Object, s.ID), now[change.RuleObject]
 	if s.All != nil || s.Action != change.Add && s.Action != change.Edit {
 		return nil // it was like this before
 	}
@@ -491,7 +542,7 @@ func (c *Client) fits(ctx context.Context, s change.Step, rule map[string]any, r
 		if len(f.Of) != 1 {
 			continue
 		}
-		there, err := c.names(ctx, f.Of[0], rules)
+		there, err := c.names(ctx, f.Of[0], now)
 		if err != nil {
 			return err
 		}
@@ -505,15 +556,22 @@ func (c *Client) fits(ctx context.Context, s change.Step, rule map[string]any, r
 }
 
 // names are those that a rule can use here.
-func (c *Client) names(ctx context.Context, kind string, rules []map[string]any) ([]string, error) {
+func (c *Client) names(ctx context.Context, kind string, now lists) ([]string, error) {
 	all := slices.Clone(standard[kind])
-	for _, r := range rules {
+	for _, r := range now[change.RuleObject] {
 		for word, f := range table[change.RuleObject].Fields {
 			if len(f.Of) != 1 || f.Of[0] != kind {
 				continue
 			}
-			if v, ok := theirs(word, r[f.Name]); ok {
+			if v, ok := ours(word, r[f.Name]); ok {
 				all = append(all, v...)
+			}
+		}
+	}
+	for object, of := range now {
+		for _, o := range of {
+			if object != change.RuleObject && family(object) == kind {
+				all = append(all, idOf(object, o))
 			}
 		}
 	}

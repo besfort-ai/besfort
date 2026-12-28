@@ -370,7 +370,7 @@ func (c *Client) Reverts() bool { return true }
 func (c *Client) Slow() time.Duration { return 330 * time.Second }
 
 // Load puts all saved rules into use.
-func (c *Client) Load(ctx context.Context) ([]change.Exchange, error) {
+func (c *Client) Load(ctx context.Context, _ []change.Step) ([]change.Exchange, error) {
 	applied, err := c.ask(ctx, http.MethodPost, applyPath, "")
 	went := []change.Exchange{applied}
 	if err != nil {

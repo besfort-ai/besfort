@@ -86,7 +86,7 @@ func TestEachActionAndBack(t *testing.T) {
 			return ok && slices.Equal(names, []string{"office", "lab"}) && w.fgt.Rule(7)["action"] == "deny"
 		}, []string{`Before:   "office"`, `After:    "office", "lab"`, `After:    "deny"`}},
 		"delete": {change.Step{Action: change.Delete, Object: change.RuleObject, ID: "7"}, []int{5, 6}, func(w *world) bool { return w.fgt.Rule(7) == nil },
-			[]string{`7 "Old remote access"`, `right before 6 "Guests"`, `Before:   "HTTPS"`}},
+			[]string{`7 "Old remote access"`, `right before 6 "Guests"`, `Has:      service: "HTTPS"`}},
 		"move up":         {change.Step{Action: change.Move, Object: change.RuleObject, ID: "6", Next: "5"}, []int{6, 5, 7}, nil, []string{"at the end of the list", `right before 5 "Office to web"`}},
 		"move to the end": {change.Step{Action: change.Move, Object: change.RuleObject, ID: "5"}, []int{7, 6, 5}, nil, []string{`right before 7`, "at the end of the list"}},
 	} {
@@ -340,7 +340,7 @@ func TestWordsThereAndBack(t *testing.T) {
 		b, _ := json.Marshal(fields)
 		var sent map[string]any
 		_ = json.Unmarshal(b, &sent)
-		if got, ok := theirs(word, sent[f.Name]); !ok || !reflect.DeepEqual(got, v) {
+		if got, ok := ours(word, sent[f.Name]); !ok || !reflect.DeepEqual(got, v) {
 			t.Errorf("%s went out as %s and came back as %q", word, b, got)
 		}
 	}
@@ -362,7 +362,8 @@ func TestTheWayToTheServer(t *testing.T) {
 	allow.Values = append(slices.Clone(allow.Values), value("nat", "yes"))
 	atEnd := newRule("")
 	// The first rule that is on and has the service HTTPS decides.
-	through := func(_ context.Context, list []map[string]any, version string) (rules.Answer, []int) {
+	through := func(_ context.Context, now map[string][]map[string]any, version string) (rules.Answer, []int) {
+		list := now[change.RuleObject]
 		if version == "" {
 			t.Error("the version is missing")
 		}
@@ -419,7 +420,9 @@ func TestTheWayToTheServer(t *testing.T) {
 				w.dev.ways = func(context.Context) []Way { return []Way{through} }
 			case "blind":
 				w.dev.ways = func(context.Context) []Way {
-					return []Way{func(context.Context, []map[string]any, string) (rules.Answer, []int) { return rules.CantTell, nil }}
+					return []Way{func(context.Context, map[string][]map[string]any, string) (rules.Answer, []int) {
+						return rules.CantTell, nil
+					}}
 				}
 			}
 			w.dev.known = func(context.Context, string) ([]string, error) { return []string{"DNS"}, nil }
@@ -457,7 +460,8 @@ func TestTheWayAtTheEnd(t *testing.T) {
 	w := threeRules(t)
 	open := true
 	w.dev.ways = func(context.Context) []Way {
-		return []Way{func(_ context.Context, list []map[string]any, _ string) (rules.Answer, []int) {
+		return []Way{func(_ context.Context, now map[string][]map[string]any, _ string) (rules.Answer, []int) {
+			list := now[change.RuleObject]
 			if open || len(list) == 3 {
 				return rules.Yes, []int{6}
 			}
