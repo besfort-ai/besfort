@@ -19,7 +19,7 @@ func TestRules(t *testing.T) {
 	sim, c, _, _ := start(t, 0, nil)
 	expect(t, sim, c, []question{
 		{"list_firewall_rules", `{}`, []string{
-			`"total":10,`, `"notes":["` + opnsense.OldRules + `","` + opnsense.Forwards + `","At least 1 of these rules are for a group of interfaces. OPNsense does not say here which interfaces are in a group.","3 rules that OPNsense makes itself are left out, also those for port forwards. Pass with_automatic to see them."]`,
+			`"total":10,`, `"notes":["` + opnsense.OldRules + `","` + opnsense.Forwards + `","Rules in this list for a group of interfaces: at least 1. OPNsense does not say here which interfaces are in a group.","3 rules that OPNsense makes itself are left out, also those for port forwards. Pass with_automatic to see them."]`,
 			`"place":3,"id":"00000000-0000-4000-8000-000000000010","description":"Ping from everywhere","enabled":true,"action":"pass","quick":true,"direction":"in","ip_version":"4 and 6","protocol":"ICMP","sources":["any"],"destinations":["any"],"log":false,"other_limits":["ICMP type echoreq"],"packets":420,"bytes":65536}`,
 			`"action":"block","quick":false,"interfaces":["WAN","DMZ"],"all_interfaces_but_these":true,`,
 			`"interfaces":["WAN"],"direction":"in","ip_version":"4","protocol":"TCP","sources":["any"],"destinations":["Web_servers"],"destination_port":"Web_ports","gateway":"WAN_GW","schedule":"Office_hours","log":false,"packets":0,"bytes":0}`,
@@ -32,9 +32,9 @@ func TestRules(t *testing.T) {
 		{"list_firewall_rules", `{"with_automatic":true,"limit":2}`, []string{
 			`"total":13,`, `"more":true`, `"description":"Default deny / state violation rule","enabled":true,"automatic":true,"action":"block","quick":false,"direction":"in","ip_version":"4 and 6","protocol":"any","sources":["any"],"destinations":["any"],"log":true,"packets":12,"bytes":800}`,
 			`"destinations":["(self)"],"destination_port":"443","log":false}`, // no counter is not a counter of 0
-			`"notes":["` + opnsense.OldRules + `","` + opnsense.Forwards + `","At least 1 of these rules are for a group of interfaces. OPNsense does not say here which interfaces are in a group."]`,
+			`"notes":["` + opnsense.OldRules + `","` + opnsense.Forwards + `","Rules in this list for a group of interfaces: at least 1. OPNsense does not say here which interfaces are in a group."]`,
 		}},
-		{"list_firewall_rules", `{"interface":"lan"}`, []string{`"total":8,`, `"1 of these rules are for a group of interfaces, or for one that OPNsense does not list now.`, `"Names"`, `Ping from everywhere`, `No way to bad hosts`, `Default allow LAN`, `Old remote`, `Mail in the old form`}},
+		{"list_firewall_rules", `{"interface":"lan"}`, []string{`"total":8,`, `"Rules in this list for a group of interfaces, or for one that OPNsense does not list now: 1.`, `"Names"`, `Ping from everywhere`, `No way to bad hosts`, `Default allow LAN`, `Old remote`, `Mail in the old form`}},
 		{"list_firewall_rules", `{"with_automatic":true}`, []string{`"description":"For a port forward","enabled":true,"automatic":true,"action":"pass","quick":true,"interfaces":["LAN"],"direction":"in","ip_version":"4","protocol":"tcp","sources":["any"],"destinations":["192.0.2.80"],"destination_port":"80","log":false}`}},
 		{"list_firewall_rules", `{"interface":"DMZ"}`, []string{`"total":3,`, `Ping from everywhere`, `Floating in the old form`, `"Names"`}},
 	})
@@ -161,7 +161,7 @@ func TestRulesOfAVPN(t *testing.T) {
 				t.Errorf("%s, %s: %v %s", name, one, err, got)
 			}
 		}
-		tunnel := strings.Contains(got, "3 of these rules are for an interface that belongs together with this one") && strings.Contains(got, "OPNsense looks at what comes in there with the rules for IPsec")
+		tunnel := strings.Contains(got, "Rules in this list for an interface that belongs together with this one, as in a VPN or a bridge: 3.") && strings.Contains(got, "OPNsense looks at what comes in there with the rules for IPsec")
 		if tunnel != (name == "DMZ") || strings.Contains(got, "for a group of interfaces") {
 			t.Errorf("%s: %s", name, got)
 		}
@@ -193,7 +193,7 @@ func TestRulesOfAGroup(t *testing.T) {
 	r := maps.Clone(rows[1].(map[string]any))
 	r["interface"] = "openvpn"
 	sim.Answers["firewall/filter/search_rule"] = append(rows, r)
-	for args, want := range map[string]string{`{"interface":"LAN"}`: `"1 of these rules are for a group`, `{"interface":"LAN","with_automatic":true}`: `"2 of these rules are for a group`, `{}`: `"At least 1 of these rules are for a group`} {
+	for args, want := range map[string]string{`{"interface":"LAN"}`: `"Rules in this list for a group of interfaces, or for one that OPNsense does not list now: 1.`, `{"interface":"LAN","with_automatic":true}`: `"Rules in this list for a group of interfaces, or for one that OPNsense does not list now: 2.`, `{}`: `"Rules in this list for a group of interfaces: at least 1.`} {
 		if got, err := call(t, c, "list_firewall_rules", args); err != nil || !strings.Contains(got, want) {
 			t.Errorf("%s: %v %s", args, err, got)
 		} else if strings.Count(got, "for a group") != 1 {

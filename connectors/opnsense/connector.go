@@ -222,7 +222,7 @@ func (c *Connector) Tools() []*sdk.Tool {
 						}
 					}
 					if a.Interface == "" && groups > 0 {
-						notes = append(notes, fmt.Sprintf("At least %d of these rules are for a group of interfaces. OPNsense does not say here which interfaces are in a group.", groups))
+						notes = append(notes, fmt.Sprintf("Rules in this list for a group of interfaces: at least %d. OPNsense does not say here which interfaces are in a group.", groups))
 					}
 					if n := len(all) - len(kept); n > 0 {
 						notes = append(notes, fmt.Sprintf("%d rules that OPNsense makes itself are left out, also those for port forwards. Pass with_automatic to see them.", n))

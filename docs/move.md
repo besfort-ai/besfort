@@ -65,8 +65,9 @@ Do this when the new relay has worked for a day or two.
 1. On each device, delete the **old** account or key, and take the address of the old computer out where you added the
    new one. Now a copy of the old token, for example in a backup of the old
    computer, opens nothing any more.
-2. Keep the record. `besfort audit verify` checks the old audit file and shows the number of its events and the last
-   hash. Copy the file to a place where you keep records, and note both beside it.
+2. Keep the record. `besfort audit verify` checks the old audit file and shows a short text at the end. Copy the file to a
+   place where you keep records, and keep the text somewhere else. With both, you can [check the file
+   later](problems.md#the-record-of-calls).
 3. On the old computer, stop the relay and run `besfort disconnect`. It deletes the relay's own key. **Do nothing on the
    server,** although the message says so: the server knows only the new relay by now, and you would switch that one
    off.

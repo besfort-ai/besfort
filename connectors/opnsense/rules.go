@@ -448,10 +448,10 @@ func (c *Client) onlyOn(ctx context.Context, all []Rule, name string, automatic 
 	}
 	var said []string
 	if groups > 0 {
-		said = append(said, fmt.Sprintf("%d of these rules are for a group of interfaces, or for one that OPNsense does not list now. OPNsense does not say here which interfaces are in a group, so they may not be for this one.", groups))
+		said = append(said, fmt.Sprintf("Rules in this list for a group of interfaces, or for one that OPNsense does not list now: %d. OPNsense does not say here which interfaces are in a group, so these may not be for this one.", groups))
 	}
 	if related > 0 {
-		said = append(said, fmt.Sprintf("%d of these rules are for an interface that belongs together with this one, as in a VPN or a bridge, so they may not be for this one.", related))
+		said = append(said, fmt.Sprintf("Rules in this list for an interface that belongs together with this one, as in a VPN or a bridge: %d. They may not be for this one.", related))
 	}
 	said = append(said, at[0].settings()...)
 	note = strings.Join(append(said, at[0].asked("interface", name)...), " ")
