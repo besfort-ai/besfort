@@ -13,26 +13,27 @@ It needs relay v0.7.0 and server v0.4.0 or newer. Relay v0.7.0 and v0.7.1 only c
 | Change the comment or the description | yes | yes |
 | Change the logging | yes | yes |
 | Switch a rule off or on | yes | yes |
+| Add, change or delete an address, a service, or a group of them (not in v0.8.2 and older) | yes | no |
 | Add, change or delete an alias: hosts, networks, ports, or a group of aliases | no | yes |
 | How you approve each of them, also taking it back | with your passkey on the page "Changes", or at the relay's own computer | the same |
 
-You can take each of them back. On another version, the relay changes nothing. The same goes for a rule with a field
+You can take each of them back. On another version, the relay changes nothing. The same goes for anything with a field
 that the relay doesn't know: then it says which one.
 
 On a FortiGate, one change can also add a new rule and delete an old one. The new one comes first, because the FortiGate can give a new rule the number of
 a deleted one.
 
-On an OPNsense, a new rule and the aliases that it needs can be one change, with one approval. Taking it back removes all of it, except what
-something else uses by then. On a FortiGate, a rule takes addresses and services that the device has already.
+A new rule and what it needs can be one change, with one approval: the aliases on an OPNsense, the addresses and services on a FortiGate
+(not in v0.8.2 and older). Taking it back removes all of it, except what something else uses by then.
 
 A rule on a FortiGate takes a security profile that another rule has already, or one that FortiOS brings along, such as `default`. The relay makes no profiles.
 
-**How it goes:** You ask the assistant. The relay shows you what it would do, and you approve it with your passkey on the page of your Besfort server. Then the relay keeps a backup of the rule, makes the change, and looks at the rule again. When it can't see on an OPNsense how the change ended, it tries once to undo it, without asking again.
+**How it goes:** You ask the assistant. The relay shows you what it would do, and you approve it with your passkey on the page of your Besfort server. Then the relay keeps a backup of what the change touches, makes the change, and looks again. When the device refuses a later step of a change, or when it can't see on an OPNsense how the change ended, it tries once to undo it, without asking again.
 
 ## Before you turn it on
 
 - **A change can lock the relay out of the firewall.** Then somebody has to go there and change it back.
-- **The relay needs a second key,** one that may change firewall rules. Let it work only from the relay's address.
+- **The relay needs a second key,** one that may change what you want the relay to change: firewall rules, and also aliases, or addresses and services. Let it work only from the relay's address.
 - **On an OPNsense, the relay applies everything that is saved there,** also what somebody else saved and didn't apply yet.
 - **The relay has to run as [a service on Linux](connect.md#linux),** connected to a Besfort server that has the page "Changes".
 
@@ -40,7 +41,7 @@ A rule on a FortiGate takes a security profile that another rule has already, or
 
 The first key stays, and the relay goes on reading with it.
 
-- **FortiGate:** an admin profile that may only change policies, made in the CLI as below, a
+- **FortiGate:** an admin profile that may only change policies, and addresses and services (not in v0.8.2 and older), made in the CLI as below, a
   [REST API admin](fortigate-setup.md#2-rest-api-admin) with this profile, and the relay's address as trusted host.
 - **OPNsense:** a group with the rights **Firewall: Rules** and **Firewall: Alias: Edit** and nothing else, a user in it, and an API key for this user. Put the relay's address into **Source Networks** of the group.
 
@@ -50,12 +51,15 @@ config system accprofile
         set fwgrp custom
         config fwgrp-permission
             set policy read-write
+            set address read-write
+            set service read-write
         end
     next
 end
 ```
 
-A key without **Firewall: Alias: Edit** works too. Then the OPNsense refuses a change of an alias.
+A key without **Firewall: Alias: Edit** works too. Then the OPNsense refuses a change of an alias. The same goes for a FortiGate without
+the two lines for `address` and `service`.
 
 Store the key under a name of its own. The command asks for it:
 
@@ -110,17 +114,23 @@ sudo systemctl restart besfort
 - "Add a rule on fw1 right before Guests: from lan to wan1, source Office, service HTTPS, allow, with NAT."
 - "Allow the new printer 192.0.2.61 on fw2 from the network Office, TCP port 8443. Make an alias for it."
 - "Take 198.51.100.7 out of the alias Partners on fw2."
+- "Add the address 192.0.2.61 as Printer 3 on fw1, and put it into the group Printers." (not in v0.8.2 and older)
 
-On a FortiGate, a rule takes interfaces, addresses, services and schedules that the device has already. A new rule has no
+On a FortiGate, a rule takes interfaces and schedules that the device has already. The relay makes
+addresses for one IPv4 address or a network, and services with TCP and UDP ports (not in v0.8.2 and older). A new rule has no
 security profiles and logs only security events, unless you ask for more.
 
 On an OPNsense, a new rule takes interfaces that its other rules use already. A rule only moves among rules of its own kind:
 those for several interfaces, those for a group of interfaces, and those for one interface.
 
-An alias counts in every rule that uses it. So the relay names such rules in its text. It deletes only what
+An alias, an address or a service counts in every rule that uses it. So the relay names such rules in its text. It deletes only what
 nothing else uses. It leaves alone an alias that fetches its list from somewhere, such as a web page.
 
-You can approve a change once, within five minutes after it was prepared. Right before the change, the relay reads the rule again.
+On a FortiGate (not in v0.8.2 and older), what belongs to the FortiGate itself, such as `all`, stays as it is. The relay changes only the
+comment of an address or a service that something other than rules and groups may use, such as a VPN, of an address that routes may use
+(`allow-routing`), and of one in another form, such as an address with a name of the DNS.
+
+You can approve a change once, within five minutes after it was prepared. Right before the change, the relay reads again what the change touches.
 If it is different from the preview, the relay changes nothing.
 
 Not in v0.8.2 and older:
@@ -153,12 +163,12 @@ By hand: `approve --show NUMBER` says what the value was before and where the ba
 | It says | What to do |
 |---|---|
 | `nobody knows yet how change ... ended` | Wait 6 minutes. The relay looks again, and changes nothing else on this device until it knows |
-| `different` | Look at the device: a rule is neither as before nor as approved |
+| `different` | Look at the device: what the change touches is neither as before nor as approved |
 | `this rule could let the relay itself in` | Change this rule on the device. The relay leaves it alone, because it could lock itself out |
 | `after this change, the relay might not reach its Besfort server ...` | Make this change on the device. The relay leaves it alone, because it could cut itself off |
 | `this rule has settings that a rule that denies may not keep ...` | Switch the rule off, or put a rule that denies before it. Both can be taken back |
 | `the relay changes rules only on the versions in its guide` | Change it on the device. The table above has the versions |
-| `the device sent this rule without the field ...`, `with the field ...` or `the field ... in a form` | Change this rule on the device |
+| `the device sent this one without the field ...`, `with the field ...` or `the field ... in a form` | Change it on the device |
 
 Every change stands in the [record of calls](tools.md): who asked, who approved, what was sent and what the device answered.
 Of an answer that is long or holds something that the relay doesn't show, only the length and the SHA-256 stand there.

@@ -548,7 +548,7 @@ Only there when an administrator [turned it on](change-rules.md).
 | Tool | Reads | Answers |
 |---|---|---|
 | `change_options` | nothing | What can be changed on this device: the actions, and each field with what it takes |
-| `prepare_change` | the rules, and the aliases of an OPNsense | Prepares one change, or undoes one that is done, and gives back its text and its number. It can also end one that waits (not in v0.8.2 and older). It changes nothing |
+| `prepare_change` | the rules, the aliases of an OPNsense, and the addresses and services of a FortiGate (not in v0.8.2 and older) | Prepares one change, or undoes one that is done, and gives back its text and its number. It can also end one that waits (not in v0.8.2 and older). It changes nothing |
 | `change_status` | the relay's own files | What became of this change? Without a number: which of my changes wait, and what became of the others in the last 7 days (not in v0.8.2 and older) |
 
 ## Safety rules in the code

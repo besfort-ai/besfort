@@ -202,6 +202,16 @@ func (c *Changeable) serveObject(w http.ResponseWriter, r *http.Request, list st
 	mark(fields)
 	switch {
 	case r.Method == http.MethodPut && name != "":
+		for field, v := range fields {
+			if strings.HasSuffix(field, "-portrange") {
+				switch v {
+				case nil:
+					fields[field] = ""
+				case "": // the device says yes to an empty text and keeps the ports
+					delete(fields, field)
+				}
+			}
+		}
 		maps.Copy(all[name], fields)
 	case r.Method == http.MethodDelete && name != "" && !c.inUse(list, name):
 		delete(all, name)

@@ -150,7 +150,7 @@ func loadChanges(ctx context.Context, cfgPath string, cfg *config.Config, log *a
 		if err != nil {
 			return nil, err
 		}
-		dev, err := fortichange.New(fortichange.Config{Name: f.Name, URL: f.URL, VDOM: f.VDOM, Token: key, CAFile: f.CAFile, PinSHA256: f.PinSHA256, Known: reader.ObjectNames, Ways: waysThrough(reader, server)})
+		dev, err := fortichange.New(fortichange.Config{Name: f.Name, URL: f.URL, VDOM: f.VDOM, Token: key, CAFile: f.CAFile, PinSHA256: f.PinSHA256, Known: reader.ObjectNames, Ways: waysThrough(reader, server), Objects: true})
 		if err != nil {
 			return nil, err
 		}
@@ -287,9 +287,9 @@ func cmdApprove(ctx context.Context, cfgPath string, args []string, stdin io.Rea
 	case change.NotDone:
 		return fmt.Errorf("not done. %s", s.Why)
 	case change.Different:
-		return errors.New("the rule looks different from both before and after. Look at the device")
+		return errors.New("what this change touches looks different from both before and after. Look at the device")
 	default:
-		return fmt.Errorf("not known yet: the change was sent and the device has not confirmed it. Don't ask for it again. In 6 minutes, besfort approve %s looks at the rule", s.ID)
+		return fmt.Errorf("not known yet: the change was sent and the device has not confirmed it. Don't ask for it again. In 6 minutes, besfort approve %s looks at the device", s.ID)
 	}
 	return nil
 }

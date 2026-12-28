@@ -233,6 +233,28 @@ func TestObjectsOfAnotherForm(t *testing.T) {
 	}
 }
 
+// A field that the device leaves out is not known. It doesn't mean that the service has no such ports, not before a change and not after it.
+func TestServiceWithoutAField(t *testing.T) {
+	w := withObjects(t)
+	delete(w.fgt.Objects[fortios.Services]["phones"], "udp-portrange")
+	if p, err := w.steps(of(change.Edit, serviceObject, "phones", value("udp_ports", "20000"))); err == nil || !strings.Contains(err.Error(), "udp_ports") || len(w.fgt.Changes()) != 0 {
+		t.Errorf("%v\n%s", err, p.Text())
+	}
+
+	w = withObjects(t)
+	w.fgt.After = func() bool {
+		delete(w.fgt.Objects[fortios.Services]["phones"], "tcp-portrange")
+		return true
+	}
+	p, err := w.steps(of(change.Edit, serviceObject, "phones", value("tcp_ports")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, err := w.relay.Approve(t.Context(), p.ID, p.Hash(), "root"); s.Where == change.Done {
+		t.Errorf("done, although the device doesn't say which ports are left: %+v %v", s, err)
+	}
+}
+
 // FortiOS lets a route use an address or a group only with this mark. The relay never moves a route, so only the comment can change.
 func TestObjectsForRoutes(t *testing.T) {
 	marked := map[string]any{"allow-routing": "enable"}

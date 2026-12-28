@@ -17,6 +17,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -211,6 +212,35 @@ func TestPrepareAndApprove(t *testing.T) {
 	}
 	if _, text := ask("approve", mine); !strings.Contains(text, "no such tool") {
 		t.Errorf("an AI client can approve: %s", text)
+	}
+}
+
+// An address and the rule that uses it are one change with one approval, and one way back.
+func TestARuleWithItsAddress(t *testing.T) {
+	typedByPerson(t)
+	cfg, fgt, _ := changeable(t)
+	fgt.Edit(5, map[string]any{"dstaddr": []any{map[string]any{"name": "all"}}})
+	ask := serverAsks(t, cfg)
+	if failed, text := ask("ann", "change_options", `{"device":"edge"}`, nil); failed || !strings.Contains(text, `"address_group"`) || !strings.Contains(text, `"service_group"`) {
+		t.Error(text)
+	}
+	numbers := fgt.Numbers()
+	prepared := func(wish string) (a changeAnswer) {
+		t.Helper()
+		failed, text := ask("ann", "prepare_change", wish, nil)
+		if err := json.Unmarshal([]byte(text), &a); failed || err != nil || a.State != change.Prepared || len(a.Steps) != 2 {
+			t.Fatalf("%v %s", err, text)
+		}
+		return a
+	}
+	a := prepared(`{"device":"edge","steps":[{"action":"add","object":"address","name":"Printer 3","fields":{"network":["192.0.2.61"]}},
+		{"action":"edit","object":"rule","id":"5","fields":{"destination":["Printer 3"]}}]}`)
+	if code, out := approve(cfg, a.Change[:8]+"\n", a.Change); code != 0 || fgt.Object(fortios.Addresses, "Printer 3")["subnet"] != "192.0.2.61 255.255.255.255" || !strings.Contains(fmt.Sprint(fgt.Rule(5)["dstaddr"]), "Printer 3") {
+		t.Fatalf("%d %s\n%v", code, out, fgt.Rule(5)["dstaddr"])
+	}
+	back := prepared(fmt.Sprintf(`{"device":"edge","take_back":%q}`, a.Change))
+	if code, out := approve(cfg, back.Change[:8]+"\n", back.Change); code != 0 || fgt.Object(fortios.Addresses, "Printer 3") != nil || strings.Contains(fmt.Sprint(fgt.Rule(5)["dstaddr"]), "Printer 3") || !slices.Equal(fgt.Numbers(), numbers) {
+		t.Errorf("%d %s", code, out)
 	}
 }
 

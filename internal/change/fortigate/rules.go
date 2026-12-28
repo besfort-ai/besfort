@@ -169,6 +169,9 @@ func written(s change.Step) (map[string]any, error) {
 		}
 		if f.Is == change.Ports {
 			r[f.Name] = strings.Join(v.After, " ")
+			if len(v.After) == 0 {
+				r[f.Name] = nil // a FortiGate says yes to an empty text here and keeps the old ports
+			}
 			continue
 		}
 		if len(v.After) != 1 {
@@ -254,6 +257,9 @@ func changed(ctx context.Context, object string, body []byte, also ...string) bo
 		for word, f := range table[object].Fields {
 			if f.Name == name {
 				values, right := ours(word, v)
+				if v == nil && f.Is == change.Ports { // no port is left. From a device, it would mean that the field is missing
+					values, right = nil, true
+				}
 				ok = right && f.Takes(ctx, values) == nil
 			}
 		}
