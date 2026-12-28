@@ -167,7 +167,7 @@ An [older version of the relay](connect.md#3-look-move-disconnect) can say the s
 ### When the record gets long
 
 The relay checks the whole record each time it starts, and answers nothing before that. `besfort audit verify` and `besfort check` take
-about as long. From 500 MB on, `besfort check` says so (not in v0.8.1 and older). This is what we measured with four processors:
+about as long. From 500 MB on, `besfort check` says so (not in v0.7.1 and older). This is what we measured with four processors:
 
 | Calls in the file | Size | Time | Time with v0.1.0 |
 |---|---|---|---|
