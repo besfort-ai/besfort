@@ -77,6 +77,7 @@ var (
 // there and empty is empty on the switch.
 type Status struct {
 	Device        string   `json:"device"`
+	NotTested     string   `json:"not_tested,omitempty"`
 	Connection    string   `json:"connection_note,omitempty"`
 	Name          *string  `json:"name,omitempty"`
 	Description   *string  `json:"description,omitempty"`
@@ -93,18 +94,18 @@ type Unit struct {
 	Serial   *string `json:"serial,omitempty"`
 }
 
-const readableNote = "This switch is read over SNMPv2c. The community and all answers go over the network readable. SNMPv3 with sign-in and encryption protects them."
+const readableNote = "This %s is read over SNMPv2c. The community and all answers go over the network readable. SNMPv3 with sign-in and encryption protects them."
 
-const oldSignInNote = "The relay signs in to this switch with SHA-1, an old method. SHA-256 is better, if the switch has it."
+const oldSignInNote = "The relay signs in to this %[1]s with SHA-1, an old method. SHA-256 is better, if the %[1]s has it."
 
 // Status reads what the switch says about itself.
 func (c *Client) Status(ctx context.Context) (*Status, error) {
-	st := &Status{Device: c.name}
+	st := &Status{Device: c.name, NotTested: c.notTested()}
 	if c.readable {
-		st.Connection = readableNote
+		st.Connection = fmt.Sprintf(readableNote, c.what())
 	}
 	if c.oldSignIn {
-		st.Connection = oldSignInNote
+		st.Connection = fmt.Sprintf(oldSignInNote, c.what())
 	}
 	missing, err := c.read(ctx, func(r *reading) error {
 		rows, err := r.system()
@@ -340,7 +341,7 @@ func pick(ctx context.Context, all []*Interface, port string) (*Interface, error
 
 // Interfaces reads the interfaces with their VLANs, or only one.
 func (c *Client) Interfaces(ctx context.Context, port string, offset, limit int) (*Page[*Interface], error) {
-	p := &Page[*Interface]{Device: c.name}
+	p := &Page[*Interface]{Device: c.name, NotTested: c.notTested()}
 	missing, err := c.read(ctx, func(r *reading) error {
 		all, err := r.interfaces(false)
 		if err != nil {

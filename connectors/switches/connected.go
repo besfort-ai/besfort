@@ -67,7 +67,7 @@ var neighborFields = []field[*Neighbor]{
 
 // Neighbors reads what the neighbors tell about themselves.
 func (c *Client) Neighbors(ctx context.Context, port string, offset, limit int) (*Page[*Neighbor], error) {
-	p := &Page[*Neighbor]{Device: c.name}
+	p := &Page[*Neighbor]{Device: c.name, NotTested: c.notTested()}
 	missing, err := c.read(ctx, func(r *reading) error {
 		only, err := r.port(port)
 		if err != nil {

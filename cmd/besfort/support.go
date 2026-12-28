@@ -24,6 +24,7 @@ import (
 	"github.com/besfort-ai/relay/connectors/entra"
 	"github.com/besfort-ai/relay/connectors/fortigate"
 	"github.com/besfort-ai/relay/connectors/opnsense"
+	"github.com/besfort-ai/relay/connectors/snmpdevices"
 	"github.com/besfort-ai/relay/connectors/switches"
 	"github.com/besfort-ai/relay/connectors/unifi"
 	"github.com/besfort-ai/relay/connectors/veeam"
@@ -224,14 +225,14 @@ func deviceNames(clean *support.Cleaner, cfg *config.Config) map[string]string {
 		callFolders(clean, "[a folder]", d.CAFile)
 		clean.Call(fmt.Sprintf("[VDOM %d]", n), d.VDOM)
 	}
-	for i, d := range cfg.Switches {
+	for i, d := range slices.Concat(cfg.Switches, cfg.SNMPDevices) {
 		n := len(cfg.FortiGate) + i + 1
 		name[d.Name] = fmt.Sprintf("device %d", n)
 		clean.Call(name[d.Name], d.Name)
 		clean.Call(fmt.Sprintf("[address %d]", n), addresses(d.Address)...)
 	}
 	for i, d := range cfg.ActiveDirectory {
-		n := len(cfg.FortiGate) + len(cfg.Switches) + i + 1
+		n := len(cfg.FortiGate) + len(cfg.Switches) + len(cfg.SNMPDevices) + i + 1
 		name[d.Name] = fmt.Sprintf("device %d", n)
 		clean.Call(name[d.Name], d.Name)
 		clean.Call(fmt.Sprintf("[address %d]", n), addresses(d.URL)...)
@@ -239,7 +240,7 @@ func deviceNames(clean *support.Cleaner, cfg *config.Config) map[string]string {
 		callFolders(clean, "[a folder]", d.CAFile)
 	}
 	for i, d := range cfg.OPNsense {
-		n := len(cfg.FortiGate) + len(cfg.Switches) + len(cfg.ActiveDirectory) + i + 1
+		n := len(cfg.FortiGate) + len(cfg.Switches) + len(cfg.SNMPDevices) + len(cfg.ActiveDirectory) + i + 1
 		name[d.Name] = fmt.Sprintf("device %d", n)
 		clean.Call(name[d.Name], d.Name)
 		clean.Call(fmt.Sprintf("[address %d]", n), addresses(d.URL)...)
@@ -247,7 +248,7 @@ func deviceNames(clean *support.Cleaner, cfg *config.Config) map[string]string {
 		callFolders(clean, "[a folder]", d.CAFile)
 	}
 	for i, d := range cfg.Veeam {
-		n := len(cfg.FortiGate) + len(cfg.Switches) + len(cfg.ActiveDirectory) + len(cfg.OPNsense) + i + 1
+		n := len(cfg.FortiGate) + len(cfg.Switches) + len(cfg.SNMPDevices) + len(cfg.ActiveDirectory) + len(cfg.OPNsense) + i + 1
 		name[d.Name] = fmt.Sprintf("device %d", n)
 		clean.Call(name[d.Name], d.Name)
 		clean.Call(fmt.Sprintf("[address %d]", n), addresses(d.URL)...)
@@ -361,12 +362,16 @@ func deviceList(cfg *config.Config, res *secrets.Resolver) []device {
 			return ", FortiOS " + strings.TrimPrefix(st.Firmware, "v"), nil
 		}})
 	}
-	for _, d := range cfg.Switches {
+	for i, d := range slices.Concat(cfg.Switches, cfg.SNMPDevices) {
+		kind := "switch"
+		if i >= len(cfg.Switches) {
+			kind = "SNMP device"
+		}
 		how := "SNMPv2c without encryption, community in " + keptIn(d.CommunityCredential)
 		if !d.AllowUnencrypted {
 			how = fmt.Sprintf("SNMPv3 with %s and %s, passwords in %s and %s", method(cmp.Or(d.Auth, "sha256")), method(cmp.Or(d.Priv, "aes128")), keptIn(d.AuthCredential), keptIn(d.PrivCredential))
 		}
-		list = append(list, device{d.Name, fmt.Sprintf("switch, %s, time limit %d s", how, int(d.Timeout().Seconds())), func(ctx context.Context) (string, error) {
+		list = append(list, device{d.Name, fmt.Sprintf("%s, %s, time limit %d s", kind, how, int(d.Timeout().Seconds())), func(ctx context.Context) (string, error) {
 			access, err := switchAccess(d, func(ref string) (string, error) { return res.Resolve(ctx, ref) })
 			if err != nil {
 				return "", err
@@ -632,16 +637,17 @@ func ownTools() map[string]bool {
 	names := map[string]bool{"list_devices": true, "list_end_dates": true}
 	firewalls, err := fortigate.New()
 	sw, err2 := switches.New()
+	anySNMP, err9 := snmpdevices.New()
 	domains, err3 := activedirectory.New()
 	others, err4 := opnsense.New()
 	backups, err5 := veeam.New()
 	consoles, err6 := unifi.New()
 	tenants, err7 := entra.New()
 	clouds, err8 := azure.New()
-	if errors.Join(err, err2, err3, err4, err5, err6, err7, err8) != nil {
+	if errors.Join(err, err2, err3, err4, err5, err6, err7, err8, err9) != nil {
 		return names
 	}
-	for _, t := range slices.Concat(firewalls.Tools(), sw.Tools(), domains.Tools(), others.Tools(), backups.Tools(), consoles.Tools(), tenants.Tools(), clouds.Tools()) {
+	for _, t := range slices.Concat(firewalls.Tools(), sw.Tools(), anySNMP.Tools(), domains.Tools(), others.Tools(), backups.Tools(), consoles.Tools(), tenants.Tools(), clouds.Tools()) {
 		names[t.Name] = true
 	}
 	return names

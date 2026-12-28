@@ -117,6 +117,17 @@ all these cases, the right port stands under `on_the_way`.
 the report starts with it, and the command ends with exit code 3. Each of its two questions to the switch ends
 after two minutes.
 
+## Any other device with SNMP
+
+**Not in v0.8.2 and older. Not tested:** every answer says so in `not_tested`. See the [guide](snmp-device-setup.md).
+
+| Tool | Reads (standard tables over SNMP) | Answers |
+|---|---|---|
+| `get_device_status` | SNMPv2-MIB, ENTITY-MIB | Name, description, uptime, and model, software and serial number when the device tells them |
+| `list_interfaces` | IF-MIB, EtherLike-MIB, Q-BRIDGE-MIB | Which network interfaces are up? Speed, traffic, errors |
+| `list_neighbors` | LLDP-MIB | What is it connected to? |
+| `get_device_health` | HOST-RESOURCES-MIB, Printer-MIB, UPS-MIB | How full are the disks? What does the printer need? How long does the battery last? |
+
 ## The names
 
 The names say what a tool does, not whose device it is. The first sentence of each tool's

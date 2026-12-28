@@ -38,6 +38,8 @@ type Config struct {
 	FortiGate []FortiGate `json:"fortigate,omitempty"`
 	// Switches lists the network switches the relay may read over SNMP.
 	Switches []Switch `json:"switches,omitempty"`
+	// SNMPDevices lists other devices that the relay may read over SNMP, of any kind and maker.
+	SNMPDevices []Switch `json:"snmp_devices,omitempty"`
 	// ActiveDirectory lists the domains the relay may read.
 	ActiveDirectory []ActiveDirectory `json:"active_directory,omitempty"`
 	// OPNsense lists the OPNsense firewalls the relay may read.
@@ -236,7 +238,7 @@ func timeout(seconds int) time.Duration {
 	return time.Duration(seconds) * time.Second
 }
 
-// Switch is one network switch. The three credentials are references such as keychain:sw1-auth.
+// Switch is one network switch, or another device that the relay reads over SNMP. The three credentials are references such as keychain:sw1-auth.
 type Switch struct {
 	Name    string `json:"name"`
 	Address string `json:"address"` // host, or host:port when the port is not 161
@@ -263,10 +265,10 @@ func (s Switch) Timeout() time.Duration {
 	return time.Duration(s.TimeoutSeconds) * time.Second
 }
 
-func (s Switch) mistakes() []error {
+func (s Switch) mistakes(what string) []error {
 	var errs []error
 	if s.Address == "" {
-		errs = append(errs, errors.New("address is missing: the name or the IP address of the switch, for example 192.0.2.10"))
+		errs = append(errs, fmt.Errorf("address is missing: the name or the IP address of the %s, for example 192.0.2.10", what))
 	}
 	if strings.Contains(s.Address, "/") {
 		errs = append(errs, errors.New("address must be only the name or the IP address, such as 192.168.1.2, and the port when it is not 161"))
@@ -274,7 +276,7 @@ func (s Switch) mistakes() []error {
 	v3 := s.User != "" || s.AuthCredential != "" || s.PrivCredential != "" || s.Auth != "" || s.Priv != ""
 	switch {
 	case s.AllowUnencrypted && v3:
-		errs = append(errs, errors.New("allow_unencrypted_snmp_v2c is for a switch without SNMPv3: remove it, or remove user, auth, auth_credential, priv and priv_credential"))
+		errs = append(errs, fmt.Errorf("allow_unencrypted_snmp_v2c is for a %s without SNMPv3: remove it, or remove user, auth, auth_credential, priv and priv_credential", what))
 	case s.AllowUnencrypted && s.CommunityCredential == "":
 		errs = append(errs, errors.New("community_credential is missing: it says where the community is kept, for example keychain:sw1-community"))
 	case s.AllowUnencrypted:
@@ -282,7 +284,7 @@ func (s Switch) mistakes() []error {
 		errs = append(errs, errors.New("a community is for SNMPv2c, which sends it and every answer unencrypted: use SNMPv3 with user, auth_credential and priv_credential, or set allow_unencrypted_snmp_v2c to true"))
 	default:
 		for _, f := range []struct{ name, value, what string }{
-			{"user", s.User, "the SNMPv3 user that you made on the switch for the relay"},
+			{"user", s.User, "the SNMPv3 user that you made on the " + what + " for the relay"},
 			{"auth_credential", s.AuthCredential, "it says where the password for the sign-in is kept, for example keychain:sw1-auth"},
 			{"priv_credential", s.PrivCredential, "it says where the password for the encryption is kept, for example keychain:sw1-priv"},
 		} {
@@ -496,10 +498,10 @@ func (c *Config) Mistakes() []error {
 		check(where, "https://192.0.2.1", f.Name, f.URL, f.Credential, f.PinSHA256, f.CAFile)
 		hides(where, f.Name, f.HideUsersAndPublicAddresses)
 	}
-	for i, s := range c.Switches {
-		where := which("switch", s.Name, i)
+	overSNMP := func(kind, what string, i int, s Switch) {
+		where := which(kind, s.Name, i)
 		checkName(where, s.Name)
-		all := s.mistakes()
+		all := s.mistakes(what)
 		for _, ref := range []string{s.AuthCredential, s.PrivCredential, s.CommunityCredential} {
 			if err := c.forDevice(ref); err != nil {
 				all = append(all, err)
@@ -508,6 +510,12 @@ func (c *Config) Mistakes() []error {
 		for _, err := range all {
 			errs = append(errs, fmt.Errorf("%s: %w", where, err))
 		}
+	}
+	for i, s := range c.Switches {
+		overSNMP("switch", "switch", i, s)
+	}
+	for i, s := range c.SNMPDevices {
+		overSNMP("snmp_devices", "device", i, s)
 	}
 	withUser := func(where, example, user string, a ActiveDirectory) {
 		check(where, example, a.Name, a.URL, a.Credential, a.PinSHA256, a.CAFile)
@@ -591,7 +599,7 @@ func (c *Config) forDevice(ref string) error {
 
 // Devices returns how many devices the config has.
 func (c *Config) Devices() int {
-	return len(c.FortiGate) + len(c.Switches) + len(c.ActiveDirectory) + len(c.OPNsense) + len(c.Veeam) + len(c.UniFi) + len(c.Entra) + len(c.Azure)
+	return len(c.FortiGate) + len(c.Switches) + len(c.SNMPDevices) + len(c.ActiveDirectory) + len(c.OPNsense) + len(c.Veeam) + len(c.UniFi) + len(c.Entra) + len(c.Azure)
 }
 
 type apps struct {

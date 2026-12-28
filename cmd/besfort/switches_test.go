@@ -55,6 +55,55 @@ func addSwitches(t *testing.T, cfg string) {
 	t.Setenv("SW_COMMUNITY", "lab-community")
 }
 
+// addSNMPDevice adds a simulated storage system to a config that has the switches: nas-1 with SNMPv2c.
+func addSNMPDevice(t *testing.T, cfg string) {
+	t.Helper()
+	conn, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	go (&mock.Agent{Community: "lab-community"}).Serve(conn, mock.Storage().Handler())
+	b, err := os.ReadFile(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = fmt.Appendf(b[:len(b)-1], `,"snmp_devices":[{"name":"nas-1","address":%q,"allow_unencrypted_snmp_v2c":true,"community_credential":"env:SW_COMMUNITY"}]}`, conn.LocalAddr().String())
+	if err := os.WriteFile(cfg, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A device of any kind stands beside the switches, and each place says that it isn't tested.
+func TestAnySNMPDevice(t *testing.T) {
+	cfg := labConfig(t)
+	addSwitches(t, cfg)
+	addSNMPDevice(t, cfg)
+	out, errOut, code := runCLI(t, "--config", cfg, "check")
+	if code != 0 || !strings.Contains(out, "sw2: ok, switch sw-floor-1\n") || !strings.Contains(out, "nas-1: ok, device nas-1\n    Not tested. Values can be missing or wrong. This device is read over SNMPv2c.") {
+		t.Errorf("check: %d %s %s", code, out, errOut)
+	}
+	cs := overStdio(t, cfg)
+	for _, c := range []struct{ tool, device, want string }{
+		{"get_device_health", "nas-1", "/volume1"},
+		{"get_device_health", "nas-1", "Not tested. Values can be missing or wrong."},
+		{"get_device_health", "sw1", "does not work for sw1 (Switch)"},
+		{"review_switch", "nas-1", "does not work for nas-1 (SNMP device (not tested))"},
+		{"get_device_status", "sw1", "sw-floor-1"},
+	} {
+		if got := call(t, cs, c.tool, c.device); !strings.Contains(got, c.want) {
+			t.Errorf("%s of %s: %s", c.tool, c.device, got)
+		}
+	}
+	if got := call(t, cs, "get_device_status", "sw1"); strings.Contains(got, "not_tested") {
+		t.Error("a switch says that it isn't tested:", got)
+	}
+	edit(t, cfg, `"snmp_devices":[{"name":"nas-1"`, `"snmp_devices":[{"name":"nas-2","address":""},{"name":"nas-1"`)
+	if _, errOut, code := runCLI(t, "--config", cfg, "check"); code == 0 || !strings.Contains(errOut, `snmp_devices "nas-2": address is missing: the name or the IP address of the device`) {
+		t.Errorf("%d %s", code, errOut)
+	}
+}
+
 func TestCheckOfSwitches(t *testing.T) {
 	cfg := labConfig(t)
 	addSwitches(t, cfg)

@@ -118,6 +118,7 @@ The relay reads from these devices, and it changes nothing by default. If you tu
 | OPNsense firewall, from version 26.7 on | rules, port forwards (from 26.7.4 on), aliases, interfaces, gateways and VPNs, and the review | [Guide](docs/opnsense-setup.md) |
 | UniFi console in your own network, from Network 10.1 on | access points, switches and gateways, connected clients, networks and WiFi networks, and the review | [Guide](docs/unifi-setup.md) |
 | Veeam Backup & Replication 13.2 | jobs, their runs in the last days, the newest copy of each machine, how full the storage is, which of your computers have no backup there, whether the backup server answers, and the review | [Guide](docs/veeam-setup.md) |
+| Any other device with SNMP, such as a printer, a storage system or a UPS, **not in v0.8.2 and older** | status, network interfaces, neighbors, how full its disks are, toner and paper, battery | [Guide](docs/snmp-device-setup.md) |
 
 The versions of each one are in [devices and versions](docs/devices.md).
 

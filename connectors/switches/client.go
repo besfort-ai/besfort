@@ -33,8 +33,10 @@ type Client struct {
 	name, address string
 	readable      bool // SNMPv2c: others on the network can read along
 	oldSignIn     bool // SNMPv3 with SHA-1
+	any           bool // any device, and not a switch
 	snmp          interface {
 		Open(context.Context) (*snmp.Session, error)
+		RowByRow()
 	}
 	limit    time.Duration // for one question
 	wait     func(context.Context, time.Duration) error
@@ -54,6 +56,32 @@ func NewClient(cfg DeviceConfig) (*Client, error) {
 		return nil, fmt.Errorf("switch %s: %w", cfg.Name, err)
 	}
 	return &Client{name: cfg.Name, address: cfg.SNMP.Address, readable: cfg.SNMP.Community != "", oldSignIn: cfg.SNMP.Community == "" && cfg.SNMP.Auth == "sha1", limit: readTime, wait: pause, snmp: c}, nil
+}
+
+// NotTested stands on every answer of a device that the relay has no reader of its own for.
+const NotTested = "Not tested. Values can be missing or wrong."
+
+// SetNotTested says that this can be any device, and not only a switch.
+func (c *Client) SetNotTested() {
+	c.any = true
+	if c.snmp != nil {
+		c.snmp.RowByRow()
+	}
+}
+
+func (c *Client) notTested() string {
+	if c.any {
+		return NotTested
+	}
+	return ""
+}
+
+// what is how a text calls the device.
+func (c *Client) what() string {
+	if c.any {
+		return "device"
+	}
+	return "switch"
 }
 
 // Name is the switch's name in the relay.
@@ -111,10 +139,13 @@ func (r *reading) grows(bytes int) error {
 const readTime = 2 * time.Minute
 
 // tooLong is a switch that still answered when the time for the whole question was over.
-type tooLong struct{ error }
+type tooLong struct {
+	error
+	what string
+}
 
-func (tooLong) Error() string {
-	return "it did not give the whole answer in time. A large or busy switch can need longer than the relay waits, which is 2 minutes at most. Ask again when it is less busy"
+func (t tooLong) Error() string {
+	return "it did not give the whole answer in time. A large or busy " + t.what + " can need longer than the relay waits, which is 2 minutes at most. Ask again when it is less busy"
 }
 
 func (t tooLong) Unwrap() error { return t.error }
@@ -124,15 +155,15 @@ func (c *Client) read(ctx context.Context, run func(*reading) error) (missing []
 	defer stop()
 	s, err := c.snmp.Open(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("switch %s: %w", c.name, err)
+		return nil, fmt.Errorf("%s %s: %w", c.what(), c.name, err)
 	}
 	defer s.Close()
 	r := &reading{Session: s, ctx: ctx}
 	if err := run(r); err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
-			err = tooLong{err}
+			err = tooLong{err, c.what()}
 		}
-		return nil, fmt.Errorf("switch %s: %w", c.name, err)
+		return nil, fmt.Errorf("%s %s: %w", c.what(), c.name, err)
 	}
 	return r.missing, nil
 }

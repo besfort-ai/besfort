@@ -15,6 +15,7 @@ What the relay reads, and for which versions it is made. Compare important answe
 
 The relay also reads:
 
+- [Any other device with SNMP](snmp-device-setup.md): printers, storage systems, UPS, servers and the like, of any brand, with SNMPv3 or with SNMPv2c and the standard tables
 - [Microsoft Entra ID](entra-setup.md): Microsoft's global cloud, version 1.0 of Microsoft Graph
 - [Microsoft Azure](azure-setup.md): Microsoft's global cloud, Azure Resource Manager
 
@@ -22,6 +23,7 @@ The relay also reads:
 
 - **FortiGate:** the relay reads it, and says with the answer that it was not tested with this version. Values can be missing or wrong. The same goes for the review of a [backup file](backup-review.md).
 - **Network switch:** the relay doesn't look at brand or version. The answer names what a switch gives no data for.
+- **Any other device with SNMP:** the relay doesn't look at brand or version. Each answer says "Not tested. Values can be missing or wrong."
 - **Active Directory:** the relay reads each version in the same way, so compare important answers with the domain controller.
 - **OPNsense:** the relay refuses a version before 26.7. From the next line on, such as 27.1, it says with the answer that it was not tested with this version. For every 26.7 it gives no note, so compare important answers there, too.
 - **Veeam:** the relay signs in with an application that you create in Veeam. If your Veeam doesn't offer that, the relay can't connect. Every request names the edition of the API that came with 13.2. The relay can't see the version, because Veeam tells it only to its administrators.
@@ -33,49 +35,50 @@ The relay also reads:
 
 The names of the tools, with what they read, are on the page of [all tools](tools.md).
 
-| Question | FortiGate | Network switch | Active Directory | OPNsense | Veeam | UniFi console | Microsoft Entra ID | Microsoft Azure |
-|---|---|---|---|---|---|---|---|---|
-| Device status | yes | yes | | yes | yes | yes | yes | yes |
-| List interfaces | yes | yes | | yes | | | | |
-| List firewall rules | yes | | | yes | | | | yes |
-| Which rule decides? | yes | | | yes | | | | yes |
-| Hit counters of firewall rules | yes | | | | | | | |
-| List address objects | yes | | | yes | | | | |
-| List service objects | yes | | | | | | | |
-| List address translation | yes | | | yes | | | | |
-| Where is an object used? | yes | | | yes | | | | |
-| List VPN tunnels | yes | | | yes | | | | |
-| Explain a VPN tunnel | yes | | | yes | | | | |
-| Find a hardware address | yes | | | | | | | |
-| Review a firewall | yes | | | yes | | | | yes |
-| List ports without a link | | yes | | | | | | |
-| List ports with errors | | yes | | | | | | |
-| List VLANs | | yes | | | | yes | | |
-| List neighbors | | yes | | | | | | |
-| List hardware addresses | | yes | | | | | | |
-| Find the port of a device | | yes | | | | | | |
-| Review a switch | | yes | | | | | | |
-| List ports with power over Ethernet | | yes | | | | | | |
-| Active Directory domain and password rules | | | yes | | | | | |
-| Review an Active Directory domain | | | yes | | | | | |
-| List Active Directory users | | | yes | | | | | |
-| List Active Directory groups | | | yes | | | | | |
-| Members of an Active Directory group | | | yes | | | | | |
-| Accounts with rights over the domain | | | yes | | | | | |
-| List Active Directory computers | | | yes | | | | | |
-| List backup jobs | | | | | yes | | | |
-| List backup runs | | | | | yes | | | |
-| List backed up machines | | | | | yes | | | |
-| Find machines without a backup | | | | | yes | | | |
-| List backup storage | | | | | yes | | | |
-| Review backups | | | | | yes | | | |
-| List network devices | | | | | | yes | | |
-| List connected clients | | | | | | yes | | |
-| List WiFi networks | | | | | | yes | | |
-| Review WiFi and its devices | | | | | | yes | | |
-| List Microsoft Entra users | | | | | | | yes | |
-| List Microsoft Entra groups | | | | | | | yes | |
-| Members of a Microsoft Entra group | | | | | | | yes | |
-| List Microsoft Entra admins | | | | | | | yes | |
-| Review Microsoft Entra admins | | | | | | | yes | |
-| List public addresses | | | | | | | | yes |
+| Question | FortiGate | Network switch | Any other device with SNMP | Active Directory | OPNsense | Veeam | UniFi console | Microsoft Entra ID | Microsoft Azure |
+|---|---|---|---|---|---|---|---|---|---|
+| Device status | yes | yes | yes | | yes | yes | yes | yes | yes |
+| List interfaces | yes | yes | yes | | yes | | | | |
+| List firewall rules | yes | | | | yes | | | | yes |
+| Which rule decides? | yes | | | | yes | | | | yes |
+| Hit counters of firewall rules | yes | | | | | | | | |
+| List address objects | yes | | | | yes | | | | |
+| List service objects | yes | | | | | | | | |
+| List address translation | yes | | | | yes | | | | |
+| Where is an object used? | yes | | | | yes | | | | |
+| List VPN tunnels | yes | | | | yes | | | | |
+| Explain a VPN tunnel | yes | | | | yes | | | | |
+| Find a hardware address | yes | | | | | | | | |
+| Review a firewall | yes | | | | yes | | | | yes |
+| List ports without a link | | yes | | | | | | | |
+| List ports with errors | | yes | | | | | | | |
+| List VLANs | | yes | | | | | yes | | |
+| List neighbors | | yes | yes | | | | | | |
+| List hardware addresses | | yes | | | | | | | |
+| Find the port of a device | | yes | | | | | | | |
+| Review a switch | | yes | | | | | | | |
+| List ports with power over Ethernet | | yes | | | | | | | |
+| Storage, printer and UPS | | | yes | | | | | | |
+| Active Directory domain and password rules | | | | yes | | | | | |
+| Review an Active Directory domain | | | | yes | | | | | |
+| List Active Directory users | | | | yes | | | | | |
+| List Active Directory groups | | | | yes | | | | | |
+| Members of an Active Directory group | | | | yes | | | | | |
+| Accounts with rights over the domain | | | | yes | | | | | |
+| List Active Directory computers | | | | yes | | | | | |
+| List backup jobs | | | | | | yes | | | |
+| List backup runs | | | | | | yes | | | |
+| List backed up machines | | | | | | yes | | | |
+| Find machines without a backup | | | | | | yes | | | |
+| List backup storage | | | | | | yes | | | |
+| Review backups | | | | | | yes | | | |
+| List network devices | | | | | | | yes | | |
+| List connected clients | | | | | | | yes | | |
+| List WiFi networks | | | | | | | yes | | |
+| Review WiFi and its devices | | | | | | | yes | | |
+| List Microsoft Entra users | | | | | | | | yes | |
+| List Microsoft Entra groups | | | | | | | | yes | |
+| Members of a Microsoft Entra group | | | | | | | | yes | |
+| List Microsoft Entra admins | | | | | | | | yes | |
+| Review Microsoft Entra admins | | | | | | | | yes | |
+| List public addresses | | | | | | | | | yes |

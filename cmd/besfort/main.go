@@ -39,6 +39,7 @@ import (
 	"github.com/besfort-ai/relay/connectors/entra"
 	"github.com/besfort-ai/relay/connectors/fortigate"
 	"github.com/besfort-ai/relay/connectors/opnsense"
+	"github.com/besfort-ai/relay/connectors/snmpdevices"
 	"github.com/besfort-ai/relay/connectors/switches"
 	"github.com/besfort-ai/relay/connectors/unifi"
 	"github.com/besfort-ai/relay/connectors/veeam"
@@ -424,6 +425,7 @@ func unlessStopped(ctx context.Context, read func() (string, error)) (string, er
 type devices struct {
 	fortigate *fortigate.Connector
 	switches  *switches.Connector
+	snmp      *snmpdevices.Connector
 	directory *activedirectory.Connector
 	opnsense  *opnsense.Connector
 	veeam     *veeam.Connector
@@ -434,7 +436,7 @@ type devices struct {
 }
 
 func (d devices) all() []sdk.Connector {
-	return []sdk.Connector{d.fortigate, d.switches, d.directory, d.opnsense, d.veeam, d.unifi, d.entra, d.azure}
+	return []sdk.Connector{d.fortigate, d.switches, d.snmp, d.directory, d.opnsense, d.veeam, d.unifi, d.entra, d.azure}
 }
 
 // loadDevices reads the config and builds the connectors.
@@ -458,7 +460,11 @@ func setUp(ctx context.Context, cfgPath string, cfg *config.Config) (devices, er
 	if err != nil {
 		return devices{}, err
 	}
-	sw, err := loadSwitches(ctx, cfg, res, &broken)
+	sw, err := switches.New(loadSwitches(ctx, cfg.Switches, res, &broken)...)
+	if err != nil {
+		return devices{}, err
+	}
+	anySNMP, err := snmpdevices.New(loadSwitches(ctx, cfg.SNMPDevices, res, &broken)...)
 	if err != nil {
 		return devices{}, err
 	}
@@ -486,7 +492,7 @@ func setUp(ctx context.Context, cfgPath string, cfg *config.Config) (devices, er
 	if err != nil {
 		return devices{}, err
 	}
-	return devices{firewalls, sw, domains, others, backups, consoles, tenants, clouds, broken}, nil
+	return devices{firewalls, sw, anySNMP, domains, others, backups, consoles, tenants, clouds, broken}, nil
 }
 
 // notSetUp is a device that the relay can't ask, for example because its password is missing. The
@@ -548,10 +554,10 @@ func firewall(d config.FortiGate, token string) fortigate.DeviceConfig {
 	}
 }
 
-func loadSwitches(ctx context.Context, cfg *config.Config, res *secrets.Resolver, broken *[]notSetUp) (*switches.Connector, error) {
+func loadSwitches(ctx context.Context, list []config.Switch, res *secrets.Resolver, broken *[]notSetUp) []*switches.Client {
 	find := func(ref string) (string, error) { return res.Resolve(ctx, ref) }
 	var clients []*switches.Client
-	for _, d := range cfg.Switches {
+	for _, d := range list {
 		access, err := switchAccess(d, find)
 		var cl *switches.Client
 		if err == nil {
@@ -563,7 +569,7 @@ func loadSwitches(ctx context.Context, cfg *config.Config, res *secrets.Resolver
 		}
 		clients = append(clients, cl)
 	}
-	return switches.New(clients...)
+	return clients
 }
 
 // switchAccess says how to sign in to a switch. It asks find for each password, or for the community,
@@ -864,7 +870,11 @@ func mistakes(cfg *config.Config) (wrong faults) {
 	for i, d := range cfg.FortiGate {
 		overTLS("FortiGate", i, &d.Name, &d.URL, new(string), d.Credential, https, func() error { return made(fortigate.NewClient(firewall(d, noKey))) })
 	}
-	for i, d := range cfg.Switches {
+	for i, d := range slices.Concat(cfg.Switches, cfg.SNMPDevices) {
+		kind := "switch"
+		if i >= len(cfg.Switches) {
+			kind, i = "SNMP device", i-len(cfg.Switches)
+		}
 		d.Name = config.Shown(d.Name, i)
 		access, err := switchAccess(d, find)
 		access.User, access.AuthPassword, access.PrivPassword, access.Community = cmp.Or(d.User, noKey), noKey, noKey, ""
@@ -875,7 +885,7 @@ func mistakes(cfg *config.Config) (wrong faults) {
 			access.Address = address // Validate says it
 		}
 		look := func() error { return made(switches.NewClient(switches.DeviceConfig{Name: d.Name, SNMP: access})) }
-		device("switch", d.Name, err, look, func() { access.Address = address }, func() { access.User = noKey }, func() { access.Auth = "sha256" })
+		device(kind, d.Name, err, look, func() { access.Address = address }, func() { access.User = noKey }, func() { access.Auth = "sha256" })
 	}
 	for i, d := range cfg.ActiveDirectory {
 		overTLS("Active Directory", i, &d.Name, &d.URL, &d.User, d.Credential, "ldaps://"+address, func() error { return made(activedirectory.NewClient(domain(d, noKey))) })
@@ -998,7 +1008,9 @@ func checkFortiGate(ctx context.Context, conn *fortigate.Connector, name string)
 	return checked{what: what, note: notes(st.VersionNote, st.CertificateNote)}
 }
 
-func checkSwitch(ctx context.Context, conn *switches.Connector, name string) checked {
+func checkSwitch(ctx context.Context, conn interface {
+	Device(name string) (*switches.Client, error)
+}, kind, name string) checked {
 	cl, err := conn.Device(name)
 	if err != nil {
 		return checked{err: err}
@@ -1007,11 +1019,11 @@ func checkSwitch(ctx context.Context, conn *switches.Connector, name string) che
 	if err != nil {
 		return checked{err: err}
 	}
-	what := "switch without a name"
+	what := kind + " without a name"
 	if st.Name != nil && *st.Name != "" {
-		what = "switch " + shown(*st.Name)
+		what = kind + " " + shown(*st.Name)
 	}
-	return checked{what: what, note: st.Connection}
+	return checked{what: what, note: notes(st.NotTested, st.Connection)}
 }
 
 func checkDomain(ctx context.Context, conn *activedirectory.Connector, name string) checked {
@@ -1146,7 +1158,10 @@ func cmdCheck(ctx context.Context, cfgPath string, stdout io.Writer) error {
 		questions = append(questions, func() checked { return checkFortiGate(ctx, conn.fortigate, d.Name) })
 	}
 	for _, d := range cfg.Switches {
-		questions = append(questions, func() checked { return checkSwitch(ctx, conn.switches, d.Name) })
+		questions = append(questions, func() checked { return checkSwitch(ctx, conn.switches, "switch", d.Name) })
+	}
+	for _, d := range cfg.SNMPDevices {
+		questions = append(questions, func() checked { return checkSwitch(ctx, conn.snmp, "device", d.Name) })
 	}
 	for _, d := range cfg.ActiveDirectory {
 		questions = append(questions, func() checked { return checkDomain(ctx, conn.directory, d.Name) })
@@ -1192,7 +1207,7 @@ func cmdCheck(ctx context.Context, cfgPath string, stdout io.Writer) error {
 	for _, d := range cfg.FortiGate {
 		report(d.Name, age("on the device", [2]string{"Key", d.Credential}))
 	}
-	for _, d := range cfg.Switches {
+	for _, d := range slices.Concat(cfg.Switches, cfg.SNMPDevices) {
 		report(d.Name, age("on the device", [2]string{"Password for the sign-in", d.AuthCredential},
 			[2]string{"Password for the encryption", d.PrivCredential}, [2]string{"Community", d.CommunityCredential}))
 	}

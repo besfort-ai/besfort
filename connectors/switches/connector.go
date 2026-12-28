@@ -110,6 +110,7 @@ type findArgs struct {
 // Page is a part of a list. not_offered stands on every one, because each is read alone.
 type Page[T any] struct {
 	Device     string         `json:"device"`
+	NotTested  string         `json:"not_tested,omitempty"`
 	Total      int            `json:"total"`
 	Offset     int            `json:"offset"`
 	Items      []T            `json:"items"`

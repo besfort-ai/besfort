@@ -23,3 +23,4 @@ func Crashing(name string) *Client { return &Client{name: name, limit: time.Minu
 type crashing struct{}
 
 func (crashing) Open(context.Context) (*snmp.Session, error) { panic("hunter2") }
+func (crashing) RowByRow()                                   {}

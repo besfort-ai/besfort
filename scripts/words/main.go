@@ -39,7 +39,7 @@ var never = []string{"claude", "jan", "mark"}
 func words() ([]string, error) {
 	seen := map[string]bool{}
 	// Not the packages with examples of secrets, and not the list of checks for a review.
-	for _, folder := range []string{"cmd/besfort", "connectors/activedirectory", "connectors/entra", "connectors/fortigate", "connectors/switches", "connectors/veeam", "internal/audit", "internal/config", "internal/devicetls",
+	for _, folder := range []string{"cmd/besfort", "connectors/activedirectory", "connectors/entra", "connectors/fortigate", "connectors/snmpdevices", "connectors/switches", "connectors/veeam", "internal/audit", "internal/config", "internal/devicetls",
 		"internal/infisical", "internal/keyserver", "internal/mcpserver", "internal/microsoft", "internal/openbao", "internal/secrets", "internal/snmp", "pkg/link", "pkg/sdk"} {
 		err := filepath.WalkDir(filepath.Join("..", "..", folder), func(path string, _ fs.DirEntry, err error) error {
 			if err != nil || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || strings.HasSuffix(filepath.ToSlash(path), "connectors/entra/roles.go") { // that one is a list of names

@@ -63,6 +63,7 @@ type Client struct {
 	maxRows  int
 	maxBytes int
 	manyRows int
+	most     int // rows in one answer
 
 	mu     sync.Mutex
 	engine *engine // nil until the device was asked for it
@@ -104,8 +105,12 @@ func NewClient(cfg Config) (*Client, error) {
 }
 
 func newClient(cfg Config) *Client {
-	return &Client{cfg: cfg, maxRows: maxRows, maxBytes: maxBytes, manyRows: manyRows}
+	return &Client{cfg: cfg, maxRows: maxRows, maxBytes: maxBytes, manyRows: manyRows, most: repetitions}
 }
+
+// RowByRow makes the relay ask for one row at a time. It is for a device that can have a list of its programs (RFC 2790),
+// because that can hold passwords: so no answer reaches far behind the end of a table. Call it before the first question.
+func (c *Client) RowByRow() { c.most = 1 }
 
 // silentError is an [ErrNoAnswer] that knows more about the reason.
 type silentError struct{ text string }
@@ -179,7 +184,7 @@ func (s *Session) WalkAll(tables []OID, each func(table int, index OID, v Value)
 
 // walk also says how many rows there were. With expected, it asks for so many and the one behind them, and then for more if there are.
 func (s *Session) walk(table OID, expected int, each func(index OID, v Value) error) (count int, err error) {
-	from, most := table, repetitions // rows in one answer
+	from, most := table, s.c.most
 	for {
 		n := most
 		if expected >= count {

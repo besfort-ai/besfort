@@ -690,6 +690,7 @@ normally
 not
 not_offered
 not_sent
+not_tested
 note
 noted
 nothing
@@ -788,6 +789,7 @@ prepared
 prev_hash
 principals
 print
+printers
 prints
 priv
 priv_credential
@@ -1087,6 +1089,7 @@ updates
 uplink
 upload
 upper
+ups
 uptime_seconds
 url
 usage

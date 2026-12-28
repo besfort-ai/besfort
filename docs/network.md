@@ -31,6 +31,7 @@ password, so write none into comments and names on your devices.
 | `graph.microsoft.com`, for each directory of Microsoft Entra in the config | each question about users, groups, members or admin roles | HTTPS requests that only read, with the token from the sign-in. Names that you or the AI search for don't go there: the relay reads the whole list and searches in it here |
 | `login.microsoftonline.com` and `management.azure.com`, for each part for Microsoft Azure in the config | the sign-in as for Entra, and `check`, `review`, `support` and each question about subscriptions, rules or public addresses | HTTPS: the sign-in as for Entra, and requests that only read, with the token from it. They name the IDs of the subscriptions and of the relay's app |
 | Each switch in the config | `check`, `support`, each call of a tool, and about once a minute with `run` | SNMP requests that only read. With SNMPv3 they are signed and encrypted, but the first question, for the device's id, and the user name can be read on the way. With SNMPv2c, which you have to allow for each switch, others on the way can read the community and every answer |
+| Each other device with SNMP in the config (**not in v0.8.2 and older**) | the same | The same. The list of programs that some devices offer goes into no answer |
 | The domain controller of each Active Directory in the config | `check`, `review`, `support`, each call of a tool, and about once a minute with `run` | LDAPS: the sign-in of the account you made for the relay, and searches |
 | An address that you name | `fingerprint` | The start of an encrypted connection, HTTPS or LDAPS, to read the certificate. No key |
 | OpenBao or Infisical, if [your keys are there](openbao.md) | When the relay starts, and with `check`, `review` and `support` | HTTPS requests with the sign-in that you gave the relay. The keys come back |
@@ -85,13 +86,14 @@ request after the other. Only for the newest copies of single machines, it sends
 | Microsoft Entra ID | Status: 0. Users, groups: 1 each, and 1 more for about every further 1,000 users or groups. Members of a group: 1 for the list of groups, 1 for the group and 1 for each group inside, at most 200 groups. Admin roles: 3, and 1 for each role that isn't in the list of roles, at most 20 (not in v0.7.0 and older). When a group has one, or the relay can't tell what somebody with a role is, 1 more for the list of groups and 1 for each group with a role and each group inside, at most 200 groups. When the relay can't tell from the roles whether somebody is a guest or switched off, 1 more for the list of users. A list of users, groups or members with more than about 1,000 entries takes 1 more for every further 1,000. A list of admin roles can take more, too. For all of them 1 more to sign in, at first and then about once an hour |
 | Microsoft Azure | Status: 1, and 2 for each subscription. Rules, and the whole review: 1, and 4 for each subscription. Public addresses: 1, and 5 for each subscription. Which rule decides (not in v0.7.1 and older): 1, and 8 for each subscription. A subscription that the relay may not use takes only 2, or none when it is of another directory. A long list takes more |
 | Switch, SNMP | Power, status: 5 each. VLANs, hardware addresses: 11 each. Neighbors: 19. Where a device is plugged in: 26. Interfaces: 38. Ports with errors: 45. The whole review: 71. That is a switch with 25 ports. One with more needs more. An address that the switch learns in the meantime adds 1. v0.3.1 asks less often, but gets no list of ports from a MikroTik |
+| Any other device with SNMP, **not in v0.8.2 and older** | Status: 5. Neighbors: 9. Storage, printer and UPS: 18 to 44. Interfaces: 28. That is a device with one interface and few disks. One with more needs more, one request for each row |
 | Domain controller | One sign-in each time, and searches. Domain, groups: 2. Users, computers: 3. Members of a group: 7. Who is an administrator: 24. The whole review: 30 |
 
 **With a large network** the answers grow more than the number of requests. The review of a FortiGate with 3,000 rules still
 takes 11 requests, and reads about 4 MB. The review of a domain with 5,000 people takes 39 searches, and reads about 3 MB.
 
 **The question what runs out soon** goes to all devices at once: 3 requests to a FortiGate, 1 to an OPNsense, a UniFi console or
-a Veeam backup server, and 1 sign-in with 2 searches to a domain controller. A switch, Microsoft Entra and Azure get none. At Veeam, 1 more to
+a Veeam backup server, and 1 sign-in with 2 searches to a domain controller. A switch, another device with SNMP, Microsoft Entra and Azure get none. At Veeam, 1 more to
 sign in when the last sign-in is over.
 
 **With a Besfort server,** the relay also looks about once a minute whether each device answers, day and
@@ -137,7 +139,7 @@ you decide who gets it.
 
 A test starts the relay on Linux and watches which addresses the program asks the system for, also those of the libraries in
 it and of programs that it starts. It runs most of the commands and every tool for some seconds, with test servers in place of a FortiGate, an
-OPNsense firewall, a UniFi console, two switches, a domain, a Veeam backup server, a directory of Microsoft Entra and a Besfort server on the same
+OPNsense firewall, a UniFi console, two switches, a storage system, a domain, a Veeam backup server, a directory of Microsoft Entra and a Besfort server on the same
 computer. It also fails when the relay asks for another address of Microsoft than `login.microsoftonline.com` and `graph.microsoft.com`. An address that isn't in the
 config makes the test fail:
 [`TestNoOtherConnection`](../cmd/besfort/connections_linux_amd64_test.go).
