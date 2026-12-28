@@ -291,7 +291,7 @@ func TestHeaders(t *testing.T) {
 	if want := []string{
 		"POST Basic [Accept Accept-Encoding Authorization Content-Length Content-Type User-Agent X-Api-Version]",
 		"GET Bearer [Accept Accept-Encoding Authorization User-Agent X-Api-Version]",
-	}; len(seen) != 15 || !slices.Equal(slices.Compact(seen), want) {
+	}; len(seen) != 18 || !slices.Equal(slices.Compact(seen), want) {
 		t.Errorf("got  %q\nwant %q", seen, want)
 	}
 }

@@ -37,6 +37,7 @@ type Storage struct {
 	Free        Known[float64] `json:"free_gb"`
 	Used        Known[float64] `json:"used_gb"`
 	OutOfDate   Known[bool]    `json:"out_of_date"`
+	Newest      string         `json:"newest_copy,omitempty"` // not for a part of a larger place
 }
 
 // Storages is a part of the list of these places.
@@ -157,8 +158,8 @@ func (r repository) urgent() (group int, percent float64) {
 	return 3, percent
 }
 
-// storage doesn't ask for the clock of the server: Veeam doesn't say from when its numbers are, and a time beside them
-// would look as if it did.
+// storage doesn't show the clock of the server: Veeam doesn't say from when its numbers are, and a time beside them would look
+// as if it did. The newest copy has a time of its own.
 func (c *Client) storage(ctx context.Context, search string, offset, limit int) (*Storages, error) {
 	all, err := list[repository](ctx, c, storagePath, url.Values{"orderColumn": {"Name"}})
 	if err != nil {
@@ -200,16 +201,36 @@ func (c *Client) storage(ctx context.Context, search string, offset, limit int) 
 	}
 	var shown []repository
 	shown, out.Page = part(all, offset, limit)
-	for _, r := range shown {
+	k, newest, why := (*clock)(nil), []string(nil), error(nil)
+	if len(shown) > 0 {
+		if k, why = c.clock(ctx); why == nil {
+			newest, why, err = c.newestOn(ctx, k, shown, askTime)
+		}
+		if err = cmp.Or(ctx.Err(), err); err != nil {
+			return nil, err
+		}
+	}
+	noCopyTime := 0
+	for i, r := range shown {
 		capacity, free, used, percent := r.space()
 		if percent != nil { // rounded down, so that it never looks better than it is
 			down := math.Floor(*percent*10+1e-9) / 10
 			percent = &down
 		}
 		of, which := r.part()
+		var copied string
+		if of == "" {
+			copied = notKnown
+			if newest != nil {
+				copied = newest[i]
+			}
+			if copied == notKnown {
+				noCopyTime++
+			}
+		}
 		out.Items = append(out.Items, Storage{
 			Name: r.Name, Kind: cmp.Or(r.Type, notKnown), State: r.state(), PartOf: of, Part: which, OutOfDate: Known[bool]{r.OutOfDate},
-			PercentFree: Known[float64]{percent}, Capacity: Known[float64]{capacity}, Free: Known[float64]{free}, Used: Known[float64]{used},
+			PercentFree: Known[float64]{percent}, Capacity: Known[float64]{capacity}, Free: Known[float64]{free}, Used: Known[float64]{used}, Newest: copied,
 		})
 	}
 	note := func(n int, format string) {
@@ -224,6 +245,12 @@ func (c *Client) storage(ctx context.Context, search string, offset, limit int) 
 	note(out.States[notKnown], "Storage where Veeam doesn't say whether it is online: %d. The numbers there can be old, too.")
 	note(unclear, "Storage where it is not known how much is free: %d. Veeam sends no number there, or one that can't be right. Don't call it full, and don't call it fine. Look at it in Veeam.")
 	note(parts, "Storage that is part of a larger one: %d. The relay doesn't know whether such a part is in maintenance or sealed. Then it takes no new backups, and its free space is no use.")
+	if note(noCopyTime, "Storage in this answer where the time of the newest copy is not known: %d."); why != nil {
+		out.Notes = append(out.Notes, "The relay could not read all newest copies: "+why.Error())
+	}
+	if k != nil {
+		out.Notes = append(out.Notes, k.notes()...)
+	}
 	note(old, "Storage with parts of Veeam that are out of date: %d. That says nothing about the space.")
 	if left := out.Total - out.Offset - len(shown); left > 0 {
 		out.Notes = append(out.Notes, fmt.Sprintf("Not in this answer: %d more. Ask again with offset %d.", left, out.Offset+len(shown)))

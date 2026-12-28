@@ -33,6 +33,7 @@ type places struct {
 		Old               any    `json:"out_of_date"`
 		Of                string `json:"part_of"`
 		Part              string
+		Newest            string `json:"newest_copy"`
 	}
 	Notes []string
 }
@@ -60,10 +61,10 @@ func TestStorage(t *testing.T) {
 	sim, c := atHalfPastEight(t, nil)
 	got, err := call(t.Context(), c, storage, `{}`)
 	want := `{"device":"backup","states":{"offline":1,"online":3},"total":4,"offset":0,"more":false,"items":[` +
-		`{"name":"Old disk","kind":"WinLocal","state":"offline","percent_free":80,"capacity_gb":500,"free_gb":400,"used_gb":90,"out_of_date":true},` +
-		`{"name":"Far away","kind":"S3Compatible","state":"online","percent_free":"not known","capacity_gb":"not known","free_gb":"not known","used_gb":512.5,"out_of_date":false},` +
-		`{"name":"Second building","kind":"LinuxHardened","state":"online","percent_free":5,"capacity_gb":2000,"free_gb":100,"used_gb":1500,"out_of_date":false},` +
-		`{"name":"Storage in the cellar","kind":"WinLocal","state":"online","percent_free":24.9,"capacity_gb":4000.5,"free_gb":999.9,"used_gb":2500,"out_of_date":false}],` +
+		`{"name":"Old disk","kind":"WinLocal","state":"offline","percent_free":80,"capacity_gb":500,"free_gb":400,"used_gb":90,"out_of_date":true,"newest_copy":"no copy"},` +
+		`{"name":"Far away","kind":"S3Compatible","state":"online","percent_free":"not known","capacity_gb":"not known","free_gb":"not known","used_gb":512.5,"out_of_date":false,"newest_copy":"no copy"},` +
+		`{"name":"Second building","kind":"LinuxHardened","state":"online","percent_free":5,"capacity_gb":2000,"free_gb":100,"used_gb":1500,"out_of_date":false,"newest_copy":"no copy"},` +
+		`{"name":"Storage in the cellar","kind":"WinLocal","state":"online","percent_free":24.9,"capacity_gb":4000.5,"free_gb":999.9,"used_gb":2500,"out_of_date":false,"newest_copy":"2026-12-25T02:30:00+01:00"}],` +
 		`"notes":["Storage that is offline: 1. A disk that somebody took out looks the same. The state and the numbers there can be old, and this answer has no date for them.",` +
 		`"Storage that is online: 3. The relay can't see whether a disk that somebody can take out is there right now.",` +
 		`"Storage where it is not known how much is free: 1. Veeam sends no number there, or one that can't be right. Don't call it full, and don't call it fine. Look at it in Veeam.",` +

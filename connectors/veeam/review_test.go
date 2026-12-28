@@ -653,8 +653,10 @@ func TestDrivesThatSomebodySwaps(t *testing.T) {
 		}
 		sim.Swapped = map[string]bool{"swapped": true}
 		sim.Storage = append(sim.Storage, mock.Place(21, "swapped", 1000, 500, mock.Object{"isOnline": false}), mock.Place(22, "gone", 1000, 500, mock.Object{"isOnline": false}))
+		sim.Backups = append(sim.Backups, mock.Backup(21, 21, "swapped", nil))
+		sim.Copies["swapped"] = []mock.Object{mock.Copy(21, "2026-12-24T22:00:00+01:00", mock.Object{"backupId": mock.BackupID(21)})}
 		r, found := reviewed(t, c, `{}`)
-		want, gap := []string{"VEE-007 medium storage gone"}, "VEE-007: These are offline, and set up for drives that somebody swaps, so that can be right. Look whether the copies are as new as they should be: swapped."
+		want, gap := []string{"VEE-007 medium storage gone"}, "VEE-007: These are offline, and set up for drives that somebody swaps, so that can be right. Look whether the copies are as new as they should be: swapped (newest copy: 2026-12-24T22:00:00+01:00)."
 		if refused {
 			want, gap = []string{"VEE-007 medium storage gone", "VEE-007 medium storage swapped"}, "VEE-007: The relay could not read whether storage is set up for drives that somebody swaps: "
 		}

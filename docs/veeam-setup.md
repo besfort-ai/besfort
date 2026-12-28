@@ -175,11 +175,14 @@ What the assistant reads goes to the company that runs its AI model, unless the 
   the capacity, because they don't in Veeam's own guide either.
 - **Space that is `not known`** is neither full nor fine. It is there when Veeam sends no number, or one that can't be right:
   a capacity of 0, a number below 0, or more free space than capacity. For storage in a cloud that may be normal.
+- **`newest_copy`** of a storage is when its newest copy was made that Veeam calls neither corrupted nor incomplete (not in
+  v0.8.2 and older). It doesn't say that this is a good copy. The relay reads about the newest 1,000 copies of the server. What isn't
+  among them is `older than` the last one it read. A part of a larger storage has none.
 - **Storage that is `offline`** can be a disk that somebody took out. Its state and numbers can be old, and the answer has no date for them.
   So `online` and `offline` can both be out of date. When disks are swapped, one that isn't there right now can be missing in the list.
   In the review, it is no finding when the storage is set up for drives that somebody swaps (not in v0.7.0).
 - **The relay can't see whether a disk that somebody can take out is there right now.** Its storage can be `online`, and a
-  copy on it can be a `good copy`.
+  copy on it can be a `good copy`. Compare `newest_copy` with the day when it should have got its last backup.
 - **Runs with a time without a zone:** the relay takes it for the server's own time, with the time zone its clock has now
   (not in v0.7.0), and a note says so. For runs from before a change to or from summer time, that can be one hour off.
 - **Storage that is part of a larger one** (a scale-out repository) has the name of that one in `part_of`, and in `part` what

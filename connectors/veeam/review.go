@@ -208,7 +208,7 @@ func (c *Client) reviewJobs(ctx context.Context, _ *clock, r *Report) error {
 	return nil
 }
 
-func (c *Client) reviewStorage(ctx context.Context, _ *clock, r *Report) error {
+func (c *Client) reviewStorage(ctx context.Context, k *clock, r *Report) error {
 	all, err := list[repository](ctx, c, storagePath, url.Values{"orderColumn": {"Name"}})
 	if err != nil {
 		return err
@@ -218,6 +218,7 @@ func (c *Client) reviewStorage(ctx context.Context, _ *clock, r *Report) error {
 		r.gap("The server names no storage for backups. Maybe the application of the relay may not see it.", checkSpace, checkOffline)
 	}
 	var away, taken, noState, noNumber []string
+	var out []repository // in the order of taken
 	var swapped map[string]bool
 	if slices.ContainsFunc(all, func(r repository) bool { return r.state() == offline }) {
 		if swapped, err = c.swapped(ctx); ctx.Err() != nil {
@@ -235,7 +236,7 @@ func (c *Client) reviewStorage(ctx context.Context, _ *clock, r *Report) error {
 		switch one.state() {
 		case offline:
 			if swapped[one.ID] {
-				taken = append(taken, name)
+				taken, out = append(taken, name), append(out, one)
 				continue
 			}
 			r.found(checkOffline, checkOffline.Severity, object, "The storage "+name+" is offline", "Veeam says that it isn't online."+of, one.ID)
@@ -260,7 +261,23 @@ func (c *Client) reviewStorage(ctx context.Context, _ *clock, r *Report) error {
 		}
 	}
 	r.unclear(noState, "Veeam doesn't say whether these are online", checkOffline)
-	r.unclear(taken, "These are offline, and set up for drives that somebody swaps, so that can be right. Look whether the copies are as new as they should be", checkOffline)
+	dated := slices.Clone(taken)
+	if len(out) > 0 {
+		newest, _, err := c.newestOn(ctx, k, out, askTime/3) // without an answer, it says that the time is not known
+		if err != nil {
+			return err
+		}
+		for i, at := range newest {
+			switch at {
+			case "": // a part of a larger place
+			case noCopy, noGoodCopy:
+				dated[i] += " (" + at + ")"
+			default:
+				dated[i] += " (newest copy: " + at + ")"
+			}
+		}
+	}
+	r.unclear(dated, "These are offline, and set up for drives that somebody swaps, so that can be right. Look whether the copies are as new as they should be", checkOffline)
 	r.unclear(slices.Concat(away, taken), "These are offline, so how much is free there can be an old number", checkSpace)
 	r.unclear(noNumber, "Veeam sends no number for the free space, or one that can't be right. For storage in a cloud that may be normal", checkSpace)
 	return nil
