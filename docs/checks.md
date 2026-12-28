@@ -743,8 +743,6 @@ No finding about these does not mean that they are fine.
 
 ### ENT-001: A guest has an admin role
 
-**Not in v0.7.1 and older.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
-
 - Severity: medium, high when Microsoft calls one of the roles privileged and it counts for the whole directory
 - Example: Somebody from a service company was invited as a guest and got the role User Administrator. The work ended last year, and the role is still there.
 - Why it matters: Another organization decides how well this account is protected, and whether it still belongs to somebody who works there.
@@ -754,8 +752,6 @@ No finding about these does not mean that they are fine.
 - [Documentation of the maker](https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/best-practices)
 
 ### ENT-002: A switched-off account still has an admin role
-
-**Not in v0.7.1 and older.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
 
 - Severity: low
 - Example: Somebody left. The account can't sign in any more, and it is still Exchange Administrator.
@@ -767,8 +763,6 @@ No finding about these does not mean that they are fine.
 
 ### ENT-003: Only one person is global administrator
 
-**Not in v0.7.1 and older.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
-
 - Severity: medium
 - Example: The owner of the office is the only global administrator, and the phone with the second factor breaks.
 - Why it matters: When this account is locked, lost or its owner is away, nobody can repair the directory any more.
@@ -779,8 +773,6 @@ No finding about these does not mean that they are fine.
 
 ### ENT-004: More than 4 people are global administrators
 
-**Not in v0.7.1 and older.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
-
 - Severity: medium
 - Example: Nine people of the IT team have the role, because it was the quickest way when they started.
 - Why it matters: Each of them can do everything in the directory. One stolen sign-in is enough.
@@ -790,8 +782,6 @@ No finding about these does not mean that they are fine.
 - [Documentation of the maker](https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/best-practices)
 
 ### ENT-005: A group gives an admin role to everybody in it
-
-**Not in v0.7.1 and older.** To use this now, [build the relay yourself](start.md#newer-than-the-release).
 
 - Severity: info
 - Example: The group IT Support has the role Helpdesk Administrator, and somebody who changed the department two years ago is still in it.
