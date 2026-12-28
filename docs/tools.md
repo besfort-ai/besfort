@@ -537,7 +537,7 @@ Only there when an administrator [turned it on](change-rules.md).
   For OPNsense, too, the tools that read send only GET, and only to nine addresses. This list
   is what keeps them from changing anything.
   From Veeam, the relay only reads. To sign in there, it sends one request, everything else are GET requests.
-  The code allows only this one sign-in, with its address and its content, and only seven addresses to read.
+  The code allows only this one sign-in, with its address and its content, and only eight addresses to read (seven in v0.7.0 and older).
   For UniFi the requests are GET only, and only for six kinds of addresses. The details of a WiFi, which have its password, are not among them.
   For Microsoft Entra, the relay only reads: one request to sign in, everything else is GET. It doesn't use a directory when it sees that
   the app may write. The code allows six kinds of addresses to read, each with a fixed query or none: the users, the groups, the members of one group, and three lists about admin roles. The one for members goes out with one more fixed header.
