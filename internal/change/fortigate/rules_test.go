@@ -304,7 +304,7 @@ func TestOnlyRules(t *testing.T) {
 		{"PUT", all + "/7?vdom=root", `{"status":["disable"]}`, false},
 		{"PUT", all + "/7?vdom=root", `{"srcaddr":[]}`, false},
 		{"PUT", all + "/7?vdom=root", `{"srcaddr":"all"}`, false},
-		{"PUT", all + "/7?vdom=root", `{"utm-status":"disable"}`, false},
+		{"PUT", all + "/7?vdom=root", `{"anti-replay":"disable"}`, false},
 		{"PUT", all + "/7?vdom=root", "", false},
 		{"PUT", all + "/7?vdom=root&action=move&before=7", "", false},
 		{"PUT", all + "/7?vdom=root&action=move&before=5&after=6", "", false},

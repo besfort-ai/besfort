@@ -25,7 +25,7 @@ import (
 var yesNo = map[string]string{"yes": "enable", "no": "disable"}
 
 // said are the words for the fields that have some. Without them, both write the same.
-var said = map[string]map[string]string{"nat": yesNo, "source_inverted": yesNo, "destination_inverted": yesNo, "service_inverted": yesNo}
+var said = map[string]map[string]string{"nat": yesNo, "security_profiles": yesNo, "source_inverted": yesNo, "destination_inverted": yesNo, "service_inverted": yesNo}
 
 // listed are the fields in which FortiOS writes a list of names.
 var listed = []string{"from_interface", "to_interface", "source", "destination", "service", "members"}
@@ -55,6 +55,12 @@ var table = change.Table{
 			"service_inverted":     {Name: "service-negate", Is: change.Choice, Of: []string{"yes", "no"}, Effect: traffic},
 			"schedule":             {Name: "schedule", Is: change.Words, Of: []string{"schedule"}, Effect: traffic},
 			"nat":                  {Name: "nat", Is: change.Choice, Of: []string{"yes", "no"}, Effect: traffic},
+			"security_profiles":    {Name: "utm-status", Is: change.Choice, Of: []string{"yes", "no"}, Effect: inspects("no")},
+			"antivirus":            {Name: "av-profile", Is: change.Words, Of: []string{"antivirus profile"}, Note: aProfile, Effect: inspects(noProfile)},
+			"web_filter":           {Name: "webfilter-profile", Is: change.Words, Of: []string{"web filter profile"}, Note: aProfile, Effect: inspects(noProfile)},
+			"ips":                  {Name: "ips-sensor", Is: change.Words, Of: []string{"IPS sensor"}, Note: aProfile, Effect: inspects(noProfile)},
+			"application_control":  {Name: "application-list", Is: change.Words, Of: []string{"application list"}, Note: aProfile, Effect: inspects(noProfile)},
+			"ssl_inspection":       {Name: "ssl-ssh-profile", Is: change.Words, Of: []string{"SSL inspection profile"}, Note: inUse, Effect: opensTLS},
 			change.Comment:         {Name: "comments", Is: change.Words, Effect: func(_, _ []string) string { return noTraffic }},
 			change.Logging:         {Name: "logtraffic", Is: change.Choice, Of: []string{"all", "utm", "disable"}, Effect: change.LoggingEffect},
 			change.Status:          {Name: "status", Is: change.Choice, Of: []string{"enable", "disable"}, Whole: true, Effect: change.StatusEffect},
@@ -176,6 +182,9 @@ func written(s change.Step) (map[string]any, error) {
 			continue
 		}
 		r[f.Name] = v.After[0]
+		if v.After[0] == noProfile && slices.Contains(profiles, v.Field) {
+			r[f.Name] = ""
+		}
 		if m := said[v.Field]; m != nil {
 			if r[f.Name], ok = m[v.After[0]]; !ok {
 				return nil, errOther
@@ -268,6 +277,8 @@ func ours(word string, v any) ([]string, bool) {
 		return network(text)
 	case word == "tcp_ports" || word == "udp_ports":
 		return portsIn(text)
+	case text == "" && slices.Contains(profiles, word):
+		return []string{noProfile}, true
 	case said[word] == nil:
 		return []string{text}, true
 	}
@@ -512,6 +523,9 @@ func (c *Client) fits(ctx context.Context, s change.Step, now lists) error {
 	if after("action") == "deny" && rule["action"] != "deny" && (others(rule) != "" || on("ippool") || on("vpntunnel")) {
 		return errors.New("this rule has settings that a rule that denies may not keep, such as security profiles, an address pool or a shaper. Switch it off, or put a rule that denies before it")
 	}
+	if err := fitsProfiles(s, rule); err != nil {
+		return err
+	}
 	name := after("name")
 	if s.Action == change.Add {
 		if name != "" && name != s.Name {
@@ -539,7 +553,7 @@ func (c *Client) fits(ctx context.Context, s change.Step, now lists) error {
 				return errors.New("this rule names internet services as its destination. Change it on the device")
 			}
 		}
-		if len(f.Of) != 1 {
+		if len(f.Of) != 1 || s.Back && builtIn[f.Of[0]] != nil { // the rule had this profile, and maybe no other has it
 			continue
 		}
 		there, err := c.names(ctx, f.Of[0], now)
@@ -547,6 +561,9 @@ func (c *Client) fits(ctx context.Context, s change.Step, now lists) error {
 			return err
 		}
 		for _, one := range v.After {
+			if !slices.Contains(there, one) && builtIn[f.Of[0]] != nil {
+				return fmt.Errorf("no rule on this device has the %s in the field %s, and FortiOS doesn't bring it along. Take one that a rule has already, or choose it on the device", f.Of[0], v.Field)
+			}
 			if !slices.Contains(there, one) {
 				return fmt.Errorf("the relay found no %s with the name in the field %s on this device", f.Of[0], v.Field)
 			}
@@ -557,7 +574,7 @@ func (c *Client) fits(ctx context.Context, s change.Step, now lists) error {
 
 // names are those that a rule can use here.
 func (c *Client) names(ctx context.Context, kind string, now lists) ([]string, error) {
-	all := slices.Clone(standard[kind])
+	all := slices.Concat(standard[kind], builtIn[kind])
 	for _, r := range now[change.RuleObject] {
 		for word, f := range table[change.RuleObject].Fields {
 			if len(f.Of) != 1 || f.Of[0] != kind {
@@ -575,7 +592,7 @@ func (c *Client) names(ctx context.Context, kind string, now lists) ([]string, e
 			}
 		}
 	}
-	if c.known != nil {
+	if c.known != nil && builtIn[kind] == nil {
 		more, err := c.known(ctx, kind)
 		if err != nil {
 			return nil, fmt.Errorf("the relay could not read which names there are: %w", err)

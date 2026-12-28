@@ -64,6 +64,7 @@ type Field struct {
 	Of     []string // the choices, or the kinds of object whose names it takes
 	Needed bool     // a new object has to have it
 	New    bool     // only a new object takes it
+	Note   string   // for whoever asks for a change: what the values mean, where the words don't say it
 	// Whole says that it is only put back when nothing else in the object changed since.
 	Whole bool
 	// Effect is a sentence for the person who approves. Without one, the text shows only before and after.
@@ -93,6 +94,7 @@ type Step struct {
 	ID     string  `json:"id,omitempty"` // on the device. A new object gets it there
 	Name   string  `json:"name"`
 	Values []Value `json:"values,omitempty"`
+	Back   bool    `json:"back,omitempty"`     // it only puts back what was there before
 	Next   string  `json:"next,omitempty"`     // for add and move: the ID of the one that comes right after it. Empty is the end
 	Was    string  `json:"was_next,omitempty"` // for move and delete: the same, as it was
 	Whole  string  `json:"sha256,omitempty"`   // of the object before

@@ -562,6 +562,7 @@ type fieldOption struct {
 	Of      []string `json:"of,omitempty"`
 	Needed  bool     `json:"needed_for_a_new_one,omitempty"`
 	OnlyNew bool     `json:"only_for_a_new_one,omitempty"`
+	Note    string   `json:"note,omitempty"`
 }
 
 type objectOption struct {
@@ -580,7 +581,7 @@ func (c changer) options(ctx context.Context, in optionsArgs) (any, error) {
 		one := objectOption{Object: name, Actions: table[name].Actions}
 		for _, field := range slices.Sorted(maps.Keys(table[name].Fields)) {
 			f := table[name].Fields[field]
-			one.Fields = append(one.Fields, fieldOption{field, f.Is, f.Of, f.Needed, f.New})
+			one.Fields = append(one.Fields, fieldOption{field, f.Is, f.Of, f.Needed, f.New, f.Note})
 		}
 		all = append(all, one)
 	}

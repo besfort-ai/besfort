@@ -602,7 +602,7 @@ func TestOnlyThis(t *testing.T) {
 	type ask struct{ method, path, body string }
 	for _, c := range []ask{
 		{"PUT", rule + "/5" + vdom, `{"status":"other"}`}, {"PUT", rule + "/5" + vdom, `{"logtraffic":""}`}, {"PUT", rule + "/5" + vdom, `{"action":"ipsec"}`},
-		{"PUT", rule + "/5" + vdom, `{"comments":"a","utm-status":"disable"}`}, {"PUT", rule + "/5" + vdom, `{"comments":null}`}, {"PUT", rule + "/5" + vdom, `{"policyid":6}`},
+		{"PUT", rule + "/5" + vdom, `{"comments":"a","anti-replay":"disable"}`}, {"PUT", rule + "/5" + vdom, `{"comments":null}`}, {"PUT", rule + "/5" + vdom, `{"policyid":6}`},
 		{"PUT", rule + "/5" + vdom, `{}`}, {"PUT", rule + "/5" + vdom, ``}, {"PUT", rule + "/5" + vdom, `{"comments":1}`}, {"PUT", rule + "/5" + vdom, `{"comments":"a"}{"status":"disable"}`},
 		{"PUT", rule + "/5", `{"comments":"a"}`}, {"PUT", rule + "/5?vdom=root&vdom=b", `{"comments":"a"}`}, {"PUT", rule + "/5" + vdom + "&scope=global", `{"comments":"a"}`},
 		{"PUT", rule + "/5" + vdom + "&action=move&before=5", ``}, {"PUT", rule + "/5" + vdom + "&action=clone&before=6", ``}, {"PUT", rule + "/5" + vdom + "&action=move&before=6&after=7", ``},

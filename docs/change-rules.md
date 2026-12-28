@@ -9,6 +9,7 @@ It needs relay v0.7.0 and server v0.4.0 or newer. Relay v0.7.0 and v0.7.1 only c
 | Add a rule, delete it, move it | yes | yes |
 | Change source, destination, service or port, action | yes | yes |
 | Change NAT and the schedule of a rule | yes | no |
+| Put security profiles on a rule or take them out | yes | no |
 | Change the comment or the description | yes | yes |
 | Change the logging | yes | yes |
 | Switch a rule off or on | yes | yes |
@@ -19,6 +20,8 @@ that the relay doesn't know: then it says which one.
 
 A new rule and the addresses and services that it needs can be one change, with one approval. Taking it back removes all of it, except what
 something else uses by then.
+
+A rule on a FortiGate takes a security profile that another rule has already, or one that FortiOS brings along, such as `default`. The relay makes no profiles.
 
 **How it goes:** You ask the assistant. The relay shows you what it would do, and you approve it with your passkey on the page of your Besfort server. Then the relay keeps a backup of the rule, makes the change, and looks at the rule again. When it can't see on an OPNsense how the change ended, it tries once to undo it, without asking again.
 
@@ -107,7 +110,7 @@ sudo systemctl restart besfort
 - "Take 198.51.100.7 out of the group Partners on fw1."
 
 On a FortiGate, a rule takes interfaces and schedules that the device has already. A new rule has no
-security profiles, and it logs only security events unless you ask for more.
+security profiles and logs only security events, unless you ask for more.
 
 On an OPNsense, a new rule takes interfaces that its other rules use already. A rule only moves among rules of its own kind:
 those for several interfaces, those for a group of interfaces, and those for one interface.

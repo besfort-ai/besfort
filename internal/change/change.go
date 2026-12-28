@@ -395,6 +395,7 @@ func (r *Relay) prepare(ctx context.Context, w Wish, undo *State) (Preview, erro
 		if steps[i], err = r.fill(ctx, d, s, lists, was, got); err != nil {
 			return Preview{}, err
 		}
+		steps[i].Back = undo != nil
 	}
 	mine, err := r.mine(d)
 	if err != nil {
