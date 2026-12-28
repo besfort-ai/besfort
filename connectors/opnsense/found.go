@@ -5,10 +5,13 @@ package opnsense
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/besfort-ai/relay/internal/rules"
 )
 
 // Found are the checks that find something in the rule with this ID now. It is only for a relay that can change rules.
@@ -64,13 +67,18 @@ func (c *Connector) Version(ctx context.Context, device string) (string, error) 
 	return st.Version, nil
 }
 
-// Ports are the ranges that the port of a rule stands for, also as an alias. An error means that nobody can say it for sure.
-func (c *Connector) Ports(ctx context.Context, device, port string) ([][2]int, error) {
+// Ports are the ranges that the port of a rule stands for, also as one of these aliases. They are in the words of OPNsense. An error
+// means that nobody can say it for sure.
+func (c *Connector) Ports(ctx context.Context, device, port string, list []map[string]any) ([][2]int, error) {
 	cl, err := c.client(ctx, device)
 	if err != nil {
 		return nil, err
 	}
-	aliases, err := cl.aliases(ctx)
+	b, err := json.Marshal(map[string]any{"total": len(list), "rows": list})
+	if err != nil {
+		return nil, err
+	}
+	aliases, err := cl.aliases(context.WithValue(ctx, insteadKey{}, map[string][]byte{aliasesPath: b}))
 	if err != nil {
 		return nil, err
 	}
@@ -80,4 +88,29 @@ func (c *Connector) Ports(ctx context.Context, device, port string) ([][2]int, e
 		return nil, errors.New("OPNsense: the relay can't tell which ports this rule is for")
 	}
 	return s.ranges, nil
+}
+
+// WouldAllow says whether the firewall would let some traffic through if its rules and aliases were these: yes, no, or
+// what nobody can tell. They are in its own words, and the rules in their order.
+func (c *Connector) WouldAllow(ctx context.Context, a TrafficArgs, list, aliases []map[string]any) (rules.Answer, error) {
+	cl, err := c.client(ctx, a.Device)
+	if err != nil {
+		return rules.CantTell, err
+	}
+	instead := map[string][]byte{}
+	for path, rows := range map[string][]map[string]any{rulesPath: list, aliasesPath: aliases} {
+		if instead[path], err = json.Marshal(map[string]any{"total": len(rows), "rows": rows}); err != nil {
+			return rules.CantTell, err
+		}
+	}
+	d, err := cl.Decide(context.WithValue(ctx, insteadKey{}, instead), a)
+	switch {
+	case err != nil:
+		return rules.CantTell, err
+	case d.Result == "pass":
+		return rules.Yes, nil
+	case d.Result == "block" || d.Result == "reject":
+		return rules.No, nil
+	}
+	return rules.CantTell, nil
 }

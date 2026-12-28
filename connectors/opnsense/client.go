@@ -200,13 +200,20 @@ func hint(status int, right string) string {
 	return ""
 }
 
+// insteadKey is for lists that take the place of the firewall's own, by their path, to see what would be.
+type insteadKey struct{}
+
 // list reads a whole list. OPNsense cuts one after 9,999 entries and only its total says so.
 func list[T any](ctx context.Context, c *Client, path string) ([]T, error) {
 	var answer struct {
 		Total *int        `json:"total"`
 		Rows  *[]entry[T] `json:"rows"`
 	}
-	if err := c.get(ctx, path, &answer); err != nil {
+	if with, _ := ctx.Value(insteadKey{}).(map[string][]byte); with[path] != nil {
+		if err := json.Unmarshal(with[path], &answer); err != nil {
+			return nil, c.failed(path, ErrIncomplete)
+		}
+	} else if err := c.get(ctx, path, &answer); err != nil {
 		return nil, err
 	}
 	switch {

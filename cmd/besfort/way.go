@@ -9,14 +9,17 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"time"
 
 	"github.com/besfort-ai/relay/connectors/fortigate"
+	"github.com/besfort-ai/relay/connectors/opnsense"
 	"github.com/besfort-ai/relay/internal/config"
 	"github.com/besfort-ai/relay/internal/rules"
 
 	fortichange "github.com/besfort-ai/relay/internal/change/fortigate"
+	opnchange "github.com/besfort-ai/relay/internal/change/opnsense"
 )
 
 // changeReader reads what a change needs to know. Nothing of it is shown, so it hides nothing from the relay itself.
@@ -47,8 +50,43 @@ func waysThrough(reader *fortigate.Client, server string) func(context.Context) 
 	}
 }
 
-// ownWays are the connections with which this computer reaches the server: one over IPv4, one over IPv6. Tests replace it.
-var ownWays = func(ctx context.Context, server string) (all []fortigate.TrafficArgs) {
+// waysAround are the ways from this computer to an OPNsense and to the server. The OPNsense says for each whether its rules let it
+// through. There are none when one of the two isn't known. Unlike on a FortiGate, a rule can also be for the firewall itself.
+func waysAround(reader *opnsense.Connector, device, address, server string) func(context.Context) []opnchange.Way {
+	return func(ctx context.Context) (all []opnchange.Way) {
+		here, there := deviceWays(ctx, address), ownWays(ctx, server)
+		if len(here) == 0 || len(there) == 0 {
+			return nil
+		}
+		for _, t := range slices.Concat(here, there) {
+			from, err := netip.ParseAddr(t.SourceIP)
+			to, err2 := netip.ParseAddr(t.DestinationIP)
+			if err != nil || err2 != nil {
+				return nil
+			}
+			all = append(all, opnchange.Way{From: from, To: to, Port: t.Port, Through: func(ctx context.Context, list, aliases []map[string]any) rules.Answer {
+				a, err := reader.WouldAllow(ctx, opnsense.TrafficArgs{Device: device, SourceIP: t.SourceIP, DestinationIP: t.DestinationIP, Port: t.Port}, list, aliases)
+				if err != nil {
+					return rules.CantTell
+				}
+				return a
+			}})
+		}
+		return all
+	}
+}
+
+// deviceWays are the connections with which this computer reaches a device. No proxy is ever between them. Tests replace it.
+var deviceWays = func(ctx context.Context, address string) []fortigate.TrafficArgs {
+	u, err := url.Parse(address)
+	if err != nil || u.Hostname() == "" {
+		return nil
+	}
+	return waysTo(ctx, u)
+}
+
+// ownWays are the connections with which this computer reaches the server. Tests replace it.
+var ownWays = func(ctx context.Context, server string) []fortigate.TrafficArgs {
 	u, err := url.Parse(server)
 	if err != nil || u.Hostname() == "" {
 		return nil
@@ -58,6 +96,20 @@ var ownWays = func(ctx context.Context, server string) (all []fortigate.TrafficA
 	} else if proxy != nil {
 		u = proxy
 	}
+	return waysTo(ctx, u)
+}
+
+// mostAddresses of a name that count as ways. With more, nobody can tell.
+const mostAddresses = 16
+
+// addressesOf are all addresses of a name. Tests replace it.
+var addressesOf = func(ctx context.Context, host string) ([]netip.Addr, error) {
+	return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+}
+
+// waysTo are the connections from this computer to a name: one for each of its addresses, because the next lookup can give another
+// one. An address to which this computer has no way at all is left out.
+func waysTo(ctx context.Context, u *url.URL) (all []fortigate.TrafficArgs) {
 	port := u.Port()
 	if port == "" {
 		port = map[string]string{"https": "443", "http": "80"}[u.Scheme]
@@ -68,8 +120,12 @@ var ownWays = func(ctx context.Context, server string) (all []fortigate.TrafficA
 	}
 	ctx, stop := context.WithTimeout(ctx, 3*time.Second)
 	defer stop()
-	for _, kind := range []string{"udp4", "udp6"} { // nothing goes out: it only asks this computer for its address on that way
-		c, err := new(net.Dialer).DialContext(ctx, kind, net.JoinHostPort(u.Hostname(), port))
+	addresses, err := addressesOf(ctx, u.Hostname())
+	if err != nil || len(addresses) > mostAddresses {
+		return nil
+	}
+	for _, one := range addresses { // nothing goes out: it only asks this computer for its address on that way
+		c, err := new(net.Dialer).DialContext(ctx, "udp", net.JoinHostPort(one.Unmap().String(), port))
 		if err != nil {
 			continue
 		}

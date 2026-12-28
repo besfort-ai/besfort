@@ -269,9 +269,9 @@ func TestObjectsUsedElsewhere(t *testing.T) {
 
 // Without the count of the device, nobody can tell whether something else uses an object.
 func TestNoCountOfTheUses(t *testing.T) {
-	all := lists{addressObject: {{"name": "spare"}}}
-	if err := all.alone(of(change.Edit, addressObject, "spare", value("network", "192.0.2.9"))); err == nil {
-		t.Error("the relay changes an address without knowing what uses it")
+	all := lists{addressObject: {{"name": "spare", "allow-routing": "disable"}}}
+	if err := all.alone(of(change.Edit, addressObject, "spare", value("network", "192.0.2.9"))); err == nil || !strings.Contains(err.Error(), "something else than rules may use this") {
+		t.Errorf("the relay changes an address without knowing what uses it: %v", err)
 	}
 }
 

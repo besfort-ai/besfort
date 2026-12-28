@@ -66,28 +66,36 @@ var table = change.Table{
 			change.Status:          {Name: "enabled", Is: change.Choice, Of: []string{"enable", "disable"}, Whole: true, Effect: change.StatusEffect},
 		},
 	},
+	aliasObject: aliasTable,
 }
 
 func traffic(_, _ []string) string {
 	return "THIS CHANGES TRAFFIC. The rule fits other traffic than before, or does something else with it"
 }
 
-// lists are the fields in which OPNsense writes more than one value, with a comma.
-var lists = []string{"interface", "source", "destination"}
+// several are the fields in which OPNsense writes more than one value, with a comma.
+var several = []string{"interface", "source", "destination"}
 
 // Table says what the relay can change here.
 func (c *Client) Table() change.Table { return table }
 
-// List reads the rules that a person can change, in their order.
+// List reads the rules that a person can change, in their order, or the aliases.
 func (c *Client) List(ctx context.Context, object string) ([]change.Thing, error) {
 	if _, ok := table[object]; !ok {
 		return nil, errOther
+	}
+	var all []change.Thing
+	if object == aliasObject {
+		rows, err := c.aliasList(ctx)
+		for _, r := range rows {
+			all = append(all, aliasThing(r))
+		}
+		return all, err
 	}
 	rows, err := c.list(ctx, rulesPath, allFields)
 	if err != nil {
 		return nil, err
 	}
-	var all []change.Thing
 	for _, r := range rows {
 		if !ours(r) {
 			continue
@@ -128,7 +136,7 @@ func (c *Client) thing(r row) (change.Thing, error) {
 		}
 		switch {
 		case said[word] != nil:
-		case !slices.Contains(lists, word):
+		case !slices.Contains(several, word):
 			t.Values[word] = []string{v}
 		case v == "":
 			t.Values[word] = nil
@@ -346,9 +354,11 @@ func (c *Client) Place(s change.Step, all []change.Thing) (string, error) {
 // refusedFields are the fields that OPNsense names in its answer, as far as the relay knows them.
 func refusedFields(validations any) (fields []string) {
 	named, _ := validations.(map[string]any)
-	for word, f := range table[change.RuleObject].Fields {
-		if _, ok := named["rule."+f.Name]; ok {
-			fields = append(fields, word)
+	for object, as := range map[string]string{change.RuleObject: "rule.", aliasObject: "alias."} {
+		for word, f := range table[object].Fields {
+			if _, ok := named[as+f.Name]; ok {
+				fields = append(fields, word)
+			}
 		}
 	}
 	slices.Sort(fields)
@@ -368,10 +378,10 @@ func (c *Client) Do(ctx context.Context, s change.Step) (string, []change.Exchan
 	refuse := func(err error) (string, []change.Exchange, error) {
 		return "", nil, fmt.Errorf("%w: %w", change.ErrRefused, err)
 	}
-	if s.Object != change.RuleObject {
+	if _, ok := table[s.Object]; !ok {
 		return refuse(errOther)
 	}
-	if s.Action != change.Add && !isRule.MatchString(s.ID) {
+	if s.Object == change.RuleObject && s.Action != change.Add && !isRule.MatchString(s.ID) {
 		return refuse(errOther)
 	}
 	var went []change.Exchange
@@ -379,7 +389,7 @@ func (c *Client) Do(ctx context.Context, s change.Step) (string, []change.Exchan
 	saves := func(path, body, field, want string) error {
 		e, err := c.send(ctx, http.MethodPost, path, "", body)
 		went = append(went, e)
-		if e.Status >= 400 && e.Status < 500 { // with 5xx, a script behind the web server can still be saving it
+		if e.Status >= 400 && e.Status < 500 || saysNo(e) { // with 5xx, a script behind the web server can still be saving it
 			return fmt.Errorf("%w: %w", change.ErrRefused, err)
 		}
 		if err != nil {
@@ -393,6 +403,10 @@ func (c *Client) Do(ctx context.Context, s change.Step) (string, []change.Exchan
 			return fmt.Errorf("%w: OPNsense %s did not save it", change.ErrRefused, c.name)
 		}
 		return nil
+	}
+	if s.Object == aliasObject {
+		id, err := c.doAlias(ctx, s, saves)
+		return id, went, err
 	}
 	set := func(id string, r row) error {
 		r = maps.Clone(r)

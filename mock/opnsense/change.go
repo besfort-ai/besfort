@@ -38,6 +38,10 @@ type Changeable struct {
 
 	// Groups are the interfaces that stand for a group, each with its place among the rules, such as "300000".
 	Groups map[string]string
+	// Tables is what the firewall has loaded for each alias. The apply of the rules leaves it as it is.
+	Tables map[string]string
+	// Translates are the names of aliases that address translation uses.
+	Translates []string
 	// Invalid is a field that OPNsense doesn't take.
 	Invalid string
 
@@ -52,7 +56,90 @@ type Reply struct {
 	Does   bool
 }
 
-const rulesAt = "firewall/filter/search_rule"
+const (
+	rulesAt   = "firewall/filter/search_rule"
+	aliasesAt = "firewall/alias/search_item"
+)
+
+func (c *Changeable) aliasWith(field, is string) object {
+	for _, r := range c.Answers[aliasesAt].(list) {
+		if r := r.(object); r[field] == is {
+			return r
+		}
+	}
+	return nil
+}
+
+// Alias is a copy of an alias as it is saved, and nil when nobody has this name.
+func (c *Changeable) Alias(name string) map[string]any {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return maps.Clone(c.aliasWith("name", name))
+}
+
+// EditAlias changes an alias as another admin would who does not apply it.
+func (c *Changeable) EditAlias(name string, fields map[string]any) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	maps.Copy(c.aliasWith("name", name), fields)
+}
+
+func (c *Changeable) uses(alias string) bool {
+	in := slices.ContainsFunc(c.Answers[rulesAt].(list), func(r any) bool {
+		return slices.ContainsFunc([]string{"source_net", "source_port", "destination_net", "destination_port"}, func(k string) bool {
+			return slices.Contains(strings.Split(fmt.Sprint(r.(object)[k]), ","), alias)
+		})
+	})
+	return in || slices.Contains(c.Translates, alias) || slices.ContainsFunc(c.Answers[aliasesAt].(list), func(r any) bool {
+		return slices.Contains(strings.Split(fmt.Sprint(r.(object)["content"]), "\n"), alias)
+	})
+}
+
+// setAlias saves the fields that somebody sent and keeps the others. An ID that nobody has makes a new alias.
+// https://github.com/opnsense/core/blob/26.7.11/src/opnsense/mvc/app/controllers/OPNsense/Firewall/Api/AliasController.php
+func (c *Changeable) setAlias(id string, r *http.Request) object {
+	var body struct {
+		Alias map[string]string `json:"alias"`
+	}
+	if json.NewDecoder(r.Body).Decode(&body) != nil || body.Alias == nil {
+		return object{"result": "failed"}
+	}
+	one := maps.Clone(c.aliasWith("uuid", id))
+	fresh := one == nil
+	if fresh {
+		one = object{"uuid": id, "enabled": "1", "name": "", "type": "", "%type": "", "path_expression": "", "proto": "", "interface": "", "counters": "0", "updatefreq": "", "content": "",
+			"password": "", "username": "", "authtype": "", "expire": "", "categories": "", "current_items": "", "last_updated": "", "description": "", "categories_uuid": list{}}
+	}
+	for k, v := range body.Alias {
+		if one[k] = v; k == "type" {
+			one["%type"] = v
+		}
+	}
+	bad := object{}
+	if one["name"] == "" || c.Invalid == "name" {
+		bad["alias.name"] = "not valid"
+	}
+	if one["type"] == "" {
+		bad["alias.type"] = "not valid"
+	}
+	if other := c.aliasWith("name", one["name"].(string)); other != nil && other["uuid"] != id {
+		bad["alias.name"] = "An alias with this name already exists."
+	}
+	for line := range strings.SplitSeq(one["content"].(string), "\n") {
+		if strings.ContainsAny(line, " ,") || one["type"] == "port" && strings.Contains(line, "-") || c.Invalid == "content" {
+			bad["alias.content"] = "not valid"
+		}
+	}
+	if len(bad) != 0 {
+		return object{"result": "failed", "validations": bad}
+	}
+	if fresh {
+		c.Answers[aliasesAt] = append(slices.Clone(c.Answers[aliasesAt].(list)), one)
+	} else {
+		maps.Copy(c.aliasWith("uuid", id), one)
+	}
+	return object{"result": "saved"}
+}
 
 func (c *Changeable) row(id string) object {
 	for _, r := range c.Answers[rulesAt].(list) {
@@ -183,9 +270,29 @@ func (c *Changeable) answer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		answer = object{"status": "ok"}
-	} else if path == "firewall/filter/apply" {
+	} else if id, ok := strings.CutPrefix(path, "firewall/alias/set_item/"); ok {
+		answer = c.setAlias(id, r)
+	} else if id, ok := strings.CutPrefix(path, "firewall/alias/del_item/"); ok {
+		answer = object{"result": "not found"}
+		if one := c.aliasWith("uuid", id); one != nil {
+			if c.uses(one["name"].(string)) {
+				w.WriteHeader(http.StatusInternalServerError)
+				_ = json.NewEncoder(w).Encode(object{"errorMessage": "Cannot delete alias. Currently in use by somebody", "errorTitle": "Alias in use"})
+				return
+			}
+			answer = object{"result": "deleted"}
+			c.Answers[aliasesAt] = slices.DeleteFunc(slices.Clone(c.Answers[aliasesAt].(list)), func(r any) bool { return r.(object)["uuid"] == id })
+		}
+	} else if path == "firewall/filter/apply" || path == "firewall/alias/reconfigure" {
 		if !c.Keeps {
 			c.apply()
+		}
+		if path != "firewall/filter/apply" {
+			c.Tables = map[string]string{}
+			for _, r := range c.Answers[aliasesAt].(list) {
+				c.Tables[r.(object)["name"].(string)] = fmt.Sprint(r.(object)["content"])
+			}
+			answer = object{"status": "ok"}
 		}
 	} else {
 		w.WriteHeader(http.StatusNotFound)

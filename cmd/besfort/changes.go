@@ -182,7 +182,7 @@ func loadChanges(ctx context.Context, cfgPath string, cfg *config.Config, log *a
 			return nil, err
 		}
 		dev, err := opnchange.New(opnchange.Config{Name: o.Name, URL: o.URL, CAFile: o.CAFile, PinSHA256: o.PinSHA256,
-			Read: opnchange.Key{Key: o.User, Secret: reads}, Change: opnchange.Key{Key: c.User, Secret: secret}, Ports: readers[o.Name].Ports, Version: readers[o.Name].Version})
+			Read: opnchange.Key{Key: o.User, Secret: reads}, Change: opnchange.Key{Key: c.User, Secret: secret}, Ports: readers[o.Name].Ports, Version: readers[o.Name].Version, Ways: waysAround(readers[o.Name], o.Name, o.URL, server)})
 		if err != nil {
 			return nil, err
 		}

@@ -7,9 +7,11 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"net"
 	"net/http/httptest"
+	"net/netip"
 	"regexp"
 	"strings"
 	"testing"
@@ -139,6 +141,21 @@ func TestOwnWays(t *testing.T) {
 			all := ownWays(t.Context(), server)
 			if len(all) != 1 || all[0].DestinationIP != "192.0.2.10" || all[0].Port != port || all[0].SourceIP != c.LocalAddr().(*net.UDPAddr).IP.String() {
 				t.Errorf("%s: %+v", server, all)
+			}
+		}
+		// A name with several addresses has a way to each of them. With too many, nobody can tell.
+		was := addressesOf
+		t.Cleanup(func() { addressesOf = was })
+		for many, want := range map[int]int{2: 2, mostAddresses: mostAddresses, mostAddresses + 1: 0} {
+			addressesOf = func(context.Context, string) (all []netip.Addr, _ error) {
+				for i := range many {
+					all = append(all, netip.AddrFrom4([4]byte{192, 0, 2, byte(10 + i)}))
+				}
+				return all, nil
+			}
+			all := ownWays(t.Context(), "https://besfort.example.com")
+			if len(all) != want || want != 0 && (all[0].DestinationIP != "192.0.2.10" || all[want-1].DestinationIP != fmt.Sprintf("192.0.2.%d", 9+want) || all[want-1].Port != 443) {
+				t.Errorf("%d addresses: %+v", many, all)
 			}
 		}
 	}

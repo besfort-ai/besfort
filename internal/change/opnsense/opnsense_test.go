@@ -45,6 +45,7 @@ type world struct {
 	fw    *mock.Changeable
 	dev   *Client
 	relay *change.Relay
+	reads *reader.Connector
 	log   string
 	at    time.Time
 }
@@ -76,6 +77,7 @@ func start(t *testing.T) *world {
 	if w.dev, err = New(Config{Name: "edge", URL: ts.URL, PinSHA256: pin, Read: Key{mock.Key, "read-secret"}, Change: Key{"change-key", "change-secret"}, Ports: reads.Ports, Version: reads.Version}); err != nil {
 		t.Fatal(err)
 	}
+	w.reads = reads
 	l, err := audit.Open(w.log)
 	if err != nil {
 		t.Fatal(err)
@@ -512,7 +514,7 @@ func TestOnlyThis(t *testing.T) {
 }
 
 func TestConfig(t *testing.T) {
-	good := Config{Name: "edge", URL: "https://192.0.2.1", PinSHA256: strings.TrimSuffix(strings.Repeat("AB:", 32), ":"), Read: Key{"a", "b"}, Change: Key{"c", "d"}, Ports: func(context.Context, string, string) ([][2]int, error) { return nil, nil }, Version: func(context.Context, string) (string, error) { return "", nil }}
+	good := Config{Name: "edge", URL: "https://192.0.2.1", PinSHA256: strings.TrimSuffix(strings.Repeat("AB:", 32), ":"), Read: Key{"a", "b"}, Change: Key{"c", "d"}, Ports: func(context.Context, string, string, []map[string]any) ([][2]int, error) { return nil, nil }, Version: func(context.Context, string) (string, error) { return "", nil }}
 	if _, err := New(good); err != nil {
 		t.Fatal(err)
 	}

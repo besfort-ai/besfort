@@ -12,9 +12,13 @@ It needs relay v0.7.0 and server v0.4.0 or newer. Relay v0.7.0 and v0.7.1 only c
 | Change the comment or the description | yes | yes |
 | Change the logging | yes | yes |
 | Switch a rule off or on | yes | yes |
+| Add, change or delete an address, a service or a group of them | yes | as an alias: hosts, networks, ports, or a group of aliases |
 
 You can take each of them back. On another version, the relay changes nothing. The same goes for a rule with a field
 that the relay doesn't know: then it says which one.
+
+A new rule and the addresses and services that it needs can be one change, with one approval. Taking it back removes all of it, except what
+something else uses by then.
 
 **How it goes:** You ask the assistant. The relay shows you what it would do, and you approve it with your passkey on the page of your Besfort server. Then the relay keeps a backup of the rule, makes the change, and looks at the rule again. When it can't see on an OPNsense how the change ended, it tries once to undo it, without asking again.
 
@@ -29,9 +33,9 @@ that the relay doesn't know: then it says which one.
 
 The first key stays, and the relay goes on reading with it.
 
-- **FortiGate:** an admin profile that may only change policies, made in the CLI as below, a
+- **FortiGate:** an admin profile that may only change policies, addresses and services, made in the CLI as below, a
   [REST API admin](fortigate-setup.md#2-rest-api-admin) with this profile, and the relay's address as trusted host.
-- **OPNsense:** a group with the right **Firewall: Rules** and nothing else, a user in it, and an API key for this user. Put the relay's address into **Source Networks** of the group.
+- **OPNsense:** a group with the rights **Firewall: Rules** and **Firewall: Alias: Edit** and nothing else, a user in it, and an API key for this user. Put the relay's address into **Source Networks** of the group.
 
 ```text
 config system accprofile
@@ -39,10 +43,14 @@ config system accprofile
         set fwgrp custom
         config fwgrp-permission
             set policy read-write
+            set address read-write
+            set service read-write
         end
     next
 end
 ```
+
+A key that may only change rules works too. Then the device refuses a change of an address, a service or an alias.
 
 Store the key under a name of its own. The command asks for it:
 
@@ -94,14 +102,18 @@ sudo systemctl restart besfort
 - "Switch off the rule Old test on fw2."
 - "Add a rule on fw2: 192.0.2.0/24 from LAN to 198.51.100.7, TCP port 8443, right before Default allow."
 - "Move the rule Block guests on fw2 to the top."
-
 - "Add a rule on fw1 right before Guests: from lan to wan1, source Office, service HTTPS, allow, with NAT."
+- "Allow the new printer 192.0.2.61 on fw2 from the network Office, TCP port 8443. Make an alias for it."
+- "Take 198.51.100.7 out of the group Partners on fw1."
 
-On a FortiGate, a rule takes interfaces, addresses, services and schedules that the device has already. A new rule has no
+On a FortiGate, a rule takes interfaces and schedules that the device has already. A new rule has no
 security profiles, and it logs only security events unless you ask for more.
 
-On an OPNsense, a new rule takes aliases, and interfaces that its other rules use already. A rule only moves among rules of its own kind:
+On an OPNsense, a new rule takes interfaces that its other rules use already. A rule only moves among rules of its own kind:
 those for several interfaces, those for a group of interfaces, and those for one interface.
+
+An address, a service or an alias counts in every rule that uses it. So the relay names such rules in its text. It deletes only what
+nothing else uses. When something else than a rule or a group uses it on a FortiGate, such as a VPN or a route, the relay changes only its comment. It leaves alone an alias that fetches its list from somewhere, such as a web page.
 
 You can approve a change once, within five minutes after it was prepared. Right before the change, the relay reads the rule again.
 If it is different from the preview, the relay changes nothing.

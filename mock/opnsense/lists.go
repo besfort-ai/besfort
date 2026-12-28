@@ -3,10 +3,14 @@
 
 package opnsense
 
+import "fmt"
+
 // lists are the answers about aliases and VPN connections.
 func lists() map[string]any {
+	n := 0
 	alias := func(name, kind, content string, fields object) object {
-		a := object{"uuid": "00000000-0000-4000-9000-000000000001", "enabled": "1", "name": name, "type": kind, "%type": kind, "path_expression": "", "proto": "", "interface": "", "counters": "0", "updatefreq": "", "content": content,
+		n++
+		a := object{"uuid": fmt.Sprintf("00000000-0000-4000-9000-%012d", n), "enabled": "1", "name": name, "type": kind, "%type": kind, "path_expression": "", "proto": "", "interface": "", "counters": "0", "updatefreq": "", "content": content,
 			"password": "", "username": "", "authtype": "", "expire": "", "categories": "", "current_items": "1", "last_updated": "", "description": "", "categories_uuid": list{}}
 		for k, v := range fields {
 			a[k] = v

@@ -50,9 +50,12 @@ type Config struct {
 	Name, URL, CAFile, PinSHA256 string
 	Read, Change                 Key
 	// Ports says for sure which ports the port of a rule stands for, also for an alias.
-	Ports func(ctx context.Context, device, port string) ([][2]int, error)
+	// aliases take the place of those of the firewall.
+	Ports func(ctx context.Context, device, port string, aliases []map[string]any) ([][2]int, error)
 	// Version is the one that the firewall has now.
 	Version func(ctx context.Context, device string) (string, error)
+	// Ways are all connections that the relay needs: to this firewall and to its server. None when nobody knows them.
+	Ways func(ctx context.Context) []Way
 }
 
 // Client is an OPNsense whose rules may be changed.
@@ -60,8 +63,9 @@ type Client struct {
 	name    string
 	base    *url.URL
 	keys    map[string]Key // by the method
-	ports   func(ctx context.Context, device, port string) ([][2]int, error)
+	ports   func(ctx context.Context, device, port string, aliases []map[string]any) ([][2]int, error)
 	version func(ctx context.Context, device string) (string, error)
+	ways    func(ctx context.Context) []Way
 	http    *http.Client
 }
 
@@ -80,7 +84,7 @@ func New(cfg Config) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("OPNsense %s: %w", cfg.Name, err)
 	}
-	return &Client{name: cfg.Name, ports: cfg.Ports, version: cfg.Version, base: &url.URL{Scheme: "https", Host: host}, keys: map[string]Key{http.MethodGet: cfg.Read, http.MethodPost: cfg.Change}, http: &http.Client{
+	return &Client{name: cfg.Name, ports: cfg.Ports, version: cfg.Version, ways: cfg.Ways, base: &url.URL{Scheme: "https", Host: host}, keys: map[string]Key{http.MethodGet: cfg.Read, http.MethodPost: cfg.Change}, http: &http.Client{
 		Timeout: perAsk,
 		// No connection is used twice: on an old one, Go could send a request again by itself.
 		Transport:     only{&http.Transport{DialContext: devicetls.Dial(perAsk), TLSClientConfig: tls, DisableKeepAlives: true}},
@@ -94,9 +98,10 @@ func (c *Client) Name() string { return c.name }
 const uuid = `[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`
 
 var (
-	isRule = regexp.MustCompile(`^` + uuid + `$`)
-	isSet  = regexp.MustCompile(`^` + setPath + uuid + `$`)
-	isElse = regexp.MustCompile(`^(` + applyPath + `|` + delPath + uuid + `|` + movePath + uuid + `/` + uuid + `|(` + togglePath + `|` + logPath + `)` + uuid + `/[01])$`)
+	isRule     = regexp.MustCompile(`^` + uuid + `$`)
+	isSet      = regexp.MustCompile(`^` + setPath + uuid + `$`)
+	isSetAlias = regexp.MustCompile(`^` + setAlias + uuid + `$`)
+	isElse     = regexp.MustCompile(`^(` + applyPath + `|` + loadsAlias + `|` + delAlias + uuid + `|` + delPath + uuid + `|` + movePath + uuid + `/` + uuid + `|(` + togglePath + `|` + logPath + `)` + uuid + `/[01])$`)
 )
 
 // only lets through what this package is for.
@@ -113,7 +118,7 @@ func (o only) RoundTrip(r *http.Request) (*http.Response, error) {
 	if !reads {
 		body, err := io.ReadAll(io.LimitReader(r.Body, maxRule+1))
 		_ = r.Body.Close()
-		known := isElse.MatchString(r.URL.Path) && string(body) == nothing || isSet.MatchString(r.URL.Path) && isWhole(body)
+		known := isElse.MatchString(r.URL.Path) && string(body) == nothing || isSet.MatchString(r.URL.Path) && isWhole(body) || isSetAlias.MatchString(r.URL.Path) && isAlias(body)
 		if err != nil || !known {
 			return nil, errOther
 		}
@@ -241,6 +246,17 @@ func (c *Client) Read(ctx context.Context, object, id string) (change.Thing, err
 	if _, ok := table[object]; !ok {
 		return change.Thing{}, errOther
 	}
+	if object == aliasObject {
+		all, err := c.aliasList(ctx)
+		if err != nil {
+			return change.Thing{}, err
+		}
+		i := aliasAt(all, id)
+		if i < 0 {
+			return change.Thing{}, fmt.Errorf("OPNsense %s: there is no alias with this name", c.name)
+		}
+		return aliasThing(all[i]), nil
+	}
 	r, _, err := c.find(ctx, id)
 	if err != nil {
 		return change.Thing{}, err
@@ -252,8 +268,10 @@ func (c *Client) Read(ctx context.Context, object, id string) (change.Thing, err
 // names: when the relay can't ask for the address of the firewall, it can't take a change back either.
 var wayIn = []int{53, 443, 500, 853, 1194, 4500, 51820}
 
-// Check refuses a rule whose port can be the relay's own or one of wayIn, also when that isn't sure. It also refuses
-// every version that the relay doesn't change, and a rule with other fields than it knows.
+// Check refuses a change that takes the relay one of its own ways. When nobody can tell that from the rules, it refuses each rule
+// whose port can be the relay's own or one of wayIn, also when that isn't sure. When it is told, only a change that can block
+// something is refused for the ports of tunnels and of names. Check also refuses every version that the relay doesn't change,
+// and a rule with other fields than it knows.
 func (c *Client) Check(ctx context.Context, steps []change.Step, mine []string) ([]string, error) {
 	version, err := c.version(ctx, c.name)
 	if err != nil {
@@ -266,12 +284,42 @@ func (c *Client) Check(ctx context.Context, steps []change.Step, mine []string) 
 	if err != nil {
 		return nil, err
 	}
-	aliases, err := c.list(ctx, aliasesPath, "")
+	aliases, err := c.aliasList(ctx)
 	if err != nil {
 		return nil, err
 	}
-	names := namesOf(all, aliases)
+	var ways []Way
+	if c.ways != nil {
+		if ways = c.ways(ctx); ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+	}
+	told, err := keepsWay(ctx, ways, lists{all, aliases}, steps)
+	if err != nil {
+		return nil, err
+	}
+	not, notes := c.closed(told), []string(nil)
+	now := lists{all, aliases} // before each step
 	for _, s := range steps {
+		old := now
+		if s.Object == aliasObject {
+			if err := now.fitsAlias(s); err != nil {
+				return nil, err
+			}
+			notes = append(notes, now.noteAlias(s)...)
+			if now, err = now.after(s); err != nil {
+				return nil, err
+			}
+			if s.Action == change.Edit {
+				if err := c.aliasKeepsWay(ctx, old, old.aliases[aliasAt(old.aliases, s.ID)], now.aliases[aliasAt(now.aliases, s.ID)], ways); err != nil {
+					return nil, err
+				}
+			}
+			continue
+		}
+		if next, err := now.after(s); err == nil {
+			now = next
+		}
 		var before, after row
 		if s.Action != change.Add {
 			if before, err = c.one(all, s.ID); err != nil {
@@ -286,12 +334,19 @@ func (c *Client) Check(ctx context.Context, steps []change.Step, mine []string) 
 			if after, err = written(s, before); err != nil {
 				return nil, err
 			}
-			if err := names.check(s, after); err != nil {
+			if err := namesOf(all, now.aliases).check(s, after); err != nil {
 				return nil, err
 			}
 		}
+		is := after
+		if s.Action == change.Delete {
+			is = nil
+		}
+		if told && !canBlock(s, before, is) {
+			continue
+		}
 		for _, r := range []row{before, after} {
-			if r != nil && !c.elsewhere(ctx, r) {
+			if r != nil && !c.elsewhere(ctx, r, now.aliases, not) {
 				return nil, errWay
 			}
 		}
@@ -318,19 +373,28 @@ func (c *Client) Check(ctx context.Context, steps []change.Step, mine []string) 
 	if !seen {
 		return nil, errors.New("the device does not say which rules it uses now")
 	}
-	notes := []string{"OPNsense loads all saved rules with this change, also what somebody else saved and did not apply yet"}
+	notes = append(notes, "OPNsense loads all saved rules with this change, also what somebody else saved and did not apply yet")
 	if waiting > 0 {
 		notes = append(notes, fmt.Sprintf("%d other rules are on and not in use now. When they only wait for that, they begin to work", waiting))
 	}
 	return append(notes, "when the relay can't see the end, it takes the change back once. If that fails too, only a person at the firewall can"), nil
 }
 
-// elsewhere says whether a rule is for sure about other ports than those of wayIn and the relay's own.
-func (c *Client) elsewhere(ctx context.Context, r row) bool {
+// closed are the ports of wayIn and the relay's own. Those of the relay don't count when its own ways are told.
+func (c *Client) closed(told bool) []int {
 	port, err := strconv.Atoi(c.base.Port())
 	if err != nil {
 		port = 443
 	}
+	mine := append([]int{port}, wayIn...)
+	if told {
+		mine = slices.DeleteFunc(slices.Clone(wayIn), func(p int) bool { return p == 443 })
+	}
+	return mine
+}
+
+// elsewhere says whether a rule is for sure about other ports than these.
+func (c *Client) elsewhere(ctx context.Context, r row, aliases []row, not []int) bool {
 	switch strings.ToLower(fmt.Sprint(r["protocol"])) {
 	case "icmp":
 		return true
@@ -342,16 +406,17 @@ func (c *Client) elsewhere(ctx context.Context, r row) bool {
 	if name == "" {
 		return false
 	}
-	ranges, err := c.ports(ctx, c.name, name)
-	return err == nil && len(ranges) != 0 && !slices.ContainsFunc(append([]int{port}, wayIn...), func(p int) bool {
+	ranges, err := c.ports(ctx, c.name, name, aliases)
+	return err == nil && len(ranges) != 0 && !slices.ContainsFunc(not, func(p int) bool {
 		return slices.ContainsFunc(ranges, func(r [2]int) bool { return r[0] <= p && p <= r[1] })
 	})
 }
 
 var errWay = errors.New("this rule could let the relay itself in, or the relay can't tell. So it can only be changed on the device")
 
-// Backup is all rules as the firewall sends them. What is in an alias stays out: that can be the sign-in of a web page.
-func (c *Client) Backup(ctx context.Context, _ []change.Step) ([]byte, error) {
+// Backup is all rules as the firewall sends them, and for a step about an alias all aliases. What is in an alias that the relay
+// doesn't change stays out: that can be the sign-in of a web page.
+func (c *Client) Backup(ctx context.Context, steps []change.Step) ([]byte, error) {
 	rules, err := c.list(ctx, rulesPath, allFields)
 	if err != nil {
 		return nil, err
@@ -359,7 +424,13 @@ func (c *Client) Backup(ctx context.Context, _ []change.Step) ([]byte, error) {
 	for _, r := range rules {
 		maps.DeleteFunc(r, func(name string, _ any) bool { return strings.HasPrefix(name, "alias_meta_") })
 	}
-	return json.Marshal(map[string]any{"device": c.name, rulesPath: rules})
+	all := map[string]any{"device": c.name, rulesPath: rules}
+	if hasAlias(steps) {
+		if all[aliasesPath], err = c.aliasList(ctx); err != nil {
+			return nil, err
+		}
+	}
+	return json.Marshal(all)
 }
 
 // Reverts is true: the change can close a way in that the relay didn't know of.
@@ -369,9 +440,17 @@ func (c *Client) Reverts() bool { return true }
 // https://github.com/opnsense/core/blob/26.7.11/src/opnsense/service/conf/actions.d/actions_filter.conf
 func (c *Client) Slow() time.Duration { return 330 * time.Second }
 
-// Load puts all saved rules into use.
-func (c *Client) Load(ctx context.Context, _ []change.Step) ([]change.Exchange, error) {
-	applied, err := c.ask(ctx, http.MethodPost, applyPath, "")
+func hasAlias(steps []change.Step) bool {
+	return slices.ContainsFunc(steps, func(s change.Step) bool { return s.Object == aliasObject })
+}
+
+// Load puts all saved rules into use, and after a step about an alias the aliases too.
+func (c *Client) Load(ctx context.Context, steps []change.Step) ([]change.Exchange, error) {
+	path := applyPath
+	if hasAlias(steps) {
+		path = loadsAlias // it loads both. The other one leaves the aliases as they are
+	}
+	applied, err := c.ask(ctx, http.MethodPost, path, "")
 	went := []change.Exchange{applied}
 	if err != nil {
 		return went, err

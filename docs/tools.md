@@ -516,20 +516,20 @@ A device that has no report on one of the two sides is named, and not compared. 
 the config. A FortiGate and an Active Directory also say their own name: when that is another one, nothing is compared. For
 every other kind the relay can't tell whether another device has the same name in the config now.
 
-## Change a firewall rule
+## Change a firewall
 
 Only there when an administrator [turned it on](change-rules.md).
 
 | Tool | Reads | Answers |
 |---|---|---|
 | `change_options` | nothing | What can be changed on this device: the actions, and each field with what it takes |
-| `prepare_change` | the rules, and the names that a rule can use | Prepares one change, or undoes one that is done, and gives back its text and its number. It changes nothing |
+| `prepare_change` | the rules, and the addresses, services or aliases | Prepares one change, or undoes one that is done, and gives back its text and its number. It changes nothing |
 | `change_status` | the relay's own files | What became of this change? |
 
 ## Safety rules in the code
 
 - **Reading and changing are apart.** The tools that read a firewall send only GET. `prepare_change` sends nothing that changes. An
-  [approved change](change-rules.md) goes out over a client of its own, with a key of its own. Besides reading rules,
+  [approved change](change-rules.md) goes out over a client of its own, with a key of its own. Besides reading what it needs for them,
   this client sends only these changes.
   The relay refuses to load any tool marked as a write, and the HTTP transport of the FortiGate client that reads refuses every method except GET.
   Use a FortiGate API admin with a read-only profile as the third layer.
