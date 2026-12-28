@@ -569,7 +569,12 @@ func (c *Client) policiesIn(ctx context.Context) (all []Policy, vdom string, err
 	if err != nil {
 		return nil, "", err
 	}
-	needed := slices.Concat(matchFields, showFields, LimitFields(env.Version))
+	return policiesOf(raw, env.Version), env.VDOM, nil
+}
+
+// policiesOf reads the rules out of what a FortiGate with this version sends.
+func policiesOf(raw []entry[rawPolicy], version string) []Policy {
+	needed := slices.Concat(matchFields, showFields, LimitFields(version))
 	out := make([]Policy, 0, len(raw))
 	for _, e := range raw {
 		r := e.raw
@@ -604,7 +609,7 @@ func (c *Client) policiesIn(ctx context.Context) (all []Policy, vdom string, err
 				p.who = append(p.who, field+": "+name)
 			}
 		}
-		limits(e.all, env.Version, &p)
+		limits(e.all, version, &p)
 		if r.UTMStatus == "enable" {
 			if group {
 				p.ProfileGroup = r.ProfileGroup
@@ -621,7 +626,7 @@ func (c *Client) policiesIn(ctx context.Context) (all []Policy, vdom string, err
 		}
 		out = append(out, p)
 	}
-	return out, env.VDOM, nil
+	return out
 }
 
 // PolicyHits are the counters of one policy since the last counter reset.

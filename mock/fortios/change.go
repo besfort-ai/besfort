@@ -5,6 +5,7 @@ package fortios
 
 import (
 	"encoding/json"
+	"io"
 	"maps"
 	"net/http"
 	"slices"
@@ -13,7 +14,7 @@ import (
 	"sync"
 )
 
-const onePolicy = "/api/v2/cmdb/firewall/policy/"
+const allPolicies = "/api/v2/cmdb/firewall/policy"
 
 // Changeable is a FortiGate with a second key that may change its policies.
 type Changeable struct {
@@ -28,7 +29,41 @@ type Changeable struct {
 
 	mu    sync.Mutex
 	Rules map[int]map[string]any
-	Puts  []string // the body of each change that arrived
+	Order []int    // the numbers of the rules as they stand in the list. Empty is by number
+	Puts  []string // the body of each change that arrived, and for one without a body its method and address
+	// Names are the objects that are there. A rule that names another one is refused. Empty takes everything.
+	Names []string
+}
+
+// order is the list as it is now.
+func (c *Changeable) order() []int {
+	if c.Order == nil {
+		c.Order = slices.Sorted(maps.Keys(c.Rules))
+	}
+	return c.Order
+}
+
+// Numbers are the rules in their order.
+func (c *Changeable) Numbers() []int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.order())
+}
+
+// Move puts a rule right before another one, or for 0 at the end, as another admin would.
+func (c *Changeable) Move(number, before int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.move(number, before)
+}
+
+func (c *Changeable) move(number, before int) {
+	c.Order = slices.DeleteFunc(c.order(), func(n int) bool { return n == number })
+	at := slices.Index(c.Order, before)
+	if at < 0 {
+		at = len(c.Order)
+	}
+	c.Order = slices.Insert(c.Order, at, number)
 }
 
 // Edit changes a policy as another admin would.
@@ -61,8 +96,8 @@ func (c *Changeable) Changes() []string {
 
 // ServeHTTP implements http.Handler.
 func (c *Changeable) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	number, one := strings.CutPrefix(r.URL.Path, onePolicy)
-	if !one || r.Header.Get("Authorization") != "Bearer "+c.Key {
+	number, one := strings.CutPrefix(r.URL.Path, allPolicies+"/")
+	if !one && r.URL.Path != allPolicies || r.Header.Get("Authorization") != "Bearer "+c.Key {
 		c.Server.ServeHTTP(w, r)
 		return
 	}
@@ -72,35 +107,116 @@ func (c *Changeable) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	n, _ := strconv.Atoi(number)
-	rule := c.Rules[n]
-	if rule == nil {
+	if one && c.Rules[n] == nil {
 		writeStatus(w, http.StatusNotFound)
 		return
 	}
-	switch r.Method {
-	case http.MethodGet:
+	q := r.URL.Query()
+	if r.Method == http.MethodGet {
+		var found []any
+		for _, k := range c.order() {
+			if !one || k == n {
+				found = append(found, c.Rules[k])
+			}
+		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"http_method": "GET", "results": []any{rule}, "vdom": r.URL.Query().Get("vdom"), "version": c.Version, "status": "success", "http_status": 200})
-	case http.MethodPut:
-		var fields map[string]any
-		if json.NewDecoder(r.Body).Decode(&fields) != nil {
-			writeStatus(w, http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"http_method": "GET", "results": found, "vdom": q.Get("vdom"), "version": c.Version, "status": "success", "http_status": 200})
+		return
+	}
+	var fields map[string]any
+	b, _ := io.ReadAll(r.Body)
+	if len(b) != 0 && json.Unmarshal(b, &fields) != nil {
+		writeStatus(w, http.StatusBadRequest)
+		return
+	}
+	if b, _ = json.Marshal(fields); fields == nil {
+		q.Del("vdom")
+		b = []byte(strings.TrimSpace(r.Method + " " + number + " " + q.Encode()))
+	}
+	c.Puts = append(c.Puts, string(b))
+	if c.Refuse != 0 {
+		writeStatus(w, c.Refuse)
+		return
+	}
+	if !c.takes(n, fields) {
+		sayNo(w, r.Method)
+		return
+	}
+	for _, v := range fields {
+		entries, _ := v.([]any)
+		for _, one := range entries {
+			if m, ok := one.(map[string]any); ok && m["name"] != nil {
+				m["q_origin_key"] = m["name"] // FortiOS writes it into each entry
+			}
+		}
+	}
+	switch {
+	case r.Method == http.MethodPut && one && q.Get("action") == "move":
+		before, _ := strconv.Atoi(q.Get("before"))
+		if after, err := strconv.Atoi(q.Get("after")); err == nil {
+			before = 0
+			if at := slices.Index(c.order(), after); at+1 < len(c.order()) {
+				before = c.order()[at+1]
+			}
+		}
+		if before != 0 && c.Rules[before] == nil {
+			sayNo(w, r.Method)
 			return
 		}
-		b, _ := json.Marshal(fields)
-		c.Puts = append(c.Puts, string(b))
-		if c.Refuse != 0 {
-			writeStatus(w, c.Refuse)
+		c.move(n, before)
+	case r.Method == http.MethodPut && one:
+		maps.Copy(c.Rules[n], fields)
+	case r.Method == http.MethodDelete && one:
+		c.Order = slices.DeleteFunc(c.order(), func(k int) bool { return k == n })
+		delete(c.Rules, n)
+	case r.Method == http.MethodPost && !one:
+		c.order()
+		if v, ok := fields["policyid"].(float64); ok {
+			n = int(v)
+		} else {
+			n = slices.Max(append(slices.Collect(maps.Keys(c.Rules)), 0)) + 1
+		}
+		if c.Rules[n] != nil {
+			sayNo(w, r.Method)
 			return
 		}
-		maps.Copy(rule, fields)
-		if c.After != nil && !c.After() {
-			panic(http.ErrAbortHandler)
-		}
-		writeStatus(w, http.StatusOK)
+		fields["policyid"], fields["q_origin_key"], fields["uuid-idx"] = n, n, 1000+n
+		c.Rules[n], c.Order = Policy(fields), append(c.Order, n)
 	default:
 		writeStatus(w, http.StatusMethodNotAllowed)
+		return
 	}
+	if c.After != nil && !c.After() {
+		panic(http.ErrAbortHandler)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"http_method": r.Method, "mkey": n, "status": "success", "http_status": 200, "vdom": r.URL.Query().Get("vdom"), "version": c.Version})
+}
+
+// takes says whether all names in a rule are there, and its own name is free.
+func (c *Changeable) takes(number int, fields map[string]any) bool {
+	for n, rule := range c.Rules {
+		if name, _ := fields["name"].(string); name != "" && n != number && rule["name"] == name {
+			return false
+		}
+	}
+	for _, v := range fields {
+		all, _ := v.([]any)
+		for _, one := range all {
+			m, _ := one.(map[string]any)
+			if name, _ := m["name"].(string); len(c.Names) != 0 && !slices.Contains(c.Names, name) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// sayNo is the answer of FortiOS to values that it does not take.
+func sayNo(w http.ResponseWriter, method string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusInternalServerError)
+	_ = json.NewEncoder(w).Encode(map[string]any{"http_method": method, "status": "error", "http_status": 500, "error": -3})
 }
 
 // Policy is a rule with all the fields that a FortiGate 7.4.14 sends, empty where fields doesn't say what is in them.
@@ -115,6 +231,7 @@ func Policy(fields map[string]any) map[string]any {
 	for _, name := range strings.Fields(policyLists) {
 		all[name] = []any{}
 	}
+	all["vlan-cos-fwd"], all["vlan-cos-rev"] = 255, 255 // nobody set a class
 	maps.Copy(all, fields)
 	return all
 }

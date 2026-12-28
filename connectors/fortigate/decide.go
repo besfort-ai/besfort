@@ -6,6 +6,7 @@ package fortigate
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -48,6 +49,7 @@ type Decision struct {
 	Virtual     []virtualRule `json:"virtual_ip_rules,omitempty"`
 	MoreVirtual int           `json:"more_virtual_ip_rules,omitempty"`
 	Checked     int           `json:"rules_checked"`
+	can         []int         // the numbers of all rules that can be the one that decides
 	Note        string        `json:"decision_note"`
 }
 
@@ -100,12 +102,44 @@ func (a TrafficArgs) check(h *guard.Hide) (from, to netip.Addr, err error) {
 
 // Decide says which rule decides about some traffic, as far as the relay can know it.
 func (c *Client) Decide(ctx context.Context, a TrafficArgs) (*Decision, error) {
-	h := c.shown(ctx)
-	from, to, err := a.check(h)
-	if err != nil {
+	if _, _, err := a.check(c.shown(ctx)); err != nil {
 		return nil, err
 	}
 	all, err := c.Policies(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return c.decide(ctx, a, all)
+}
+
+// WouldAllow says whether the rules of the FortiGate would let some traffic through if they were these: yes, no, or what nobody can
+// tell. With yes come the numbers of the rules that can be the one that lets it through. The rules are in its own words, in
+// their order, as version sends them.
+func (c *Client) WouldAllow(ctx context.Context, a TrafficArgs, list []map[string]any, version string) (answer rules.Answer, by []int, err error) {
+	b, err := json.Marshal(list)
+	if err != nil {
+		return rules.CantTell, nil, err
+	}
+	var raw []entry[rawPolicy]
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return rules.CantTell, nil, err
+	}
+	d, err := c.decide(ctx, a, policiesOf(raw, version))
+	switch {
+	case err != nil:
+		return rules.CantTell, nil, err
+	case d.Result == actionName("accept"):
+		return rules.Yes, d.can, nil
+	case d.Result == actionName("deny"):
+		return rules.No, nil, nil
+	}
+	return rules.CantTell, nil, nil
+}
+
+// decide is Decide with these rules.
+func (c *Client) decide(ctx context.Context, a TrafficArgs, all []Policy) (*Decision, error) {
+	h := c.shown(ctx)
+	from, to, err := a.check(h)
 	if err != nil {
 		return nil, err
 	}
@@ -259,6 +293,7 @@ func (c *Client) walk(d *Decision, all []Policy, ask []question, tcp bool) (doub
 			doubts = append(doubts, doubt)
 		}
 		actions[p.does()] = true
+		d.can = append(d.can, p.ID)
 	}
 	for i := range all {
 		p := all[i]

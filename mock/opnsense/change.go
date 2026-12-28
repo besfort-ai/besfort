@@ -4,16 +4,19 @@
 package opnsense
 
 import (
+	"cmp"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 )
 
-// Changeable is a firewall with a second key that may switch its rules. Like OPNsense since 26.7, it saves first and
+// Changeable is a firewall with a second key that may change its rules. Like OPNsense since 26.7, it saves first and
 // loads the rules only with apply.
 type Changeable struct {
 	*Server
@@ -22,6 +25,8 @@ type Changeable struct {
 	Before func(r *http.Request) bool
 	// After is called when a change is done and not yet answered. When it returns false, nobody gets the answer.
 	After func(path string) bool
+	// Summaries is what stands in an alias, by its name. A saved rule that uses the alias has it too.
+	Summaries map[string]string
 	// Refuse is the status that a change gets in place of being done.
 	Refuse int
 
@@ -30,6 +35,11 @@ type Changeable struct {
 
 	// Keeps means that the counters stay as they were until Fresh, as in the 5 minutes in which OPNsense keeps them.
 	Keeps bool
+
+	// Groups are the interfaces that stand for a group, each with its place among the rules, such as "300000".
+	Groups map[string]string
+	// Invalid is a field that OPNsense doesn't take.
+	Invalid string
 
 	mu   sync.Mutex
 	sent []string
@@ -80,6 +90,7 @@ func (c *Changeable) Sent() []string {
 func (c *Changeable) Apply() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.sort()
 	c.apply()
 }
 
@@ -156,6 +167,22 @@ func (c *Changeable) answer(w http.ResponseWriter, r *http.Request) {
 		id, to, _ := strings.Cut(toggle, "/")
 		answer = object{"status": "ok"}
 		c.row(id)["log"] = to
+	} else if id, ok := strings.CutPrefix(path, "firewall/filter/set_rule/"); ok {
+		answer = c.set(id, r)
+	} else if id, ok := strings.CutPrefix(path, "firewall/filter/del_rule/"); ok {
+		answer = object{"result": "not found"}
+		if c.row(id) != nil {
+			answer = object{"result": "deleted"}
+			c.Answers[rulesAt] = slices.DeleteFunc(slices.Clone(c.Answers[rulesAt].(list)), func(r any) bool { return r.(object)["uuid"] == id })
+		}
+	} else if two, ok := strings.CutPrefix(path, "firewall/filter/move_rule_before/"); ok {
+		id, target, _ := strings.Cut(two, "/")
+		if !c.move(id, target) {
+			w.WriteHeader(http.StatusInternalServerError)
+			_ = json.NewEncoder(w).Encode(object{"errorMessage": "Cannot move rules between priority groups."})
+			return
+		}
+		answer = object{"status": "ok"}
 	} else if path == "firewall/filter/apply" {
 		if !c.Keeps {
 			c.apply()
@@ -168,4 +195,117 @@ func (c *Changeable) answer(w http.ResponseWriter, r *http.Request) {
 		panic(http.ErrAbortHandler)
 	}
 	_ = json.NewEncoder(w).Encode(answer)
+}
+
+// set saves a rule, and makes a new one when nobody has this ID. The fields that nobody sent have the values of a new rule.
+func (c *Changeable) set(id string, r *http.Request) object {
+	var body struct {
+		Rule map[string]string `json:"rule"`
+	}
+	if json.NewDecoder(r.Body).Decode(&body) != nil || body.Rule == nil {
+		return object{"result": "failed"}
+	}
+	if c.Invalid != "" {
+		return object{"result": "failed", "validations": object{"rule." + c.Invalid: "not valid"}}
+	}
+	// It takes one address, of the same kind as the rule, or several names.
+	// https://github.com/opnsense/core/blob/26.7.11/src/opnsense/mvc/app/models/OPNsense/Firewall/Filter.php
+	for _, k := range []string{"source_net", "destination_net"} {
+		all := strings.Split(body.Rule[k], ",")
+		for _, one := range all {
+			six := strings.Contains(one, ":")
+			if number := six || strings.Trim(one, "0123456789./") == ""; number && (len(all) > 1 || body.Rule["ipprotocol"] != map[bool]string{false: "inet", true: "inet6"}[six]) {
+				return object{"result": "failed", "validations": object{"rule." + k: "not valid"}}
+			}
+		}
+	}
+	row := c.row(id)
+	if row == nil {
+		row = Rule(1, "400000", object{"uuid": id, "source_net": "any"})
+		for _, k := range []string{"evaluations", "packets", "bytes", "states", "pf_rules"} {
+			delete(row, k)
+		}
+		c.Answers[rulesAt] = append(slices.Clone(c.Answers[rulesAt].(list)), row)
+	}
+	for k, v := range body.Rule {
+		if _, ok := row["%"+k]; ok && row[k] != v {
+			row["%"+k] = cmp.Or(display[k+" "+v], v)
+		}
+		row[k] = v
+		if text := c.Summaries[v]; text != "" {
+			row["alias_meta_"+k] = list{object{"value": v, "summary": text}}
+		}
+	}
+	row["audit"] = "somebody saved it"
+	row["prio_group"] = c.group(row)
+	c.sort()
+	return object{"result": "saved", "uuid": id}
+}
+
+// display are the words that OPNsense shows for a value.
+var display = map[string]string{"action pass": "Pass", "action block": "Block", "action reject": "Reject", "direction in": "In", "direction out": "Out", "direction any": "Both",
+	"ipprotocol inet": "IPv4", "ipprotocol inet6": "IPv6", "ipprotocol inet46": "any", "interface lan": "LAN", "interface wan": "WAN"}
+
+func (c *Changeable) group(row object) string {
+	name := fmt.Sprint(row["interface"])
+	switch {
+	case name == "" || strings.Contains(name, ","):
+		return "200000"
+	case c.Groups[name] != "":
+		return c.Groups[name]
+	}
+	return "400000"
+}
+
+// sort puts the rules in the order in which OPNsense shows them.
+func (c *Changeable) sort() {
+	all := c.Answers[rulesAt].(list)
+	for _, r := range all {
+		if r := r.(object); r["legacy"] != true {
+			r["sort_order"] = fmt.Sprintf("%s.0%06s", r["prio_group"], r["sequence"])
+		}
+	}
+	slices.SortStableFunc(all, func(a, b any) int {
+		return strings.Compare(fmt.Sprint(a.(object)["sort_order"]), fmt.Sprint(b.(object)["sort_order"]))
+	})
+}
+
+// move gives the rule a number right before the target, and others behind it new ones when there is no room.
+// https://github.com/opnsense/core/blob/26.7.11/src/opnsense/mvc/app/controllers/OPNsense/Firewall/Api/FilterBaseController.php
+func (c *Changeable) move(id, target string) bool {
+	one, before := c.row(id), c.row(target)
+	if one == nil || before == nil || id == target || one["prio_group"] != before["prio_group"] {
+		return false
+	}
+	c.sort()
+	const step = 50
+	previous, start, next := 0, 0, 0
+	for _, r := range c.Answers[rulesAt].(list) {
+		r := r.(object)
+		if r["legacy"] == true || r["prio_group"] != one["prio_group"] || r["uuid"] == id {
+			continue
+		}
+		n, _ := strconv.Atoi(fmt.Sprint(r["sequence"]))
+		if start == 0 {
+			if r["uuid"] != target {
+				previous = n
+				continue
+			}
+			if start = previous + 1; n >= start+1 {
+				break
+			}
+			if start = 1; previous != 0 {
+				start = previous + step
+			}
+			next = start + step
+		}
+		if n >= next {
+			break
+		}
+		r["sequence"] = strconv.Itoa(next)
+		next += step
+	}
+	one["sequence"] = strconv.Itoa(start)
+	c.sort()
+	return true
 }
