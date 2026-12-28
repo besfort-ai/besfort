@@ -169,7 +169,7 @@ When Microsoft refuses the sign-in, a relay that runs tries it only once more by
 
 The check only signs in. When a permission is missing, the question that needs it says which one: `HTTP 403`, and then the name of the
 permission. The same message can come when your directory doesn't offer what the question needs. Have you just given it, or
-the consent? Then wait a few minutes and ask again. The relay doesn't have to start again for it (not in v0.6.0 or older).
+the consent? Then wait a few minutes and ask again. The relay doesn't have to start again for it.
 
 ## 7. A new key
 
@@ -252,7 +252,7 @@ with such a text, but it finds nobody by a real name.
 - An app can have an admin role that the token doesn't name. So look in the portal
   yourself that the app has none.
 - The relay looks at the rights with every new sign-in, about once an hour. A right that you add or take away now can stay unseen for so long.
-  When a permission that a question needs is missing, the next question signs in again, at most once a minute (not in v0.6.0 or older).
+  When a permission that a question needs is missing, the next question signs in again, at most once a minute.
 - The portal can name its pages in another way than this guide.
 
 Give the app only the rights that it needs, and keep the key safe.
