@@ -557,7 +557,9 @@ func TestACanceledSignIn(t *testing.T) {
 		}
 		for range 3 {
 			waiting, stop := context.WithTimeout(t.Context(), 100*time.Millisecond)
-			if err := s.try(waiting); !errors.Is(err, context.DeadlineExceeded) {
+			// On a busy computer, its time can be over before the connection is encrypted. That has an error of its own.
+			var over net.Error
+			if err := s.try(waiting); !errors.As(err, &over) || !over.Timeout() {
 				t.Errorf("canceled while it waits: %v", err)
 			}
 			stop()
