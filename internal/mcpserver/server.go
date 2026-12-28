@@ -169,7 +169,7 @@ func NewTools(opts Options, connectors ...sdk.Connector) (*Tools, error) {
 	}
 	ts := &Tools{opts: opts, rooms: make(chan struct{}, maxRooms), standIns: guard.NewStandIns(guard.NewRun())}
 	count, ends := 0, false
-	own, useful := []*sdk.Tool(nil), []sdk.Connector(nil)
+	own, across, useful := []*sdk.Tool(nil), []*sdk.Tool(nil), []sdk.Connector(nil)
 	for _, c := range connectors {
 		if d, ok := c.(sdk.DeviceLister); ok {
 			ts.devices.listers = append(ts.devices.listers, d)
@@ -179,6 +179,13 @@ func NewTools(opts Options, connectors ...sdk.Connector) (*Tools, error) {
 			}
 			count += n
 			own = []*sdk.Tool{ts.listDevices()}
+			if a, ok := c.(Across); ok {
+				for _, t := range a.Across() {
+					if !slices.ContainsFunc(across, func(have *sdk.Tool) bool { return have.Name == t.Name }) {
+						across = append(across, t)
+					}
+				}
+			}
 			ends = ends || slices.ContainsFunc(d.Devices(), func(one sdk.Device) bool { return one.Ends != nil })
 		}
 		useful = append(useful, c)
@@ -186,6 +193,7 @@ func NewTools(opts Options, connectors ...sdk.Connector) (*Tools, error) {
 	if ends { // a relay with nothing but switches has no such date
 		own = append(own, ts.listEndDates())
 	}
+	own = append(own, across...)
 	perMinute := opts.CallsPerMinute
 	if perMinute <= 0 {
 		perMinute = min(max(60, count*atOnce), 600) // so that one question to every device fits
@@ -216,6 +224,10 @@ func NewTools(opts Options, connectors ...sdk.Connector) (*Tools, error) {
 // Unlisted is a connector with calls for the pages of the Besfort server. The server gets them in its list, because it
 // can only call what is there, but the relay runs them only for these pages. An AI client on this computer doesn't get them.
 type Unlisted interface{ Unlisted() []*sdk.Tool }
+
+// Across is a connector with tools that can be about several devices, also of other connectors. Is there a second connector with
+// the same tool, one of them is enough. Such a tool asks MayRead for each device and leaves out the others.
+type Across interface{ Across() []*sdk.Tool }
 
 // New builds an MCP server for the connectors.
 func New(opts Options, connectors ...sdk.Connector) (*mcp.Server, error) {
@@ -283,6 +295,12 @@ type personKey struct{}
 func Person(ctx context.Context) *audit.Party {
 	p, _ := ctx.Value(personKey{}).(*audit.Party)
 	return p
+}
+
+// MayRead says whether the AI client that asks may read this device.
+func MayRead(ctx context.Context, device string) bool {
+	only, _ := ctx.Value(onlyKey{}).(only)
+	return only.has(device)
 }
 
 // find returns the tool with this name, or nil.

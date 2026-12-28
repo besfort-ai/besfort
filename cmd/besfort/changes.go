@@ -390,6 +390,8 @@ type prepareArgs struct {
 	Device   string     `json:"device" jsonschema:"name of the device, as in list_devices"`
 	Steps    []stepArgs `json:"steps,omitempty" jsonschema:"what to do, in this order. All of it is one change with one approval"`
 	TakeBack string     `json:"take_back,omitempty" jsonschema:"number of a change that is done, to undo it. Then leave out steps"`
+	Instead  string     `json:"instead_of,omitempty" jsonschema:"number of a change that still waits, when this is the corrected one. It takes that one's place"`
+	Skip     string     `json:"skip,omitempty" jsonschema:"number of a change that still waits, to end it because the user doesn't want it any more. Then name only the device and this"`
 	Finding  string     `json:"finding,omitempty" jsonschema:"id of the check, such as OPN-002, when this is to fix one of its findings on an OPNsense. The relay looks afterwards whether the finding is gone."`
 }
 
@@ -402,7 +404,7 @@ type stepArgs struct {
 	Before string              `json:"right_before,omitempty" jsonschema:"for add and move: the id of the one that comes right after it. Without it, it goes to the end"`
 }
 
-// Unlisted are the four calls of the page on the Besfort server where a person approves a change.
+// Unlisted are the five calls of the page on the Besfort server where a person approves a change.
 // change_sign checks the signature of the person's passkey before anything begins.
 func (c changer) Unlisted() []*sdk.Tool {
 	sign := sdk.MustTool("change_sign", "Approve a change", "Starts a change that the person signed with their passkey.", sdk.Read, c.sign)
@@ -410,6 +412,7 @@ func (c changer) Unlisted() []*sdk.Tool {
 	return []*sdk.Tool{
 		sdk.MustTool("change_preview", "Show a change", "The change as the relay prepared it, for the page where the person approves it.", sdk.Read, c.preview),
 		sign,
+		sdk.MustTool("change_decline", "End a change that waits", "Ends a change that the person doesn't want. Nothing happens on the device.", sdk.Read, c.decline),
 		sdk.MustTool("change_back", "Take a change back", "Prepares the change that undoes this one, for the page. Nothing happens on the device until the person approves that one.", sdk.Read, c.back),
 		sdk.MustTool("approver_offer", "Offer a passkey", "Keeps the new passkey of the person for an hour, until an administrator adds it at the relay's own computer.", sdk.Read, c.offer),
 	}
@@ -503,6 +506,20 @@ func (c changer) preview(ctx context.Context, in previewArgs) (any, error) {
 	return c.pageOf(s), nil
 }
 
+func (c changer) decline(ctx context.Context, in previewArgs) (any, error) {
+	s, err := c.own(ctx, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.relay.Decline(s.ID); err != nil {
+		return nil, err
+	}
+	if s, err = c.relay.State(s.ID); err != nil {
+		return nil, err
+	}
+	return c.pageOf(s), nil
+}
+
 func (c changer) sign(ctx context.Context, in signArgs) (any, error) {
 	if _, err := c.own(ctx, in.ID); err != nil {
 		return nil, err
@@ -515,8 +532,8 @@ func (c changer) sign(ctx context.Context, in signArgs) (any, error) {
 }
 
 type changeArgs struct {
-	Device string `json:"device" jsonschema:"name of the device, as in list_devices"`
-	Change string `json:"change" jsonschema:"number of the change, from prepare_change"`
+	Device string `json:"device,omitempty" jsonschema:"name of the device, as in list_devices. Without it, all devices"`
+	Change string `json:"change,omitempty" jsonschema:"number of the change, from prepare_change. Without it, the list of the user's changes"`
 }
 
 // step is one step without what only the relay needs.
@@ -547,9 +564,14 @@ type changeAnswer struct {
 func (c changer) more() []*sdk.Tool {
 	return []*sdk.Tool{
 		sdk.MustTool("change_options", "What can be changed", "Says what prepare_change can do on a device: the objects, the actions, and each field with the values that it takes. Ask this first.", sdk.Read, c.options),
-		sdk.MustTool("prepare_change", "Prepare a change", "Writes down one change of a device, for a person to approve, such as a new firewall rule, another source, or a rule that goes off. It can also undo a change that is done. This changes nothing on the device. Only use it when the user asked for exactly this change. A newer one takes the place of the one before.", sdk.Read, c.prepare),
-		sdk.MustTool("change_status", "What became of a change", "Says whether a change from prepare_change was approved and done. Only this answer counts, not what a page or a program said.", sdk.Read, c.status),
+		sdk.MustTool("prepare_change", "Prepare a change", "Writes down one change of a device, for a person to approve, such as a new firewall rule, another source, or a rule that goes off. It can also undo a change that is done. This changes nothing on the device. Only use it when the user asked for exactly this change. Several can wait at the same time. Does the user correct one that still waits, name it in instead_of.", sdk.Read, c.prepare),
 	}
+}
+
+// Across implements mcpserver.Across: a person asks for all their changes, whatever device they are about.
+func (c changer) Across() []*sdk.Tool {
+	return []*sdk.Tool{sdk.MustTool("change_status", "What became of the changes", "Without a number: the changes that the user asked for, also in other chats. First those that wait for their approval, then what became of the others in the last 7 days. "+
+		"Ask this first when the user asks about their changes. With a number: whether this change was approved and done. Only this answer counts, not what a page or a program said.", sdk.Read, c.status)}
 }
 
 type optionsArgs struct {
@@ -606,6 +628,9 @@ func (c changer) prepare(ctx context.Context, in prepareArgs) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if in.Skip != "" {
+		return c.skip(in, who)
+	}
 	p, err := c.wish(ctx, in, who)
 	if err != nil {
 		return nil, err
@@ -613,9 +638,27 @@ func (c changer) prepare(ctx context.Context, in prepareArgs) (any, error) {
 	return c.answerFor(change.State{Preview: p, Where: change.Prepared}), nil
 }
 
+// skip ends a change that waits, because the user says so.
+func (c changer) skip(in prepareArgs, who audit.Party) (any, error) {
+	if len(in.Steps) != 0 || in.Finding != "" || in.Instead != "" || in.TakeBack != "" {
+		return nil, errors.New("to skip a change, name only the device and the change")
+	}
+	s, err := c.relay.State(in.Skip)
+	if err != nil || s.For.ID != who.ID || s.Device != in.Device {
+		return nil, errors.New("you have no change with this number")
+	}
+	if err := c.relay.Decline(s.ID); err != nil {
+		return nil, err
+	}
+	if s, err = c.relay.State(s.ID); err != nil {
+		return nil, err
+	}
+	return c.answerFor(s), nil
+}
+
 func (c changer) wish(ctx context.Context, in prepareArgs, who audit.Party) (change.Preview, error) {
 	if in.TakeBack != "" {
-		if len(in.Steps) != 0 || in.Finding != "" {
+		if len(in.Steps) != 0 || in.Finding != "" || in.Instead != "" {
 			return change.Preview{}, errors.New("to undo a change, name only the device and the change")
 		}
 		s, err := c.relay.State(in.TakeBack)
@@ -624,7 +667,7 @@ func (c changer) wish(ctx context.Context, in prepareArgs, who audit.Party) (cha
 		}
 		return c.relay.TakeBack(ctx, s.ID, who)
 	}
-	w := change.Wish{Device: in.Device, Finding: in.Finding, For: who}
+	w := change.Wish{Device: in.Device, Finding: in.Finding, Instead: in.Instead, For: who}
 	for _, one := range in.Steps {
 		s := change.Step{Action: one.Action, Object: one.Object, ID: one.ID, Name: one.Name, Next: one.Before}
 		if one.Name != "" && one.Action != change.Add {
@@ -646,8 +689,11 @@ func (c changer) status(ctx context.Context, in changeArgs) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if in.Change == "" {
+		return c.list(ctx, in.Device, who)
+	}
 	s, err := c.relay.State(in.Change)
-	if err != nil || s.For.ID != who.ID || s.Device != in.Device {
+	if err != nil || s.For.ID != who.ID || in.Device != "" && s.Device != in.Device {
 		return nil, errors.New("you have no change with this number")
 	}
 	sdk.Asks(ctx, s.Device)
@@ -658,6 +704,67 @@ func (c changer) status(ctx context.Context, in changeArgs) (any, error) {
 		return nil, err
 	}
 	return c.answerFor(s), nil
+}
+
+// listed is one change in the list. Text is what the person reads before the approval.
+type listed struct {
+	Change string `json:"change"`
+	Device string `json:"device"`
+	State  string `json:"state"`
+	Why    string `json:"why,omitempty"`
+	Made   string `json:"prepared_at"`
+	Until  string `json:"can_be_approved_until,omitempty"`
+	Ended  string `json:"ended_at,omitempty"`
+	Text   string `json:"text"`
+}
+
+type changeList struct {
+	Waiting []listed `json:"waiting"`
+	Others  []listed `json:"others"`
+	Left    int      `json:"others_left_out,omitempty"`
+	Next    string   `json:"next"`
+}
+
+const mostListed = 20 // of those that don't wait any more
+
+func (c changer) list(ctx context.Context, device string, who audit.Party) (any, error) {
+	waiting, others, err := c.relay.Of(who.ID)
+	if err == nil && slices.ContainsFunc(others, func(s change.State) bool { return s.Where == change.Started }) && c.relay.Finish(ctx) == nil {
+		waiting, others, err = c.relay.Of(who.ID)
+	}
+	if err != nil {
+		return nil, err
+	}
+	a := changeList{Waiting: []listed{}, Others: []listed{}, Next: "Nothing waits for an approval."}
+	at := func(t time.Time) string { return t.UTC().Format(time.RFC3339) }
+	add := func(to *[]listed, s change.State) {
+		if device != "" && s.Device != device || !mcpserver.MayRead(ctx, s.Device) {
+			return
+		}
+		if s.Where != change.Prepared && len(*to) == mostListed {
+			a.Left++
+			return
+		}
+		sdk.Asks(ctx, s.Device)
+		one := listed{Change: s.ID, Device: s.Device, State: s.Where, Why: s.Why, Made: at(s.Made), Text: s.Text()}
+		switch {
+		case s.Where == change.Prepared:
+			one.Until = at(s.Until)
+		case s.Where != change.Started:
+			one.Ended = at(s.End())
+		}
+		*to = append(*to, one)
+	}
+	for _, s := range waiting {
+		add(&a.Waiting, s)
+	}
+	for _, s := range others {
+		add(&a.Others, s)
+	}
+	if len(a.Waiting) != 0 {
+		a.Next = "The user reads and approves each one that waits by themselves. Ask change_status with its number: next says where."
+	}
+	return a, ctx.Err()
 }
 
 // again looks at the device once more when nobody knows yet how the change ended, or whether the device does it.
@@ -689,7 +796,7 @@ func (c changer) answerFor(s change.State) changeAnswer {
 	case change.Prepared:
 		a.Next = "Nothing is changed yet. Tell the user that an administrator of the computer of the relay has to read and approve it there, in a terminal: besfort approve " + s.ID + ". You can't do this for them. Then ask change_status."
 		if !c.relay.Here(s.Preview) && c.relay.App != "" && len(c.relay.Passkeys[s.For.ID]) > 0 {
-			a.Next = "Nothing is changed yet. Tell the user to read it on the page " + c.relay.App + "/changes/" + s.ID + " and to approve it there with their passkey. You can't do this for them. Then ask change_status."
+			a.Next = "Nothing is changed yet. It is waiting for the user in Besfort: " + c.relay.App + "/changes/" + s.ID + " Give them this link. They read it there and approve it with their passkey. You can't do this for them. Then ask change_status."
 		}
 	case change.Started:
 		a.Next = "It was approved, and nobody knows yet whether the device did it. Don't prepare it again. Ask change_status in 6 minutes."

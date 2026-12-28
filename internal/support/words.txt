@@ -960,6 +960,7 @@ since
 single
 site
 sites
+skip
 slash
 slowly
 small
@@ -1134,6 +1135,7 @@ virtual
 vlan
 vpn
 wait
+waiting
 waits
 wan
 wanted

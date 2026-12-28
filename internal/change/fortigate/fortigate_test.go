@@ -349,25 +349,129 @@ func TestPrepareRefuses(t *testing.T) {
 	}
 }
 
-// One open preview for each person and device.
-func TestNewerTakesItsPlace(t *testing.T) {
+// Several changes wait next to each other. A corrected one takes the place of the one that it names, and of no other.
+func TestSeveralWait(t *testing.T) {
 	w := start(t)
-	first := w.prepare("one")
-	bob, err := w.relay.Prepare(t.Context(), change.Wish{Device: "edge", Kind: change.Comment, Rule: "5", After: "from Bob", For: audit.Party{ID: "u2", Name: "Bob"}})
+	corrected := func(after, instead string, who audit.Party) (change.Preview, error) {
+		return w.relay.Prepare(t.Context(), change.Wish{Device: "edge", Kind: change.Comment, Rule: "5", After: after, Instead: instead, For: who})
+	}
+	first, second := w.prepare("one"), w.prepare("two")
+	bobs, err := corrected("from Bob", "", audit.Party{ID: "u2", Name: "Bob"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	second := w.prepare("two")
-	if _, err := w.relay.Approve(t.Context(), first.ID, first.Hash(), "root"); err == nil {
-		t.Error("the older one still works")
+	for name, id := range map[string]string{"of somebody else": bobs.ID, "that isn't there": "x"} {
+		if _, err := corrected("three", id, ann); err == nil || !strings.Contains(err.Error(), "doesn't wait any more") {
+			t.Errorf("instead of one %s: %v", name, err)
+		}
 	}
-	if s, _ := w.relay.State(bob.ID); s.Where != change.Prepared {
-		t.Errorf("Bob's is %s", s.Where)
+	third, err := corrected("three", first.ID, ann)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if s, err := w.relay.Approve(t.Context(), second.ID, second.Hash(), "root"); err != nil || s.Where != change.Done {
+	if s, err := w.relay.State(first.ID); err != nil || s.Where != change.NotDone || s.Why != "A newer change took its place." {
 		t.Errorf("%v %+v", err, s)
 	}
-	w.check(first.ID, change.NotDone, "two", 1)
+	if _, err := w.relay.Approve(t.Context(), first.ID, first.Hash(), "root"); err == nil {
+		t.Error("the replaced one still works")
+	}
+	if open, err := w.relay.Open(); err != nil || len(open) != 3 {
+		t.Errorf("%d wait, %v", len(open), err)
+	}
+	w.later(4 * time.Minute)
+	if s, err := w.relay.Approve(t.Context(), third.ID, third.Hash(), "root"); err != nil || s.Where != change.Done {
+		t.Errorf("%v %+v", err, s)
+	}
+	// The rule is another one now, so what was prepared before that does nothing.
+	if s, err := w.relay.Approve(t.Context(), second.ID, second.Hash(), "root"); err != nil || s.Where != change.NotDone || !strings.Contains(s.Why, "changed since the preview") {
+		t.Errorf("%v %+v", err, s)
+	}
+	if _, err := corrected("four", third.ID, ann); err == nil {
+		t.Error("a new one instead of one that is done")
+	}
+	w.check(third.ID, change.Done, "three", 1, "opened", "done")
+}
+
+// The same change asked for again is the one that waits already, for this person.
+func TestTheSameAgain(t *testing.T) {
+	w := start(t)
+	first := w.prepare("one")
+	w.later(time.Minute)
+	if again := w.prepare("one"); again.ID != first.ID || !again.Until.Equal(first.Until) {
+		t.Errorf("a second one: %+v", again)
+	}
+	for who, wish := range map[string]change.Wish{
+		"another person": {Device: "edge", Kind: change.Comment, Rule: "5", After: "one", For: audit.Party{ID: "u2", Name: "Bob"}},
+		"another text":   {Device: "edge", Kind: change.Comment, Rule: "5", After: "two", For: ann},
+	} {
+		if p, err := w.relay.Prepare(t.Context(), wish); err != nil || p.ID == first.ID {
+			t.Errorf("%s: %v %s", who, err, p.ID)
+		}
+	}
+	// Corrected to what waits already: the wrong one goes, and no third one comes.
+	wrong := w.prepare("three")
+	p, err := w.relay.Prepare(t.Context(), change.Wish{Device: "edge", Kind: change.Comment, Rule: "5", After: "one", Instead: wrong.ID, For: ann})
+	if s, _ := w.relay.State(wrong.ID); err != nil || p.ID != first.ID || s.Where != change.NotDone {
+		t.Errorf("%v %s %+v", err, p.ID, s)
+	}
+	if err := w.relay.Decline(first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if p := w.prepare("one"); p.ID == first.ID {
+		t.Error("one that was skipped came back")
+	}
+}
+
+// A person ends a change that waits. Then no approval works any more, and one that is done stays done.
+func TestDecline(t *testing.T) {
+	w := start(t)
+	p, other := w.prepare("one"), w.prepare("two")
+	for range 2 {
+		if err := w.relay.Decline(p.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s, err := w.relay.State(p.ID); err != nil || s.Where != change.NotDone || s.Why != "Skipped. The person decided against it." {
+		t.Errorf("%v %+v", err, s)
+	}
+	if _, err := w.relay.Approve(t.Context(), p.ID, p.Hash(), "root"); err == nil || len(w.fgt.Changes()) != 0 {
+		t.Errorf("%v, and %q was sent", err, w.fgt.Changes())
+	}
+	if s, err := w.relay.Approve(t.Context(), other.ID, other.Hash(), "root"); err != nil || s.Where != change.Done {
+		t.Errorf("%v %+v", err, s)
+	}
+	if err := w.relay.Decline(other.ID); err == nil || !strings.Contains(err.Error(), "it is done") {
+		t.Error(err)
+	}
+	late := w.prepare("three")
+	w.later(6 * time.Minute)
+	if err := w.relay.Decline(late.ID); err != nil {
+		t.Error(err)
+	}
+	if s, _ := w.relay.State(late.ID); s.Why != "Nobody approved it in time." {
+		t.Errorf("%+v", s)
+	}
+}
+
+// Somebody approves a change and ends it in the same moment, from two programs. Only one of the two counts.
+func TestDeclinedAtOnce(t *testing.T) {
+	w := start(t)
+	first := w.relay
+	w.open(first.Dir)
+	for i := range 20 {
+		p := w.prepare(fmt.Sprint("text ", i))
+		sent := len(w.fgt.Changes())
+		var approved, declined error
+		var s change.State
+		var wg sync.WaitGroup
+		wg.Go(func() { s, approved = first.Approve(context.WithoutCancel(t.Context()), p.ID, p.Hash(), "root") })
+		wg.Go(func() { declined = w.relay.Decline(p.ID) })
+		wg.Wait()
+		done := approved == nil && s.Where == change.Done
+		if done == (declined == nil) || done != (len(w.fgt.Changes()) > sent) {
+			t.Fatalf("approved: %v %s, ended: %v, sent %d", approved, s.Where, declined, len(w.fgt.Changes())-sent)
+		}
+	}
 }
 
 // Many approvals at the same moment are one change, also while others ask for its state.
@@ -425,9 +529,12 @@ func TestLineBreaks(t *testing.T) {
 			t.Errorf("%v %+v", err, s)
 		}
 		w.check(p.ID, change.Started, "old text", 0, "opened")
-		if _, err := w.relay.Prepare(t.Context(), change.Wish{Device: "edge", Kind: change.Comment, Rule: "5", After: "more", For: ann}); err == nil {
-			t.Error("a second change of this rule while nobody knows about the first")
+		// The next one can be prepared, but not begin while nobody knows about the first.
+		next := w.prepare("more")
+		if s, err := w.relay.Approve(t.Context(), next.ID, next.Hash(), "root"); err == nil || !strings.Contains(err.Error(), "nobody knows yet how change "+p.ID) || s.Where != change.Prepared {
+			t.Errorf("a second change of this rule: %v %+v", err, s)
 		}
+		w.check(p.ID, change.Started, "old text", 0, "opened")
 		if err := w.relay.Finish(t.Context()); err != nil { // too early: it could still arrive
 			t.Error(err)
 		}
@@ -678,20 +785,35 @@ func TestOneEnd(t *testing.T) {
 	w.check(p.ID, change.NotDone, "old text", 0, "opened", "not done", "backup removed")
 }
 
-// The same person asks many times at once. One preview stays open.
-func TestOneOpen(t *testing.T) {
+// The same person asks many times at once. Only so many wait, and one that ran out makes room.
+func TestMostWait(t *testing.T) {
 	w := start(t)
+	ask := func(after string, who audit.Party) error {
+		_, err := w.relay.Prepare(context.WithoutCancel(t.Context()), change.Wish{Device: "edge", Kind: change.Comment, Rule: "5", After: after, For: who})
+		return err
+	}
 	var wg sync.WaitGroup
-	for i := range 10 {
+	var refused atomic.Int32
+	for i := range 25 {
 		wg.Go(func() {
-			if _, err := w.relay.Prepare(context.WithoutCancel(t.Context()), change.Wish{Device: "edge", Kind: change.Comment, Rule: "5", After: strings.Repeat("a", i+1), For: ann}); err != nil {
-				t.Error(err)
+			if err := ask(strings.Repeat("a", i+1), ann); err != nil {
+				refused.Add(1)
+				if !strings.Contains(err.Error(), "20 changes of this person wait already") {
+					t.Error(err)
+				}
 			}
 		})
 	}
 	wg.Wait()
-	if open, err := w.relay.Open(); err != nil || len(open) != 1 {
-		t.Errorf("%d open, %v", len(open), err)
+	if open, err := w.relay.Open(); err != nil || len(open) != 20 || refused.Load() != 5 {
+		t.Fatalf("%d open, %d refused, %v", len(open), refused.Load(), err)
+	}
+	if err := ask("from Bob", audit.Party{ID: "u2", Name: "Bob"}); err != nil {
+		t.Errorf("another person: %v", err)
+	}
+	w.later(6 * time.Minute)
+	if err := ask("later", ann); err != nil {
+		t.Error(err)
 	}
 }
 
@@ -819,7 +941,10 @@ func TestSign(t *testing.T) {
 		return p
 	}
 	old := wish(change.Comment, "first text")
-	p := wish(change.Comment, "new text")
+	p, err := w.relay.Prepare(t.Context(), change.Wish{Device: "edge", Kind: change.Comment, Rule: "5", After: "new text", Instead: old.ID, For: ann})
+	if err != nil {
+		t.Fatal(err)
+	}
 	off := change.Preview{ID: p.ID}
 	for name, c := range map[string]struct {
 		id     string

@@ -366,7 +366,7 @@ func TestTwoPreviewsOfOneRule(t *testing.T) {
 	if s, err := w.relay.Approve(t.Context(), bobs.ID, bobs.Hash(), "local:root"); err == nil || !strings.Contains(err.Error(), "nobody knows yet how change "+p.ID) || s.Where != change.Prepared || len(w.fw.Sent()) != before {
 		t.Errorf("%v %+v", err, s)
 	}
-	if _, err := w.wish(open); err == nil || !strings.Contains(err.Error(), "nobody knows yet how change "+p.ID) {
+	if _, err := w.wish(open); err != nil { // it can wait
 		t.Error(err)
 	}
 	w.later(p.ID, 6*time.Minute)
@@ -662,9 +662,14 @@ func TestOneBackupStays(t *testing.T) {
 	both := []string{second.ID, third.ID}
 	slices.Sort(both)
 	stay("while nobody knows the end", both...)
-	if _, err := w.relay.Prepare(t.Context(), change.Wish{Device: "edge", Kind: change.Logging, Rule: other, For: ann}); err == nil || !strings.Contains(err.Error(), "nobody knows yet how change "+third.ID+" of this device ended") {
+	next, err := w.relay.Prepare(t.Context(), change.Wish{Device: "edge", Kind: change.Logging, Rule: other, For: ann})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.relay.Approve(t.Context(), next.ID, next.Hash(), "local:root"); err == nil || !strings.Contains(err.Error(), "nobody knows yet how change "+third.ID+" of this device ended") {
 		t.Error("another rule of the same device:", err)
 	}
+	stay("after another one could not begin", both...)
 	w.fw.Refuse = 0
 	if s := w.later(third.ID, 6*time.Minute); s.Where != change.NotDone {
 		t.Fatalf("%+v", s)

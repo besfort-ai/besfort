@@ -255,7 +255,8 @@ type State struct {
 	Where    string    `json:"where"`
 	Why      string    `json:"why,omitempty"`
 	Approver string    `json:"approver,omitempty"`
-	At       time.Time `json:"at,omitzero"`    // when it was approved
+	At       time.Time `json:"at,omitzero"` // when it was approved
+	Ended    time.Time `json:"ended,omitzero"`
 	Turn     int       `json:"turn,omitempty"` // it began after all with a smaller one, whatever the clock says
 	Opened   bool      `json:"opened,omitempty"`
 	Sent     time.Time `json:"sent,omitzero"`    // the last time that something went to the device
@@ -313,13 +314,18 @@ type Wish struct {
 	Steps []Step
 	// Finding is the ID of a check, when the change is for one of its findings.
 	Finding string
+	// Instead is the number of a waiting change that this one replaces.
+	Instead string
 	For     audit.Party
 }
 
-const mostSteps = 10
+const (
+	mostSteps = 10
+	mostWait  = 20 // changes of one person at the same time
+)
 
-// Prepare reads what the change is about and makes a preview. It changes nothing on the device. An open preview for the
-// same person and device ends with it.
+// Prepare reads what the change is about and makes a preview. It changes nothing on the device. Several can wait, also
+// for the same device.
 func (r *Relay) Prepare(ctx context.Context, w Wish) (Preview, error) {
 	if w.Kind != "" {
 		k, ok := kinds[w.Kind]
@@ -445,12 +451,18 @@ func (r *Relay) prepare(ctx context.Context, w Wish, undo *State) (Preview, erro
 	if undo != nil {
 		p.TakesBack, p.Stays = undo.ID, stays
 	}
-	return p, r.alone(func() error {
-		if err := r.endOthers(p); err != nil {
+	err = r.alone(func() error {
+		there, err := r.room(p, w.Instead)
+		if err != nil {
 			return err
+		}
+		if there != nil {
+			p = *there
+			return nil
 		}
 		return r.save(State{Preview: p, Where: Prepared})
 	})
+	return p, err
 }
 
 // keeps refuses a step for a text that a setting keeps in the relay.
@@ -1085,8 +1097,8 @@ func (r *Relay) finish(ctx context.Context) error {
 			if _, err := r.end(ctx, s, whole(where), strings.TrimSpace(s.Why+" The relay looked at the device afterwards.")); err != nil {
 				bad = append(bad, err)
 			}
-		case s.Where == Prepared && claimed == nil && r.Now().Sub(s.Made) > valid+settled:
-			// It stopped between the approval and the first line about it, so nothing was sent.
+		case s.Where == Prepared && claimed == nil:
+			// It stopped between the approval and the first line about it, so nothing was sent. No other program is at it now: see alone.
 			if _, err := r.end(ctx, s, NotDone, "The relay stopped before it began."); err != nil {
 				bad = append(bad, err)
 			}
@@ -1284,7 +1296,7 @@ func (s *State) fits(object string, ordered bool, now, each []string) bool {
 // end writes the last record and then the state. Without the record, the change keeps its open end, and Finish tries again.
 func (r *Relay) end(ctx context.Context, s State, where, why string) (State, error) {
 	last := s
-	last.Where, last.Why = where, why
+	last.Where, last.Why, last.Ended = where, why, r.Now().UTC()
 	if s.Finding != "" && where == Done {
 		last.Gone = "not known"
 		if found, err := r.Finds(ctx, s.Device, s.Steps[0].ID); err == nil {
@@ -1327,17 +1339,56 @@ func text(err error) string {
 // State says what became of a change.
 func (r *Relay) State(id string) (State, error) {
 	s, err := r.load(id)
-	if err == nil && s.Where == Prepared && r.Now().After(s.Until) {
-		s.Where, s.Why = NotDone, "Nobody approved it in time."
-	}
-	if err != nil || s.Where != Done {
+	if s = r.now(s, nil); err != nil || s.Where != Done {
 		return s, err
 	}
 	all, err := r.all()
-	if s.UndoneBy = undoneBy(all, id); s.UndoneBy != "" {
-		s.Where = TakenBack
+	return r.now(s, all), err
+}
+
+// now is what a change is at this moment: a file doesn't say that its time is over, or that a later one of all undid it.
+func (r *Relay) now(s State, all []State) State {
+	switch {
+	case s.Where == Prepared && !r.waits(s):
+		s.Where, s.Why, s.Ended = NotDone, "Nobody approved it in time.", s.Until
+	case s.Where == Done:
+		if s.UndoneBy = undoneBy(all, s.ID); s.UndoneBy != "" {
+			s.Where = TakenBack
+		}
 	}
-	return s, err
+	return s
+}
+
+const told = 7 * 24 * time.Hour // how long after its end Of names a change
+
+// Of are the changes of one person: those that wait, the oldest first, and the others, the newest first.
+func (r *Relay) Of(person string) (waiting, others []State, err error) {
+	all, err := r.all()
+	for _, s := range all {
+		if s.For.ID != person {
+			continue
+		}
+		switch s = r.now(s, all); {
+		case s.Where == Prepared:
+			waiting = append(waiting, s)
+		case s.Where == Started || r.Now().Sub(s.End()) <= told:
+			others = append(others, s)
+		}
+	}
+	slices.SortFunc(waiting, func(a, b State) int { return cmp.Or(a.Made.Compare(b.Made), cmp.Compare(a.ID, b.ID)) })
+	slices.SortFunc(others, func(a, b State) int { return cmp.Or(b.End().Compare(a.End()), cmp.Compare(a.ID, b.ID)) })
+	return waiting, others, err
+}
+
+// End is when a change ended. One under way has the time of its approval, and so has one that an older relay ended.
+func (s State) End() time.Time {
+	switch {
+	case !s.Ended.IsZero():
+		return s.Ended
+	case !s.At.IsZero():
+		return s.At
+	}
+	return s.Until
 }
 
 // undoneBy is the change that undid this one, when nothing undid that one again.
@@ -1354,7 +1405,7 @@ func undoneBy(all []State, id string) string {
 func (r *Relay) Open() (open []State, err error) {
 	all, err := r.all()
 	for _, s := range all {
-		if s.Where == Prepared && !r.Now().After(s.Until) {
+		if r.waits(s) {
 			open = append(open, s)
 		}
 	}
@@ -1459,28 +1510,70 @@ func (r *Relay) all() (all []State, err error) {
 	return all, nil
 }
 
-// endOthers ends the open preview of the same person for the same device. While a change of the device has no end,
-// there is no new one.
-func (r *Relay) endOthers(p Preview) error {
+// room makes sure that one more change can wait. instead is the one that it replaces. Does the same change of this person wait
+// already, that one comes back.
+func (r *Relay) room(p Preview, instead string) (there *Preview, err error) {
 	all, err := r.all()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if err := oneAtATime(all, p); err != nil {
-		return err
-	}
+	var old *State
+	wait := 0
 	for _, s := range all {
-		if s.Device != p.Device {
+		if s.For.ID != p.For.ID || !r.waits(s) {
 			continue
 		}
-		if s.Where == Prepared && s.For.ID == p.For.ID && r.claim(s.ID) == nil {
-			s.Where, s.Why = NotDone, "A newer change took its place."
-			if err := r.save(s); err != nil {
-				return err
-			}
+		if s.like(p) {
+			there = &s.Preview
+		}
+		if s.ID == instead && s.Device == p.Device {
+			old = &s
+		} else {
+			wait++
 		}
 	}
-	return nil
+	switch {
+	case instead != "" && old == nil:
+		return nil, errors.New("the change that this one replaces doesn't wait any more, so nothing was prepared. Look at its state first")
+	case there == nil && wait >= mostWait:
+		return nil, fmt.Errorf("%d changes of this person wait already. First they approve or skip one of them", wait)
+	case old == nil || there != nil && there.ID == old.ID:
+		return there, nil
+	}
+	return there, r.drop(*old, "A newer change took its place.")
+}
+
+// like says whether a preview is the same but for its number and its time.
+func (p Preview) like(o Preview) bool {
+	o.ID, o.Made, o.Until = p.ID, p.Made, p.Until
+	return p.Hash() == o.Hash() && p.Kind == o.Kind && maps.Equal(p.Order, o.Order)
+}
+
+func (r *Relay) waits(s State) bool { return s.Where == Prepared && !r.Now().After(s.Until) }
+
+// drop ends a change that waits. Only alone calls it.
+func (r *Relay) drop(s State, why string) error {
+	if err := r.claim(s.ID); err != nil {
+		return err
+	}
+	s.Where, s.Why, s.Ended = NotDone, why, r.Now().UTC()
+	return r.save(s)
+}
+
+// Decline ends a change that waits, because the person doesn't want it. One that has ended stays as it is.
+func (r *Relay) Decline(id string) error {
+	return r.alone(func() error {
+		s, err := r.load(id)
+		switch {
+		case err != nil:
+			return err
+		case r.waits(s):
+			return r.drop(s, "Skipped. The person decided against it.")
+		case s.Where == Prepared || s.Where == NotDone:
+			return nil
+		}
+		return fmt.Errorf("this change can't be ended any more: it is %s", s.Where)
+	})
 }
 
 // oneAtATime refuses a second change of a device while the first one has no end.

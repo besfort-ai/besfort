@@ -123,6 +123,13 @@ nothing else uses. It leaves alone an alias that fetches its list from somewhere
 You can approve a change once, within five minutes after it was prepared. Right before the change, the relay reads the rule again.
 If it is different from the preview, the relay changes nothing.
 
+Not in v0.8.2 and older:
+
+- **Several changes can wait,** up to 20 for each person. In v0.8.2 and older, a newer one ends the one before on the same device.
+- **You want it another way?** Say so while it waits: "No, make it 192.0.2.62 instead." The new one takes the place of the old one.
+- **You don't want it any more?** "Forget the change on fw1."
+- **What became of them?** Ask in any chat: "What became of my changes?" You get those that wait, and the others of the last 7 days.
+
 At the relay's computer, this approves a change:
 
 ```sh

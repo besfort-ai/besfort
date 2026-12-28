@@ -104,7 +104,7 @@ func TestApprovedOnThePage(t *testing.T) {
 	if err := json.Unmarshal([]byte(text), &a); failed || err != nil {
 		t.Fatalf("%v %s", err, text)
 	}
-	if !strings.Contains(a.Next, app+"/changes/"+a.Change) || strings.Contains(a.Next, "terminal") {
+	if !strings.Contains(a.Next, app+"/changes/"+a.Change) || strings.Contains(a.Next, "terminal") || !strings.Contains(a.Next, "It is waiting for the user in Besfort") {
 		t.Errorf("the user is not told about the page: %s", a.Next)
 	}
 	id := fmt.Sprintf(`{"id":%q}`, a.Change)
@@ -126,6 +126,7 @@ func TestApprovedOnThePage(t *testing.T) {
 	}
 	for name, c := range map[string][3]string{
 		"another person looks":      {"bob", "change_preview", id},
+		"another person ends it":    {"bob", "change_decline", id},
 		"another person signs":      {"bob", "change_sign", signed(b)},
 		"with a passkey of nobody":  {"ann", "change_sign", signed(newBrowser(t))},
 		"without a signature":       {"ann", "change_sign", id},
@@ -184,11 +185,140 @@ func TestApprovedOnThePage(t *testing.T) {
 	}
 }
 
+// Two changes wait, one of them takes the place of a third. The person ends one on the page, and the AI client hears it.
+func TestEndedOnThePage(t *testing.T) {
+	cfg, fgt, _ := changeable(t)
+	ask := serverAsks(t, cfg)
+	prepared := func(text, more string) (a changeAnswer) {
+		t.Helper()
+		failed, got := ask("ann", "prepare_change", strings.Replace(strings.Replace(wishFor5, "new text", text, 1), `{"device"`, `{`+more+`"device"`, 1), nil)
+		if err := json.Unmarshal([]byte(got), &a); failed || err != nil {
+			t.Fatalf("%v %s", err, got)
+		}
+		return a
+	}
+	state := func(id string) string {
+		t.Helper()
+		_, got := ask("ann", "change_status", fmt.Sprintf(`{"device":"edge","change":%q}`, id), nil)
+		return got
+	}
+	first, second := prepared("one", ""), prepared("two", "")
+	third := prepared("three", fmt.Sprintf(`"instead_of":%q,`, first.Change))
+	if got := state(first.Change); !strings.Contains(got, `"state":"not done"`) || !strings.Contains(got, "A newer change took its place.") {
+		t.Error(got)
+	}
+	for range 2 {
+		failed, got := ask("ann", "change_decline", fmt.Sprintf(`{"id":%q}`, second.Change), nil)
+		var p page
+		if err := json.Unmarshal([]byte(got), &p); failed || err != nil || p.State != change.NotDone || p.Why != "Skipped. The person decided against it." || p.Change != second.Change || p.Text == "" {
+			t.Errorf("%v %s", err, got)
+		}
+	}
+	if got := state(second.Change); !strings.Contains(got, "The person decided against it.") {
+		t.Error(got)
+	}
+	if got := state(third.Change); !strings.Contains(got, `"state":"prepared"`) || len(fgt.Changes()) != 0 {
+		t.Errorf("%s, and %q was sent", got, fgt.Changes())
+	}
+	if failed, got := ask("ann", "prepare_change", fmt.Sprintf(`{"device":"edge","take_back":%q,"instead_of":%q}`, first.Change, third.Change), nil); !failed {
+		t.Error(got)
+	}
+}
+
+// A new chat asks without a number. It gets the changes of this person only, on the devices that it may read, also after the relay
+// started again and with a second kind of firewall.
+func TestAllMyChanges(t *testing.T) {
+	typedByPerson(t)
+	cfg, fgt, _ := changeable(t)
+	clock := time.Now()
+	changeClock = func() time.Time { return clock }
+	t.Cleanup(func() { changeClock = time.Now })
+	t.Setenv("OPN_READ", "a")
+	t.Setenv("OPN_CHANGE", "b")
+	for file, with := range map[string]string{"config.json": `{"name":"second","url":"https://192.0.2.9","user":"r","credential":"env:OPN_READ","pin_sha256":"` + strings.Repeat("ab", 32) + `"}`, "changes.json": `{"name":"second","user":"c","credential":"env:OPN_CHANGE"}`} {
+		file = filepath.Join(filepath.Dir(cfg), file)
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(strings.TrimSuffix(string(b), "}")+`,"opnsense":[`+with+`]}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ask := serverAsks(t, cfg)
+	list := func(who, args string, only []string) (a changeList) {
+		t.Helper()
+		failed, text := ask(who, "change_status", args, only)
+		if err := json.Unmarshal([]byte(text), &a); failed || err != nil {
+			t.Fatalf("%v %s", err, text)
+		}
+		return a
+	}
+	if a := list("ann", `{}`, nil); len(a.Waiting)+len(a.Others) != 0 || a.Next != "Nothing waits for an approval." {
+		t.Errorf("%+v", a)
+	}
+	var ids []string
+	for _, text := range []string{"one", "two", "three"} {
+		failed, got := ask("ann", "prepare_change", strings.Replace(wishFor5, "new text", text, 1), nil)
+		var a changeAnswer
+		if err := json.Unmarshal([]byte(got), &a); failed || err != nil {
+			t.Fatalf("%v %s", err, got)
+		}
+		ids = append(ids, a.Change)
+		clock = clock.Add(time.Second)
+	}
+	if failed, got := ask("ann", "prepare_change", fmt.Sprintf(`{"device":"edge","skip":%q}`, ids[1]), nil); failed || !strings.Contains(got, "Skipped.") {
+		t.Error(got)
+	}
+	for name, wish := range map[string][2]string{
+		"of another person":       {"bob", fmt.Sprintf(`{"device":"edge","skip":%q}`, ids[0])},
+		"of another device":       {"ann", fmt.Sprintf(`{"device":"second","skip":%q}`, ids[0])},
+		"together with something": {"ann", fmt.Sprintf(`{"skip":%q,`, ids[0]) + wishFor5[1:]},
+	} {
+		if failed, got := ask(wish[0], "prepare_change", wish[1], nil); !failed {
+			t.Errorf("skip %s: %s", name, got)
+		}
+	}
+	if code, out := approve(cfg, "5\n", ids[0]); code != 0 || fgt.Rule(5)["comments"] != "one" {
+		t.Fatalf("%d %s", code, out)
+	}
+	ask = serverAsks(t, cfg)
+	a := list("ann", `{}`, nil)
+	if len(a.Waiting) != 1 || a.Waiting[0].Change != ids[2] || !strings.Contains(a.Waiting[0].Text, `After:    "three"`) || a.Waiting[0].Until == "" || a.Waiting[0].Made == "" {
+		t.Errorf("waiting: %+v", a.Waiting)
+	}
+	if len(a.Others) != 2 || a.Others[0].State+a.Others[1].State != change.Done+change.NotDone && a.Others[0].State+a.Others[1].State != change.NotDone+change.Done || a.Others[0].Ended == "" {
+		t.Errorf("others: %+v", a.Others)
+	}
+	for name, a := range map[string]changeList{"another person": list("bob", `{}`, nil), "a client without this device": list("ann", `{}`, []string{"second"}), "another device": list("ann", `{"device":"second"}`, nil)} {
+		if len(a.Waiting)+len(a.Others) != 0 {
+			t.Errorf("%s: %+v", name, a)
+		}
+	}
+	if a := list("ann", `{"device":"edge"}`, []string{"edge"}); len(a.Waiting) != 1 {
+		t.Errorf("%+v", a)
+	}
+	if failed, got := ask("ann", "change_status", fmt.Sprintf(`{"change":%q}`, ids[0]), nil); failed || !strings.Contains(got, `"state":"done"`) {
+		t.Errorf("a number without a device: %s", got)
+	}
+	if failed, got := ask("ann", "change_status", fmt.Sprintf(`{"change":%q}`, ids[0]), []string{"second"}); !failed || strings.Contains(got, "Office") {
+		t.Errorf("a client without this device: %s", got)
+	}
+	clock = clock.Add(6 * 24 * time.Hour)
+	if a := list("ann", `{}`, nil); len(a.Waiting) != 0 || len(a.Others) != 3 {
+		t.Errorf("after 6 days: %d and %d", len(a.Waiting), len(a.Others))
+	}
+	clock = clock.Add(2 * 24 * time.Hour)
+	if a := list("ann", `{}`, nil); len(a.Others) != 0 {
+		t.Errorf("after 8 days: %+v", a.Others)
+	}
+}
+
 // The relay runs these calls only when the server names one of its pages as the caller.
 func TestPageCallsAreOnlyForPages(t *testing.T) {
 	cfg, _, _ := changeable(t)
 	cs := overStdio(t, cfg)
-	page := []string{"approver_offer", "change_back", "change_preview", "change_sign"}
+	page := []string{"approver_offer", "change_back", "change_decline", "change_preview", "change_sign"}
 	for _, name := range append([]string{"prepare_change"}, page...) {
 		if _, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: name, Arguments: map[string]any{"id": "x"}}); err == nil || !strings.Contains(err.Error(), "unknown tool") {
 			t.Errorf("%s: %v", name, err)
