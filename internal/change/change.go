@@ -1,11 +1,13 @@
 // Copyright 2026 The Besfort Relay Authors
 // SPDX-License-Identifier: MIT
 
-// Package change lets a person approve one change of one rule on one device. It is off until an administrator
+// Package change lets a person approve one change on one device. It is off until an administrator
 // makes the file changes.json. An AI client gets a tool that prepares a change, and the approval starts the rest.
 package change
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -30,28 +32,26 @@ import (
 	"github.com/besfort-ai/relay/internal/guard"
 )
 
-// The kinds of change. There are no others.
+// The kinds that an AI client can ask for by one word. Each is one field of a rule.
 const (
 	Comment = "comment" // of a rule. It changes no traffic
 	Logging = "logging" // switched on for all sessions of a rule
 	Status  = "status"  // of a rule, switched off
 )
 
-// kind is what a change may write.
+// RuleObject is a firewall rule.
+const RuleObject = "rule"
+
+// kind is what an AI client can ask for by one word.
 type kind struct {
-	wish     string   // the only value that somebody can ask for. Empty means a text of their own
-	back     []string // what it can be before, and so what can be put back
-	effect   string   // for the person who approves
-	opposite string   // the effect of putting it back
-	whole    bool     // it is put back only when nothing else in the rule changed either
+	wish string   // the only value. Empty means a text of their own
+	back []string // what it can be before
 }
 
 var kinds = map[string]kind{
-	Comment: {effect: "only the comment. No traffic changes", opposite: "only the comment. No traffic changes"},
-	Logging: {wish: "all", back: []string{"utm", "disable"}, effect: "the firewall logs every session of this rule. That needs more space. No traffic changes",
-		opposite: "the firewall logs less of this rule, or nothing. No traffic changes"},
-	Status: {wish: "disable", back: []string{"enable"}, effect: "THIS CHANGES TRAFFIC. The rule no longer allows or denies anything. The rules below it decide, and connections can break",
-		opposite: "THIS CHANGES TRAFFIC. The rule allows or denies again what it says, before the rules below it", whole: true},
+	Comment: {},
+	Logging: {wish: "all", back: []string{"utm", "disable"}},
+	Status:  {wish: "disable", back: []string{"enable"}},
 }
 
 const (
@@ -59,8 +59,8 @@ const (
 	toWrite  = 30 * time.Second // how long after the start the change may still be sent
 	settled  = 2 * time.Minute  // after this, nothing of a started change can still be under way
 	longest  = 1023             // bytes of a comment in FortiOS
-	maxState = 64 << 10
-	maxKept  = 2 << 10 // bytes of one answer in the record
+	maxState = 4 << 20          // with the numbers of all rules, and the whole of one that was deleted
+	maxKept  = 2 << 10          // bytes of one answer in the record
 )
 
 // Where a change can be. Only Prepared can be approved.
@@ -69,18 +69,9 @@ const (
 	Started   = "started" // approved, and nobody knows the end yet
 	Done      = "done"
 	NotDone   = "not done"
-	Different = "different" // the rule is neither as before nor as approved
+	part      = "part"      // some steps are done and others are not. No change ends like this
+	Different = "different" // the device is neither as before nor as approved
 )
-
-// Rule is one rule as the device sent it just now.
-type Rule struct {
-	Name   string
-	Values map[string]string // for each kind, what it is now. A kind that the device didn't send is missing
-	Names  map[string]string // for each kind, its field in Fields
-	Fields map[string]any    // all of it, so that a change of anything is seen
-	Waits  bool              // what is saved is not what the device does
-	Blind  []string          // the kinds of which the device never shows whether it does what it saved
-}
 
 // Exchange is one request of a change and its answer, word for word. The key is not in it.
 type Exchange struct {
@@ -94,14 +85,20 @@ type Exchange struct {
 // Device is one device with a key that may change it.
 type Device interface {
 	Name() string
-	Rule(ctx context.Context, id string) (Rule, error)
-	// Check says what a person has to know before this change. An error means that it must not be done. mine are the
-	// rules that the relay changed itself so lately that the device can still show their old state.
-	Check(ctx context.Context, id, kind, value string, mine []string) (notes []string, err error)
-	// Backup is what the device says about its rules now, for the file that the relay keeps.
-	Backup(ctx context.Context, id string) ([]byte, error)
-	// Set sends one field of one rule, once, and returns everything that went over the line.
-	Set(ctx context.Context, id, kind, value string) ([]Exchange, error)
+	Table() Table
+	// List reads all objects of a kind, in their order.
+	List(ctx context.Context, object string) ([]Thing, error)
+	Read(ctx context.Context, object, id string) (Thing, error)
+	// Check says what a person has to know before these steps. An error means that they must not be done. mine are the
+	// objects that the relay changed itself so lately that the device can still show their old state.
+	Check(ctx context.Context, steps []Step, mine []string) (notes []string, err error)
+	// Backup is what the device says now about what these steps touch, for the file that the relay keeps.
+	Backup(ctx context.Context, steps []Step) ([]byte, error)
+	// Do sends one step, once, and returns everything that went over the line. For add, id is the new one, if the device
+	// said it.
+	Do(ctx context.Context, step Step) (id string, went []Exchange, err error)
+	// Load puts what is saved into use, once after the last step. A device that does so by itself sends nothing.
+	Load(ctx context.Context) ([]Exchange, error)
 	// Reverts says whether the relay takes a change back by itself, once, when it can't see afterwards how it ended.
 	Reverts() bool
 	// Slow is how long after a change Waits can still be about the time before it.
@@ -113,38 +110,68 @@ var ErrRefused = errors.New("the device refused the change")
 
 // Preview is what a person approves. The relay makes and keeps it.
 type Preview struct {
-	ID         string      `json:"id"`
-	Relay      string      `json:"relay"`
-	Device     string      `json:"device"`
-	Kind       string      `json:"kind"`
-	Rule       string      `json:"rule"` // its number or ID on the device
-	RuleName   string      `json:"rule_name"`
-	Before     string      `json:"before"`
-	After      string      `json:"after"`
-	RuleSHA256 string      `json:"rule_sha256"`
-	TakesBack  string      `json:"takes_back,omitempty"` // the change that this one undoes
-	Finding    string      `json:"finding,omitempty"`    // the check whose finding this change is for
-	Notes      []string    `json:"notes,omitempty"`
-	For        audit.Party `json:"for"`
-	Made       time.Time   `json:"made"`
-	Until      time.Time   `json:"until"`
+	ID      string `json:"id"`
+	Relay   string `json:"relay"`
+	RelayID string `json:"relay_id,omitempty"` // two relays can have the same name
+	Device  string `json:"device"`
+	Kind    string `json:"kind,omitempty"` // when somebody asked for it by this word
+	Steps   []Step `json:"steps"`
+	// Order is a hash for each object whose list this change touches: which ones there are, and in which order.
+	Order     map[string]string `json:"order,omitempty"`
+	TakesBack string            `json:"takes_back,omitempty"` // the change that this one undoes
+	Finding   string            `json:"finding,omitempty"`    // the check whose finding this change is for
+	Notes     []string          `json:"notes,omitempty"`
+	For       audit.Party       `json:"for"`
+	Made      time.Time         `json:"made"`
+	Until     time.Time         `json:"until"`
 }
 
 // Text is what the person reads, and what the approval is about, word for word.
 func (p Preview) Text() string {
 	var b strings.Builder
 	line := func(name, value string) { fmt.Fprintf(&b, "%-10s%s\n", name+":", value) }
-	line("Relay", strconv.Quote(p.Relay))
+	line("Relay", strings.TrimSpace(strconv.Quote(p.Relay)+" "+p.RelayID))
 	line("Device", strconv.Quote(p.Device))
-	line("Change", "the "+p.Kind+" of one rule")
-	effect := kinds[p.Kind].effect
-	if p.TakesBack != "" {
-		effect = kinds[p.Kind].opposite
+	for i, s := range p.Steps {
+		which := ""
+		if len(p.Steps) > 1 {
+			which = fmt.Sprintf("%d of %d, ", i+1, len(p.Steps))
+		}
+		what := strings.TrimSpace(s.ID + " " + strconv.Quote(s.Name))
+		if s.Action == Add {
+			what = "new, " + strconv.Quote(s.Name)
+		}
+		line("Change", which+s.Action+" one "+s.Object)
+		line(strings.ToUpper(s.Object[:1])+s.Object[1:], what)
+		for _, e := range s.Effects {
+			line("Effect", e)
+		}
+		for _, v := range s.Values {
+			if len(s.Values) > 1 || s.Action != Edit {
+				line("Field", v.Field)
+			} else {
+				line("What", "the "+v.Field)
+			}
+			if s.Action != Add {
+				line("Before", quoted(v.Before))
+			}
+			if s.Action != Delete {
+				line("After", quoted(v.After))
+			}
+		}
+		if s.Action == Move || s.Action == Delete && s.Placed {
+			line("Is", place(s.Was, s.WasName))
+		}
+		if s.Action == Move || s.Action == Add && s.Placed {
+			line("Comes", place(s.Next, s.NextName))
+		}
+		if s.Whole != "" {
+			line("As of", s.Whole)
+		}
 	}
-	line("Effect", effect)
-	line("Rule", p.Rule+" "+strconv.Quote(p.RuleName))
-	line("Before", strconv.Quote(p.Before))
-	line("After", strconv.Quote(p.After))
+	for _, o := range slices.Sorted(maps.Keys(p.Order)) {
+		line("List of", o+", "+p.Order[o])
+	}
 	if p.TakesBack != "" {
 		line("Undoes", p.TakesBack)
 	}
@@ -161,9 +188,26 @@ func (p Preview) Text() string {
 	line("Backup", "right before the change, in a file at the relay. Without it, nothing is sent. "+stays)
 	line("Asked by", strconv.Quote(p.For.Name)+" "+strconv.Quote(p.For.ID))
 	line("Valid to", p.Until.UTC().Format(time.RFC3339))
-	line("Rule now", p.RuleSHA256)
 	line("Number", p.ID)
 	return b.String()
+}
+
+func quoted(all []string) string {
+	if len(all) == 0 {
+		return "nothing"
+	}
+	q := make([]string, len(all))
+	for i, v := range all {
+		q[i] = strconv.Quote(v)
+	}
+	return strings.Join(q, ", ")
+}
+
+func place(id, name string) string {
+	if id == "" {
+		return "at the end of the list"
+	}
+	return "right before " + id + " " + strconv.Quote(name)
 }
 
 // Hash is the SHA-256 of the text.
@@ -184,12 +228,23 @@ type State struct {
 	Backup    string     `json:"backup_sha256,omitempty"`
 	Removed   time.Time  `json:"backup_removed,omitzero"` // when the backup went
 	Exchanges []Exchange `json:"exchanges,omitempty"`
-	Gone      string     `json:"finding_gone,omitempty"` // yes, no or not known
+	// Had are the IDs of each list that the change touches, in their order, right before it.
+	Had map[string][]string `json:"had,omitempty"`
+	// Got is for each step what the device had after it: the ID, also of a new object, and the hash of all its fields.
+	Got  []Got  `json:"got,omitempty"`
+	Gone string `json:"finding_gone,omitempty"` // yes, no or not known
+}
+
+// Got is an object after a step.
+type Got struct {
+	ID    string `json:"id,omitempty"`
+	Whole string `json:"sha256,omitempty"`
 }
 
 // Relay keeps the changes of one relay in a folder.
 type Relay struct {
 	Name    string
+	ID      string // its own, which no other relay has
 	Version string
 	Dir     string
 	Log     *audit.Log
@@ -203,27 +258,47 @@ type Relay struct {
 	// App is the address of the pages where a person can approve, and Passkeys who can. Both can be empty.
 	App      string
 	Passkeys map[string][]passkey.Key // by the ID of the person
+	// Here says that this change is only approved at the relay's own computer. Without it, a passkey is enough for all.
+	Here func(Preview) bool
 
 	mu    sync.Mutex   // the lock of the file is for other programs
 	files sync.RWMutex // Windows doesn't replace a file that somebody reads
 }
 
-// Wish is what an AI client asks for.
+// Wish is what an AI client asks for: one kind for one rule, or a list of steps.
 type Wish struct {
 	Device string
 	Kind   string
 	Rule   string
 	After  string // the new comment. For the other kinds it stays empty
+	// Steps say for each value only what it is to be. The relay reads the rest from the device.
+	Steps []Step
 	// Finding is the ID of a check, when the change is for one of its findings.
 	Finding string
 	For     audit.Party
 }
 
-// Prepare reads the rule and makes a preview. It changes nothing on the device. An open preview for the same person and
-// device ends with it.
-func (r *Relay) Prepare(ctx context.Context, w Wish) (Preview, error) { return r.prepare(ctx, w, nil) }
+const mostSteps = 10
 
-// TakeBack makes the preview that puts the old value back, as long as the rule still has the value that we wrote.
+// Prepare reads what the change is about and makes a preview. It changes nothing on the device. An open preview for the
+// same person and device ends with it.
+func (r *Relay) Prepare(ctx context.Context, w Wish) (Preview, error) {
+	if w.Kind != "" {
+		k, ok := kinds[w.Kind]
+		switch {
+		case !ok || len(w.Steps) != 0:
+			return Preview{}, errors.New("the relay knows no such change")
+		case k.wish != "" && w.After != "":
+			return Preview{}, fmt.Errorf("the relay takes no value for the %s", w.Kind)
+		case k.wish != "":
+			w.After = k.wish
+		}
+		w.Steps = []Step{{Action: Edit, Object: RuleObject, ID: w.Rule, Values: []Value{{Field: w.Kind, After: []string{w.After}}}}}
+	}
+	return r.prepare(ctx, w, nil)
+}
+
+// TakeBack makes the preview that undoes a change, as long as the device still has what we wrote.
 func (r *Relay) TakeBack(ctx context.Context, id string, who audit.Party) (Preview, error) {
 	s, err := r.load(id)
 	if err != nil {
@@ -232,71 +307,73 @@ func (r *Relay) TakeBack(ctx context.Context, id string, who audit.Party) (Previ
 	if s.Where != Done {
 		return Preview{}, fmt.Errorf("change %s is %s, so there is nothing to take back", id, s.Where)
 	}
-	return r.prepare(ctx, Wish{Device: s.Device, Kind: s.Kind, Rule: s.Rule, After: s.Before, For: who}, &s)
+	w := Wish{Device: s.Device, Kind: s.Kind, For: who}
+	for i := range slices.Backward(s.Steps) {
+		w.Steps = append(w.Steps, s.back(i))
+	}
+	return r.prepare(ctx, w, &s)
+}
+
+// back is what undoes this step of the change.
+func (s State) back(i int) Step {
+	b := s.Steps[i].back()
+	if b.Action != Add && i < len(s.Got) && s.Got[i].ID != "" {
+		b.ID = s.Got[i].ID
+	}
+	return b
 }
 
 func (r *Relay) prepare(ctx context.Context, w Wish, undo *State) (Preview, error) {
 	d := r.Devices[w.Device]
-	if d == nil {
-		return Preview{}, errors.New("no change is allowed on this device")
-	}
-	if w.For.ID == "" {
-		return Preview{}, errors.New("nobody knows which person asks for this change")
-	}
-	k, ok := kinds[w.Kind]
 	switch {
-	case !ok:
+	case d == nil:
+		return Preview{}, errors.New("no change is allowed on this device")
+	case w.For.ID == "":
+		return Preview{}, errors.New("nobody knows which person asks for this change")
+	case len(w.Steps) == 0:
 		return Preview{}, errors.New("the relay knows no such change")
-	case k.wish == "": // a text
-	case undo == nil && w.After != "":
-		return Preview{}, fmt.Errorf("the relay takes no value for the %s", w.Kind)
-	case undo == nil:
-		w.After = k.wish
+	case len(w.Steps) > mostSteps:
+		return Preview{}, fmt.Errorf("a change has at most %d steps", mostSteps)
 	}
-	if w.Kind == Comment && r.hides(w.Device) {
-		return Preview{}, errors.New("a setting keeps the comments of this device in the relay, so they can't be changed here")
-	}
-	if err := shown(ctx, w.After); err != nil {
-		return Preview{}, fmt.Errorf("the new %s: %w", w.Kind, err)
-	}
-	rule, err := d.Rule(ctx, w.Rule)
-	if err != nil {
+	if err := r.keeps(d, w.Steps); err != nil {
 		return Preview{}, err
 	}
-	before, ok := rule.Values[w.Kind]
-	if !ok {
-		return Preview{}, fmt.Errorf("the device did not say what the %s of this rule is", w.Kind)
-	}
-	if err := shown(ctx, before); err != nil {
-		return Preview{}, fmt.Errorf("the %s as it is now: %w", w.Kind, err)
-	}
-	switch {
-	case undo != nil && before != undo.After:
-		return Preview{}, fmt.Errorf("the rule no longer has the %s that this change wrote. Somebody changed it since, so it stays", w.Kind)
-	case before == w.After:
-		return Preview{}, fmt.Errorf("the %s of this rule is like this already", w.Kind)
-	case undo == nil && k.wish != "" && !slices.Contains(k.back, before):
-		return Preview{}, fmt.Errorf("the %s of this rule is a word that the relay doesn't know", w.Kind)
-	}
-	if undo != nil && k.whole {
-		// Or a rule that somebody opened wide while it was off would be on again.
-		if as, err := with(rule, w.Kind, undo.Before); err != nil || as != undo.RuleSHA256 {
-			return Preview{}, errors.New("something else in this rule changed since. So switch it on again on the device itself, after a look at it")
+	lists := map[string][]Thing{}
+	steps := make([]Step, len(w.Steps))
+	for i, s := range w.Steps {
+		var was *Step
+		var got Got
+		if undo != nil {
+			n := len(undo.Steps) - 1 - i
+			was = &undo.Steps[n]
+			if n < len(undo.Got) {
+				got = undo.Got[n]
+			}
+		}
+		if slices.ContainsFunc(steps[:i], func(o Step) bool { return s.ID != "" && o.Object == s.Object && o.ID == s.ID }) {
+			return Preview{}, fmt.Errorf("two steps are about the same %s", s.Object)
+		}
+		var err error
+		if steps[i], err = r.fill(ctx, d, s, lists, was, got); err != nil {
+			return Preview{}, err
 		}
 	}
 	mine, err := r.mine(d)
 	if err != nil {
 		return Preview{}, err
 	}
-	notes, err := d.Check(ctx, w.Rule, w.Kind, w.After, mine)
+	notes, err := d.Check(ctx, steps, mine)
 	if err != nil {
 		return Preview{}, err
 	}
 	if w.Finding != "" {
+		if len(steps) != 1 || steps[0].Object != RuleObject || steps[0].ID == "" {
+			return Preview{}, errors.New("a change for a finding is one step for one rule")
+		}
 		if r.Finds == nil {
 			return Preview{}, errors.New("the relay has no review for this device")
 		}
-		found, err := r.Finds(ctx, w.Device, w.Rule)
+		found, err := r.Finds(ctx, w.Device, steps[0].ID)
 		if err != nil {
 			return Preview{}, fmt.Errorf("the review could not look at this rule: %w", err)
 		}
@@ -304,16 +381,8 @@ func (r *Relay) prepare(ctx context.Context, w Wish, undo *State) (Preview, erro
 			return Preview{}, errors.New("the review has no such finding for this rule now")
 		}
 	}
-	name := rule.Name
-	if shown(ctx, name) != nil || r.hides(w.Device) {
-		name = "(name not shown)"
-	}
-	sum, err := sumOf(rule.Fields)
-	if err != nil {
-		return Preview{}, err
-	}
 	now := r.Now().UTC().Truncate(time.Second)
-	p := Preview{ID: rand.Text(), Relay: r.Name, Device: w.Device, Kind: w.Kind, Rule: w.Rule, RuleName: name, Before: before, After: w.After, RuleSHA256: sum, Finding: w.Finding, Notes: notes, For: w.For, Made: now, Until: now.Add(valid)}
+	p := Preview{ID: rand.Text(), Relay: r.Name, RelayID: r.ID, Device: w.Device, Kind: w.Kind, Steps: steps, Order: orders(lists), Finding: w.Finding, Notes: notes, For: w.For, Made: now, Until: now.Add(valid)}
 	if undo != nil {
 		p.TakesBack = undo.ID
 	}
@@ -323,6 +392,217 @@ func (r *Relay) prepare(ctx context.Context, w Wish, undo *State) (Preview, erro
 		}
 		return r.save(State{Preview: p, Where: Prepared})
 	})
+}
+
+// keeps refuses a step for a text that a setting keeps in the relay.
+func (r *Relay) keeps(d Device, steps []Step) error {
+	if !r.hides(d.Name()) {
+		return nil
+	}
+	for _, s := range steps {
+		for _, v := range s.Values {
+			if s.Action != Delete && s.All == nil && d.Table()[s.Object].Fields[v.Field].Is == Words {
+				return fmt.Errorf("a setting keeps the %ss of this device in the relay, so they can't be changed here", v.Field)
+			}
+		}
+	}
+	return nil
+}
+
+// fill reads the object of a step and writes down how it is now. was is the step that this one undoes, and got what the
+// device had after it.
+func (r *Relay) fill(ctx context.Context, d Device, s Step, lists map[string][]Thing, was *Step, got Got) (Step, error) {
+	o, ok := d.Table()[s.Object]
+	if !ok || !slices.Contains(o.Actions, s.Action) {
+		return s, errors.New("the relay knows no such change")
+	}
+	s.Values = slices.Clone(s.Values)
+	s.Effects, s.Placed = nil, o.Ordered && s.Action != Edit
+	if s.Action != Edit {
+		if _, ok := lists[s.Object]; !ok {
+			all, err := d.List(ctx, s.Object)
+			if err != nil {
+				return s, err
+			}
+			lists[s.Object] = all
+		}
+	}
+	all := lists[s.Object]
+	if s.Action == Add {
+		s.Whole, s.Rest, s.Was, s.WasName = "", "", "", ""
+	} else {
+		t, err := d.Read(ctx, s.Object, s.ID)
+		if err != nil {
+			return s, err
+		}
+		if s.Name = t.Name; shown(ctx, s.Name) != nil || r.hides(d.Name()) {
+			s.Name = "(name not shown)"
+		}
+		if err := s.now(ctx, o, t, was != nil); err != nil {
+			return s, err
+		}
+		if err := unchanged(o, t, was, got); err != nil {
+			return s, err
+		}
+		if s.Action == Delete {
+			s.values(ctx, o, t, r.hides(d.Name()))
+		}
+	}
+	if s.Placed {
+		if err := s.at(all, was); err != nil {
+			return s, err
+		}
+		for _, n := range []struct{ id, name *string }{{&s.Next, &s.NextName}, {&s.Was, &s.WasName}} {
+			if i := slices.IndexFunc(all, func(t Thing) bool { return t.ID == *n.id }); i >= 0 {
+				if *n.name = all[i].Name; shown(ctx, *n.name) != nil || r.hides(d.Name()) {
+					*n.name = "(name not shown)"
+				}
+			}
+		}
+	}
+	for _, v := range s.Values {
+		if e := o.Fields[v.Field].Effect; e != nil && s.Action == Edit {
+			s.Effects = append(s.Effects, e(v.Before, v.After))
+		}
+	}
+	if e := o.Effects[s.Action]; e != "" {
+		s.Effects = append(s.Effects, e)
+	}
+	return s, d.Table().check(ctx, s)
+}
+
+// now writes down how the object is and refuses what changes nothing or what can't be put back.
+func (s *Step) now(ctx context.Context, o Object, t Thing, undo bool) (err error) {
+	for i, v := range s.Values {
+		if s.Action != Edit {
+			break
+		}
+		f, ok := o.Fields[v.Field]
+		if !ok {
+			return errors.New("the relay knows no such change")
+		}
+		if err := f.Takes(ctx, v.After); err != nil {
+			return fmt.Errorf("the new %s: %w", v.Field, err)
+		}
+		before, ok := t.Values[v.Field]
+		if !ok {
+			return fmt.Errorf("the device did not say what the %s of this %s is", v.Field, s.Object)
+		}
+		if undo && !slices.Equal(before, v.Before) {
+			return fmt.Errorf("the %s no longer has the %s that this change wrote. Somebody changed it since, so it stays", s.Object, v.Field)
+		}
+		if slices.Equal(before, v.After) {
+			return fmt.Errorf("the %s of this %s is like this already", v.Field, s.Object)
+		}
+		if err := f.Takes(ctx, before); err != nil {
+			return fmt.Errorf("the %s as it is now: %w", v.Field, err)
+		}
+		s.Values[i].Before = before
+	}
+	if s.Whole, err = sumOf(t.Fields); err != nil {
+		return err
+	}
+	s.Rest, err = o.rest(t, s.Values)
+	return err
+}
+
+// unchanged refuses to undo a step when somebody changed the object since, as far as that matters for it.
+func unchanged(o Object, t Thing, was *Step, got Got) error {
+	if was == nil {
+		return nil
+	}
+	switch was.Action {
+	case Add:
+		if whole, err := sumOf(t.Fields); err != nil || whole != got.Whole {
+			return fmt.Errorf("somebody changed this new %s since, so it stays", was.Object)
+		}
+	case Edit:
+		// Or a rule that somebody opened wide while it was off would be on again.
+		if !slices.ContainsFunc(was.Values, func(v Value) bool { return o.Fields[v.Field].Whole }) {
+			return nil
+		}
+		same, err := was.restIs(o, t)
+		if err != nil {
+			return err
+		}
+		if !same {
+			return fmt.Errorf("something else in this %s changed since. So switch it on again on the device itself, after a look at it", was.Object)
+		}
+	}
+	return nil
+}
+
+// restIs says whether everything besides the values of this step is as it was.
+func (s Step) restIs(o Object, t Thing) (bool, error) {
+	if s.Rest != "" {
+		rest, err := o.rest(t, s.Values)
+		return rest == s.Rest, err
+	}
+	// A change of an older relay has only the hash of the whole rule, and each value was one text.
+	fields := maps.Clone(t.Fields)
+	for _, v := range s.Values {
+		if len(v.Before) != 1 {
+			return false, nil
+		}
+		fields[o.Fields[v.Field].Name] = v.Before[0]
+	}
+	whole, err := sumOf(fields)
+	return whole == s.Whole, err
+}
+
+// values are all fields of an object that goes, for the person who approves, and the whole of it for the way back.
+func (s *Step) values(ctx context.Context, o Object, t Thing, hides bool) {
+	s.Values, s.All = nil, t.Fields
+	for _, name := range slices.Sorted(maps.Keys(t.Values)) {
+		v := t.Values[name]
+		if hides && o.Fields[name].Is == Words || slices.ContainsFunc(v, func(one string) bool { return shown(ctx, one) != nil }) {
+			v = []string{"(not shown)"}
+		}
+		s.Values = append(s.Values, Value{Field: name, Before: v})
+	}
+}
+
+// at checks the place of the step in the list.
+func (s *Step) at(all []Thing, was *Step) error {
+	there := func(id string) bool {
+		return id == "" || slices.ContainsFunc(all, func(t Thing) bool { return t.ID == id })
+	}
+	if s.Action != Delete && (!there(s.Next) || s.Next == s.ID && s.ID != "") {
+		return fmt.Errorf("the %s that would come right after it is not there", s.Object)
+	}
+	if s.Action == Add {
+		return nil
+	}
+	next, ok := nextTo(all, s.ID)
+	if !ok {
+		return fmt.Errorf("this %s is not in the list", s.Object)
+	}
+	if was != nil && was.Action == Move && next != was.Next {
+		return fmt.Errorf("somebody changed the order since, so this %s stays where it is", s.Object)
+	}
+	if s.Was = next; s.Action == Move && s.Was == s.Next {
+		return fmt.Errorf("this %s is there already", s.Object)
+	}
+	return nil
+}
+
+func ids(all []Thing) []string {
+	names := make([]string, len(all))
+	for i, t := range all {
+		names[i] = t.ID
+	}
+	return names
+}
+
+func orders(lists map[string][]Thing) map[string]string {
+	if len(lists) == 0 {
+		return nil
+	}
+	sums := map[string]string{}
+	for o, all := range lists {
+		sums[o] = hash([]byte(strings.Join(ids(all), "\n")))
+	}
+	return sums
 }
 
 // hides is also true when nobody said.
@@ -374,8 +654,8 @@ func (r *Relay) approve(ctx context.Context, id, hash, approver string) (State, 
 	if d == nil {
 		return s, errors.New("no change is allowed on this device any more. Nothing was done")
 	}
-	if s.Kind == Comment && r.hides(s.Device) {
-		return s, errors.New("a setting now keeps the comments of this device in the relay. Nothing was done")
+	if err := r.keeps(d, s.Steps); err != nil {
+		return s, fmt.Errorf("%w. Nothing was done", err)
 	}
 	// Two people can each hold a preview for the same device. The second one waits until the first has an end: it could take
 	// back what the first one did.
@@ -405,18 +685,41 @@ func (r *Relay) approve(ctx context.Context, id, hash, approver string) (State, 
 	ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), settled/2)
 	defer stop()
 
-	rule, err := d.Rule(ctx, s.Rule)
-	if err != nil {
-		return r.end(ctx, s, NotDone, "The rule could not be read again: "+text(err)+".")
+	lists := map[string][]Thing{}
+	for _, st := range s.Steps {
+		if err := d.Table().check(ctx, st); err != nil {
+			return r.end(ctx, s, NotDone, "It can't be done any more: "+text(err)+".")
+		}
+		if _, ok := lists[st.Object]; st.Action != Edit && !ok {
+			if lists[st.Object], err = d.List(ctx, st.Object); err != nil {
+				return r.end(ctx, s, NotDone, "The "+st.Object+"s could not be read again: "+text(err)+".")
+			}
+		}
+		if st.Action == Add {
+			continue
+		}
+		t, err := d.Read(ctx, st.Object, st.ID)
+		if err != nil {
+			return r.end(ctx, s, NotDone, "The "+st.Object+" could not be read again: "+text(err)+".")
+		}
+		if sum, err := sumOf(t.Fields); err != nil || sum != st.Whole {
+			return r.end(ctx, s, NotDone, "This "+st.Object+" was changed since the preview.")
+		}
 	}
-	if sum, err := sumOf(rule.Fields); err != nil || sum != s.RuleSHA256 {
-		return r.end(ctx, s, NotDone, "This rule was changed since the preview.")
+	if !maps.Equal(orders(lists), s.Order) {
+		return r.end(ctx, s, NotDone, "The list on the device changed since the preview.")
+	}
+	for o, all := range lists {
+		if s.Had == nil {
+			s.Had = map[string][]string{}
+		}
+		s.Had[o] = ids(all)
 	}
 	mine, err := r.mine(d)
 	if err != nil {
 		return r.end(ctx, s, NotDone, "The earlier changes could not be read.")
 	}
-	if notes, err := d.Check(ctx, s.Rule, s.Kind, s.After, mine); err != nil {
+	if notes, err := d.Check(ctx, s.Steps, mine); err != nil {
 		return r.end(ctx, s, NotDone, "It can't be done any more: "+text(err)+".")
 	} else if !slices.Equal(notes, s.Notes) {
 		return r.end(ctx, s, NotDone, "Something else on the device changed since the preview.")
@@ -434,11 +737,11 @@ func (r *Relay) approve(ctx context.Context, id, hash, approver string) (State, 
 	if gone := r.Now().Sub(s.At); gone < 0 || gone > toWrite {
 		return r.end(ctx, s, NotDone, "It took too long before the change could be sent.")
 	}
-	went, sent := d.Set(ctx, s.Rule, s.Kind, s.After)
-	s.Exchanges, s.Sent = clean(ctx, went), r.Now().UTC()
+	tried, sent := r.send(ctx, d, &s, s.Steps, true)
 	kept := r.save(s)
 	refused := errors.Is(sent, ErrRefused)
-	where, err := r.look(ctx, d, s, sent == nil || refused)
+	where, each, err := r.look(ctx, d, &s, sent == nil || refused)
+	half := refused && err == nil && where == part
 	switch {
 	case err == nil && where == Done && !refused:
 		return r.end(ctx, s, Done, "")
@@ -446,31 +749,83 @@ func (r *Relay) approve(ctx context.Context, id, hash, approver string) (State, 
 		return r.end(ctx, s, NotDone, "The device refused it.")
 	case err == nil && where == Different:
 		return r.end(ctx, s, Different, "")
-	case !d.Reverts():
+	case !d.Reverts() && !half:
 		return s, kept // it can still arrive, and Finish looks again
 	}
-	// Nobody knows how it ended, and perhaps it closed the relay's own way in.
+	// Nobody knows how it ended, and perhaps it closed the relay's own way in. Or the device refused a later step.
 	ctx, stop = context.WithTimeout(context.WithoutCancel(ctx), settled/3)
 	defer stop()
-	went, sent = d.Set(ctx, s.Rule, s.Kind, s.Before)
-	s.Exchanges, s.Sent = append(s.Exchanges, clean(ctx, went)...), r.Now().UTC()
+	var undo []Step
+	for i := tried - 1; i >= 0; i-- {
+		if b := s.back(i); (b.Action == Add || b.ID != "") && (each == nil || each[i] != NotDone) {
+			undo = append(undo, b)
+		}
+	}
 	s.Why = "The relay could not see how the change ended and tried once to take it back."
+	if half {
+		s.Why = "The device refused a step, so the relay tried once to take back the steps before it."
+	}
+	_, sent = r.send(ctx, d, &s, undo, false)
 	kept = r.save(s)
-	if where, err := r.look(ctx, d, s, sent == nil); err == nil && where != Done {
-		return r.end(ctx, s, where, s.Why)
+	if where, _, err := r.look(ctx, d, &s, sent == nil); err == nil && where != Done {
+		return r.end(ctx, s, whole(where), s.Why)
 	}
 	return s, kept
 }
 
-// mine are the rules that this relay changed so lately that the device can still show their old state.
-func (r *Relay) mine(d Device) (rules []string, err error) {
+// send does the steps one after the other until one goes wrong, and says how many it tried. Only when all are right, the
+// device puts them into use.
+func (r *Relay) send(ctx context.Context, d Device, s *State, steps []Step, first bool) (tried int, err error) {
+	defer func() { s.Sent = r.Now().UTC() }()
+	if first {
+		s.Got = make([]Got, len(steps))
+	}
+	for i, st := range steps {
+		id, went, err := d.Do(ctx, st)
+		s.Exchanges = append(s.Exchanges, clean(ctx, went)...)
+		if first {
+			s.Got[i].ID = cmp.Or(id, st.ID)
+		}
+		if err != nil {
+			return i + 1, err
+		}
+	}
+	went, err := d.Load(ctx)
+	s.Exchanges = append(s.Exchanges, clean(ctx, went)...)
+	return len(steps), err
+}
+
+// whole is how a change ends that is only done in part.
+func whole(where string) string {
+	if where == part {
+		return Different
+	}
+	return where
+}
+
+// mine are the objects that this relay changed so lately that the device can still show their old state.
+func (r *Relay) mine(d Device) (lately []string, err error) {
 	all, err := r.all()
 	for _, s := range all {
 		if s.Device == d.Name() && !s.Sent.IsZero() && r.Now().Sub(s.Sent) < d.Slow() {
-			rules = append(rules, s.Rule)
+			lately = append(lately, s.touched()...)
 		}
 	}
-	return rules, err
+	return lately, err
+}
+
+// touched are the IDs of all objects of this change, also of the new ones.
+func (s State) touched() (all []string) {
+	for i, st := range s.Steps {
+		id := st.ID
+		if i < len(s.Got) {
+			id = cmp.Or(s.Got[i].ID, id)
+		}
+		if id != "" {
+			all = append(all, id)
+		}
+	}
+	return all
 }
 
 // clean leaves out of the answers what the relay never shows, and says so. The answers that a change gets are short.
@@ -485,7 +840,7 @@ func clean(ctx context.Context, all []Exchange) []Exchange {
 
 // backup writes what the device says now into a file of the relay's own user, and returns its SHA-256.
 func (r *Relay) backup(ctx context.Context, d Device, s State) (string, error) {
-	b, err := d.Backup(ctx, s.Rule)
+	b, err := d.Backup(ctx, s.Steps)
 	if err != nil {
 		return "", err
 	}
@@ -567,14 +922,13 @@ func (r *Relay) tidy() error {
 	return errors.Join(bad...)
 }
 
-// Sign starts a change after the person who asked for it signed the hash of its text with their passkey. A rule
-// is only switched off, or on again, at the relay's own computer.
+// Sign starts a change after the person who asked for it signed the hash of its text with their passkey.
 func (r *Relay) Sign(ctx context.Context, id string, signed passkey.Signed) (State, error) {
 	s, err := r.load(id)
 	if err != nil {
 		return s, err
 	}
-	if s.Kind == Status {
+	if r.Here != nil && r.Here(s.Preview) {
 		return s, errors.New("this change can only be approved at the relay's own computer")
 	}
 	keys := r.Passkeys[s.For.ID]
@@ -630,12 +984,17 @@ func (r *Relay) finish(ctx context.Context) error {
 			if r.Now().Sub(s.Sent) < d.Slow() {
 				continue
 			}
-			where, err := r.look(ctx, d, s, false)
+			where, each, err := r.look(ctx, d, &s, false)
 			if err != nil {
 				bad = append(bad, fmt.Errorf("change %s: %w", s.ID, err))
 				continue
 			}
-			if _, err := r.end(ctx, s, where, strings.TrimSpace(s.Why+" The relay looked at the rule afterwards.")); err != nil {
+			if where == part {
+				for i, one := range each {
+					s.Why += fmt.Sprintf(" Step %d: %s.", i+1, one)
+				}
+			}
+			if _, err := r.end(ctx, s, whole(where), strings.TrimSpace(s.Why+" The relay looked at the device afterwards.")); err != nil {
 				bad = append(bad, err)
 			}
 		case s.Where == Prepared && claimed == nil && r.Now().Sub(s.Made) > valid+settled:
@@ -650,20 +1009,37 @@ func (r *Relay) finish(ctx context.Context) error {
 
 // use says once, when the device can show it, whether it does what a finished change saved.
 func (r *Relay) use(ctx context.Context, d Device, s State, all []State) error {
-	s.InUse = "not known, because this rule was changed again"
-	if !slices.ContainsFunc(all, func(o State) bool { return o.Device == s.Device && o.Rule == s.Rule && o.Sent.After(s.Sent) }) {
-		rule, err := d.Rule(ctx, s.Rule)
-		if err != nil {
-			return err
-		}
-		switch {
-		case rule.Values[s.Kind] != s.After: // somebody else changed it
-		case slices.Contains(rule.Blind, s.Kind):
-			s.InUse = "not known, because the device doesn't show it"
-		case rule.Waits:
-			s.InUse = "no"
-		default:
-			s.InUse = "yes"
+	touched := s.touched()
+	later := func(o State) bool {
+		return o.Device == s.Device && o.Sent.After(s.Sent) && slices.ContainsFunc(o.touched(), func(id string) bool { return slices.Contains(touched, id) })
+	}
+	switch {
+	case slices.ContainsFunc(all, later):
+		s.InUse = "not known, because this was changed again"
+	default:
+		s.InUse = "yes"
+		for i, st := range s.Steps {
+			o := d.Table()[st.Object]
+			if slices.Contains(o.Blind, st.Action) || st.Action == Delete {
+				s.InUse = blind
+				break
+			}
+			t, err := d.Read(ctx, st.Object, cmp.Or(st.ID, s.Got[i].ID))
+			if err != nil {
+				return err
+			}
+			if st.All == nil && !t.has(st.Values) { // somebody else changed it
+				s.InUse = "not known, because this was changed again"
+				break
+			}
+			if st.Action == Edit && slices.ContainsFunc(st.Values, func(v Value) bool { return slices.Contains(t.Blind, v.Field) }) {
+				s.InUse = blind
+				break
+			}
+			if t.Waits {
+				s.InUse = "no"
+				break
+			}
 		}
 	}
 	if err := r.record(s, "looked again"); err != nil {
@@ -672,43 +1048,149 @@ func (r *Relay) use(ctx context.Context, d Device, s State, all []State) error {
 	return r.save(s)
 }
 
-// look compares the rule with the preview. sure means that the device answered the change and said that it does it now.
-func (r *Relay) look(ctx context.Context, d Device, s State, sure bool) (string, error) {
+const blind = "not known, because the device doesn't show it"
+
+var errWaits = errors.New("the device saved something else than it does")
+
+// look compares the device with the preview, as a whole and for each step. sure means that the device answered the change
+// and said that it does it now. It also writes down the ID and the hash that each object has now.
+func (r *Relay) look(ctx context.Context, d Device, s *State, sure bool) (where string, each []string, err error) {
 	if !sure && r.Now().Sub(s.Sent) < d.Slow() {
-		return "", errors.New("the device can still show the time before the change")
+		return "", nil, errors.New("the device can still show the time before the change")
 	}
-	rule, err := d.Rule(ctx, s.Rule)
-	if err != nil {
-		return "", err
+	if len(s.Got) != len(s.Steps) { // a change of an older relay, or one that never began
+		s.Got = make([]Got, len(s.Steps))
 	}
-	now, err := sumOf(rule.Fields)
-	if err != nil {
-		return "", err
+	lists, taken := map[string][]Thing{}, map[string]bool{}
+	for i, st := range s.Steps {
+		o, ok := d.Table()[st.Object]
+		if !ok {
+			return "", nil, errors.New("the relay no longer knows this change")
+		}
+		if _, ok := lists[st.Object]; st.Action != Edit && !ok {
+			if lists[st.Object], err = d.List(ctx, st.Object); err != nil {
+				return "", nil, err
+			}
+		}
+		one, t, err := s.step(ctx, d, o, i, lists[st.Object], taken)
+		if err != nil {
+			return "", nil, err
+		}
+		if !sure && t != nil && t.Waits {
+			return "", nil, errWaits
+		}
+		if !sure && (slices.Contains(o.Blind, st.Action) || t != nil && st.Action == Edit && slices.ContainsFunc(st.Values, func(v Value) bool { return slices.Contains(t.Blind, v.Field) })) {
+			one = Different // what is saved doesn't say what the device does
+		}
+		if t != nil {
+			whole, err := sumOf(t.Fields)
+			if err != nil {
+				return "", nil, err
+			}
+			s.Got[i] = Got{t.ID, whole}
+		}
+		each = append(each, one)
 	}
-	if rule.Waits && !sure {
-		return "", errors.New("the device saved something else than it does")
+	for o, all := range lists {
+		if !s.fits(o, d.Table()[o].Ordered, ids(all), each) {
+			return Different, each, nil
+		}
 	}
-	if !sure && slices.Contains(rule.Blind, s.Kind) {
-		return Different, nil // what is saved doesn't say what the device does
+	where = each[0]
+	for _, one := range each[1:] {
+		switch {
+		case one == Different || where == Different:
+			where = Different
+		case one != where:
+			where = part
+		}
 	}
-	if now == s.RuleSHA256 {
-		return NotDone, nil
-	}
-	if rule.Values[s.Kind] != s.After {
-		return Different, nil
-	}
-	// Everything else has to be as before.
-	if as, err := with(rule, s.Kind, s.Before); err != nil || as != s.RuleSHA256 {
-		return Different, err
-	}
-	return Done, nil
+	return where, each, nil
 }
 
-// with is the hash of the rule as if this kind had another value.
-func with(rule Rule, kind, value string) (string, error) {
-	fields := maps.Clone(rule.Fields)
-	fields[rule.Names[kind]] = value
-	return sumOf(fields)
+// step says how one step ended, and what the object is now. nil means that it is not there.
+func (s *State) step(ctx context.Context, d Device, o Object, i int, all []Thing, taken map[string]bool) (string, *Thing, error) {
+	st := s.Steps[i]
+	if st.Action == Edit {
+		t, err := d.Read(ctx, st.Object, st.ID)
+		if err != nil {
+			return "", nil, err
+		}
+		same, err := st.restIs(o, t)
+		switch {
+		case err != nil:
+			return "", nil, err
+		case same && t.has(st.Values):
+			return Done, &t, nil
+		case same && t.has(st.back().Values):
+			return NotDone, &t, nil
+		}
+		return Different, &t, nil
+	}
+	if st.Action == Add {
+		for _, t := range all {
+			if slices.Contains(s.Had[st.Object], t.ID) || taken[t.ID] {
+				continue
+			}
+			is := t.Name == st.Name && t.has(st.Values)
+			if st.All != nil {
+				var err error
+				if is, err = o.same(t, st.All); err != nil {
+					return "", nil, err
+				}
+			}
+			if !is {
+				continue
+			}
+			taken[t.ID] = true
+			return Done, &t, nil
+		}
+		return NotDone, nil, nil // fits says when there is another one
+	}
+	n := slices.IndexFunc(all, func(t Thing) bool { return t.ID == st.ID })
+	if n < 0 {
+		if st.Action == Delete {
+			return Done, nil, nil
+		}
+		return Different, nil, nil
+	}
+	t := all[n]
+	next, _ := nextTo(all, st.ID)
+	rest, err := o.rest(t, nil)
+	switch {
+	case err != nil:
+		return "", nil, err
+	case rest != st.Rest:
+		return Different, &t, nil
+	case st.Action == Delete || next == st.Was:
+		return NotDone, &t, nil
+	}
+	return Done, &t, nil // and fits looks at the whole order
+}
+
+// fits says whether the list is the one from before with exactly the steps in it that are done.
+func (s *State) fits(object string, ordered bool, now, each []string) bool {
+	want := slices.Clone(s.Had[object])
+	for i, st := range s.Steps {
+		if st.Object != object || st.Action == Edit || each[i] != Done {
+			continue
+		}
+		if st.Action != Add {
+			want = slices.DeleteFunc(want, func(id string) bool { return id == st.ID })
+		}
+		if st.Action != Delete {
+			at := slices.Index(want, st.Next)
+			if at < 0 {
+				at = len(want)
+			}
+			want = slices.Insert(want, at, s.Got[i].ID)
+		}
+	}
+	if !ordered {
+		slices.Sort(want)
+		now = slices.Sorted(slices.Values(now))
+	}
+	return slices.Equal(want, now)
 }
 
 // end writes the last record and then the state. Without the record, the change keeps its open end, and Finish tries again.
@@ -717,7 +1199,7 @@ func (r *Relay) end(ctx context.Context, s State, where, why string) (State, err
 	last.Where, last.Why = where, why
 	if s.Finding != "" && where == Done {
 		last.Gone = "not known"
-		if found, err := r.Finds(ctx, s.Device, s.Rule); err == nil {
+		if found, err := r.Finds(ctx, s.Device, s.Steps[0].ID); err == nil {
 			last.Gone = "yes"
 			if slices.Contains(found, s.Finding) {
 				last.Gone = "no"
@@ -731,8 +1213,11 @@ func (r *Relay) end(ctx context.Context, s State, where, why string) (State, err
 }
 
 func (r *Relay) record(s State, what string) error {
-	args, err := json.Marshal(map[string]any{"change": s.ID, "rule": s.Rule, "kind": s.Kind, "before": s.Before, "after": s.After,
-		"rule_sha256": s.RuleSHA256, "approved": s.Hash(), "approver": s.Approver, "state": what, "takes_back": s.TakesBack,
+	steps := slices.Clone(s.Steps)
+	for i := range steps {
+		steps[i].All = nil // the backup has it, and the hash is here
+	}
+	args, err := json.Marshal(map[string]any{"change": s.ID, "kind": s.Kind, "steps": steps, "got": s.Got, "approved": s.Hash(), "approver": s.Approver, "state": what, "takes_back": s.TakesBack,
 		"finding": s.Finding, "finding_gone": s.Gone, "in_use": s.InUse, "backup_sha256": s.Backup, "exchanges": s.Exchanges})
 	if err != nil {
 		return err
@@ -803,8 +1288,24 @@ func (r *Relay) load(id string) (s State, err error) {
 	if err != nil {
 		return s, err
 	}
-	if len(b) > maxState || json.Unmarshal(b, &s) != nil || s.ID != id {
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.UseNumber() // a number of an object that was deleted stays word for word
+	if len(b) > maxState || d.Decode(&s) != nil || s.ID != id {
 		return s, fmt.Errorf("the file of change %s can't be read", id)
+	}
+	if len(s.Steps) == 0 {
+		// An older relay wrote one value of one rule.
+		var old struct {
+			Rule   string `json:"rule"`
+			Name   string `json:"rule_name"`
+			Before string `json:"before"`
+			After  string `json:"after"`
+			Whole  string `json:"rule_sha256"`
+		}
+		if json.Unmarshal(b, &old) != nil || old.Rule == "" {
+			return s, fmt.Errorf("the file of change %s can't be read", id)
+		}
+		s.Steps = []Step{{Action: Edit, Object: RuleObject, ID: old.Rule, Name: old.Name, Whole: old.Whole, Values: []Value{{s.Kind, []string{old.Before}, []string{old.After}}}}}
 	}
 	return s, nil
 }

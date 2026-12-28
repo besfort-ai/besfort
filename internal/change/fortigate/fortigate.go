@@ -1,7 +1,7 @@
 // Copyright 2026 The Besfort Relay Authors
 // SPDX-License-Identifier: MIT
 
-// Package fortigate changes one field of one rule of a FortiGate. It has a client of its own, with a key of its own, so
+// Package fortigate changes the rules of a FortiGate. It has a client of its own, with a key of its own, so
 // that the part of the relay that reads can't write.
 package fortigate
 
@@ -14,7 +14,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -70,29 +69,37 @@ func New(cfg Config) (*Client, error) {
 // Name is the name of the device in the relay.
 func (c *Client) Name() string { return c.name }
 
-// field is what a change writes in FortiOS. Without values, it is a text.
-type field struct {
-	name   string
-	values []string
+const noTraffic = "only the comment. No traffic changes"
+
+// table is what the relay can change on a FortiGate. The transport lets nothing else through.
+var table = change.Table{
+	change.RuleObject: {Actions: []string{change.Edit}, Ordered: true, Right: "Firewall: Policy", Given: []string{"policyid", "uuid", "q_origin_key"}, Fields: map[string]change.Field{
+		change.Comment: {Name: "comments", Is: change.Words, Effect: func(_, _ []string) string { return noTraffic }},
+		change.Logging: {Name: "logtraffic", Is: change.Choice, Of: []string{"all", "utm", "disable"}, Effect: change.LoggingEffect},
+		change.Status:  {Name: "status", Is: change.Choice, Of: []string{"enable", "disable"}, Whole: true, Effect: change.StatusEffect},
+	}},
 }
 
-var fields = map[string]field{
-	change.Comment: {name: "comments"},
-	change.Logging: {"logtraffic", []string{"all", "utm", "disable"}},
-	change.Status:  {"status", []string{"enable", "disable"}},
-}
+// Table says what the relay can change here.
+func (c *Client) Table() change.Table { return table }
 
-// allowed says whether this is one of the fields with one of its values.
-func allowed(sent map[string]*string) bool {
-	if len(sent) != 1 {
+// allowed says whether a body has only fields of the table, each with a value that it takes. what is the object.
+func allowed(ctx context.Context, what string, body []byte) bool {
+	var sent map[string]*string
+	if json.Unmarshal(body, &sent) != nil || len(sent) == 0 {
 		return false
 	}
-	for _, f := range fields {
-		if v := sent[f.name]; v != nil {
-			return f.values == nil || slices.Contains(f.values, *v)
+	o := table[what]
+	for name, v := range sent {
+		ok := false
+		for _, f := range o.Fields {
+			ok = ok || f.Name == name && v != nil && f.Takes(ctx, []string{*v}) == nil
+		}
+		if !ok {
+			return false
 		}
 	}
-	return false
+	return true
 }
 
 // only lets through what this package is for: one rule, read or with one new value.
@@ -110,8 +117,7 @@ func (o only) RoundTrip(r *http.Request) (*http.Response, error) {
 	case http.MethodPut:
 		body, err := io.ReadAll(io.LimitReader(r.Body, maxAnswer))
 		_ = r.Body.Close()
-		var sent map[string]*string
-		if err != nil || json.Unmarshal(body, &sent) != nil || !allowed(sent) {
+		if err != nil || !allowed(r.Context(), change.RuleObject, body) {
 			return nil, errOther
 		}
 		r = r.Clone(r.Context())
@@ -177,41 +183,61 @@ func (c *Client) read(ctx context.Context, id string) (all map[string]any, versi
 	return answer.Results[0], answer.Version, nil
 }
 
-// Rule reads one rule.
-func (c *Client) Rule(ctx context.Context, id string) (change.Rule, error) {
+var errNoList = errors.New("FortiGate: the relay reads no list here")
+
+// List is for changes that add, move or delete.
+func (c *Client) List(context.Context, string) ([]change.Thing, error) { return nil, errNoList }
+
+// Read reads one object.
+func (c *Client) Read(ctx context.Context, object, id string) (change.Thing, error) {
+	if _, ok := table[object]; !ok {
+		return change.Thing{}, errOther
+	}
 	all, _, err := c.read(ctx, id)
 	if err != nil {
-		return change.Rule{}, err
+		return change.Thing{}, err
 	}
 	name, ok := all["name"].(string)
 	if !ok {
-		return change.Rule{}, fmt.Errorf("FortiGate %s: rule %s came without its name", c.name, id)
+		return change.Thing{}, fmt.Errorf("FortiGate %s: rule %s came without its name", c.name, id)
 	}
-	rule := change.Rule{Name: name, Values: map[string]string{}, Names: map[string]string{}, Fields: all}
-	for kind, f := range fields {
-		if v, ok := all[f.name].(string); ok {
-			rule.Values[kind], rule.Names[kind] = v, f.name
+	t := change.Thing{ID: id, Name: name, Values: map[string][]string{}, Fields: all}
+	for word, f := range table[object].Fields {
+		if v, ok := all[f.Name].(string); ok {
+			t.Values[word] = []string{v}
 		}
 	}
-	return rule, nil
+	return t, nil
 }
 
 // Check refuses every version that the relay doesn't change, and a rule with other fields than it knows.
-func (c *Client) Check(ctx context.Context, id, _, _ string, _ []string) ([]string, error) {
-	all, version, err := c.read(ctx, id)
-	if err != nil {
-		return nil, err
+func (c *Client) Check(ctx context.Context, steps []change.Step, _ []string) ([]string, error) {
+	for _, s := range steps {
+		all, version, err := c.read(ctx, s.ID)
+		if err != nil {
+			return nil, err
+		}
+		if !changes(version) {
+			return nil, change.ErrVersion
+		}
+		if err := ruleFields.Check(all); err != nil {
+			return nil, err
+		}
 	}
-	if !changes(version) {
-		return nil, change.ErrVersion
-	}
-	return nil, ruleFields.Check(all)
+	return nil, nil
 }
 
-// Backup is the whole rule as the FortiGate sends it.
-func (c *Client) Backup(ctx context.Context, id string) ([]byte, error) {
-	b, _, err := c.ask(ctx, http.MethodGet, id, nil, new(change.Exchange))
-	return b, err
+// Backup is each whole rule as the FortiGate sends it.
+func (c *Client) Backup(ctx context.Context, steps []change.Step) ([]byte, error) {
+	all := make([]json.RawMessage, len(steps))
+	for i, s := range steps {
+		b, _, err := c.ask(ctx, http.MethodGet, s.ID, nil, new(change.Exchange))
+		if err != nil {
+			return nil, err
+		}
+		all[i] = b
+	}
+	return json.Marshal(all)
 }
 
 // Reverts is false: a FortiGate does the change or it doesn't, and there is no second step.
@@ -220,17 +246,28 @@ func (c *Client) Reverts() bool { return false }
 // Slow is nothing: what is saved is in use.
 func (c *Client) Slow() time.Duration { return 0 }
 
-// Set sends the new value of one field, and nothing else of the rule.
-func (c *Client) Set(ctx context.Context, id, kind, value string) ([]change.Exchange, error) {
-	body, err := json.Marshal(map[string]string{fields[kind].name: value})
+// Do sends the new values of one rule, and nothing else of it.
+func (c *Client) Do(ctx context.Context, s change.Step) (string, []change.Exchange, error) {
+	sent := map[string]string{}
+	for _, v := range s.Values {
+		f, ok := table[s.Object].Fields[v.Field]
+		if !ok || s.Action != change.Edit || len(v.After) != 1 {
+			return "", nil, fmt.Errorf("%w: %w", change.ErrRefused, errOther)
+		}
+		sent[f.Name] = v.After[0]
+	}
+	body, err := json.Marshal(sent)
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
 	e := make([]change.Exchange, 1)
-	if _, refused, err := c.ask(ctx, http.MethodPut, id, body, &e[0]); refused {
-		return e, fmt.Errorf("%w: %w", change.ErrRefused, err)
+	if _, refused, err := c.ask(ctx, http.MethodPut, s.ID, body, &e[0]); refused {
+		return "", e, fmt.Errorf("%w: %w", change.ErrRefused, err)
 	} else if err != nil {
-		return e, err
+		return "", e, err
 	}
-	return e, nil
+	return s.ID, e, nil
 }
+
+// Load sends nothing: what is saved is in use.
+func (c *Client) Load(context.Context) ([]change.Exchange, error) { return nil, nil }

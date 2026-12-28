@@ -125,8 +125,7 @@ func TestApprovedOnThePage(t *testing.T) {
 	if err != nil || !strings.Contains(string(record), `"approver":"passkey:ann"`) {
 		t.Errorf("%v: the record doesn't say who approved", err)
 	}
-	// Switching a rule off needs the relay's own computer, also for somebody with a passkey.
-	if _, text := ask("ann", "prepare_change", `{"device":"edge","kind":"status","rule":"5"}`, nil); !strings.Contains(text, "in a terminal: besfort approve ") || strings.Contains(text, "/changes/") {
+	if _, text := ask("ann", "prepare_change", `{"device":"edge","kind":"status","rule":"5"}`, nil); strings.Contains(text, "in a terminal") || !strings.Contains(text, "/changes/") {
 		t.Error(text)
 	}
 }
@@ -201,20 +200,32 @@ func overLink(t *testing.T, tools *mcpserver.Tools) *link.Conn {
 	}
 }
 
-// Switching a rule off shows the text on the page, and says that a passkey is not enough.
-func TestPageOfARuleThatGoesOff(t *testing.T) {
-	cfg, _, _ := changeable(t)
-	ask := serverAsks(t, cfg)
-	for kind, here := range map[string]bool{"status": true, "logging": false} {
-		_, text := ask("ann", "prepare_change", fmt.Sprintf(`{"device":"edge","kind":%q,"rule":"5"}`, kind), nil)
-		var a changeAnswer
-		if err := json.Unmarshal([]byte(text), &a); err != nil {
-			t.Fatalf("%v %s", err, text)
+// A passkey is enough for every kind, unless changes.json says that all is approved at the relay's own computer.
+func TestOnlyAtTheRelay(t *testing.T) {
+	for _, here := range []bool{false, true} {
+		cfg, _, _ := changeable(t)
+		if here {
+			path := filepath.Join(filepath.Dir(cfg), "changes.json")
+			b, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, bytes.Replace(b, []byte("{"), []byte(`{"only_at_the_relay":true,`), 1), 0o600); err != nil {
+				t.Fatal(err)
+			}
 		}
-		_, text = ask("ann", "change_preview", fmt.Sprintf(`{"id":%q}`, a.Change), nil)
-		var p page
-		if err := json.Unmarshal([]byte(text), &p); err != nil || p.Here != here || p.Text == "" {
-			t.Errorf("%s: %v %s", kind, err, text)
+		ask := serverAsks(t, cfg)
+		for _, kind := range []string{"status", "logging"} {
+			_, text := ask("ann", "prepare_change", fmt.Sprintf(`{"device":"edge","kind":%q,"rule":"5"}`, kind), nil)
+			var a changeAnswer
+			if err := json.Unmarshal([]byte(text), &a); err != nil {
+				t.Fatalf("%v %s", err, text)
+			}
+			_, text = ask("ann", "change_preview", fmt.Sprintf(`{"id":%q}`, a.Change), nil)
+			var p page
+			if err := json.Unmarshal([]byte(text), &p); err != nil || p.Here != here || p.Text == "" {
+				t.Errorf("%s: %v %s", kind, err, text)
+			}
 		}
 	}
 }

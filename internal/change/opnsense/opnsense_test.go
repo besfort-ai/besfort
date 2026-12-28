@@ -502,7 +502,7 @@ func TestOnlyThis(t *testing.T) {
 		}
 	}
 	for _, c := range [][2]string{{change.Comment, "disable"}, {change.Logging, "enable"}, {change.Logging, "utm"}, {change.Status, "2"}, {change.Status, "all"}} {
-		if _, err := w.dev.Set(context.Background(), open, c[0], c[1]); err == nil {
+		if _, _, err := w.dev.Do(context.Background(), change.Step{Action: change.Edit, Object: change.RuleObject, ID: open, Values: []change.Value{{Field: c[0], After: []string{c[1]}}}}); err == nil {
 			t.Errorf("%v went out", c)
 		}
 	}
@@ -830,7 +830,7 @@ func TestPortsThatCanBeTheRelays(t *testing.T) {
 func TestHalfAList(t *testing.T) {
 	w := start(t)
 	w.fw.Says = map[string]mock.Reply{"/search_rule": {Body: `{"total":2,"rowCount":1,"current":1,"rows":[{"uuid":"` + open + `","enabled":"1","description":"x"}]}`}}
-	if _, err := w.dev.Rule(t.Context(), open); err == nil || !strings.Contains(err.Error(), "not complete") {
+	if _, err := w.dev.Read(t.Context(), change.RuleObject, open); err == nil || !strings.Contains(err.Error(), "not complete") {
 		t.Error(err)
 	}
 }
@@ -884,7 +884,7 @@ func TestLogging(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, part := range []string{"the logging of one rule", `Before:   "disable"`, `After:    "all"`, "No traffic changes", "loads all saved rules"} {
+	for _, part := range []string{"What:     the logging", `Before:   "disable"`, `After:    "all"`, "No traffic changes", "loads all saved rules"} {
 		if !strings.Contains(p.Text(), part) {
 			t.Errorf("%s is missing in\n%s", part, p.Text())
 		}
@@ -983,7 +983,7 @@ func TestTwoPeopleAtOnce(t *testing.T) {
 		all.Wait()
 		done := 0
 		for i, s := range ends {
-			r := w.fw.Rule(made[i].Rule)
+			r := w.fw.Rule(made[i].Steps[0].ID)
 			off := r["enabled"] == "0" && r["pf_rules"] == nil
 			switch {
 			case s.Where == change.Done && off:

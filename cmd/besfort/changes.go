@@ -58,6 +58,8 @@ type changesConfig struct {
 	} `json:"opnsense,omitempty"`
 	// App is the address of the Besfort server in the browser. Only a passkey that was used there counts.
 	App string `json:"app,omitempty"`
+	// Here says that every change is approved at the relay's own computer, and a passkey is not enough.
+	Here bool `json:"only_at_the_relay,omitempty"`
 	// Passkeys are the people who can approve there. The file has to belong to root.
 	Passkeys []passkeyConfig `json:"passkeys,omitempty"`
 }
@@ -100,10 +102,11 @@ func loadChanges(ctx context.Context, cfgPath string, cfg *config.Config, log *a
 	if err != nil {
 		return nil, err
 	}
+	own := ""
 	if c, err := loadConnection(cfgPath); err == nil && c.Name != "" {
-		name = c.Name // as people see it on the page
+		name, own = c.Name, c.Relay // as people see it on the page
 	}
-	r := &change.Relay{Name: name, Version: version, Dir: changesDir(cfg), Log: log, Devices: map[string]change.Device{}, Now: func() time.Time { return changeClock() }}
+	r := &change.Relay{Name: name, ID: own, Here: func(change.Preview) bool { return file.Here }, Version: version, Dir: changesDir(cfg), Log: log, Devices: map[string]change.Device{}, Now: func() time.Time { return changeClock() }}
 	r.Hides = func(device string) bool {
 		if i := slices.IndexFunc(cfg.FortiGate, func(f config.FortiGate) bool { return f.Name == device }); i >= 0 {
 			return cfg.FortiGate[i].HideUsersAndPublicAddresses
@@ -247,9 +250,12 @@ func cmdApprove(ctx context.Context, cfgPath string, args []string, stdin io.Rea
 		fmt.Fprintf(stdout, "Change %s: %s. %s\n", s.ID, s.Where, s.Why)
 		return nil
 	}
-	word, what := s.Rule, "the number of the rule"
+	word, what := s.ID, "the number of the change" // for a new object, or more than one
+	if len(s.Steps) == 1 && s.Steps[0].ID != "" {
+		word, what = s.Steps[0].ID, "the number of the "+s.Steps[0].Object
+	}
 	if len(word) > 8 {
-		word, what = word[:8], "the first 8 characters of the rule's ID"
+		word, what = word[:8], "the first 8 characters of "+strings.Replace(what, "number", "ID", 1)
 	}
 	fmt.Fprintf(stdout, "%s\nTo do this, type %s. Anything else does nothing: ", s.Text(), what)
 	line, _ := bufio.NewReader(stdin).ReadString('\n')
@@ -445,7 +451,7 @@ func (c changer) own(ctx context.Context, id string) (change.State, error) {
 }
 
 func (c changer) pageOf(s change.State) page {
-	return page{c.answerFor(s), s.Text(), s.Hash(), s.Kind == change.Status}
+	return page{c.answerFor(s), s.Text(), s.Hash(), c.relay.Here(s.Preview)}
 }
 
 // pageLook is how long a page waits for the devices. The server gives a page 15 seconds in all.
@@ -480,16 +486,23 @@ type changeArgs struct {
 	Change string `json:"change" jsonschema:"number of the change, from prepare_change"`
 }
 
+// step is one step without what only the relay needs.
+type step struct {
+	Action string         `json:"action"`
+	Object string         `json:"object"`
+	ID     string         `json:"id,omitempty"`
+	Name   string         `json:"name"`
+	Values []change.Value `json:"values,omitempty"`
+	Next   string         `json:"right_before,omitempty"`
+}
+
 type changeAnswer struct {
 	Change  string `json:"change"`
 	State   string `json:"state"`
 	Why     string `json:"why,omitempty"`
 	Device  string `json:"device"`
-	Kind    string `json:"kind"`
-	Rule    string `json:"rule"`
-	Name    string `json:"rule_name"`
-	Before  string `json:"before"`
-	After   string `json:"after"`
+	Kind    string `json:"kind,omitempty"`
+	Steps   []step `json:"steps"`
 	Finding string `json:"finding,omitempty"`
 	Gone    string `json:"finding_gone,omitempty"`
 	InUse   string `json:"device_does_it,omitempty"` // by its own counters, minutes later
@@ -559,11 +572,18 @@ func asker(ctx context.Context) (audit.Party, error) {
 }
 
 func (c changer) answerFor(s change.State) changeAnswer {
-	a := changeAnswer{Change: s.ID, State: s.Where, Why: s.Why, Device: s.Device, Kind: s.Kind, Rule: s.Rule, Name: s.RuleName, Before: s.Before, After: s.After, Finding: s.Finding, Gone: s.Gone, InUse: s.InUse, Until: s.Until.UTC().Format(time.RFC3339)}
+	a := changeAnswer{Change: s.ID, State: s.Where, Why: s.Why, Device: s.Device, Kind: s.Kind, Finding: s.Finding, Gone: s.Gone, InUse: s.InUse, Until: s.Until.UTC().Format(time.RFC3339)}
+	for i, one := range s.Steps {
+		id := one.ID
+		if i < len(s.Got) {
+			id = cmp.Or(s.Got[i].ID, id)
+		}
+		a.Steps = append(a.Steps, step{one.Action, one.Object, id, one.Name, one.Values, one.Next})
+	}
 	switch s.Where {
 	case change.Prepared:
 		a.Next = "Nothing is changed yet. Tell the user that an administrator of the computer of the relay has to read and approve it there, in a terminal: besfort approve " + s.ID + ". You can't do this for them. Then ask change_status."
-		if s.Kind != change.Status && c.relay.App != "" && len(c.relay.Passkeys[s.For.ID]) > 0 {
+		if !c.relay.Here(s.Preview) && c.relay.App != "" && len(c.relay.Passkeys[s.For.ID]) > 0 {
 			a.Next = "Nothing is changed yet. Tell the user to read it on the page " + c.relay.App + "/changes/" + s.ID + " and to approve it there with their passkey. You can't do this for them. Then ask change_status."
 		}
 	case change.Started:
@@ -571,7 +591,7 @@ func (c changer) answerFor(s change.State) changeAnswer {
 	case change.Done:
 		a.Next = "The change is done. The relay read it again after the change. To take it back: besfort approve --back " + s.ID
 	case change.Different:
-		a.Next = "The rule is not for sure as before, and not for sure as approved. Tell the user to look at the device."
+		a.Next = "The device is not for sure as before, and not for sure as approved. Tell the user to look at the device."
 	default:
 		a.Next = "Nothing was changed. If the user still wants it, prepare it again."
 	}

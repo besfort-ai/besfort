@@ -51,7 +51,7 @@ type Config struct {
 	Version func(ctx context.Context, device string) (string, error)
 }
 
-// Client is an OPNsense whose rules may be switched off.
+// Client is an OPNsense whose rules may be changed.
 type Client struct {
 	name    string
 	base    *url.URL
@@ -204,15 +204,39 @@ func (c *Client) find(ctx context.Context, id string) (one row, all []row, err e
 	return one, all, nil
 }
 
-// Rule reads one rule.
-func (c *Client) Rule(ctx context.Context, id string) (change.Rule, error) {
+// table is what the relay can change on an OPNsense.
+var table = change.Table{
+	change.RuleObject: {Actions: []string{change.Edit}, Ordered: true, Right: "Firewall: Rules", Given: append([]string{"uuid"}, counters...), Fields: map[string]change.Field{
+		change.Logging: {Name: "log", Is: change.Choice, Of: []string{"all", "disable"}, Effect: change.LoggingEffect},
+		change.Status:  {Name: "enabled", Is: change.Choice, Of: []string{"enable", "disable"}, Whole: true, Effect: change.StatusEffect},
+	}},
+}
+
+// Table says what the relay can change here.
+func (c *Client) Table() change.Table { return table }
+
+// List is for changes that add, move or delete.
+func (c *Client) List(context.Context, string) ([]change.Thing, error) {
+	return nil, errors.New("OPNsense: the relay reads no list here")
+}
+
+// Read reads one object.
+func (c *Client) Read(ctx context.Context, object, id string) (change.Thing, error) {
+	if _, ok := table[object]; !ok {
+		return change.Thing{}, errOther
+	}
 	r, _, err := c.find(ctx, id)
 	if err != nil {
-		return change.Rule{}, err
+		return change.Thing{}, err
 	}
+	return c.thing(r)
+}
+
+// thing has the words of the relay for what OPNsense writes as 0 and 1.
+func (c *Client) thing(r row) (change.Thing, error) {
 	name, ok := r["description"].(string)
 	if !ok {
-		return change.Rule{}, fmt.Errorf("OPNsense %s: the rule came without its description", c.name)
+		return change.Thing{}, fmt.Errorf("OPNsense %s: the rule came without its description", c.name)
 	}
 	on := is(r, "enabled", "1")
 	waits := on != loaded(r)
@@ -224,11 +248,11 @@ func (c *Client) Rule(ctx context.Context, id string) (change.Rule, error) {
 		status = "enable"
 	}
 	r["enabled"] = status
-	rule := change.Rule{Name: name, Values: map[string]string{change.Status: status}, Names: map[string]string{change.Status: "enabled", change.Logging: "log"}, Fields: r, Waits: waits, Blind: []string{change.Logging}}
+	t := change.Thing{ID: fmt.Sprint(r["uuid"]), Name: name, Values: map[string][]string{change.Status: {status}}, Fields: r, Waits: waits, Blind: []string{change.Logging}}
 	if log, ok := map[string]string{"0": "disable", "1": "all"}[fmt.Sprint(r["log"])]; ok {
-		r["log"], rule.Values[change.Logging] = log, log
+		r["log"], t.Values[change.Logging] = log, []string{log}
 	}
-	return rule, nil
+	return t, nil
 }
 
 // wayIn are ports over which the relay, or the tunnel that it comes through, often reaches a firewall. 53 and 853 are for
@@ -237,7 +261,11 @@ var wayIn = []int{53, 443, 500, 853, 1194, 4500, 51820}
 
 // Check refuses a rule whose port can be the relay's own or one of wayIn, also when that isn't sure. It also refuses
 // every version that the relay doesn't change, and a rule with other fields than it knows.
-func (c *Client) Check(ctx context.Context, id, _, _ string, mine []string) ([]string, error) {
+func (c *Client) Check(ctx context.Context, steps []change.Step, mine []string) ([]string, error) {
+	if len(steps) != 1 {
+		return nil, errors.New("on an OPNsense, a change is one step")
+	}
+	id := steps[0].ID
 	version, err := c.version(ctx, c.name)
 	if err != nil {
 		return nil, err
@@ -300,7 +328,7 @@ func (c *Client) Check(ctx context.Context, id, _, _ string, mine []string) ([]s
 var errWay = errors.New("this rule could let the relay itself in, or the relay can't tell. So it can only be changed on the device")
 
 // Backup is all rules as the firewall sends them. What is in an alias stays out: that can be the sign-in of a web page.
-func (c *Client) Backup(ctx context.Context, _ string) ([]byte, error) {
+func (c *Client) Backup(ctx context.Context, _ []change.Step) ([]byte, error) {
 	rules, err := c.list(ctx, rulesPath, allFields)
 	if err != nil {
 		return nil, err
@@ -318,48 +346,55 @@ func (c *Client) Reverts() bool { return true }
 // https://github.com/opnsense/core/blob/26.7.11/src/opnsense/service/conf/actions.d/actions_filter.conf
 func (c *Client) Slow() time.Duration { return 330 * time.Second }
 
-// Set saves the change and loads the rules.
-func (c *Client) Set(ctx context.Context, id, kind, value string) ([]change.Exchange, error) {
+// Do saves one step. The rules in use stay as they are until Load.
+func (c *Client) Do(ctx context.Context, s change.Step) (string, []change.Exchange, error) {
 	path, want := togglePath, "" // want is the answer when it is saved
 	var to string
-	switch kind + " " + value {
-	case change.Status + " disable":
-		to, want = "0", "Disabled"
-	case change.Status + " enable":
-		to, want = "1", "Enabled"
-	case change.Logging + " disable":
-		path, to = logPath, "0"
-	case change.Logging + " all":
-		path, to = logPath, "1"
+	if s.Action == change.Edit && s.Object == change.RuleObject && len(s.Values) == 1 && len(s.Values[0].After) == 1 {
+		switch s.Values[0].Field + " " + s.Values[0].After[0] {
+		case change.Status + " disable":
+			to, want = "0", "Disabled"
+		case change.Status + " enable":
+			to, want = "1", "Enabled"
+		case change.Logging + " disable":
+			path, to = logPath, "0"
+		case change.Logging + " all":
+			path, to = logPath, "1"
+		}
 	}
-	if to == "" || !isRule.MatchString(id) {
-		return nil, fmt.Errorf("%w: %w", change.ErrRefused, errOther)
+	if to == "" || !isRule.MatchString(s.ID) {
+		return "", nil, fmt.Errorf("%w: %w", change.ErrRefused, errOther)
 	}
-	saved, err := c.ask(ctx, http.MethodPost, path+id+"/"+to, "")
-	all := []change.Exchange{saved}
+	saved, err := c.ask(ctx, http.MethodPost, path+s.ID+"/"+to, "")
+	went := []change.Exchange{saved}
 	if saved.Status >= 400 && saved.Status < 500 { // with 5xx, a script behind the web server can still be saving it
-		return all, fmt.Errorf("%w: %w", change.ErrRefused, err)
+		return "", went, fmt.Errorf("%w: %w", change.ErrRefused, err)
 	}
 	if err != nil {
-		return all, err
+		return "", went, err
 	}
 	var a struct {
 		Result string `json:"result"`
 		Status string `json:"status"`
 	}
 	if json.Unmarshal([]byte(saved.Answer), &a) != nil || a.Result != want || want == "" && a.Status != "ok" {
-		return all, fmt.Errorf("%w: OPNsense %s did not save it", change.ErrRefused, c.name)
+		return "", went, fmt.Errorf("%w: OPNsense %s did not save it", change.ErrRefused, c.name)
 	}
+	return s.ID, went, nil
+}
+
+// Load puts all saved rules into use.
+func (c *Client) Load(ctx context.Context) ([]change.Exchange, error) {
 	applied, err := c.ask(ctx, http.MethodPost, applyPath, "")
-	all = append(all, applied)
+	went := []change.Exchange{applied}
 	if err != nil {
-		return all, err
+		return went, err
 	}
 	var s struct {
 		Status string `json:"status"`
 	}
 	if json.Unmarshal([]byte(applied.Answer), &s) != nil || !strings.EqualFold(strings.TrimSpace(s.Status), "ok") {
-		return all, fmt.Errorf("OPNsense %s: it did not say that the rules are loaded", c.name)
+		return went, fmt.Errorf("OPNsense %s: it did not say that the rules are loaded", c.name)
 	}
-	return all, nil
+	return went, nil
 }

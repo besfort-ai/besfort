@@ -135,7 +135,7 @@ func (w *world) check(id, where, comment string, sent int, states ...string) {
 func TestApproved(t *testing.T) {
 	w := start(t)
 	p := w.prepare("new text")
-	for _, part := range []string{`"office"`, `"edge"`, `5 "Office to web"`, `Before:   "old text"`, `After:    "new text"`, "2026-12-27T12:05:00Z", p.ID, p.RuleSHA256, `"Ann" "u1"`} {
+	for _, part := range []string{`"office"`, `"edge"`, `5 "Office to web"`, `Before:   "old text"`, `After:    "new text"`, "2026-12-27T12:05:00Z", p.ID, p.Steps[0].Whole, `"Ann" "u1"`} {
 		if !strings.Contains(p.Text(), part) {
 			t.Errorf("%s is missing in\n%s", part, p.Text())
 		}
@@ -236,7 +236,7 @@ func TestNotApproved(t *testing.T) {
 		do   func(w *world, p *change.Preview)
 		want string
 	}{
-		"another text":     {func(_ *world, p *change.Preview) { p.After = "something else" }, "not what the relay prepared"},
+		"another text":     {func(_ *world, p *change.Preview) { p.Steps[0].Values[0].After = []string{"something else"} }, "not what the relay prepared"},
 		"too late":         {func(w *world, _ *change.Preview) { w.later(5*time.Minute + time.Second) }, "no longer valid"},
 		"the clock jumped": {func(w *world, _ *change.Preview) { w.later(-time.Hour) }, "no longer valid"},
 		"device taken out": {func(w *world, _ *change.Preview) { delete(w.relay.Devices, "edge") }, "not allowed|no change is allowed"},
@@ -581,7 +581,7 @@ func TestOnlyThis(t *testing.T) {
 	w := start(t)
 	base := w.dev.base.String()
 	for _, c := range []struct{ method, path, body string }{
-		{"PUT", policies + "5", `{"status":"other"}`}, {"PUT", policies + "5", `{"logtraffic":""}`}, {"PUT", policies + "5", `{"action":"accept"}`}, {"PUT", policies + "5", `{"comments":"a","status":"disable"}`}, {"PUT", policies + "5", `{"comments":null}`},
+		{"PUT", policies + "5", `{"status":"other"}`}, {"PUT", policies + "5", `{"logtraffic":""}`}, {"PUT", policies + "5", `{"action":"accept"}`}, {"PUT", policies + "5", `{"comments":"a","action":"deny"}`}, {"PUT", policies + "5", `{"comments":null}`},
 		{"PUT", policies + "5", `{}`}, {"PUT", policies + "5", ``}, {"PUT", policies + "5", `{"comments":1}`}, {"PUT", policies + "5", `{"comments":"a"}{"status":"disable"}`},
 		{"POST", policies + "5", `{"comments":"a"}`}, {"DELETE", policies + "5", ``}, {"PATCH", policies + "5", `{"comments":"a"}`},
 		{"GET", policies, ``}, {"GET", policies + "0", ``}, {"GET", policies + "05", ``}, {"GET", policies + "5/", ``}, {"PUT", policies + "5/../6", `{"comments":"a"}`},
@@ -672,7 +672,7 @@ func TestOtherKinds(t *testing.T) {
 		w.fgt.Edit(5, map[string]any{c.field: c.before})
 		was := w.fgt.Rule(5)
 		p, err := w.relay.Prepare(t.Context(), change.Wish{Device: "edge", Kind: c.kind, Rule: "5", For: ann})
-		if err != nil || p.Before != c.before || p.After != c.after || !strings.Contains(p.Text(), c.effect) {
+		if err != nil || !reflect.DeepEqual(p.Steps[0].Values, []change.Value{{Field: c.kind, Before: []string{c.before}, After: []string{c.after}}}) || !strings.Contains(p.Text(), c.effect) {
 			t.Fatalf("%s: %v\n%s", c.kind, err, p.Text())
 		}
 		if s, err := w.relay.Approve(t.Context(), p.ID, p.Hash(), "root"); err != nil || s.Where != change.Done || w.fgt.Rule(5)[c.field] != c.after {
@@ -702,7 +702,7 @@ func TestOtherKindsRefused(t *testing.T) {
 		"a value of its own": {nil, change.Wish{Kind: change.Status, After: "enable"}, "takes no value"},
 		"off already":        {map[string]any{"status": "disable"}, change.Wish{Kind: change.Status}, "like this already"},
 		"logs already":       {nil, change.Wish{Kind: change.Logging}, "like this already"},
-		"a new word":         {map[string]any{"logtraffic": "some"}, change.Wish{Kind: change.Logging}, "a word that the relay doesn't know"},
+		"a new word":         {map[string]any{"logtraffic": "some"}, change.Wish{Kind: change.Logging}, "the relay doesn't know this value"},
 		"no word":            {map[string]any{"status": nil}, change.Wish{Kind: change.Status}, "did not say"},
 		"no comment sent":    {map[string]any{"comments": nil}, change.Wish{Kind: change.Comment, After: "new"}, "did not say"},
 	} {
@@ -831,25 +831,27 @@ func TestSign(t *testing.T) {
 	}
 }
 
-// A passkey isn't enough to switch a rule off, or on again.
-func TestSwitchingOffNeedsTheRelaysComputer(t *testing.T) {
+// A passkey is enough for each kind, also to switch a rule off and on again. An administrator can say that it isn't.
+func TestSwitchingOffWithAPasskey(t *testing.T) {
 	w := start(t)
 	b := person(t, w, ann.ID)
 	off, err := w.relay.Prepare(t.Context(), change.Wish{Device: "edge", Kind: change.Status, Rule: "5", For: ann})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.relay.Sign(t.Context(), off.ID, signs(t, b, off)); err == nil || !strings.Contains(err.Error(), "relay's own computer") {
+	w.relay.Here = func(change.Preview) bool { return true }
+	if _, err := w.relay.Sign(t.Context(), off.ID, signs(t, b, off)); err == nil || !strings.Contains(err.Error(), "relay's own computer") || len(w.fgt.Changes()) != 0 {
 		t.Error(err)
 	}
-	if s, err := w.relay.Approve(t.Context(), off.ID, off.Hash(), "root"); err != nil || s.Where != change.Done {
+	w.relay.Here = nil
+	if s, err := w.relay.Sign(t.Context(), off.ID, signs(t, b, off)); err != nil || s.Where != change.Done || w.fgt.Rule(5)["status"] != "disable" {
 		t.Fatal(err)
 	}
 	on, err := w.relay.TakeBack(t.Context(), off.ID, ann)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.relay.Sign(t.Context(), on.ID, signs(t, b, on)); err == nil || len(w.fgt.Changes()) != 1 {
+	if s, err := w.relay.Sign(t.Context(), on.ID, signs(t, b, on)); err != nil || s.Where != change.Done || w.fgt.Rule(5)["status"] != "enable" {
 		t.Error(err)
 	}
 }

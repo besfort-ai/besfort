@@ -189,7 +189,7 @@ func TestPrepareAndApprove(t *testing.T) {
 		return a, text
 	}
 	a, text := ask("prepare_change", wishFor5)
-	if a.State != change.Prepared || a.Before != "old text" || a.After != "new text" || !strings.Contains(a.Next, "besfort approve "+a.Change) || len(fgt.Changes()) != 0 {
+	if a.State != change.Prepared || len(a.Steps) != 1 || a.Steps[0].ID != "5" || a.Steps[0].Values[0].Before[0] != "old text" || a.Steps[0].Values[0].After[0] != "new text" || !strings.Contains(a.Next, "besfort approve "+a.Change) || len(fgt.Changes()) != 0 {
 		t.Fatalf("%s", text)
 	}
 	mine := fmt.Sprintf(`{"device":"edge","change":%q}`, a.Change)
