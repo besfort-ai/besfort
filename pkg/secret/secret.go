@@ -31,13 +31,13 @@ var (
 	manyOf      = regexp.MustCompile(`(\p{Lu}{2})s(\P{Ll}|$)`) // "PSKs" is "PSK"
 	camelCase   = regexp.MustCompile(`([\p{Ll}\pN])(\p{Lu})|(\p{Lu})(\p{Lu}\p{Ll})`)
 	// word is one word of a name. The first group also ends longer words, as in "dbpass".
-	word = regexp.MustCompile(`^(?:.*(?:pass|passe|pwd|pw|psk)|pin|puk|otp|totp|jwt|creds?|seeds?|nthash|lmhash)[0-9]*$`)
+	word = regexp.MustCompile(`^(?:.*(?:pass|passe|pwd|pw|psk)|pin|puk|otp|totp|jwt|creds?|seeds?|nthash|lmhash|keytabs?|prv|history[01]|phash|.*otppin)[0-9]*$`)
 	// password is what a name of a password holds. Nothing else is called like this.
 	password = []string{"passw", "passphrase", "passcode", "kennwort", "secret", "psk", "pwd"}
 	// others can hold a secret, but the words are also used for other things.
 	others = []string{"token", "credential", "community", "authorization", "cookie", "keymaterial",
 		"apikey", "privatekey", "privkey", "sharedkey", "authkey", "accesskey", "encryptionkey", "activationcode", "keystring", "gitlabsession",
-		"sharedaccesssignature", "connectionstring"}
+		"sharedaccesssignature", "connectionstring", "keydata", "authstring", "authdata"}
 	// Words and names that only sound like it.
 	otherWord = regexp.MustCompile(`(?:com|by|sur|over|under|tres|im)passe?$|^secretar(?:y|ies|iat)$|^passwor(?:dless|t(?:richtlinien?|regeln?|länge|alter))$|^fortitoken$`)
 	otherKey  = regexp.MustCompile(`^m?keys?$`) // counts behind another word, as in "consumer_key"
@@ -52,6 +52,7 @@ var (
 	pinsOf     = regexp.MustCompile(`key$`)                                    // "gpio pins" are none
 	keyOfKeys  = regexp.MustCompile(`^(?:cache|group|sort)key`)                // as in "signing_key_cache_key"
 	wifi       = regexp.MustCompile(`(?:wpa[23]?|wep)$`)
+	ends       = regexp.MustCompile(`(?:keyhmac|tlsauth|crlprivate|[hc]mac(?:sha|aes)|md5cfg)$`)
 	oldHash    = regexp.MustCompile(`(?:^| )(?:nt|lm|ntlm) hash(?:es)?$`) // of a password, as Windows keeps it
 )
 
@@ -111,7 +112,7 @@ func isSecret(all []string) bool {
 		}) || keyOfKeys.MatchString(joined[at[0]:]) && isSecret(all[:before])
 	}
 	last := strings.TrimRight(all[many-1], "0123456789") // "wep_key1"
-	if codes.MatchString(last) && (slices.Contains(all, "fortitoken") || many > 1 && codeOf.MatchString(all[many-2])) || last == "pins" && many > 1 && pinsOf.MatchString(all[many-2]) || oldHash.MatchString(strings.Join(all, " ")) {
+	if codes.MatchString(last) && (slices.Contains(all, "fortitoken") || many > 1 && codeOf.MatchString(all[many-2])) || last == "pins" && many > 1 && pinsOf.MatchString(all[many-2]) || oldHash.MatchString(strings.Join(all, " ")) || ends.MatchString(strings.TrimRight(strings.Join(all, ""), "0123456789")) {
 		return true
 	}
 	all = slices.DeleteFunc(all, otherWord.MatchString)
@@ -152,10 +153,14 @@ func like(pattern string, ok func(secret string) bool) func(string) [][2]int {
 
 const start = `((?:^|[^A-Za-z0-9]|%[0-9A-Fa-f]{2}))` // a word begins, also in an address
 
+// inBase64 is "-----BEGIN" in base64, for each of the three places where it can begin.
+var inBase64 = []string{"LS0tLS1CRUdJTi", "LS0tQkVHSU4g", "LS0tLUJFR0lO"}
+
 var forms = []form{
 	{[]string{"ENC"}, false, like(start+`(ENC[\s:="']+[A-Za-z0-9+/=]{16,})`, nil)},                              // FortiOS encrypted secret
 	{[]string{"ENC"}, false, like(`^(\s*)(ENC[\s:="']+[A-Za-z0-9+/=]{8,})`, nil)},                               // the same alone, where a shorter one counts
 	{[]string{"-----BEGIN"}, false, like(`(?s)()(-----BEGIN\s[A-Z\s]*PRIVATE\s+KEY(?:\s+BLOCK)?-----.*)`, nil)}, // PEM private key
+	{inBase64, false, like(`()([A-Za-z0-9+/_-]*(?:`+strings.Join(inBase64, "|")+`)[A-Za-z0-9+/=_\s-]*)`, nil)},  // PEM in base64
 	{[]string{"bearer"}, true, like(`(?i)`+start+`(bearer\s+[a-z0-9._~+/=-]{20,})`, nil)},                       // bearer token
 	{[]string{"bearer"}, true, like(`(?i)^(\s*)(bearer\s+[a-z0-9._~+/=-]{16,}\s*)$`, nil)},                      // the same alone
 	{[]string{"bearer"}, true, like(`(?i)`+start+`(bearer\s+[a-z0-9._~+/=-]{8,})`, func(s string) bool { return random(s[len("bearer"):], 16) })},
@@ -166,9 +171,13 @@ var forms = []form{
 	{[]string{"xoxd-"}, false, like(start+`(xoxd-(?:[A-Za-z0-9_+/=-]|%(?:25)*(?:2[BbFf]|3[Dd])){16,})`, nil)},                                                                                                        // Slack's cookie, often written as in an address
 	{[]string{"sig="}, true, like(`(?i)([?&;\s]sig=)((?:[a-z0-9_+/=-]|%(?:25)*(?:2[bf]|3d)){20,})`, nil)},                                                                                                            // a signed address of Azure
 	{[]string{"AKIA", "ASIA"}, false, like(start+`((?:AKIA|ASIA)[A-Z0-9]{16}[A-Za-z0-9_-]*)`, nil)},                                                                                                                  // AWS
-	{[]string{"sk-"}, false, like(start+`(sk-[A-Za-z0-9_-]{16,})`, func(s string) bool { return random(s[3:], 16) })},                                                                                                // OpenAI, Anthropic and others
-	{[]string{"eyJ"}, false, like(start+`(eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]*){1,3})`, nil)},                                                                                                     // a signed or encrypted token (JWT)
-	{[]string{"token"}, true, like(`(?i)(forti[ _-]?token(?:[ _-]?codes?)?["']?[\s:=]+["']?)([0-9]{6,8})(?:$|[^0-9a-z])`, nil)},                                                                                      // a code that a FortiToken shows
+	{[]string{"k_live_", "k_test_", "whsec_"}, false, like(start+`((?:[sr]k_(?:live|test)|whsec)_[A-Za-z0-9+/=]{16,})`, nil)},                                                                                        // Stripe
+	{[]string{"AIza", "GOCSPX-", "ya29."}, false, like(start+`((?:AIza|GOCSPX-|ya29\.)[A-Za-z0-9_-]{20,})`, nil)},                                                                                                    // Google
+	{[]string{"npm_"}, false, like(start+`(npm_[A-Za-z0-9]{30,})`, nil)},
+	{[]string{"SG."}, false, like(start+`(SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,})`, nil)},                                   // SendGrid
+	{[]string{"sk-"}, false, like(start+`(sk-[A-Za-z0-9_-]{16,})`, func(s string) bool { return random(s[3:], 16) })},           // OpenAI, Anthropic and others
+	{[]string{"eyJ"}, false, like(start+`(eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]*){1,3})`, nil)},                // a signed or encrypted token (JWT)
+	{[]string{"token"}, true, like(`(?i)(forti[ _-]?token(?:[ _-]?codes?)?["']?[\s:=]+["']?)([0-9]{6,8})(?:$|[^0-9a-z])`, nil)}, // a code that a FortiToken shows
 	{[]string{"://"}, false, inAddress}, // https://user:password@host
 	{[]string{"pass", "pwd", "pw", "kennwort", "psk", "shared", "contrase", "secret", "api", "access", "community"}, true, like(sentence, madeUp)}, // "the password is ..."
 	{[]string{"pass", "pwd", "pw", "kennwort", "psk", "shared", "contrase", "secret", "api", "access", "community"}, true, like(withWord, madeUp)}, // "sign in with password ..."

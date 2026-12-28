@@ -28,6 +28,7 @@ import (
 
 	"github.com/besfort-ai/relay/connectors/apidevices"
 	"github.com/besfort-ai/relay/internal/connectortest"
+	"github.com/besfort-ai/relay/internal/guard"
 	mock "github.com/besfort-ai/relay/mock/apidevice"
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
@@ -435,5 +436,27 @@ func TestOwnReader(t *testing.T) {
 		if refused := err != nil && strings.Contains(err.Error(), "its own reader"); refused != (name != "") || asked.Load() != map[bool]int64{true: 0, false: 1}[refused] {
 			t.Errorf("%s: %v, %d requests", name, err, asked.Load())
 		}
+	}
+}
+
+// The relay doesn't know which fields of such a device hold a key, so it also looks at the values.
+func TestValuesLikeAKey(t *testing.T) {
+	const key, id = "4f1c9a7be2d03856b1f7c2a94e6d0835", "3f2504e0-4f89-41d3-9a0c-0305e82c3301"
+	d := start(t, apidevices.DeviceConfig{}, func(w http.ResponseWriter, _ *http.Request) bool {
+		_, _ = fmt.Fprintf(w, `{"blob":%q,"list":[{"x":[%q,"port1"]}],"key":%q,"uuid":%q,"sha256":%q,"filter":{"key":"status"},"n":12345678901234567890}`, key, key, key[:20], id, key+key)
+		return true
+	})
+	answer, err := d.client.Get(t.Context(), "/api/v1/any")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := guard.Check(answer, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const left = `"[removed by relay: looks like a key]"`
+	want := `"answer":{"blob":` + left + `,"filter":{"key":"status"},"key":` + left + `,"list":[{"x":[` + left + `,"port1"]}],"n":12345678901234567890,"sha256":"` + key + key + `","uuid":"` + id + `"}`
+	if !strings.Contains(string(res.JSON), want) || len(res.Warnings) != 3 || len(res.Marked) != 0 {
+		t.Errorf("%s %v %v", res.JSON, res.Warnings, res.Marked)
 	}
 }

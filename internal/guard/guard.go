@@ -39,6 +39,7 @@ const (
 	removedSecret      = secret.RemovedByRelay
 	removedInstruction = "[removed by relay: text looked like instructions to an AI]"
 	mayHold            = "[removed by relay: may hold a password]"
+	likeKey            = "[removed by relay: looks like a key]"
 )
 
 const (
@@ -71,7 +72,7 @@ func holdsFold(s, word string) bool {
 }
 
 // ownMarks are the marks as the relay writes them. A text can be looked at twice, so they stay in it.
-var ownMarks = strings.NewReplacer(removedSecret, " ", removedInstruction, " ", mayHold, " ", secret.RemovedByServer, " ", nameLeftOut, " ", strings.TrimSpace(CutSign), " ")
+var ownMarks = strings.NewReplacer(removedSecret, " ", removedInstruction, " ", mayHold, " ", likeKey, " ", secret.RemovedByServer, " ", nameLeftOut, " ", strings.TrimSpace(CutSign), " ")
 
 // hasOwnMark reports whether a reader sees one of the marks in a text that went through Visible.
 func hasOwnMark(s string) bool {
@@ -118,8 +119,11 @@ func withoutMarks(s string) (shown string, reasons []string) {
 		}
 	}
 	return leftOut.ReplaceAllStringFunc(s, func(m string) string {
-		if m == DescriptionLeftOut() {
+		switch m {
+		case DescriptionLeftOut():
 			return mayHold
+		case LeftOut(aKey):
+			return likeKey
 		}
 		return nameLeftOut
 	}), reasons
@@ -269,7 +273,8 @@ func (h *Hide) walk(ctx context.Context, v any, path string, users bool, res *Re
 			if reason == "" && (name != k || kind.marked) && hasOwnMark(name) {
 				res.Marked = append(res.Marked, p)
 			}
-			if (kind.secret || labeled && kind.value) && !isEmpty(t[k]) {
+			text, _ := t[k].(string)
+			if (kind.secret || labeled && kind.value || kind.key && secret.LikeKey("key", text)) && !isEmpty(t[k]) {
 				out[name] = removedSecret
 				res.Warnings = append(res.Warnings, Warning{Path: p, Reason: "secret"})
 				continue
@@ -312,6 +317,7 @@ func (h *Hide) walk(ctx context.Context, v any, path string, users bool, res *Re
 // fieldKind is what the name of a field alone says about it.
 type fieldKind struct {
 	secret, label, value bool // it names a secret, it is a name or a key itself, or the value of one
+	key                  bool // it is only called "key"
 	marked               bool // a mark of the relay stands in the name as it came
 
 	looked        bool // the next two are known. A stand-in gets its number then, so this follows the order of the fields.
@@ -326,7 +332,7 @@ func (r *Result) kindOf(k string) *fieldKind {
 	if kind := r.names[k]; kind != nil {
 		return kind
 	}
-	kind := &fieldKind{secret: len(k) > maxName || anyReading(k, secret.Field), label: isLabel(k), value: called(k, "value"), marked: hasOwnMark(k)}
+	kind := &fieldKind{secret: len(k) > maxName || anyReading(k, secret.Field), label: isLabel(k), value: called(k, "value"), key: called(k, "key", "keys"), marked: hasOwnMark(k)}
 	if len(k) <= keptName && len(r.names) < keptNames {
 		if r.names == nil {
 			r.names = map[string]*fieldKind{}

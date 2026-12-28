@@ -75,7 +75,8 @@ Do you have the documentation of the device's API? Give the AI the names of the 
 The relay remembers which paths worked until it stops. Every request is written to the [audit file](tools.md), with its path.
 
 **An answer can hold a password that the relay doesn't recognize.** It removes the values of fields whose names sound like a secret, and
-texts in the usual forms of keys, as for every device. But it doesn't know this device. So look at the first answers yourself.
+texts in the usual forms of keys, as for every device. Here it also removes a long value that only looks like a key, and writes `[removed by relay: looks like a key]`
+in its place. But it doesn't know this device. So look at the first answers yourself.
 
 The relay refuses a FortiGate, an OPNsense, a UniFi console and a Veeam backup server here when it recognizes them by the certificate
 they come with, or when they stand in the config with their own reader. It can't recognize one that has a certificate of yours.

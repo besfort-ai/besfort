@@ -30,6 +30,7 @@ import (
 
 	"github.com/besfort-ai/relay/internal/devicejson"
 	"github.com/besfort-ai/relay/internal/devicetls"
+	"github.com/besfort-ai/relay/internal/guard"
 	"github.com/besfort-ai/relay/internal/search"
 )
 
@@ -293,7 +294,7 @@ func (c *Client) ask(ctx context.Context, to *url.URL) (any, error) {
 	} else if err != nil {
 		return nil, err
 	}
-	return answer.any, nil
+	return guard.Unknown(answer.any), nil
 }
 
 // exact is any JSON, with each number as the device wrote it. A serial number can have more digits than a float64.

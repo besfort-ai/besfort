@@ -1105,3 +1105,15 @@ func TestNoTimeForTheLastLook(t *testing.T) {
 		t.Error("with enough time, an ordinary name counts as an order")
 	}
 }
+
+// A field that is only called "key" can hold the name of something, or a key.
+func TestFieldCalledKey(t *testing.T) {
+	const key = "4f1c9a7be2d03856b1f7c2a94e6d0835"
+	res, err := Check([]any{map[string]any{"key": "status"}, map[string]any{"key": key}, map[string]any{"Key": key[:16]}, map[string]any{"name": key}}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `[{"key":"status"},{"key":"` + removedSecret + `"},{"Key":"` + removedSecret + `"},{"name":"` + key + `"}]`; string(res.JSON) != want {
+		t.Errorf("%s\nwant %s", res.JSON, want)
+	}
+}
