@@ -336,6 +336,9 @@ func TestTimesThatNobodyKnows(t *testing.T) {
 		if j := a.Items[0]; j.LastRun != one.shown || j.LastSent != one.as || (one.note == "") != (len(a.Notes) == 0) || !strings.Contains(a.notes(), one.note) {
 			t.Errorf("a job with %q: %+v", one.sent, a)
 		}
+		if strings.HasPrefix(one.as, "2026-12-24") && !strings.Contains(one.as, "+") { // these times are taken for the server's own
+			one.shown, one.note = one.as+"+01:00", "Times without a time zone: 1. The relay takes them for the server's own time, now +01:00."
+		}
 		if r := b.Items[0]; r.Started != one.shown || r.StartSent != one.as || (one.note == "") != (len(b.Notes) == 0) || !strings.Contains(b.notes(), one.note) {
 			t.Errorf("a run with %q: %+v", one.sent, b)
 		}
@@ -355,7 +358,7 @@ func TestTimesThatNobodyKnows(t *testing.T) {
 		if r := b.Items[0]; (r.Started == "not known") != far || (r.StartSent == "2026-12-24T22:00:10+01:00") != far || strings.Contains(b.notes(), "The clock of the server and the clock of the relay differ") != far {
 			t.Errorf("the runs with a clock that is wrong by %s: %+v", by, b)
 		}
-		if r := b.Items[0]; r.Ended != "not known" || r.EndSent != "2026-12-24T22:08:10" {
+		if r := b.Items[0]; r.Ended != map[bool]string{false: "2026-12-24T22:08:10+01:00", true: "not known"}[far] || r.EndSent != "2026-12-24T22:08:10" {
 			t.Errorf("the end without a zone: %+v", r)
 		}
 	}

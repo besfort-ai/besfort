@@ -64,7 +64,8 @@ func TestStorage(t *testing.T) {
 		`{"name":"Far away","kind":"S3Compatible","state":"online","percent_free":"not known","capacity_gb":"not known","free_gb":"not known","used_gb":512.5,"out_of_date":false},` +
 		`{"name":"Second building","kind":"LinuxHardened","state":"online","percent_free":5,"capacity_gb":2000,"free_gb":100,"used_gb":1500,"out_of_date":false},` +
 		`{"name":"Storage in the cellar","kind":"WinLocal","state":"online","percent_free":24.9,"capacity_gb":4000.5,"free_gb":999.9,"used_gb":2500,"out_of_date":false}],` +
-		`"notes":["Storage that is offline: 1. The numbers there can be old, and Veeam doesn't say from when they are.",` +
+		`"notes":["Storage that is offline: 1. A disk that somebody took out looks the same. The state and the numbers there can be old, and this answer has no date for them.",` +
+		`"Storage that is online: 3. The relay can't see whether a disk that somebody can take out is there right now.",` +
 		`"Storage where it is not known how much is free: 1. Veeam sends no number there, or one that can't be right. Don't call it full, and don't call it fine. Look at it in Veeam.",` +
 		`"Storage with parts of Veeam that are out of date: 1. That says nothing about the space."]}`
 	if err != nil || strings.TrimSpace(got) != want {
@@ -118,7 +119,7 @@ func TestSpaceThatNobodyKnows(t *testing.T) {
 		if one := p.Items[0]; one.Percent != x.percent || one.Capacity != x.capacity || one.Free != x.free || one.Used != x.used || one.State != "online" {
 			t.Errorf("%s: %+v", name, one)
 		}
-		if strings.Contains(p.notes(), "not known how much is free: 1.") != (x.percent == no) || strings.Contains(p.notes(), "without any free space: 1.") != (x.percent == 0.) || len(p.Notes) > 1 {
+		if strings.Contains(p.notes(), "not known how much is free: 1.") != (x.percent == no) || strings.Contains(p.notes(), "without any free space: 1.") != (x.percent == 0.) || len(p.Notes) > 2 || !strings.Contains(p.notes(), "take out is there right now") {
 			t.Errorf("%s: %q", name, p.Notes)
 		}
 	}

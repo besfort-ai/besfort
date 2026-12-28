@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -210,7 +211,7 @@ func TestAgeOfACopy(t *testing.T) {
 	}
 }
 
-// Each machine in the answer costs one question, and nothing is said about the others.
+// Each machine in the answer costs one question when its name isn't in the list of copies, and nothing is said about the others.
 func TestManyMachines(t *testing.T) {
 	var lists, questions atomic.Int32
 	sim, c := atHalfPastEight(t, func(_ http.ResponseWriter, r *http.Request) bool {
@@ -235,17 +236,17 @@ func TestManyMachines(t *testing.T) {
 		items     int
 		left      string
 	}{
-		`{}`:                          {[]string{"n1500", "n1700", "n0000"}, 49, 50, "Not looked at in this answer: 1950 more. Ask again with offset 50."},
-		`{"limit":9999}`:              {[]string{"n1500"}, 199, 200, "1800 more. Ask again with offset 200."},
-		`{"offset":1990,"limit":100}`: {[]string{"n1990"}, 10, 10, ""},
+		`{}`:                          {[]string{"n1500", "n1700", "n0000"}, 50, 50, "Not looked at in this answer: 1950 more. Ask again with offset 50."},
+		`{"limit":9999}`:              {[]string{"n1500"}, 200, 200, "1800 more. Ask again with offset 200."},
+		`{"offset":1990,"limit":100}`: {[]string{"n1990"}, 11, 10, ""},
 		`{"offset":5000}`:             {nil, 0, 0, ""},
-		`{"search":"N170"}`:           {[]string{"n1700", "n1701"}, 10, 10, ""},
+		`{"search":"N170"}`:           {[]string{"n1700", "n1701"}, 11, 10, ""},
 		`{"search":"none of them"}`:   {nil, 0, 0, ""},
 	} {
 		lists.Store(0)
 		questions.Store(0)
 		f := find(t.Context(), t, c, args)
-		if questions.Load() != want.questions || lists.Load() != 11 || len(f.Items) != want.items || f.More != (want.left != "") || !strings.Contains(f.notes(), want.left) || want.left == "" && len(f.Notes) != 0 && !strings.Contains(args, "search") ||
+		if questions.Load() != want.questions || lists.Load() != 11 || len(f.Items) != want.items || f.More != (want.left != "") || !strings.Contains(f.notes(), want.left) || want.left == "" && len(f.Notes) > 1 && !strings.Contains(args, "search") ||
 			!slices.Equal(f.names()[:len(want.first)], want.first) {
 			t.Errorf("%s: %d questions, %d parts, %d items, more: %t, %q, %.60q", args, questions.Load(), lists.Load(), len(f.Items), f.More, f.Notes, f.names())
 		}
@@ -290,7 +291,9 @@ func TestMachinesThatCannotBeAsked(t *testing.T) {
 				if r.URL.Path != copies || !every && r.URL.Query().Get("backupObjectIdFilter") != secondID {
 					return false
 				}
-				asked.Add(1)
+				if r.URL.Query().Has("backupObjectIdFilter") {
+					asked.Add(1)
+				}
 				w.WriteHeader(x.code)
 				_, _ = io.WriteString(w, x.answer)
 				return true
@@ -323,7 +326,7 @@ func TestMachinesThatCannotBeAsked(t *testing.T) {
 		var asked atomic.Int32
 		sim, c := atHalfPastEight(t, func(w http.ResponseWriter, r *http.Request) bool {
 			n := int(asked.Add(1)) - 1
-			if r.URL.Path != copies {
+			if r.URL.Path != copies || !r.URL.Query().Has("backupObjectIdFilter") {
 				asked.Add(-1)
 				return false
 			}
@@ -333,7 +336,7 @@ func TestMachinesThatCannotBeAsked(t *testing.T) {
 			w.WriteHeader(http.StatusNotFound)
 			return true
 		})
-		sim.Objects = nil
+		sim.Objects, sim.Copies = nil, nil
 		for i := range 40 {
 			sim.Objects = append(sim.Objects, mock.Machine(i, fmt.Sprintf("n%02d", i), 1, nil))
 		}
@@ -395,6 +398,170 @@ func TestNamesOfMachines(t *testing.T) {
 			if f := find(ctx, t, c, fmt.Sprintf(`{"search":%q}`, search)); (f.Total == 1) != want || f.Notes[len(f.Notes)-1] != "A name that the relay hides can't be found." || strings.Contains(f.notes(), "No name in the list has this text. That doesn't prove") == want {
 				t.Errorf("%t, %q: %+v", on, search, f)
 			}
+		}
+	}
+}
+
+// Nobody can tell from the list whose copies these are, so the relay asks for each machine. Some questions run at the same time,
+// never more than atATime, and one by one when the server refuses.
+func TestSomeQuestionsAtATime(t *testing.T) {
+	for name, refuses := range map[string]bool{"answers": false, "refuses": true} {
+		var now, most, asked, late atomic.Int32
+		sim, c := atHalfPastEight(t, func(w http.ResponseWriter, r *http.Request) bool {
+			if r.URL.Path != copies {
+				return false
+			}
+			if !r.URL.Query().Has("backupObjectIdFilter") {
+				if refuses {
+					w.WriteHeader(http.StatusForbidden)
+				}
+				return refuses
+			}
+			here := now.Add(1)
+			defer now.Add(-1)
+			for old := most.Load(); here > old && !most.CompareAndSwap(old, here); old = most.Load() {
+			}
+			if asked.Add(1); here > 1 {
+				late.Add(1)
+			}
+			time.Sleep(100 * time.Millisecond)
+			if refuses {
+				w.WriteHeader(http.StatusForbidden)
+			}
+			return refuses
+		})
+		sim.Objects, sim.Copies = nil, map[string][]mock.Object{}
+		for i := range 40 {
+			sim.Objects = append(sim.Objects, mock.Machine(i, fmt.Sprintf("n%02d", i), 1, nil))
+			sim.Copies[mock.ObjectID(i)] = []mock.Object{mock.Copy(i, fmt.Sprintf("2026-12-%02dT01:00:00+01:00", 1+i%24), nil)}
+		}
+		if refuses {
+			if _, err := call(t.Context(), c, machines, `{}`); err == nil || asked.Load() != 10 || late.Load() != 0 {
+				t.Errorf("%s: %v, %d questions, %d of them beside others", name, err, asked.Load(), late.Load())
+			}
+			continue
+		}
+		f := find(t.Context(), t, c, `{}`)
+		if most.Load() != 4 || asked.Load() != 40 || len(f.Items) != 40 {
+			t.Errorf("%s: %d at once, %d questions, %d machines", name, most.Load(), asked.Load(), len(f.Items))
+		}
+		for i, m := range f.Items { // each has its own answer
+			if want := fmt.Sprintf("2026-12-%02dT01:00:00+01:00", 1+i%24); m.Name != fmt.Sprintf("n%02d", i) || m.Newest != want {
+				t.Errorf("%d: %+v, want %s", i, m, want)
+			}
+		}
+	}
+}
+
+// One list with the newest copies first answers for all machines whose copies can be told apart. For the others, and when the
+// list is of no use, the relay asks alone. No older copy may come out as the newest.
+func TestNewestCopiesFromOneList(t *testing.T) {
+	const newest = "2026-12-24T01:00:00+01:00"
+	named := func(n int, name, at string, fields mock.Object) mock.Object {
+		c := mock.Copy(n, at, mock.Object{"name": name, "id": mock.ObjectID(20_000 + n)})
+		maps.Copy(c, fields)
+		return c
+	}
+	copiesOf := func(sim *mock.Server, n int) []mock.Object { return sim.Copies[mock.ObjectID(n)] }
+	for name, x := range map[string]struct {
+		change func(sim *mock.Server)
+		answer func(w http.ResponseWriter, r *http.Request) bool // to the question for the list
+		single int                                               // how many are asked for alone
+	}{
+		"all in the list": {},
+		"a share": {change: func(sim *mock.Server) {
+			sim.Objects[3]["platformName"] = "UnstructuredData"
+		}, single: 1},
+		"two with one name": {change: func(sim *mock.Server) {
+			sim.Objects[3]["name"], sim.Objects[4]["name"] = "twin", "twin"
+			copiesOf(sim, 3)[1]["name"], copiesOf(sim, 4)[1]["name"] = "twin", "twin"
+		}, single: 2},
+		"one name on two platforms": {change: func(sim *mock.Server) {
+			sim.Objects[3]["name"], sim.Objects[3]["platformId"] = "n04", mock.ObjectID(9)
+			for _, c := range copiesOf(sim, 3) {
+				c["name"], c["platformId"] = "n04", mock.ObjectID(9)
+			}
+		}},
+		"another name since": { // the relay would find the older copy, so it asks alone for all in this backup
+			change: func(sim *mock.Server) {
+				for i := range 6 {
+					sim.Objects[i]["backupId"] = mock.BackupID(1)
+					for _, c := range copiesOf(sim, i) {
+						c["backupId"] = mock.BackupID(1)
+					}
+				}
+				copiesOf(sim, 5)[1]["name"], copiesOf(sim, 5)[1]["creationTime"] = "new name", "2026-12-24T01:30:00+01:00"
+			}, single: 6},
+		"last run failed": {change: func(sim *mock.Server) { sim.Objects[3]["lastRunFailed"] = true }, single: 1},
+		"old": {change: func(sim *mock.Server) {
+			copiesOf(sim, 3)[0]["creationTime"], copiesOf(sim, 3)[1]["creationTime"] = "2026-11-02T01:00:00+01:00", "2026-11-03T01:00:00+01:00"
+		}, single: 1},
+		"no zone": {change: func(sim *mock.Server) { copiesOf(sim, 7)[1]["creationTime"] = "2026-12-24T01:00:00" }, single: 8},
+		"no list": {answer: func(w http.ResponseWriter, _ *http.Request) bool { _, _ = io.WriteString(w, `{}`); return true }, single: 40},
+		"refused": {answer: func(w http.ResponseWriter, _ *http.Request) bool { w.WriteHeader(http.StatusForbidden); return true }, single: 40},
+		"in the wrong order": {answer: func(w http.ResponseWriter, _ *http.Request) bool {
+			_ = json.NewEncoder(w).Encode(mock.Object{"data": []mock.Object{named(1, "n01", "2026-12-20T01:00:00+01:00", nil), named(1, "n01", newest, nil)}, "pagination": mock.Object{"total": 2}})
+			return true
+		}, single: 40},
+		"many copies": {change: func(sim *mock.Server) { // n39 comes only behind the parts that the relay reads
+			for i := range 1100 {
+				sim.Copies["more"] = append(sim.Copies["more"], named(100+i, "n00", "2026-12-24T01:00:01+01:00", nil))
+			}
+			copiesOf(sim, 0)[1]["creationTime"] = "2026-12-24T01:00:02+01:00"
+		}, single: 39},
+	} {
+		var lists, single atomic.Int32
+		sim, c := atHalfPastEight(t, func(w http.ResponseWriter, r *http.Request) bool {
+			switch {
+			case r.URL.Path != copies:
+				return false
+			case r.URL.Query().Has("backupObjectIdFilter"):
+				single.Add(1)
+				return false
+			}
+			lists.Add(1)
+			return x.answer != nil && x.answer(w, r)
+		})
+		sim.Objects, sim.Copies = nil, map[string][]mock.Object{}
+		for i := range 40 {
+			sim.Objects = append(sim.Objects, mock.Machine(i, fmt.Sprintf("n%02d", i), 2, nil))
+			sim.Copies[mock.ObjectID(i)] = []mock.Object{named(i, fmt.Sprintf("n%02d", i), "2026-12-23T01:00:00+01:00", nil), named(1000+i, fmt.Sprintf("n%02d", i), newest, nil)}
+		}
+		if x.change != nil {
+			x.change(sim)
+		}
+		f := find(t.Context(), t, c, `{}`)
+		if int(single.Load()) != x.single || lists.Load() == 0 || len(f.Items) != 40 {
+			t.Errorf("%s: %d lists, %d questions, want %d, %d machines", name, lists.Load(), single.Load(), x.single, len(f.Items))
+		}
+		for _, m := range f.Items {
+			if !strings.HasPrefix(m.Newest, "2026-12-24T01:") && (name != "old" || m.Name != "n03") && (name != "no zone" || m.Name != "n07" || m.Newest != "not known") {
+				t.Errorf("%s: %+v", name, m)
+			}
+		}
+	}
+	// For a few machines, the relay doesn't read the list.
+	var asked atomic.Int32
+	sim, c := atHalfPastEight(t, func(_ http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path == copies && !r.URL.Query().Has("backupObjectIdFilter") {
+			asked.Add(1)
+		}
+		return false
+	})
+	sim.Objects = sim.Objects[:3]
+	if f := find(t.Context(), t, c, `{}`); asked.Load() != 0 || len(f.Items) != 3 {
+		t.Errorf("%d lists for 3 machines", asked.Load())
+	}
+}
+
+// Stopped is an error, never an empty answer, also when nothing was asked yet.
+func TestStoppedBeforeTheCopies(t *testing.T) {
+	_, _, cl, _ := start(t, nil)
+	ctx, stop := context.WithCancel(t.Context())
+	stop()
+	for _, many := range []int{0, 3, 30} {
+		if n, err := cl.NewestOfForTest(ctx, many); !errors.Is(err, context.Canceled) {
+			t.Errorf("%d machines: %d answers, %v", many, n, err)
 		}
 	}
 }

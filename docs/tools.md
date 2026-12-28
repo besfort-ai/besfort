@@ -380,10 +380,10 @@ Then it lists [what is open to the internet](#what-is-open-to-the-internet).
 | `get_device_status` | `/api/v1/serverTime` | Does the backup server answer, does it take the sign-in of the relay, what does its clock say, and [when does its certificate end](#when-a-certificate-ends)? Nothing about backups |
 | `list_backup_jobs` | `/api/v1/jobs/states` | Which backup jobs are there, how did the last run of each end, when was it, and when is the next one? Which are disabled? |
 | `list_backup_runs` | `/api/v1/taskSessions`, only the type "Backup" | Did last night's backups run? Each machine with its result, for 2 days or up to 14. Copies, backups of logs and other kinds of runs are counted on their own |
-| `list_backed_up_machines` | `/api/v1/backupObjects`, and `/api/v1/restorePoints` once for each machine in the answer | How old is the newest copy of each machine, is it a good one, and which machine has none? |
+| `list_backed_up_machines` | `/api/v1/backupObjects`, and `/api/v1/restorePoints`: up to 5 parts of the list with the newest copies (not in v0.7.0), and once more for each machine that isn't clear from it | How old is the newest copy of each machine, is it a good one, and which machine has none? |
 | `list_backup_storage` | `/api/v1/backupInfrastructure/repositories/states` | How full are the places for backups, which of them is offline, and which is part of a larger one? Not external repositories, and not those for backups of applications |
 | `find_machines_without_backup` | `/api/v1/backupObjects` | Which of these computers does Veeam have in no backup? For up to 100 names, for example those of `list_directory_computers` |
-| `review_backups` | the lists of jobs, storage, runs of the last 14 days, `/api/v1/backups`, and machines with the newest copy of each | What should worry me? Eight [checks](checks.md#veeam): machines without a good copy, newest copies that are old or have a malware mark, backups that fail again and again, disabled jobs, storage that is nearly full or offline, and machines whose copies are all in one place. |
+| `review_backups` | the lists of jobs, storage, runs of the last 14 days, `/api/v1/backups`, machines with the newest copy of each, and `/api/v1/backupInfrastructure/repositories` when storage is offline (not in v0.7.0) | What should worry me? Eight [checks](checks.md#veeam): machines without a good copy, newest copies that are old or have a malware mark, backups that fail again and again, disabled jobs, storage that is nearly full or offline, and machines whose copies are all in one place. |
 
 Before the lists of jobs, runs and machines, the relay reads the clock of the server from `/api/v1/serverTime`.
 
@@ -391,7 +391,7 @@ Before the lists of jobs, runs and machines, the relay reads the clock of the se
 found" doesn't mean that there is no backup. Space that Veeam doesn't name is "not known", which is neither full nor fine. What the relay can't read as a whole is an error and not a shorter list.
 [More about the answers](veeam-setup.md#what-the-answers-say)
 
-**`review_backups` asks for the newest copy of each machine, one after the other.** With many machines, the time for a call can be over
+**With more than a few machines, `review_backups` first reads the list with the newest copies** (not in v0.7.0). For each machine that isn't clear from it, the relay asks once more, up to four at the same time. With many of them, the time for a call can be over
 before it has asked for all. Then the answer says for how many it had no time. `besfort review --device NAME` has more time.
 Veeam's list of runs doesn't name the job. So runs with the same name count together, and the notes say when some went well and others failed.
 

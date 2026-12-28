@@ -114,17 +114,19 @@ When the role is missing, the first question about backups says so.
 
 | Message | What to do |
 |---|---|
-| `HTTP 401` or `403: the sign-in was refused` | Compare the ID in `user`. Is the port in `url` the one of the REST API, 9419 unless somebody changed it? Is the secret stored right, and hasn't it ended? Otherwise set a new secret. If Veeam was just starting, they can be right. Then start the relay again if it is running |
+| `HTTP 401` or `403: the sign-in was refused` | Compare the ID in `user`. Is the port in `url` the one of the REST API, 9419 unless somebody changed it? Is the secret stored right, and hasn't it ended? Otherwise set a new secret. If Veeam was just starting, they can be right, and the relay tries again by itself. With v0.7.0 or older, start the relay again then. After a new secret, start it again with every version, if it is running |
 | `HTTP 400` | The ID or the secret can be wrong, or the server can be older than 13.2. Does your Veeam still offer the [application](#1-the-application-in-veeam)? Without it, the relay can't connect |
 | `HTTP 403: the application of the relay needs the role Backup Viewer` | Not from the check, but from a question about backups. Give the application this role, then start the relay again if it is running. Without a new start it can take 14 minutes until the role counts |
 | `HTTP 403: something refuses the request` | Veeam lets everybody read its clock, so something else refuses it. Look at what is between the relay and the server, such as a proxy |
 | `HTTP 404`, `HTTP 302` or the like | Something else answers at this address. Look at the port |
-| `HTTP 500` or a higher number | The server has a problem of its own. Look at Veeam's services there |
+| `HTTP 500` or a higher number | After a restart, wait some minutes until Veeam is ready. Otherwise the server has a problem of its own: look at Veeam's services there |
+| `nothing takes the connection` | After a restart, wait some minutes until Veeam is ready. Otherwise look whether Veeam's services run, at the port, and at the firewall in between. In v0.7.0 and older, the message is `the relay can't reach` |
 | `no longer takes the token of the sign-in` | The relay signed in again, and it didn't help. Look whether the application is still there |
 | `the relay can't reach` | Look at the address, the port and the firewall in between |
 
 **A relay that runs keeps the secret it started with.** So start it again after you stored another one. By itself, it tries a
-refused sign-in only once more, after 5 minutes. That is enough when you repaired something in Veeam in between.
+refused sign-in again after 5 minutes, and then less and less often, down to once an hour (not in v0.7.0). That is enough
+when you repaired something in Veeam in between, or when Veeam was still starting.
 
 ## 5. Ask
 
@@ -169,7 +171,12 @@ What the assistant reads goes to the company that runs its AI model, unless the 
   the capacity, because they don't in Veeam's own guide either.
 - **Space that is `not known`** is neither full nor fine. It is there when Veeam sends no number, or one that can't be right:
   a capacity of 0, a number below 0, or more free space than capacity. For storage in a cloud that may be normal.
-- **Storage that is `offline`** can have old numbers. Veeam doesn't say from when they are.
+- **Storage that is `offline`** can be a disk that somebody took out. Its state and numbers can be old, and the answer has no date for them.
+  In the review, it is no finding when the storage is set up for drives that somebody swaps (not in v0.7.0).
+- **The relay can't see whether a disk that somebody can take out is there right now.** Its storage can be `online`, and a
+  copy on it can be a `good copy`.
+- **Runs with a time without a zone:** the relay takes it for the server's own time, with the time zone its clock has now
+  (not in v0.7.0), and a note says so. For runs from before a change to or from summer time, that can be one hour off.
 - **Storage that is part of a larger one** (a scale-out repository) has the name of that one in `part_of`, and in `part` what
   it is used for: `Performance`, `Capacity` or `Archive`. **The relay doesn't know whether a part is in maintenance or
   sealed.** Then Veeam saves no new backups there, and free space is no use.
@@ -196,17 +203,17 @@ What the assistant reads goes to the company that runs its AI model, unless the 
   application makes by itself. The relay doesn't read these lists.
 - "No run found" doesn't mean that there is no backup. A job can run once a week.
 
-**The machines come in parts** of 50, or up to 200 if you ask for it, because the relay sends one question for each. Machines without
+**The machines come in parts** of 50, or up to 200 if you ask for it, because the relay may have to send one question for each. Machines without
 any copy come first, then those whose last run failed. When a run ends in between, the order changes. With many machines, ask
 for one by its name. A name that the relay hides can't be found, and every answer to such a question says so.
 
 **Storage comes in parts** of 100, or up to 500 if you ask for it. What is offline comes first, then what is not known, then what has
 the least free space, in percent. A search looks at names only, and says that it can't find a hidden one.
 
-**A time can be `not known`.** Then a field such as `started_as_sent` shows what the server wrote. That happens when the time
-has no time zone, or when the clocks of the server and the relay differ by more than 15 minutes. In Veeam's guide, the
-runs have times without a zone, so you may see this often. The answer then names the server's own clock with its time
-zone, so that your AI can compare the two. "It probably ran at 22:00" is all it can say, because Veeam doesn't say more.
+**A time can be `not known`.** Then a field such as `started_as_sent` shows what the server wrote. That happens when the
+clocks of the server and the relay differ by more than 15 minutes, when a time that should be over is later than the
+server's clock, or when the time of a copy or a job has no time zone. In v0.7.0 and older, it also happens for each run
+with a time without a zone. The answer then says why.
 
 ### Keep users and public addresses in the company
 
@@ -228,7 +235,8 @@ A new secret ends the old one at once, and there is no time in which both work. 
 
 - To sign in, the relay sends `POST /api/oauth2/token` with the one line `grant_type=client_credentials`. Everything else is
   `GET`, for `/api/v1/serverTime`, `/api/v1/jobs/states`, `/api/v1/taskSessions`, `/api/v1/backupObjects`,
-  `/api/v1/backups`, `/api/v1/restorePoints` and `/api/v1/backupInfrastructure/repositories/states`. It refuses every other request
+  `/api/v1/backups`, `/api/v1/restorePoints`, `/api/v1/backupInfrastructure/repositories/states` and, when storage is
+  offline, `/api/v1/backupInfrastructure/repositories` (not in v0.7.0). It refuses every other request
   before it leaves the computer, and it follows no redirect.
 - It reads a list in parts of 200, and each part begins with the last entry of the one before. When the list moves in that
   moment, or Veeam names another number of entries than the relay got, the answer is an error.
@@ -236,7 +244,7 @@ A new secret ends the old one at once, and there is no time in which both work. 
 - It doesn't sign out, because that would be another request that isn't GET. The token ends by itself.
 - Veeam tells its version only to its administrators, so the relay can't show it. It is made for 13.2, so
   compare the answers of another version.
-- The review asks for the newest copy of each machine, one after the other. `besfort review --device NAME` in a
+- With more than a few machines, the review first reads the list with the newest copies (not in v0.7.0). It asks once more for each machine that isn't clear from it. `besfort review --device NAME` in a
   terminal takes up to 30 minutes for that, a question of an AI client less. What it had no time for, it names.
 
 All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

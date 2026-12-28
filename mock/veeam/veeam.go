@@ -47,6 +47,8 @@ type Server struct {
 	Backups []Object
 	// Storage are the places where the backups are.
 	Storage []Object
+	// Swapped are the names of the storage that is set up for drives that somebody swaps.
+	Swapped map[string]bool
 	// Lasts is how many seconds a token is good for.
 	Lasts int
 }
@@ -277,13 +279,32 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		say(http.StatusOK, page(s.Storage, q))
+	case "/api/v1/backupInfrastructure/repositories":
+		if q.Get("orderColumn") != "Name" || q.Get("orderAsc") != "true" {
+			refuse(http.StatusBadRequest, "UnexpectedContent")
+			return
+		}
+		all := []Object{}
+		for _, one := range s.Storage {
+			all = append(all, Object{"id": one["id"], "name": one["name"], "type": one["type"], "repository": Object{"path": "X:\\not-asked-for", "advancedSettings": Object{"rotatedDrives": s.Swapped[fmt.Sprint(one["name"])]}}})
+		}
+		say(http.StatusOK, page(all, q))
 	case "/api/v1/restorePoints":
 		if q.Get("orderColumn") != "CreationTime" || q.Get("orderAsc") != "false" {
 			refuse(http.StatusBadRequest, "UnexpectedContent")
 			return
 		}
 		found := []Object{}
-		for _, one := range slices.Backward(s.Copies[q.Get("backupObjectIdFilter")]) {
+		all := s.Copies[q.Get("backupObjectIdFilter")]
+		if !q.Has("backupObjectIdFilter") {
+			for _, id := range slices.Sorted(maps.Keys(s.Copies)) {
+				all = append(all, s.Copies[id]...)
+			}
+			slices.SortStableFunc(all, func(a, b Object) int { // the newest is last here, as in the list of one machine
+				return made(a).Compare(made(b))
+			})
+		}
+		for _, one := range slices.Backward(all) {
 			if backup := q.Get("backupIdFilter"); backup != "" && one[Elsewhere] != true && !strings.EqualFold(fmt.Sprint(one["backupId"]), backup) {
 				continue
 			}
@@ -300,6 +321,16 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		refuse(http.StatusNotFound, "NotFound")
 	}
+}
+
+// made is when a copy was made. Without a zone, it is in the time of the server.
+func made(o Object) time.Time {
+	s := fmt.Sprint(o["creationTime"])
+	at, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		at, _ = time.Parse(time.RFC3339, s+"+01:00")
+	}
+	return at
 }
 
 // page is the part of a list that a request asks for.

@@ -61,9 +61,9 @@ var (
 		Example: "Storage \"Second building\" has 5 percent of its space free. The check looks for less than 10 percent.",
 		Repair:  "In the Veeam console, in the list of repositories.",
 		Leave:   "When it has been like this for a long time and doesn't grow, or for a part of a larger place whose other parts have enough room. An accepted finding opens again when less than 1 percent is free."}
-	checkOffline = &checks.Check{ID: "VEE-007", Title: "Storage for backups is offline", Severity: checks.High,
-		Reason:  "Nothing can be saved there now, and nothing can be restored from there.",
-		Fix:     "Look whether the computer or the disk behind it is on, and whether the Veeam server reaches it.",
+	checkOffline = &checks.Check{ID: "VEE-007", Title: "Storage for backups is offline", Severity: checks.Medium, Unless: "no finding when the storage is set up for drives that somebody swaps",
+		Reason:  "As long as it is offline, nothing can be saved there, and nothing can be restored from there.",
+		Fix:     "Did somebody take the disk out on purpose, for example to swap it for another one? Then you can accept this finding. Otherwise look whether the computer or the disk behind it is on, and whether the Veeam server reaches it.",
 		Example: "Veeam says that the storage \"Old disk\" isn't online.",
 		Repair:  "At the computer or the disk itself. The Veeam console shows the state in the list of repositories.",
 		Leave:   "For a disk that you take out on purpose, so that nobody can delete its copies over the network."}
@@ -78,6 +78,7 @@ var (
 // Checks are all checks of the Veeam review.
 var Checks = checks.System{Name: "Veeam", Checks: []*checks.Check{checkNoCopy, checkBadCopy, checkOldCopy, checkFails, checkDisabled, checkSpace, checkOffline, checkOnePlace}, NotLookedAt: []string{
 	"Whether a copy can be restored. Only a trial shows that.",
+	"Whether a disk that somebody can take out is there right now, also when its storage is online and the copies on it are good.",
 	"Machines that nobody added to a job. Your AI client can ask for a list of names, such as those of your domain, whether they are in a backup.",
 	"Which job a run belongs to. Veeam's list of runs doesn't say it, so runs with the same name count together, also when two jobs or two machines have this name. When some go well and others fail on several days, the report says under not checked that it can't tell.",
 	"Whether a copy holds the whole machine, or only some disks or folders.",

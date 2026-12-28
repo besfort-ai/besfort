@@ -217,7 +217,15 @@ func (c *Client) reviewStorage(ctx context.Context, _ *clock, r *Report) error {
 	if r.Storage = len(all); r.Storage == 0 {
 		r.gap("The server names no storage for backups. Maybe the application of the relay may not see it.", checkSpace, checkOffline)
 	}
-	var away, noState, noNumber []string
+	var away, taken, noState, noNumber []string
+	var swapped map[string]bool
+	if slices.ContainsFunc(all, func(r repository) bool { return r.state() == offline }) {
+		if swapped, err = c.swapped(ctx); ctx.Err() != nil {
+			return err
+		} else if err != nil {
+			r.gap("The relay could not read whether storage is set up for drives that somebody swaps: "+err.Error(), checkOffline)
+		}
+	}
 	for _, one := range all {
 		name := label(one.Name)
 		object, of := "storage "+name, ""
@@ -226,6 +234,10 @@ func (c *Client) reviewStorage(ctx context.Context, _ *clock, r *Report) error {
 		}
 		switch one.state() {
 		case offline:
+			if swapped[one.ID] {
+				taken = append(taken, name)
+				continue
+			}
 			r.found(checkOffline, checkOffline.Severity, object, "The storage "+name+" is offline", "Veeam says that it isn't online."+of, one.ID)
 			away = append(away, name)
 			continue // its numbers can be old
@@ -248,7 +260,8 @@ func (c *Client) reviewStorage(ctx context.Context, _ *clock, r *Report) error {
 		}
 	}
 	r.unclear(noState, "Veeam doesn't say whether these are online", checkOffline)
-	r.unclear(away, "These are offline, so how much is free there can be an old number", checkSpace)
+	r.unclear(taken, "These are offline, and set up for drives that somebody swaps, so that can be right. Look whether the copies are as new as they should be", checkOffline)
+	r.unclear(slices.Concat(away, taken), "These are offline, so how much is free there can be an old number", checkSpace)
 	r.unclear(noNumber, "Veeam sends no number for the free space, or one that can't be right. For storage in a cloud that may be normal", checkSpace)
 	return nil
 }
@@ -424,7 +437,7 @@ func (o object) same() string {
 }
 
 func (c *Client) reviewMachines(ctx context.Context, k *clock, r *Report) error {
-	all, err := list[object](ctx, c, objectsPath, url.Values{"orderColumn": {"Name"}})
+	all, owners, err := c.machinesWithBackup(ctx)
 	if err != nil {
 		return err
 	}
@@ -432,7 +445,7 @@ func (c *Client) reviewMachines(ctx context.Context, k *clock, r *Report) error 
 		r.gap("The server names no machine with a backup. Maybe the application of the relay may not see it.", checkNoCopy, checkBadCopy, checkOldCopy, checkOnePlace)
 	}
 	slices.SortStableFunc(all, func(a, b object) int { return a.urgent() - b.urgent() })
-	machines, err := c.newestOf(ctx, k, all, c.reviewFor, true)
+	machines, err := c.newestOf(ctx, k, all, owners, c.reviewFor, true)
 	if err != nil {
 		return err
 	}

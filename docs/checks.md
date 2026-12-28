@@ -705,10 +705,10 @@ No finding about these does not mean that they are fine.
 
 ### VEE-007: Storage for backups is offline
 
-- Severity: high
+- Severity: medium, no finding when the storage is set up for drives that somebody swaps
 - Example: Veeam says that the storage "Old disk" isn't online.
-- Why it matters: Nothing can be saved there now, and nothing can be restored from there.
-- What to do: Look whether the computer or the disk behind it is on, and whether the Veeam server reaches it.
+- Why it matters: As long as it is offline, nothing can be saved there, and nothing can be restored from there.
+- What to do: Did somebody take the disk out on purpose, for example to swap it for another one? Then you can accept this finding. Otherwise look whether the computer or the disk behind it is on, and whether the Veeam server reaches it.
 - Where: At the computer or the disk itself. The Veeam console shows the state in the list of repositories.
 - Fine to leave: For a disk that you take out on purpose, so that nobody can delete its copies over the network.
 
@@ -726,6 +726,7 @@ No finding about these does not mean that they are fine.
 No finding about these does not mean that they are fine.
 
 - Whether a copy can be restored. Only a trial shows that.
+- Whether a disk that somebody can take out is there right now, also when its storage is online and the copies on it are good.
 - Machines that nobody added to a job. Your AI client can ask for a list of names, such as those of your domain, whether they are in a backup.
 - Which job a run belongs to. Veeam's list of runs doesn't say it, so runs with the same name count together, also when two jobs or two machines have this name. When some go well and others fail on several days, the report says under not checked that it can't tell.
 - Whether a copy holds the whole machine, or only some disks or folders.

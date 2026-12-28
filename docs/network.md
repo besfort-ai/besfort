@@ -74,13 +74,13 @@ A Windows computer in a domain can also ask its domain controller, for the name 
 ## How much it asks your devices
 
 Without a question, and without a Besfort server, the relay asks nothing. For one question it asks a device this often, one
-request after the other:
+request after the other. Only for the newest copies of single machines, it sends Veeam up to four at the same time (not in v0.7.0):
 
 | Device | Requests for one question |
 |---|---|
 | FortiGate | Status, rules, hits of the rules, VPN: 1 each. Addresses, services: 2 each. A hardware address: 2. Interfaces: 3. Address translation: 6. Why a VPN tunnel is down: 7. Which rule decides: 11, and 1 more when it asks for the route. Where an object is used, and the whole review: 11 each |
 | OPNsense | Status, rules, interfaces, addresses, port forwards: 2 each. VPN: 4. Why an IPsec connection is down: 4. Which rule decides: 5, and 2 more when a rule has a gateway |
-| Veeam | Status: 1. Jobs, runs: 2 each, and 1 more for about every further 200 jobs or runs. Machines with their newest copy: 2, 1 more for about every further 200 machines, and 1 for each machine in the answer, which are 50 or up to 200. Storage: 1, and 1 more for about every further 200 places. Which computers have no backup: 1, and 1 more for about every further 200 machines. For all of them 1 more to sign in, at first and then every 14 minutes. The review: 5, 1 more for about every further 200 jobs, runs, places or machines, and 1 for each machine. Also 1 more for the list of backups, and 1 for about every further 200 of them |
+| Veeam | Status: 1. Jobs, runs: 2 each, and 1 more for about every further 200 jobs or runs. Machines with their newest copy: 2, 1 more for about every further 200 machines, up to 5 for the list of copies, and 1 for each machine in the answer that isn't clear from it (in v0.7.0 and older, 1 for each machine). An answer has 50 machines, or up to 200. Storage: 1, and 1 more for about every further 200 places. Which computers have no backup: 1, and 1 more for about every further 200 machines. For all of them 1 more to sign in, at first and then every 14 minutes. The review: 5, 1 more for about every further 200 jobs, runs, places or machines, up to 5 for the list of copies, and 1 for each machine that isn't clear from it (in v0.7.0 and older, 1 for each machine). When storage is offline, 1 more, and 1 for about every further 200 places. Also 1 more for the list of backups, and 1 for about every further 200 of them |
 | UniFi console | Status, devices: 3 each. Networks: 3 or 4. Clients, WiFi: 4 each. The review: 5. That is for one site. Each further one adds 1, 1 or 2 for networks, 2 for clients and WiFi, and 3 for the review. A list with more than 200 entries takes 1 more for about every further 200 |
 | Microsoft Entra ID | Status: 0. Users, groups: 1 each, and 1 more for about every further 1,000 users or groups. Members of a group: 1 for the list of groups, 1 for the group and 1 for each group inside, at most 200 groups. Admin roles: 3, and when a group has one, or the relay can't tell what somebody with a role is, 1 more for the list of groups and 1 for each group with a role and each group inside, at most 200 groups. When the relay can't tell from the roles whether somebody is a guest or switched off, 1 more for the list of users. A list of users, groups or members with more than about 1,000 entries takes 1 more for every further 1,000. A list of admin roles can take more, too. For all of them 1 more to sign in, at first and then about once an hour |
 | Microsoft Azure | Status: 1, and 2 for each subscription. Rules, and the whole review: 1, and 4 for each subscription. Public addresses: 1, and 5 for each subscription. A subscription that the relay may not use takes only 2, or none when it is of another directory. A long list takes more |
@@ -101,8 +101,8 @@ at Microsoft Entra and Azure it only signs in, about once an hour.
 All together it is about 3 MB a day or less for each device.
 
 When a domain controller refuses the account, the relay does not go on every minute. It tries the account only once more by
-itself, because a domain can lock it after some wrong tries. At a Veeam backup server
-and at Microsoft Entra and Azure it does the same.
+itself, because a domain can lock it after some wrong tries. At Microsoft Entra and Azure it does the same. At a Veeam
+backup server it tries again after 5 minutes, and then less and less often, down to once an hour (not in v0.7.0).
 
 **An AI often asks more than one question** before it answers you. The relay lets 60 of them through in a minute, or more
 when it has many devices. Another number goes into [`calls_per_minute`](problems.md#the-answers-look-odd) in the config.

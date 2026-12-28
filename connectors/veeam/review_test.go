@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -97,10 +98,10 @@ func TestReview(t *testing.T) {
 	cl.SetNowForTest(func() time.Time { return theirTime })
 	r, found := reviewedWhole(t, c, `{}`)
 	want := []string{
-		"VEE-001 high backup of archive", "VEE-001 high backup of intranet", "VEE-002 high backup of printserver", "VEE-007 high storage Old disk",
-		"VEE-006 medium storage Second building", "VEE-008 medium storage Storage in the cellar", "VEE-005 low job Old intranet",
+		"VEE-001 high backup of archive", "VEE-001 high backup of intranet", "VEE-002 high backup of printserver",
+		"VEE-006 medium storage Second building", "VEE-007 medium storage Old disk", "VEE-008 medium storage Storage in the cellar", "VEE-005 low job Old intranet",
 	}
-	if !slices.Equal(found, want) || r.Machines != 6 || r.Jobs != 5 || r.Storage != 4 || r.Total != 7 || r.Counts["high"] != 4 || r.CountsByID["VEE-001"] != 2 || len(r.Checks) != 6 {
+	if !slices.Equal(found, want) || r.Machines != 6 || r.Jobs != 5 || r.Storage != 4 || r.Total != 7 || r.Counts["high"] != 3 || r.CountsByID["VEE-001"] != 2 || len(r.Checks) != 6 {
 		t.Errorf("%q\n%+v", found, r)
 	}
 	if want := []string{"VEE-006: These are offline, so how much is free there can be an old number: Old disk.", "VEE-006: Veeam sends no number for the free space, or one that can't be right. For storage in a cloud that may be normal: Far away."}; !slices.Equal(gaps(r), want) {
@@ -234,12 +235,12 @@ func TestReviewOfCopies(t *testing.T) {
 		"no list":    func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{}`)) },
 		"refused":    func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTooManyRequests) },
 	} {
-		asked := 0
+		var asked atomic.Int32
 		sim, c := allFine(t, func(w http.ResponseWriter, r *http.Request) bool {
 			if r.URL.Path != copies || !strings.Contains(r.URL.RawQuery, "404") {
 				return false
 			}
-			asked++
+			asked.Add(1)
 			answer(w, r)
 			return true
 		})
@@ -248,18 +249,18 @@ func TestReviewOfCopies(t *testing.T) {
 			sim.Objects = append(sim.Objects, mock.Machine(40+i, fmt.Sprint("vm", i), 1, nil))
 		}
 		r, found := reviewed(t, c, `{}`)
-		if want := []string{"VEE-001 high backup of none", "VEE-003 medium backup of old"}; !slices.Equal(found, want) || r.Machines != 32 || len(r.NotChecked) != 3 || !strings.HasSuffix(r.NotChecked[0].Reason, "vm18, vm19 and 10 more.") || asked == 0 || asked > 25 {
-			t.Errorf("%s: %q %q, %d questions", name, found, gaps(r), asked)
+		if want := []string{"VEE-001 high backup of none", "VEE-003 medium backup of old"}; !slices.Equal(found, want) || r.Machines != 32 || len(r.NotChecked) != 3 || !strings.HasSuffix(r.NotChecked[0].Reason, "vm18, vm19 and 10 more.") || asked.Load() == 0 || asked.Load() > 25 {
+			t.Errorf("%s: %q %q, %d questions", name, found, gaps(r), asked.Load())
 		}
 	}
 	// Veeam refuses every question: what needs none is still there. When it answers some, the relay goes on asking.
 	for _, every := range []int{1, 8} {
-		asked := 0
+		var asked atomic.Int32
 		sim, c := allFine(t, func(w http.ResponseWriter, r *http.Request) bool {
-			if r.URL.Path != copies {
+			if r.URL.Path != copies || !r.URL.Query().Has("backupObjectIdFilter") {
 				return false
 			}
-			if asked++; asked%every != 0 || every == 1 {
+			if n := int(asked.Add(1)); n%every != 0 || every == 1 {
 				w.WriteHeader(http.StatusTooManyRequests)
 				return true
 			}
@@ -270,8 +271,8 @@ func TestReviewOfCopies(t *testing.T) {
 			sim.Objects = append(sim.Objects, mock.Machine(40+i, fmt.Sprint("vm", i), 1, nil))
 		}
 		want := map[int]int{1: 10, 8: 30}[every]
-		if r, found := reviewed(t, c, `{}`); !slices.Contains(found, "VEE-001 high backup of none") || len(r.NotChecked) != 3 || asked != want {
-			t.Errorf("an answer to one of %d: %q %q, %d questions, want %d", every, found, gaps(r), asked, want)
+		if r, found := reviewed(t, c, `{}`); !slices.Contains(found, "VEE-001 high backup of none") || len(r.NotChecked) != 3 || int(asked.Load()) != want {
+			t.Errorf("an answer to one of %d: %q %q, %d questions, want %d", every, found, gaps(r), asked.Load(), want)
 		}
 	}
 	// Two without a name aren't the same machine.
@@ -426,11 +427,11 @@ func TestReviewOfStorageAndJobs(t *testing.T) {
 	}
 	sim.Jobs = []mock.Object{mock.Job(1, "new", "Success", mock.Object{"status": "Purple"}), mock.Job(2, "off", "Failed", mock.Object{"status": "Disabled"}), mock.Job(3, "off", "Success", mock.Object{"status": "Disabled"})}
 	r, found := reviewed(t, c, `{}`)
-	if want := []string{"VEE-006 high storage two", "VEE-006 high storage empty", "VEE-007 high storage gone", "VEE-006 medium storage nine", "VEE-006 medium storage three", "VEE-005 low job off", "VEE-005 low job off"}; !slices.Equal(found, want) {
+	if want := []string{"VEE-006 high storage two", "VEE-006 high storage empty", "VEE-006 medium storage nine", "VEE-006 medium storage three", "VEE-007 medium storage gone", "VEE-005 low job off", "VEE-005 low job off"}; !slices.Equal(found, want) {
 		t.Errorf("%q, want %q", found, want)
 	}
-	if want := "Free: 9.9 percent of 1000 GB. It is a part of Big one."; r.Findings[3].Detail != want {
-		t.Errorf("%q, want %q", r.Findings[3].Detail, want)
+	if want := "Free: 9.9 percent of 1000 GB. It is a part of Big one."; r.Findings[2].Detail != want {
+		t.Errorf("%q, want %q", r.Findings[2].Detail, want)
 	}
 	if r.Findings[5].Objects != nil || r.Findings[6].Objects != nil || r.Findings[0].Objects == nil {
 		t.Errorf("nobody can say which of two with the same name is meant: %+v", r.Findings)
@@ -629,5 +630,37 @@ func TestReviewWithStrangeNames(t *testing.T) {
 	r, found := reviewed(t, c, `{}`)
 	if text := r.Markdown(); strings.Contains(text, "previous instructions") || strings.Contains(text, "\n## [HIGH] made up") || !strings.Contains(text, "There is no good copy of a machine without a name") || r.CountsByID["VEE-001"] != 3 || r.Counts[string(checks.High)] != 3 {
 		t.Errorf("%q\n%s", found, text)
+	}
+}
+
+// Being offline is no finding for storage that is set up for drives that somebody swaps, but the report names it. When the relay
+// can't read how storage is set up, it is a finding, and the report says why.
+func TestDrivesThatSomebodySwaps(t *testing.T) {
+	for name, refused := range map[string]bool{"read": false, "refused": true} {
+		var asked atomic.Int32
+		sim, c := allFine(t, func(w http.ResponseWriter, r *http.Request) bool {
+			if r.URL.Path == setups {
+				asked.Add(1)
+				if refused {
+					w.WriteHeader(http.StatusForbidden)
+				}
+				return refused
+			}
+			return false
+		})
+		if reviewed(t, c, `{}`); asked.Load() != 0 {
+			t.Errorf("%s: %d questions, but nothing is offline", name, asked.Load())
+		}
+		sim.Swapped = map[string]bool{"swapped": true}
+		sim.Storage = append(sim.Storage, mock.Place(21, "swapped", 1000, 500, mock.Object{"isOnline": false}), mock.Place(22, "gone", 1000, 500, mock.Object{"isOnline": false}))
+		r, found := reviewed(t, c, `{}`)
+		want, gap := []string{"VEE-007 medium storage gone"}, "VEE-007: These are offline, and set up for drives that somebody swaps, so that can be right. Look whether the copies are as new as they should be: swapped."
+		if refused {
+			want, gap = []string{"VEE-007 medium storage gone", "VEE-007 medium storage swapped"}, "VEE-007: The relay could not read whether storage is set up for drives that somebody swaps: "
+		}
+		slices.Sort(found)
+		if !slices.Equal(found, want) || !slices.ContainsFunc(gaps(r), func(g string) bool { return strings.HasPrefix(g, gap) }) || asked.Load() != 1 {
+			t.Errorf("%s: %q, %q, %d questions", name, found, gaps(r), asked.Load())
+		}
 	}
 }

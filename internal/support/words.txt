@@ -800,6 +800,7 @@ protocol
 prove
 proxy
 public
+purpose
 put
 query
 question
@@ -989,6 +990,7 @@ support_unknown
 supported
 sure
 surely
+swap
 swapped
 switch
 switched

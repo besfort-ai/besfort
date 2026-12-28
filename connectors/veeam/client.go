@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/besfort-ai/relay/internal/crash"
@@ -42,8 +43,10 @@ const (
 	maxLength = guard.LongestKey
 	// spare is how long before its end the relay takes a token for ended.
 	spare = time.Minute
-	// pause is how long the relay waits before it tries a refused sign-in once more. After a second no it doesn't try again.
-	pause = 5 * time.Minute
+	// pause is how long the relay waits before it tries a refused sign-in again. After each further no it waits twice as
+	// long, up to longestPause.
+	pause        = 5 * time.Minute
+	longestPause = time.Hour
 )
 
 const (
@@ -54,6 +57,7 @@ const (
 	backupsPath = "/api/v1/backups"
 	copiesPath  = "/api/v1/restorePoints"
 	storagePath = "/api/v1/backupInfrastructure/repositories/states"
+	setupPath   = "/api/v1/backupInfrastructure/repositories"
 )
 
 // readPaths are the only addresses the relay reads, each with all that may stand behind the ? there.
@@ -63,8 +67,10 @@ var readPaths = map[string]*regexp.Regexp{
 	runsPath:    regexp.MustCompile(`^createdAfterFilter=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}%3A[0-9]{2}%3A[0-9]{2}(%2B|-)[0-9]{2}%3A[0-9]{2}&limit=200&orderAsc=true&orderColumn=CreationTime&skip=[0-9]{1,5}&typeFilter=Backup$`),
 	objectsPath: regexp.MustCompile(`^limit=200&orderAsc=true&orderColumn=Name&skip=[0-9]{1,5}$`),
 	backupsPath: regexp.MustCompile(`^limit=200&orderAsc=true&orderColumn=Name&skip=[0-9]{1,5}$`),
-	copiesPath:  regexp.MustCompile(`^backupIdFilter=` + uuidForm + `&backupObjectIdFilter=` + uuidForm + `&isCorruptedFilter=false&isIncompleteFilter=false&limit=1&orderAsc=false&orderColumn=CreationTime&skip=0$`),
+	copiesPath: regexp.MustCompile(`^(backupIdFilter=` + uuidForm + `&backupObjectIdFilter=` + uuidForm + `&isCorruptedFilter=false&isIncompleteFilter=false&limit=1&orderAsc=false&orderColumn=CreationTime&skip=0` +
+		`|isCorruptedFilter=false&isIncompleteFilter=false&limit=200&orderAsc=false&orderColumn=CreationTime&skip=[0-9]{1,4})$`),
 	storagePath: regexp.MustCompile(`^limit=200&orderAsc=true&orderColumn=Name&skip=[0-9]{1,5}$`),
+	setupPath:   regexp.MustCompile(`^limit=200&orderAsc=true&orderColumn=Name&skip=[0-9]{1,5}$`),
 }
 
 // The sign-in is the only request that doesn't just read. It makes a token that ends by itself, and changes nothing else.
@@ -246,7 +252,7 @@ func (c *Client) renewed(ctx context.Context, asked time.Time, old string) (stri
 	if c.token != "" && c.token != old && c.now().Before(c.ends) {
 		return c.token, nil
 	}
-	if c.failure != nil && (c.refused > 1 || asked.Before(c.retry)) {
+	if c.failure != nil && asked.Before(c.retry) {
 		return "", c.failure
 	}
 	c.token, c.failure = "", nil
@@ -256,9 +262,10 @@ func (c *Client) renewed(ctx context.Context, asked time.Time, old string) (stri
 		err = c.failed(http.MethodPost, signInPath, err)
 		c.failure, c.retry = err, c.now()
 		if status == http.StatusBadRequest || status == http.StatusUnauthorized || status == http.StatusForbidden {
-			// Somebody may have repaired it in Veeam, so there is one more try. The secret can't change while the relay runs,
-			// and the server may count more tries as an attack.
-			c.retry, c.refused = c.now().Add(pause), c.refused+1
+			// Somebody may have repaired it in Veeam, or Veeam was still starting. So the relay goes on, but less and less
+			// often: the server may count many tries as an attack.
+			c.retry = c.now().Add(min(pause<<min(c.refused, 10), longestPause))
+			c.refused++
 		}
 		return "", err
 	}
@@ -317,6 +324,10 @@ func (c *Client) get(ctx context.Context, path string, query url.Values, most in
 	}
 }
 
+// errNotTaken is for a connection that is refused: nobody listens on the port, or a firewall refuses it.
+var errNotTaken = errors.New("nothing takes the connection at this address. After a restart of the server, wait some minutes until Veeam is ready. " +
+	"Otherwise look whether Veeam's services run, whether the port in url is right, and that no firewall is in between")
+
 // statusError is an answer that says no.
 type statusError struct {
 	code int
@@ -330,7 +341,10 @@ func (c *Client) send(req *http.Request, most int, into any) (status, size int, 
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("X-Api-Version", edition)
 	res, err := c.http.Do(req)
-	if err != nil {
+	switch {
+	case errors.Is(err, syscall.ECONNREFUSED), errors.Is(err, syscall.Errno(10061)): // the second one is the number on Windows
+		return 0, 0, errNotTaken
+	case err != nil:
 		return 0, 0, devicetls.Error(err, ErrNotReadOnly)
 	}
 	defer res.Body.Close()
@@ -430,7 +444,7 @@ func (c *Client) failed(method, path string, err error) error {
 // hint says what to do next.
 func hint(status int, path string) string {
 	signIn := path == signInPath
-	const startAgain = "; then start the relay again if it is running. By itself it tries a refused sign-in at most once more, after 5 minutes"
+	const startAgain = "; after a new ID or secret, start the relay again if it is running. Otherwise it tries again by itself, first after 5 minutes, and then less and less often, down to once an hour"
 	switch {
 	case status == http.StatusBadRequest && signIn:
 		return ": the server doesn't take the sign-in; check the ID and the secret of the application, and whether the server is " + oldest + " or newer. If your Veeam no longer offers applications, the relay can't connect" + startAgain
@@ -447,7 +461,7 @@ func hint(status int, path string) string {
 	case status == http.StatusNotFound, status >= 300 && status < 400:
 		return ": this is not the address of the REST API; check the port in url, 9419 when nobody changed it. The relay needs " + oldest + " or newer"
 	case status >= 500:
-		return ": the server has a problem of its own; look at Veeam's services there, and try again"
+		return ": the server has a problem of its own; look at Veeam's services there, and try again. After a restart, wait some minutes until Veeam is ready"
 	}
 	return ""
 }

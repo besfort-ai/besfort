@@ -28,6 +28,7 @@ type clock struct {
 	zone   string        // its name, for people
 	differ time.Duration // from the relay's own clock, when that is far too much
 	noZone int           // how many times came without a zone
+	taken  int           // how many of them the relay took for the server's own time
 	ahead  int           // how many should be over, but the server's clock isn't there yet
 }
 
@@ -109,6 +110,21 @@ func (k *clock) when(s string, over bool) (shown, sent string) {
 	return at.Format(time.RFC3339), ""
 }
 
+// local is when for a list whose times have no zone. They are taken for the server's own time, and a note says so.
+func (k *clock) local(s string) (shown, sent string) {
+	at, zone, ok := parse(s)
+	if !ok || zone || k.differ != 0 {
+		return k.when(s, true)
+	}
+	_, offset := k.at.Zone()
+	here := time.Date(at.Year(), at.Month(), at.Day(), at.Hour(), at.Minute(), at.Second(), 0, time.FixedZone("", offset)) // the same on each computer
+	if here.After(k.now().Add(drift)) {
+		return k.when(s, true)
+	}
+	k.taken++
+	return here.Format(time.RFC3339), at.Format(withoutZone)
+}
+
 // notes says why times are not known.
 func (k *clock) notes() (notes []string) {
 	if k.differ != 0 {
@@ -116,6 +132,9 @@ func (k *clock) notes() (notes []string) {
 	}
 	if k.noZone > 0 {
 		notes = append(notes, fmt.Sprintf("Times without a time zone: %d. The server doesn't say which moment they are, so they are not known, and the fields with as_sent show what it wrote. Its own clock says %s. Often such times are in the server's own time, so compare them with that, and name this doubt.", k.noZone, k))
+	}
+	if k.taken > 0 {
+		notes = append(notes, fmt.Sprintf("Times without a time zone: %d. The relay takes them for the server's own time, now %s. From before a change to or from summer time, they can be one hour off. The fields with as_sent show what the server wrote.", k.taken, k.at.Format("-07:00")))
 	}
 	if k.ahead > 0 {
 		notes = append(notes, fmt.Sprintf("Times that should be over, but are later than the server's own clock: %d. They are not known.", k.ahead))

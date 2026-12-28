@@ -42,6 +42,8 @@ const (
 	backups      = "/api/v1/backups"
 	copies       = "/api/v1/restorePoints"
 	repositories = "/api/v1/backupInfrastructure/repositories/states"
+	setups       = "/api/v1/backupInfrastructure/repositories"
+	latestQuery  = "isCorruptedFilter=false&isIncompleteFilter=false&limit=200&orderAsc=false&orderColumn=CreationTime&skip=0"
 )
 
 // These are the only things that may stand behind the ? there.
@@ -64,7 +66,7 @@ func TestConnector(t *testing.T) {
 			return veeam.New(c)
 		},
 		SignIn:    connectortest.SignIn{Path: signIn, Body: body},
-		ReadPaths: []string{clock, jobs, runs, objects, backups, copies, repositories},
+		ReadPaths: []string{clock, jobs, runs, objects, backups, copies, repositories, setups},
 		Query:     []string{"limit", "skip", "orderColumn", "orderAsc", "typeFilter", "createdAfterFilter", "backupIdFilter", "backupObjectIdFilter", "isCorruptedFilter", "isIncompleteFilter"},
 		Args:      map[string][]string{"find_machines_without_backup": {`{"names":["mail"]}`}},
 	})
@@ -163,7 +165,7 @@ func TestOnlyTheSignInAndGET(t *testing.T) {
 		objects, objects + "?" + runsQuery, objects + "/1?" + jobsQuery, objects + "?" + jobsQuery + "&nameFilter=a",
 		copies, copies + "?" + jobsQuery, copies + "/1/disks?" + copiesQuery, copies + "?" + copiesQuery + "&x=1", copies + "?" + strings.Replace(copiesQuery, "CorruptedFilter=false", "CorruptedFilter=true", 1),
 		copies + "?" + strings.Replace(copiesQuery, "00000000-0000-4000-8000-000000004001", "1%26x", 1), copies + "?" + strings.Replace(copiesQuery, "isIncompleteFilter=false&", "", 1),
-		repositories, repositories + "?" + runsQuery, repositories + "?" + jobsQuery + "&nameFilter=a", repositories + "?x=1&" + jobsQuery, repositories + "/1?" + jobsQuery, strings.TrimSuffix(repositories, "/states") + "?" + jobsQuery,
+		repositories, repositories + "?" + runsQuery, repositories + "?" + jobsQuery + "&nameFilter=a", repositories + "?x=1&" + jobsQuery, repositories + "/1?" + jobsQuery, setups, setups + "?" + runsQuery, setups + "/1?" + jobsQuery,
 	} {
 		refused("GET", path, "", nil)
 	}
@@ -189,12 +191,12 @@ func TestOnlyTheSignInAndGET(t *testing.T) {
 	if _, err := status(t, c); err != nil {
 		t.Error(err)
 	}
-	for _, path := range []string{jobs + "?" + jobsQuery, runs + "?" + runsQuery, objects + "?" + jobsQuery, backups + "?" + jobsQuery, copies + "?" + copiesQuery, repositories + "?" + jobsQuery} { // the same ones as above, but not changed
+	for _, path := range []string{jobs + "?" + jobsQuery, runs + "?" + runsQuery, objects + "?" + jobsQuery, backups + "?" + jobsQuery, copies + "?" + copiesQuery, copies + "?" + latestQuery, repositories + "?" + jobsQuery, setups + "?" + jobsQuery} { // the same ones as above, but not changed
 		if err := cl.SendForTest("GET", url+path, nil, nil); err != nil {
 			t.Errorf("%s: %v", path, err)
 		}
 	}
-	if n := sim.SignIns(); n != 1 || asked.Load() != 8 || len(sim.Others()) != 0 {
+	if n := sim.SignIns(); n != 1 || asked.Load() != 10 || len(sim.Others()) != 0 {
 		t.Errorf("%d sign-ins, %d requests, %q", n, asked.Load(), sim.Others())
 	}
 }
@@ -390,11 +392,13 @@ func TestRefusedSignIn(t *testing.T) {
 		for _, step := range []struct {
 			later time.Duration
 			want  int32
-		}{{0, 1}, {0, 1}, {4*time.Minute + 59*time.Second, 1}, {time.Second, 2}, {time.Second, 2}, {5 * time.Minute, 2}, {24 * time.Hour, 2}} {
+		}{{0, 1}, {0, 1}, {4*time.Minute + 59*time.Second, 1}, {time.Second, 2}, {time.Second, 2},
+			{9 * time.Minute, 2}, {time.Minute, 3}, {19 * time.Minute, 3}, {time.Minute, 4}, {39 * time.Minute, 4}, {time.Minute, 5},
+			{59 * time.Minute, 5}, {time.Minute, 6}, {59 * time.Minute, 6}, {time.Minute, 7}, {30 * 24 * time.Hour, 8}, {59 * time.Minute, 8}} {
 			now = now.Add(step.later)
 			_, err := status(t, c)
 			if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("HTTP %d: ", code)) || !strings.Contains(err.Error(), "check the ID and the secret of the application") ||
-				!strings.Contains(err.Error(), "then start the relay again if it is running") || strings.Contains(err.Error(), "quoted") {
+				!strings.Contains(err.Error(), "after a new ID or secret, start the relay again if it is running") || strings.Contains(err.Error(), "quoted") {
 				t.Errorf("%d: %v", code, err)
 			}
 			if n := asked.Load(); n != step.want {
@@ -404,7 +408,8 @@ func TestRefusedSignIn(t *testing.T) {
 	}
 }
 
-// When somebody repairs the application in Veeam, the second try works, and later refusals count from the start again.
+// When somebody repairs the application in Veeam, the next try works, also after many refusals. Later ones count from the
+// start again.
 func TestRepairedInVeeam(t *testing.T) {
 	var no atomic.Bool
 	var asked atomic.Int32
@@ -424,7 +429,7 @@ func TestRepairedInVeeam(t *testing.T) {
 		later   time.Duration
 		refuses bool
 		want    int32
-	}{{0, true, 1}, {5 * time.Minute, false, 2}, {time.Hour, true, 3}, {5 * time.Minute, false, 4}} {
+	}{{0, true, 1}, {5 * time.Minute, true, 2}, {time.Hour, true, 3}, {time.Hour, false, 4}, {time.Hour, true, 5}, {5 * time.Minute, false, 6}} {
 		now = now.Add(step.later)
 		no.Store(step.refuses)
 		if _, err := status(t, c); (err != nil) != step.refuses || asked.Load() != step.want {
@@ -607,9 +612,9 @@ func TestSlowRefusal(t *testing.T) {
 			}
 		}
 	}
-	later.Add(int64(24 * time.Hour))
+	later.Add(int64(9 * time.Minute)) // the second pause is twice as long
 	if _, err := d.Check(t.Context()); err == nil || asked.Load() != 2 {
-		t.Errorf("a day later: %v, %d sign-ins", err, asked.Load())
+		t.Errorf("9 minutes later: %v, %d sign-ins", err, asked.Load())
 	}
 }
 
@@ -654,6 +659,30 @@ func TestCrashInTheSignIn(t *testing.T) {
 	}
 	if _, err := c.Devices()[0].Check(t.Context()); err != nil {
 		t.Errorf("the next one: %v", err)
+	}
+}
+
+// The same for the questions that run at the same time.
+func TestCrashInAQuestion(t *testing.T) {
+	var asks atomic.Bool
+	sim, c, cl, _ := start(t, func(_ http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path == copies {
+			asks.Store(true)
+		}
+		return false
+	})
+	for i := range 20 {
+		sim.Objects = append(sim.Objects, mock.Machine(100+i, fmt.Sprintf("n%02d", i), 1, nil))
+	}
+	cl.SetNowForTest(func() time.Time {
+		if asks.CompareAndSwap(true, false) {
+			panic("hunter2")
+		}
+		return time.Now()
+	})
+	_, err := call(t.Context(), c, machines, `{}`)
+	if caught := (*crash.Error)(nil); !errors.As(err, &caught) || !strings.Contains(caught.Place, "veeam/") || strings.Contains(err.Error()+caught.Place, "hunter2") {
+		t.Errorf("%v", err)
 	}
 }
 
@@ -833,5 +862,22 @@ func TestSeveralServers(t *testing.T) {
 	}
 	if _, err := d[2].Check(t.Context()); err == nil || err.Error() != "its secret is missing" {
 		t.Errorf("%v", err)
+	}
+}
+
+// When nothing takes the connection, the message says first to wait after a restart.
+func TestNothingTakesTheConnection(t *testing.T) {
+	srv := quiet(func(http.ResponseWriter, *http.Request) {})
+	srv.Close()
+	cl, err := veeam.NewClient(veeam.DeviceConfig{Name: "backup", URL: srv.URL, ID: mock.ID, Secret: "made-up", PinSHA256: strings.Repeat("ab", 32)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := veeam.New(cl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := status(t, c); err == nil || !strings.HasPrefix(err.Error(), "Veeam backup: ") || !strings.Contains(err.Error(), "nothing takes the connection at this address. After a restart of the server, wait some minutes") {
+		t.Errorf("%v, %s", err, got)
 	}
 }

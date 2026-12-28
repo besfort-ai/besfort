@@ -302,8 +302,8 @@ func (c *Client) runs(ctx context.Context, days, offset, limit int) (*Runs, erro
 	shown, out.Page = part(all, offset, limit)
 	for _, t := range shown {
 		run := Run{Name: t.Name, Kind: cmp.Or(t.Session, notKnown), Other: t.other(), Result: t.result(), State: t.state()}
-		run.Started, run.StartSent = k.when(t.Created, true)
-		run.Ended, run.EndSent = k.when(t.Ended, true)
+		run.Started, run.StartSent = k.local(t.Created)
+		run.Ended, run.EndSent = k.local(t.Ended)
 		if run.Result != "Success" && t.Result.Message != t.Result.Result {
 			run.Message = c.message(ctx, t.Result.Message)
 		}

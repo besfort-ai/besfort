@@ -8,13 +8,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/besfort-ai/relay/internal/crash"
 	"github.com/besfort-ai/relay/internal/guard"
 )
 
@@ -73,6 +77,7 @@ type object struct {
 	PlatformID string `json:"platformId"`
 	ObjectID   string `json:"objectId"`
 	Failed     *bool  `json:"lastRunFailed"`
+	own        string // whose copy a copy in the list of all of them is, or empty when that isn't sure
 }
 
 // id is for one entry of the list. Veeam gives a machine the same ID in each backup that holds it.
@@ -106,6 +111,10 @@ const (
 	askTime = 45 * time.Second
 	// noUse is after how many refused questions, with no answer before, the relay gives up.
 	noUse = 10
+	// atATime is how many of these questions run at the same time.
+	atATime = 4
+	// mostPages is how many parts of the list of all copies the relay reads. The newest ones come first.
+	mostPages = 5
 )
 
 // uuid is the form of the IDs that go into a question.
@@ -127,7 +136,7 @@ func (c *Client) machines(ctx context.Context, search string, offset, limit int)
 	if err != nil {
 		return nil, err
 	}
-	all, err := list[object](ctx, c, objectsPath, url.Values{"orderColumn": {"Name"}})
+	all, owners, err := c.machinesWithBackup(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +158,7 @@ func (c *Client) machines(ctx context.Context, search string, offset, limit int)
 	})
 	shown, page := part(all, offset, min(cmp.Or(limit, usualMachines), mostMachines))
 	out := &Machines{Device: c.name, ServerTime: k.String(), States: map[string]int{}, Page: page}
-	if out.Items, err = c.newestOf(ctx, k, shown, askTime, false); err != nil {
+	if out.Items, err = c.newestOf(ctx, k, shown, owners, askTime, false); err != nil {
 		return nil, err
 	}
 	files := 0
@@ -162,6 +171,9 @@ func (c *Client) machines(ctx context.Context, search string, offset, limit int)
 	out.Notes = append(k.notes(), more...)
 	if left := page.Total - page.Offset - len(shown); left > 0 {
 		out.Notes = append(out.Notes, fmt.Sprintf("Not looked at in this answer: %d more. Ask again with offset %d. The order changes when a run ends in between.", left, page.Offset+len(shown)))
+	}
+	if out.States[goodCopy]+out.States[noCheck] > 0 {
+		out.Notes = append(out.Notes, "A good copy can be on a disk that isn't there. "+notSeen)
 	}
 	if n := out.States[notComplete]; n > 0 {
 		out.Notes = append(out.Notes, fmt.Sprintf("Machines that the relay could not look at: %d. Nobody knows from this answer whether they have a good copy.", n))
@@ -177,7 +189,7 @@ func (c *Client) machines(ctx context.Context, search string, offset, limit int)
 
 // newestOf asks for the newest copy of each of them. What the time doesn't reach, or Veeam refuses, is not complete. With
 // goOn, that also goes for a question without a whole answer, and nothing but a stop is an error.
-func (c *Client) newestOf(ctx context.Context, k *clock, all []object, limit time.Duration, goOn bool) ([]Machine, error) {
+func (c *Client) newestOf(ctx context.Context, k *clock, all []object, owners map[string]int, limit time.Duration, goOn bool) ([]Machine, error) {
 	ends := time.Now().Add(limit)
 	if end, ok := ctx.Deadline(); ok {
 		if two := time.Now().Add(time.Until(end) / 3 * 2); two.Before(ends) {
@@ -186,22 +198,46 @@ func (c *Client) newestOf(ctx context.Context, k *clock, all []object, limit tim
 	}
 	out := []Machine{}
 	answers, refused, inRow := 0, 0, 0
-	for _, o := range all {
+	known, err := c.latest(ctx, k, all, owners, ends)
+	if stopped := ctx.Err(); stopped != nil {
+		return nil, cmp.Or(err, stopped)
+	}
+	careful := err != nil // the questions for single machines say what is wrong
+	asked := map[int]*question{}
+	for i, o := range all {
+		q := asked[i]
+		if one, ok := known[o.own]; ok {
+			q = &question{one: &one}
+		}
+		if q == nil && canAsk(o) && (!goOn || inRow < noUse) && time.Now().Before(ends) {
+			next := atATime
+			if careful || inRow > 0 { // a server that refuses gets one question at a time
+				next = 1
+			}
+			for j := i; j < len(all) && next > 0; j++ {
+				if _, ok := known[all[j].own]; !ok && canAsk(all[j]) {
+					asked[j] = &question{}
+					next--
+				}
+			}
+			c.ask(ctx, all, asked)
+			q = asked[i]
+		}
 		m := Machine{Name: o.Name, Kind: cmp.Or(o.Type, notKnown), Platform: cmp.Or(o.Platform, notKnown), Copies: o.Copies, LastRunFailed: o.Failed}
 		var no *statusError
 		switch {
 		case o.Copies != nil && *o.Copies == 0:
 			m.State = noCopy
-		case !uuid.MatchString(o.ID) || !uuid.MatchString(o.Backup):
+		case !canAsk(o):
 			m.State, m.Reason = notComplete, "Veeam sent an ID that the relay doesn't put into a question"
 		case goOn && inRow >= noUse:
 			m.State, m.Reason = notComplete, "the server refused the questions before it, so the relay asked no more"
-		case !time.Now().Before(ends):
+		case q == nil:
 			m.State, m.Reason = notComplete, noTime
 		default:
-			switch err := c.newest(ctx, k, o, &m); {
+			switch err := c.newest(k, o, &m, q); {
 			case err == nil:
-				answers, inRow = answers+1, 0
+				answers, inRow, careful = answers+1, 0, false
 			case ctx.Err() != nil:
 				return nil, err
 			case errors.As(err, &no): // the others may still have an answer
@@ -229,29 +265,174 @@ const noTime = "the time was over before the relay asked for it. Ask for fewer m
 // errOther means that the server answered another question than the one for this machine.
 var errOther = errors.New("the answer of Veeam doesn't fit this machine")
 
-// newest asks for the newest copy of one machine in one backup that isn't corrupted or incomplete. Without the backup in
-// the question, Veeam answers for all backups of the machine. The answer names only the backup of a copy, and a backup can
-// hold many machines. So one list for all of them could not say whose copy it is.
-func (c *Client) newest(ctx context.Context, k *clock, o object, m *Machine) error {
-	var answer struct {
-		Data *[]struct {
-			Backup  string `json:"backupId"`
-			Created string `json:"creationTime"`
-			Malware string `json:"malwareStatus"`
-			Type    string `json:"type"`
-			// Not in every answer.
-			Corrupted  bool `json:"isCorrupted"`
-			Incomplete bool `json:"isIncomplete"`
-		} `json:"data"`
-		Pages *struct {
-			Total *int `json:"total"`
-		} `json:"pagination"`
+// canAsk is false for an ID that doesn't go into a question, and for a machine without any copy.
+func canAsk(o object) bool {
+	return uuid.MatchString(o.ID) && uuid.MatchString(o.Backup) && (o.Copies == nil || *o.Copies != 0)
+}
+
+// restorePoint is a copy, as Veeam sends it.
+type restorePoint struct {
+	ID         string `json:"id"`
+	Backup     string `json:"backupId"`
+	Name       string `json:"name"`
+	PlatformID string `json:"platformId"`
+	Created    string `json:"creationTime"`
+	Malware    string `json:"malwareStatus"`
+	Type       string `json:"type"`
+	// Not in every answer.
+	Corrupted  bool `json:"isCorrupted"`
+	Incomplete bool `json:"isIncomplete"`
+}
+
+// owner says whose copy it is. Empty means that nobody knows.
+func owner(backup, name, platform string) string {
+	if backup == "" || strings.TrimSpace(name) == "" || platform == "" {
+		return ""
 	}
-	if _, err := c.get(ctx, copiesPath, url.Values{
-		"backupIdFilter": {o.Backup}, "backupObjectIdFilter": {o.ID}, "isCorruptedFilter": {"false"}, "isIncompleteFilter": {"false"},
-		"limit": {"1"}, "orderAsc": {"false"}, "orderColumn": {"CreationTime"}, "skip": {"0"},
-	}, maxAnswer, &answer); err != nil {
-		return err
+	return strings.Join([]string{strings.ToLower(backup), name, strings.ToLower(platform)}, "\x00")
+}
+
+// machinesWithBackup is the whole list, and says for each one whether it is the only one with its name and platform in its
+// backup. owners are all of them.
+func (c *Client) machinesWithBackup(ctx context.Context) (all []object, owners map[string]int, err error) {
+	if all, err = list[object](ctx, c, objectsPath, url.Values{"orderColumn": {"Name"}}); err != nil {
+		return nil, nil, err
+	}
+	owners = map[string]int{}
+	for _, o := range all {
+		owners[owner(o.Backup, o.Name, o.PlatformID)]++
+	}
+	for i, o := range all {
+		if own := owner(o.Backup, o.Name, o.PlatformID); owners[own] == 1 {
+			all[i].own = own
+		}
+	}
+	return all, owners, nil
+}
+
+// latest reads the list of all good copies, newest first, until it has one for each of these machines, or has read mostPages
+// parts, or the time is over. A machine whose copy it can't tell for sure, or doesn't reach, is asked for alone. The same for one
+// whose last run failed or whose copy is old: maybe that copy is of another machine that had this name. So it is no error when
+// the list is of no use, only when a request for it fails.
+func (c *Client) latest(ctx context.Context, k *clock, machines []object, owners map[string]int, ends time.Time) (map[string]restorePoint, error) {
+	missing := map[string]bool{}
+	for _, o := range machines {
+		if canAsk(o) && !o.maybeShare() && o.own != "" && (o.Failed == nil || !*o.Failed) {
+			missing[o.own] = true
+		}
+	}
+	found := map[string]restorePoint{}
+	if len(missing) <= atATime {
+		return found, nil
+	}
+	unclear := map[string]bool{}
+	last, read, before := restorePoint{}, 0, 0
+	for page := 0; page < mostPages && len(missing) > 0 && time.Now().Before(ends); page++ {
+		var answer copies
+		if _, err := c.get(ctx, copiesPath, url.Values{
+			"isCorruptedFilter": {"false"}, "isIncompleteFilter": {"false"},
+			"limit": {strconv.Itoa(atOnce)}, "orderAsc": {"false"}, "orderColumn": {"CreationTime"}, "skip": {strconv.Itoa(max(read-1, 0))},
+		}, maxAnswer, &answer); err != nil {
+			return found, err
+		}
+		if answer.Data == nil || answer.Pages == nil || answer.Pages.Total == nil || *answer.Pages.Total < before {
+			return found, nil
+		}
+		before = *answer.Pages.Total
+		data := *answer.Data
+		if read > 0 { // each part begins with the last copy of the one before. Otherwise the list has moved
+			if len(data) == 0 || data[0].ID == "" || data[0].ID != last.ID {
+				return found, nil
+			}
+			data = data[1:]
+		}
+		for _, one := range data {
+			at, zone, ok := parse(one.Created)
+			was, _, _ := parse(last.Created)
+			switch {
+			case !ok || !zone || k.now().Sub(at) > oldCopy: // the time is of no use, or this copy and all that follow are old
+				return found, nil
+			case last.Created != "" && at.After(was): // it isn't in this order, so nothing in it is sure to be the newest
+				return nil, nil
+			}
+			last = one
+			own, backup := owner(one.Backup, one.Name, one.PlatformID), strings.ToLower(one.Backup)
+			if owners[own] == 0 { // maybe a machine that had another name by then, so what follows may not be its newest
+				unclear[backup] = true
+			}
+			if missing[own] {
+				delete(missing, own)
+				if !unclear[backup] {
+					found[own] = one
+				}
+			}
+		}
+		maps.DeleteFunc(missing, func(own string, _ bool) bool {
+			backup, _, _ := strings.Cut(own, "\x00")
+			return unclear[backup]
+		})
+		if read += len(data); len(data) == 0 || read >= before {
+			break
+		}
+	}
+	return found, nil
+}
+
+// copies is a list of copies, as Veeam sends it.
+type copies struct {
+	Data  *[]restorePoint `json:"data"`
+	Pages *pages          `json:"pagination"`
+}
+
+type pages struct {
+	Total *int `json:"total"`
+}
+
+// question is the one for the newest copy of one machine, and its answer.
+type question struct {
+	answer copies
+	err    error
+	one    *restorePoint // from the list of all copies, without a question
+	done   bool
+}
+
+// ask sends the questions that are not done yet at the same time, and waits for all answers. The number of a question is that of
+// its machine.
+//
+// It asks for a copy in one backup that isn't corrupted or incomplete. Without the backup in the question, Veeam answers for
+// all backups of the machine.
+func (c *Client) ask(ctx context.Context, machines []object, questions map[int]*question) {
+	var all sync.WaitGroup
+	for i, q := range questions {
+		if q.done {
+			continue
+		}
+		q.done = true
+		o := machines[i]
+		all.Go(func() {
+			defer func() {
+				if v := recover(); v != nil { // the caller can't catch it here
+					q.err = c.failed(http.MethodGet, copiesPath, &crash.Error{Place: crash.Where(v)})
+				}
+			}()
+			_, q.err = c.get(ctx, copiesPath, url.Values{
+				"backupIdFilter": {o.Backup}, "backupObjectIdFilter": {o.ID}, "isCorruptedFilter": {"false"}, "isIncompleteFilter": {"false"},
+				"limit": {"1"}, "orderAsc": {"false"}, "orderColumn": {"CreationTime"}, "skip": {"0"},
+			}, maxAnswer, &q.answer)
+		})
+	}
+	all.Wait()
+}
+
+// newest reads the answer for one machine.
+func (c *Client) newest(k *clock, o object, m *Machine, q *question) error {
+	if q.err != nil {
+		return q.err
+	}
+	answer := q.answer
+	if q.one != nil {
+		one := 1
+		answer.Data, answer.Pages = &[]restorePoint{*q.one}, &pages{&one}
 	}
 	if answer.Data == nil || answer.Pages == nil || answer.Pages.Total == nil {
 		return c.failed(http.MethodGet, copiesPath, fmt.Errorf("%w: it has no list", ErrIncomplete))

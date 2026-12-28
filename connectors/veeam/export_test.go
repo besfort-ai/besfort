@@ -4,6 +4,7 @@
 package veeam
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -63,4 +64,14 @@ func PlacesForTest(n int) (titles []string) {
 		titles = append(titles, f.Title)
 	}
 	return titles
+}
+
+// NewestOfForTest asks for the newest copies of so many machines and says how many answers there are.
+func (c *Client) NewestOfForTest(ctx context.Context, many int) (int, error) {
+	all := make([]object, many)
+	for i := range all {
+		all[i].ID, all[i].Backup = "00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"
+	}
+	out, err := c.newestOf(ctx, &clock{}, all, nil, time.Minute, false)
+	return len(out), err
 }

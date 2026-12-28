@@ -83,6 +83,31 @@ func (r repository) part() (of, part string) {
 
 func (r repository) id() string { return r.ID }
 
+// setup says how a place for backups is set up.
+type setup struct {
+	ID         string `json:"id"`
+	Repository struct {
+		Advanced struct {
+			Rotated bool `json:"rotatedDrives"`
+		} `json:"advancedSettings"`
+	} `json:"repository"`
+}
+
+func (s setup) id() string { return s.ID }
+
+// swapped are the places that are set up for drives that somebody swaps, by their ID.
+func (c *Client) swapped(ctx context.Context) (map[string]bool, error) {
+	all, err := list[setup](ctx, c, setupPath, url.Values{"orderColumn": {"Name"}})
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, one := range all {
+		out[one.ID] = one.Repository.Advanced.Rotated
+	}
+	return out, nil
+}
+
 func (r repository) state() string {
 	switch {
 	case r.Online == nil:
@@ -111,6 +136,9 @@ func (r repository) space() (capacity, free, used, percent *float64) {
 	share := *r.Free / *r.Capacity * 100
 	return r.Capacity, r.Free, used, &share
 }
+
+// notSeen is what a person has to know about storage on disks that somebody can take out.
+const notSeen = "The relay can't see whether a disk that somebody can take out is there right now."
 
 // urgent puts first what is offline, then what nobody knows, and then the least free space.
 func (r repository) urgent() (group int, percent float64) {
@@ -191,7 +219,8 @@ func (c *Client) storage(ctx context.Context, search string, offset, limit int) 
 	}
 	out.Notes = more
 	note(full, "Storage without any free space: %d.")
-	note(out.States[offline], "Storage that is offline: %d. The numbers there can be old, and Veeam doesn't say from when they are.")
+	note(out.States[offline], "Storage that is offline: %d. A disk that somebody took out looks the same. The state and the numbers there can be old, and this answer has no date for them.")
+	note(out.States[online], "Storage that is online: %d. "+notSeen)
 	note(out.States[notKnown], "Storage where Veeam doesn't say whether it is online: %d. The numbers there can be old, too.")
 	note(unclear, "Storage where it is not known how much is free: %d. Veeam sends no number there, or one that can't be right. Don't call it full, and don't call it fine. Look at it in Veeam.")
 	note(parts, "Storage that is part of a larger one: %d. The relay doesn't know whether such a part is in maintenance or sealed. Then it takes no new backups, and its free space is no use.")
