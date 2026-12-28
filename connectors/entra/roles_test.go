@@ -4,6 +4,7 @@
 package entra_test
 
 import (
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -94,5 +95,110 @@ func TestNamesMissingRightAfterConsent(t *testing.T) {
 		if notes := l.must(tool, args).notes(); !strings.Contains(notes, wait) || !strings.Contains(notes, "If somebody has just given the permission, wait a few minutes and ask again.") {
 			t.Errorf("%s: %s", tool, notes)
 		}
+	}
+}
+
+// The relay doesn't find somebody's role in the list of roles. It asks for it by its ID, once, and the filter finds it.
+func TestRoleMissingInTheList(t *testing.T) {
+	l := start(t, usual)
+	l.Unlisted, l.Definitions = l.Definitions[1:2], append(l.Definitions[:1:1], l.Definitions[2:]...) // Helpdesk Administrator
+	var asked []string
+	l.spoil = func(_ http.ResponseWriter, r *http.Request) bool {
+		if strings.Contains(r.URL.Path, "/roleDefinitions/") {
+			asked = append(asked, r.URL.RequestURI())
+		}
+		return false
+	}
+	want := start(t, usual).admins(`{"role":"helpdesk"}`)
+	if a := l.admins(`{"role":"helpdesk"}`); a.Total == 0 || a.Total != want.Total || a.lines() != want.lines() {
+		t.Errorf("%s\nwant %s", a.text, want.lines())
+	}
+	if len(asked) != 1 || !strings.HasSuffix(asked[0], "/roleDefinitions/"+mock.ID(302)) {
+		t.Errorf("asked %v", asked)
+	}
+	// Nobody gives this one either. The people with it stay in the list.
+	l.Unlisted = nil
+	if a := l.admins(`{}`); a.Total != start(t, usual).admins(`{}`).Total || !strings.Contains(a.text, `"role":"not known","role_id":"`+mock.ID(302)+`"`) {
+		t.Error(a.text)
+	}
+	// An answer about another role doesn't count, and doesn't rename that one.
+	l.Answers["roleManagement/directory/roleDefinitions/"+mock.ID(302)] = mock.Role(301, "Quoted")
+	if a := l.admins(`{}`); strings.Contains(a.text, "Quoted") || !strings.Contains(a.text, `"role":"not known","role_id":"`+mock.ID(302)+`"`) {
+		t.Error(a.text)
+	}
+	// Any other mistake is an error, and no shorter answer.
+	l.spoil = func(w http.ResponseWriter, r *http.Request) bool {
+		if strings.Contains(r.URL.Path, "/roleDefinitions/") {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return true
+		}
+		return false
+	}
+	_, err := l.asks("list_entra_admins", `{}`)
+	l.fails("an outage", err, "/roleDefinitions/"+mock.ID(302)+": HTTP 503")
+}
+
+// The relay asks for at most 20 roles one by one.
+func TestManyMissingRoles(t *testing.T) {
+	l := start(t, usual)
+	l.Definitions, l.Eligible, l.Assignments = nil, nil, nil
+	for n := range 30 {
+		l.Assignments = append(l.Assignments, mock.Assignment(n+1, 1, 500+n))
+	}
+	asked := 0
+	l.spoil = func(_ http.ResponseWriter, r *http.Request) bool {
+		if strings.Contains(r.URL.Path, "/roleDefinitions/") {
+			asked++
+		}
+		return false
+	}
+	if a := l.admins(`{}`); a.Total != 30 || asked != 20 {
+		t.Errorf("%d roles, asked for %d", a.Total, asked)
+	}
+}
+
+// The answer says that this directory doesn't have a group with a role, and blames no
+// permission that the app has.
+func TestRoleOfAnUnknownGroup(t *testing.T) {
+	const gone, permission = "Groups with an admin role that this directory doesn't have: 1 (HTTP 404).", "can lack the permission GroupMember.Read.All"
+	l := start(t, usual)
+	l.Assignments = append(l.Assignments, mock.Assignment(9, 999, 301))
+	l.Assignments[len(l.Assignments)-1]["principal"] = mock.Object{"@odata.type": "#microsoft.graph.group", "id": mock.ID(999), "displayName": "Partner helpers"}
+	a := l.admins(`{}`)
+	if !strings.Contains(a.notes(), gone) || strings.Contains(a.notes(), permission) || strings.Contains(a.notes(), "whose members the relay can't see") || !strings.Contains(a.text, "Partner helpers") {
+		t.Error(a.notes())
+	}
+	for _, one := range a.Items {
+		if one.ID == mock.ID(999) && one.Members != "not known" {
+			t.Errorf("the members are %q", one.Members)
+		}
+	}
+	// The relay takes a group that is in its list of groups as one of this directory, whatever the answer about its members is.
+	l.spoil = func(w http.ResponseWriter, r *http.Request) bool {
+		if strings.HasSuffix(r.URL.Path, "/groups/"+mock.ID(103)+"/members") {
+			w.WriteHeader(http.StatusNotFound)
+			return true
+		}
+		return false
+	}
+	if a := l.admins(`{}`); !strings.Contains(a.notes(), gone) || !strings.Contains(a.notes(), "whose members the relay can't see: 1.") {
+		t.Error(a.notes())
+	}
+	// A group whose members are refused has a note of its own, and the permission is there, so it isn't the reason.
+	l.spoil = func(w http.ResponseWriter, r *http.Request) bool {
+		if strings.HasSuffix(r.URL.Path, "/groups/"+mock.ID(103)+"/members") {
+			w.WriteHeader(http.StatusForbidden)
+			return true
+		}
+		return false
+	}
+	if a := l.admins(`{}`); !strings.Contains(a.notes(), gone) || strings.Contains(a.notes(), permission) || !strings.Contains(a.notes(), "whose members the relay can't see: 1.") || !strings.Contains(a.notes(), "HTTP 403: the directory may not offer the list") {
+		t.Error(a.notes())
+	}
+	l.spoil = nil
+	l.Roles = mock.List{"User.Read.All", "RoleManagement.Read.Directory"}
+	l.EndToken()
+	if a := l.admins(`{}`); strings.Contains(a.notes(), gone) || !strings.Contains(a.notes(), permission) {
+		t.Error(a.notes())
 	}
 }

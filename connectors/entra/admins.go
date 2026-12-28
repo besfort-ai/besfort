@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -114,6 +115,7 @@ type inside struct {
 	members map[string][]account // who is in the group itself
 	groups  map[string][]string  // the IDs of the groups among them
 	refused map[string]bool
+	gone    map[string]bool     // the refused ones that this directory doesn't have
 	odd     map[string]bool     // somebody or something of an unknown kind is in it, which can be a new group
 	outer   map[string][]string // the groups around a group. around fills it
 	code    int                 // with which Microsoft refused one, the smallest
@@ -128,6 +130,10 @@ func (i *inside) add(id string, found []account, code int, known map[string]grou
 	i.read[id], i.members[id] = true, found
 	if code != 0 {
 		i.refused[id] = true
+	}
+	if _, here := known[id]; code == http.StatusNotFound && !here {
+		i.gone[id] = true
+	} else if code != 0 {
 		i.code = min(cmp.Or(i.code, code), code)
 	}
 	for _, one := range found {
@@ -195,8 +201,45 @@ func (a Admin) scope() string {
 	return strings.ToLower(strings.Join([]string{a.RoleID, a.AppliesTo, a.Part, a.Holds}, "\x00"))
 }
 
+// mostMissing is how many roles the relay asks for one by one.
+const mostMissing = 20
+
+// withMissing adds the roles that somebody has and that don't stand in the list of roles. It asks for each by its ID. What
+// doesn't come stays unknown.
+func (q *question) withMissing(ctx context.Context, defined []role, given []assignment) ([]role, error) {
+	seen := map[string]bool{}
+	for _, one := range defined {
+		seen[strings.ToLower(one.ID)] = true
+	}
+	asked := 0
+	for _, one := range given {
+		id := strings.ToLower(one.Role)
+		if seen[id] || !guidRE.MatchString(id) {
+			continue
+		}
+		if asked++; asked > mostMissing {
+			break
+		}
+		seen[id] = true
+		var found role
+		path := rolesPath + "roleDefinitions/" + id
+		size, _, err := q.c.Get(ctx, path, url.Values{}, maxList, &found)
+		if q.read += size; q.read > maxList {
+			return nil, q.incomplete(path, "all of it is larger than %d MB, %s", maxList>>20, devicejson.TheMost)
+		}
+		switch {
+		case refused(err) != 0:
+		case err != nil:
+			return nil, err
+		case strings.EqualFold(found.ID, id):
+			defined = append(defined, found)
+		}
+	}
+	return defined, nil
+}
+
 func (c *Client) admins(ctx context.Context, a AdminArgs) (*Page[Admin], error) {
-	q := &question{c: c, inside: &inside{read: map[string]bool{}, members: map[string][]account{}, groups: map[string][]string{}, refused: map[string]bool{}, odd: map[string]bool{}}}
+	q := &question{c: c, inside: &inside{read: map[string]bool{}, members: map[string][]account{}, groups: map[string][]string{}, refused: map[string]bool{}, gone: map[string]bool{}, odd: map[string]bool{}}}
 	defined, err := listWith[role](ctx, q, rolesPath+"roleDefinitions", url.Values{})
 	if err != nil {
 		return nil, err
@@ -216,6 +259,9 @@ func (c *Client) admins(ctx context.Context, a AdminArgs) (*Page[Admin], error) 
 	for _, one := range possible {
 		one.holds = eligible
 		given = append(given, one)
+	}
+	if defined, err = q.withMissing(ctx, defined, given); err != nil {
+		return nil, err
 	}
 
 	inList := map[string]bool{}
@@ -478,10 +524,18 @@ func (q *question) everybody(ctx context.Context, given []assignment, roles map[
 		return all, notes, nil
 	}
 	code = cmp.Or(code, q.inside.code)
-	if len(closed) > 0 {
-		text := fmt.Sprintf("Groups with an admin role whose members the relay can't see: %d. Everybody in them has the role, too, so people are missing here, and also in each group that has one of them inside. ", len(closed))
+	gone := len(q.inside.gone)
+	if gone > 0 {
+		notes = append(notes, fmt.Sprintf("Groups with an admin role that this directory doesn't have: %d (HTTP 404). Such a group can be one of another directory, for example of a partner. Everybody in it can have the role, too, and is missing here. If you have just made the group, wait a few minutes and ask again.", gone))
+	}
+	if n := len(closed) - gone; n > 0 {
+		text := fmt.Sprintf("Groups with an admin role whose members the relay can't see: %d. Everybody in them has the role, too, so people are missing here, and also in each group that has one of them inside. ", n)
 		if code != 0 {
-			text += fmt.Sprintf("Microsoft refused such a list with HTTP %d: the app of the relay can lack the permission GroupMember.Read.All, or the directory doesn't offer the list. A group can also hide its members, or be new.", code)
+			reason := "the app of the relay can lack the permission GroupMember.Read.All, or the directory doesn't offer the list"
+			if r := q.c.Seen(); r != nil && !r.unread && !r.lack("GroupMember.Read.All") {
+				reason = "the directory may not offer the list"
+			}
+			text += fmt.Sprintf("Microsoft refused such a list with HTTP %d: %s. The group may also hide its members. If it is new, wait a few minutes and ask again.", code, reason)
 		} else {
 			text += "These groups hide their members, and the relay doesn't ask for the permission to see them."
 		}

@@ -120,6 +120,18 @@ func (s *Server) graph(u *url.URL, eventual bool) (int, Object) {
 	var rows []Object
 	needs, members := "GroupMember.Read.All", membersOf.FindStringSubmatch(u.Path)
 	about, admins := strings.CutPrefix(u.Path, "/v1.0/roleManagement/directory/")
+	if id, one := strings.CutPrefix(about, "roleDefinitions/"); one && admins {
+		switch at := slices.IndexFunc(slices.Concat(s.Definitions, s.Unlisted), func(r Object) bool { return r["id"] == id }); {
+		case u.RawQuery != "":
+			return no(http.StatusBadRequest, "wrong query")
+		case !may("RoleManagement.Read.Directory"):
+			return no(http.StatusForbidden, "not allowed")
+		case at < 0:
+			return no(http.StatusNotFound, "no such role")
+		default:
+			return http.StatusOK, slices.Concat(s.Definitions, s.Unlisted)[at]
+		}
+	}
 	switch {
 	case admins:
 		needs = "RoleManagement.Read.Directory"

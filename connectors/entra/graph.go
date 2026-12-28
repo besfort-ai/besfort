@@ -30,6 +30,7 @@ var readable = []microsoft.Address{
 	{Path: regexp.MustCompile(`^groups$`), Query: regexp.MustCompile(`^%24select=id%2CdisplayName%2Cdescription%2CgroupTypes%2CsecurityEnabled%2CmailEnabled%2CisAssignableToRole%2Cvisibility%2ConPremisesSyncEnabled` + nextPage + `&%24top=999$`)},
 	{Path: regexp.MustCompile(`^groups/` + guid + `/members$`), Query: regexp.MustCompile(`^%24count=true&%24select=id%2CdisplayName%2CuserPrincipalName%2CaccountEnabled%2CuserType` + nextPage + `&%24top=999$`), Header: eventualHeader, Value: eventual},
 	{Path: regexp.MustCompile(`^roleManagement/directory/roleDefinitions$`), Query: regexp.MustCompile(`^(?:` + place + `)?$`)},
+	{Path: regexp.MustCompile(`^roleManagement/directory/roleDefinitions/` + guid + `$`), Query: regexp.MustCompile(`^$`)},
 	{Path: regexp.MustCompile(`^roleManagement/directory/(?:roleAssignments|roleEligibilityScheduleInstances)$`), Query: regexp.MustCompile(`^%24expand=principal` + nextPage + `$`)},
 }
 

@@ -108,7 +108,7 @@ func start(t *testing.T, cfg entra.DeviceConfig) *lab {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l.cl = cl; n != 5 {
+	if l.cl = cl; n != 6 {
 		t.Errorf("the relay may read %d addresses. Each of them needs a test for the gate, as in TestAddressesOfTheLists", n)
 	}
 	return l

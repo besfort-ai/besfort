@@ -457,7 +457,7 @@ doesn't ask for it.
 | `list_entra_users` | `users` | Who is disabled, a guest, or hasn't accepted an invitation? When did somebody last change the password? Does the account come from the office's own domain? |
 | `list_entra_groups` | `groups` | Which groups are there, of which kind, and which may have admin roles or get their members by a rule? |
 | `get_entra_group_members` | `groups`, and `groups/{id}/members` for the group and each group inside | Who is in a group, also through other groups? |
-| `list_entra_admins` | `roleDefinitions`, `roleAssignments` and `roleEligibilityScheduleInstances` of `roleManagement/directory`. When a group has a role, also `groups` and `groups/{id}/members` | Who has an admin role, directly or through a group, for the whole directory or a part of it? Who may switch one on? |
+| `list_entra_admins` | `roleDefinitions`, `roleAssignments` and `roleEligibilityScheduleInstances` of `roleManagement/directory`, and `roleDefinitions/{id}` for a role that the relay doesn't find in the first list (not in v0.7.0 and older). When a group has a role, also `groups` and `groups/{id}/members` | Who has an admin role, directly or through a group, for the whole directory or a part of it? Who may switch one on? |
 
 **The last sign-in of a user is not there.** The relay doesn't ask Microsoft for it. For accounts of a
 domain, `list_directory_users` has it.
@@ -540,7 +540,7 @@ Only there when an administrator [turned it on](change-rules.md).
   The code allows only this one sign-in, with its address and its content, and only eight addresses to read (seven in v0.7.0 and older).
   For UniFi the requests are GET only, and only for six kinds of addresses. The details of a WiFi, which have its password, are not among them.
   For Microsoft Entra, the relay only reads: one request to sign in, everything else is GET. It doesn't use a directory when it sees that
-  the app may write. The code allows six kinds of addresses to read, each with a fixed query or none: the users, the groups, the members of one group, and three lists about admin roles. The one for members goes out with one more fixed header.
+  the app may write. The code allows seven kinds of addresses to read, each with a fixed query or none: the users, the groups, the members of one group, three lists about admin roles, and one admin role by its ID (not in v0.7.0 and older). The one for members goes out with one more fixed header.
   For Microsoft Azure it is the same: one request to sign in, and GET for six lists. It uses no subscription in which it sees
   that the app has another role than Reader.
 - **Credentials stay local.** Keys and passwords live in the store of the operating system (macOS Keychain,

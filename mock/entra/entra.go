@@ -76,6 +76,7 @@ type Server struct {
 	Users, Groups, Others []Object            // with all their fields. An answer leaves out one that isn't there
 	Members               map[string][]string // the IDs of who is in a group, by its ID
 	Definitions           []Object            // the admin roles
+	Unlisted              []Object            // admin roles that the mock leaves out of its list
 	Assignments, Eligible []Object            // who has one, and who may switch one on
 	ShowApps              bool                // shows the apps in a group, with their names
 	NoLicense             int                 // the code of the answer when the directory has no license for Eligible. The guide doesn't name one

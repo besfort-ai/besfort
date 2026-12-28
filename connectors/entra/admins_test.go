@@ -88,7 +88,7 @@ func TestAddressesOfTheAdmins(t *testing.T) {
 		return l.cl.SendForTest(req)
 	}
 	given, possible := rolesAt+"roleAssignments", rolesAt+"roleEligibilityScheduleInstances"
-	right := []string{rolesAt + "roleDefinitions", rolesAt + "roleDefinitions?%24skiptoken=a~%3D"}
+	right := []string{rolesAt + "roleDefinitions/" + mock.ID(301), rolesAt + "roleDefinitions", rolesAt + "roleDefinitions?%24skiptoken=a~%3D"}
 	for _, path := range []string{given, possible} {
 		right = append(right, path+"?"+expand, path+"?"+expand+"&%24skiptoken=a~%3D")
 	}
@@ -109,7 +109,7 @@ func TestAddressesOfTheAdmins(t *testing.T) {
 	}
 	arrived := l.asked.Load()
 	for _, address := range []string{
-		rolesAt, rolesAt + "roleDefinitions?", rolesAt + "roleDefinitions?" + expand, rolesAt + "roleDefinitions?&%24skiptoken=a", rolesAt + "roleDefinitions?%24skiptoken=", rolesAt + "roleDefinitions?%24skiptoken=a%26b", rolesAt + "roleDefinitions/" + mock.ID(301),
+		rolesAt, rolesAt + "roleDefinitions?", rolesAt + "roleDefinitions?" + expand, rolesAt + "roleDefinitions?&%24skiptoken=a", rolesAt + "roleDefinitions?%24skiptoken=", rolesAt + "roleDefinitions?%24skiptoken=a%26b", rolesAt + "roleDefinitions/", rolesAt + "roleDefinitions/x", rolesAt + "roleDefinitions/" + mock.ID(301) + "?", rolesAt + "roleDefinitions/" + mock.ID(301) + "?%24skiptoken=a", rolesAt + "roleDefinitions/" + mock.ID(301) + "/inheritsPermissionsFrom", rolesAt + "roleDefinitions/" + strings.ToUpper(mock.ID(301)[:8]) + "x" + mock.ID(301)[8:], rolesAt + "roleAssignments/" + mock.ID(1),
 		rolesAt + "roleDefinitions?%24filter=x", given, given + "?", given + "?%24expand=principal%2CroleDefinition", given + "?%24filter=x&" + expand, given + "?" + expand + "&%24top=999", given + "?" + expand + "&", given + "?" + expand + "&%24skiptoken=a&%24skiptoken=b", given + "/x?" + expand,
 		possible, possible + "?%24expand=roleDefinition", rolesAt + "roleDefinitions?%24count=true", given + "?%24count=true&" + expand, possible + "?%24count=true&" + expand, rolesAt + "roleAssignmentScheduleRequests?" + expand, rolesAt + "roleEligibilityScheduleRequests?" + expand, "roleManagement/entitlementManagement/roleAssignments?" + expand, "x" + given + "?" + expand, "x" + rolesAt + "roleDefinitions", "rolemanagement/directory/roleAssignments?" + expand,
 	} {
@@ -117,7 +117,7 @@ func TestAddressesOfTheAdmins(t *testing.T) {
 			t.Errorf("%s: %v", address, err)
 		}
 	}
-	if arrived != 6 || l.asked.Load() != arrived {
+	if arrived != 7 || l.asked.Load() != arrived {
 		t.Errorf("%d requests arrived, then %d", arrived, l.asked.Load())
 	}
 }
