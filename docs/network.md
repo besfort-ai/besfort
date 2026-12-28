@@ -23,8 +23,8 @@ password, so write none into comments and names on your devices.
 
 | To | When | What goes there |
 |---|---|---|
-| Each FortiGate in the config | `check`, `review`, `support`, each call of a tool, and about once a minute with `run` | HTTPS requests that only read, with the key for this FortiGate. `find_deciding_rule` can ask for the route to the address that you or the AI named, and then that address goes there |
-| Each OPNsense firewall in the config | `check`, `support`, each call of a tool, and about once a minute with `run` | HTTPS requests that only read, with the API key for this firewall |
+| Each FortiGate in the config | `check`, `review`, `support`, each call of a tool, and about once a minute with `run` | HTTPS requests that only read, with the key for this FortiGate, and the approved changes, with the second key, when you [turned them on](change-rules.md). `find_deciding_rule` can ask for the route to the address that you or the AI named, and then that address goes there |
+| Each OPNsense firewall in the config | `check`, `support`, each call of a tool, and about once a minute with `run` | HTTPS requests that only read, with the API key for this firewall, and the approved changes, with the second key, when you [turned them on](change-rules.md) |
 | Each Veeam backup server in the config | `check`, `support`, each call of a tool, and about once a minute with `run` | HTTPS: one request to sign in, with the ID and the secret of the relay's application, and otherwise requests that only read, with the token from the sign-in |
 | Each UniFi console in the config | `check`, `support`, each call of a tool, and about once a minute with `run` | HTTPS requests that only read, with the API key for this console. Nothing goes through Ubiquiti's cloud |
 | `login.microsoftonline.com`, for each directory of Microsoft Entra in the config | `check`, `support`, the first call of a tool, and then about once an hour when a tool is asked or with `run`. While a permission is missing, a question can sign in again after a minute | HTTPS: the sign-in, with the two IDs from the config and a text signed with the relay's key. The key stays here |

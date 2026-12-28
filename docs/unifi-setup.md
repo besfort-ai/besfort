@@ -7,7 +7,7 @@ The relay reads the UniFi Network application of a console in your own network, 
 
 Compare the first answers with the pages of UniFi.
 
-**The relay only reads.** It sends nothing but GET, and only to these lists: the sites, the devices, the connected
+**From UniFi, the relay only reads.** It sends nothing but GET, and only to these lists: the sites, the devices, the connected
 clients, the networks and the WiFi networks, and the version. The relay never tries a change.
 
 - **The relay never asks for the password of a WiFi.** It stands only in the details of a single WiFi, and the relay can't

@@ -340,7 +340,9 @@ An AI client that may run commands on this computer can start `besfort review` i
 
 ## What the relay never does
 
-It sends a FortiGate only `GET` requests, never passes the token in a URL, never follows
-redirects and never uses a proxy for device traffic.
+With the key from this page, it sends a FortiGate only `GET` requests. It never passes a token in a URL,
+never follows redirects and never uses a proxy for device traffic.
+
+Change a rule from the chat? [Turn it on](change-rules.md).
 
 All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

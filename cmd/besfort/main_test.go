@@ -585,7 +585,7 @@ func TestInit(t *testing.T) {
 func TestHelpDoesNothingElse(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "relay.json")
 	for _, command := range []string{"", "init", "fingerprint", "secret set", "entra-key", "check", "review", "review --backup", "compare", "mcp", "connect", "run", "status",
-		"disconnect", "audit verify", "extension", "support", "version", "help"} {
+		"disconnect", "audit verify", "extension", "support", "approve", "approver", "version", "help"} {
 		want := "Set up:\n"
 		if name, _, _ := strings.Cut(command, " "); name != "" {
 			want = helps[name]
@@ -649,7 +649,7 @@ func TestHelpForEachCommand(t *testing.T) {
 		}
 		title, _, _ := strings.Cut(page, "\n\n")
 		for _, o := range options {
-			if !strings.Contains(title, "["+o) && !strings.Contains(title, o+" FILE") {
+			if !strings.Contains(title, "["+o) && !strings.Contains(title, "| "+o) && !strings.Contains(title, o+" FILE") {
 				t.Errorf("%s: %s isn't in the first lines", command, o)
 			}
 		}
@@ -759,7 +759,7 @@ func TestStdioMCP(t *testing.T) {
 		t.Fatalf("connect: %v\n%s", err, stderr.String())
 	}
 	init := cs.InitializeResult()
-	if init.ServerInfo.Name != "besfort" || !strings.Contains(init.Instructions, "read-only") {
+	if init.ServerInfo.Name != "besfort" || !strings.Contains(init.Instructions, "cannot change anything") {
 		t.Errorf("initialize = %+v", init.ServerInfo)
 	}
 	if names := toolNames(t, cs); !strings.Contains(names, "list_firewall_rules") || strings.Contains(names, "directory") {

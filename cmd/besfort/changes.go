@@ -1,0 +1,579 @@
+// Copyright 2026 The Besfort Relay Authors
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"os/user"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"golang.org/x/term"
+
+	"github.com/besfort-ai/relay/connectors/fortigate"
+	"github.com/besfort-ai/relay/connectors/opnsense"
+	"github.com/besfort-ai/relay/internal/audit"
+	"github.com/besfort-ai/relay/internal/change"
+	fortichange "github.com/besfort-ai/relay/internal/change/fortigate"
+	opnchange "github.com/besfort-ai/relay/internal/change/opnsense"
+	"github.com/besfort-ai/relay/internal/change/passkey"
+	"github.com/besfort-ai/relay/internal/config"
+	"github.com/besfort-ai/relay/internal/mcpserver"
+	"github.com/besfort-ai/relay/pkg/sdk"
+)
+
+// docs are the guides on the web.
+const docs = "https://github.com/besfort-ai/relay/blob/main/docs/"
+
+var errOff = errors.New("changes are off on this relay. The guide says how to turn them on: " + docs + "change-rules.md")
+
+// changeClock is another one in tests.
+var changeClock = time.Now
+
+// changesConfig is the file changes.json next to the config. Without it, or without a device in it, nothing can be changed.
+type changesConfig struct {
+	FortiGate []struct {
+		Name string `json:"name"`
+		// Credential is where the second key is, the one that may change firewall rules.
+		Credential string `json:"credential"`
+	} `json:"fortigate,omitempty"`
+	OPNsense []struct {
+		Name string `json:"name"`
+		// User and Credential are the key and the secret of a second API key, the one that may change firewall rules.
+		User       string `json:"user"`
+		Credential string `json:"credential"`
+	} `json:"opnsense,omitempty"`
+	// App is the address of the Besfort server in the browser. Only a passkey that was used there counts.
+	App string `json:"app,omitempty"`
+	// Passkeys are the people who can approve there. The file has to belong to root.
+	Passkeys []passkeyConfig `json:"passkeys,omitempty"`
+}
+
+type passkeyConfig struct {
+	Person    string `json:"person"`
+	ID        string `json:"id"`
+	PublicKey string `json:"public_key"`
+}
+
+// changesDir is where the relay keeps its changes.
+func changesDir(cfg *config.Config) string {
+	return filepath.Join(filepath.Dir(cfg.AuditFile), "changes")
+}
+
+// loadChanges makes the part that changes devices. log is the audit file of the relay.
+func loadChanges(ctx context.Context, cfgPath string, cfg *config.Config, log *audit.Log) (*change.Relay, error) {
+	folder := filepath.Dir(cfgPath)
+	b, err := os.ReadFile(filepath.Join(folder, "changes.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, errOff
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := onlyForAdmins(cfgPath); err != nil {
+		return nil, err
+	}
+	var file changesConfig
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&file); err != nil {
+		return nil, errors.New("changes.json can't be read. It looks like this: {\"fortigate\": [{\"name\": \"fw1\", \"credential\": \"env:FGT_CHANGE_KEY\"}]}")
+	}
+	stores, err := storesFor(cfgPath, cfg)
+	if err != nil {
+		return nil, err
+	}
+	name, err := os.Hostname()
+	if err != nil {
+		return nil, err
+	}
+	if c, err := loadConnection(cfgPath); err == nil && c.Name != "" {
+		name = c.Name // as people see it on the page
+	}
+	r := &change.Relay{Name: name, Version: version, Dir: changesDir(cfg), Log: log, Devices: map[string]change.Device{}, Now: func() time.Time { return changeClock() }}
+	r.Hides = func(device string) bool {
+		if i := slices.IndexFunc(cfg.FortiGate, func(f config.FortiGate) bool { return f.Name == device }); i >= 0 {
+			return cfg.FortiGate[i].HideUsersAndPublicAddresses
+		}
+		i := slices.IndexFunc(cfg.OPNsense, func(o config.OPNsense) bool { return o.Name == device })
+		return i < 0 // an OPNsense has no such setting
+	}
+	if file.App != "" || len(file.Passkeys) != 0 {
+		if err := passkey.CheckOrigin(file.App); err != nil {
+			return nil, fmt.Errorf("changes.json: %w", err)
+		}
+		r.App, r.Passkeys = file.App, map[string][]passkey.Key{}
+	}
+	for i, p := range file.Passkeys {
+		key, err := passkey.Parse(p.ID, p.PublicKey)
+		if err != nil || p.Person == "" {
+			return nil, fmt.Errorf("changes.json: passkey %d: %w", i+1, cmp.Or(err, errors.New("it names no person")))
+		}
+		r.Passkeys[p.Person] = append(r.Passkeys[p.Person], key)
+	}
+	for _, c := range file.FortiGate {
+		i := slices.IndexFunc(cfg.FortiGate, func(f config.FortiGate) bool { return f.Name == c.Name })
+		if i < 0 {
+			return nil, fmt.Errorf("changes.json: %q is no FortiGate in the config", c.Name)
+		}
+		f := cfg.FortiGate[i]
+		if c.Credential == f.Credential {
+			return nil, fmt.Errorf("changes.json: %s needs a second key for changes. The key for reading stays as it is", c.Name)
+		}
+		key, err := stores.Resolve(ctx, c.Credential)
+		if err != nil {
+			return nil, err
+		}
+		dev, err := fortichange.New(fortichange.Config{Name: f.Name, URL: f.URL, VDOM: f.VDOM, Token: key, CAFile: f.CAFile, PinSHA256: f.PinSHA256})
+		if err != nil {
+			return nil, err
+		}
+		r.Devices[f.Name] = dev
+	}
+	readers := map[string]*opnsense.Connector{}
+	for _, c := range file.OPNsense {
+		i := slices.IndexFunc(cfg.OPNsense, func(o config.OPNsense) bool { return o.Name == c.Name })
+		if i < 0 {
+			return nil, fmt.Errorf("changes.json: %q is no OPNsense in the config", c.Name)
+		}
+		o := cfg.OPNsense[i]
+		if c.Credential == o.Credential || c.User == o.User {
+			return nil, fmt.Errorf("changes.json: %s needs a second key for changes. The key for reading stays as it is", c.Name)
+		}
+		reads, err := stores.Resolve(ctx, o.Credential)
+		if err != nil {
+			return nil, err
+		}
+		secret, err := stores.Resolve(ctx, c.Credential)
+		if err != nil {
+			return nil, err
+		}
+		client, err := opnsense.NewClient(opnSense(o, reads))
+		if err != nil {
+			return nil, err
+		}
+		if readers[o.Name], err = opnsense.New(client); err != nil {
+			return nil, err
+		}
+		dev, err := opnchange.New(opnchange.Config{Name: o.Name, URL: o.URL, CAFile: o.CAFile, PinSHA256: o.PinSHA256,
+			Read: opnchange.Key{Key: o.User, Secret: reads}, Change: opnchange.Key{Key: c.User, Secret: secret}, Ports: readers[o.Name].Ports, Version: readers[o.Name].Version})
+		if err != nil {
+			return nil, err
+		}
+		r.Devices[o.Name] = dev
+	}
+	r.Finds = func(ctx context.Context, device, rule string) ([]string, error) {
+		if c := readers[device]; c != nil {
+			return c.Found(ctx, device, rule)
+		}
+		return nil, errors.New("the relay can't look for findings of one rule on this device")
+	}
+	return r, nil
+}
+
+// atTerminal says whether the input is a terminal.
+var atTerminal = func(r io.Reader) bool {
+	f, ok := r.(*os.File)
+	return ok && term.IsTerminal(int(f.Fd()))
+}
+
+// cmdApprove shows the relay's own text of a change and starts the change after the person typed the number of the rule.
+func cmdApprove(ctx context.Context, cfgPath string, args []string, stdin io.Reader, stdout io.Writer) error {
+	fs := flag.NewFlagSet("approve", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	back := fs.Bool("back", false, "take this change back")
+	show := fs.Bool("show", false, "show this change and what became of it")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if args = fs.Args(); len(args) > 1 || *back && *show || (*back || *show) && len(args) == 0 {
+		return errors.New("usage: besfort approve, besfort approve NUMBER, besfort approve --back NUMBER, or besfort approve --show NUMBER")
+	}
+	cfg, err := config.Load(cfgPath)
+	if err != nil {
+		return err
+	}
+	log, err := audit.OpenContext(ctx, cfg.AuditFile)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = log.Close() }()
+	r, err := loadChanges(ctx, cfgPath, cfg, log)
+	if err != nil {
+		return err
+	}
+	if err := r.Finish(ctx); err != nil {
+		fmt.Fprintln(stdout, "note:", shownError(err))
+	}
+	if len(args) == 0 {
+		return listOpen(r, stdout)
+	}
+	if *show {
+		return showChange(r, args[0], stdout)
+	}
+	if !atTerminal(stdin) {
+		return errors.New("a change can only be approved in a terminal. Nothing was done")
+	}
+	me, err := user.Current()
+	if err != nil {
+		return err
+	}
+	id := args[0]
+	if *back {
+		p, err := r.TakeBack(ctx, id, audit.Party{ID: "local:" + me.Uid, Name: me.Username})
+		if err != nil {
+			return shownError(err)
+		}
+		id = p.ID
+	}
+	s, err := r.State(id)
+	if err != nil {
+		return err
+	}
+	if s.Where != change.Prepared {
+		fmt.Fprintf(stdout, "Change %s: %s. %s\n", s.ID, s.Where, s.Why)
+		return nil
+	}
+	word, what := s.Rule, "the number of the rule"
+	if len(word) > 8 {
+		word, what = word[:8], "the first 8 characters of the rule's ID"
+	}
+	fmt.Fprintf(stdout, "%s\nTo do this, type %s. Anything else does nothing: ", s.Text(), what)
+	line, _ := bufio.NewReader(stdin).ReadString('\n')
+	if strings.TrimSpace(line) != word || ctx.Err() != nil {
+		fmt.Fprintln(stdout, "\nNothing was done.")
+		return nil
+	}
+	hash := s.Hash()
+	s, err = r.Approve(ctx, id, hash, "local:"+me.Username)
+	if err != nil {
+		return shownError(err)
+	}
+	switch s.Where {
+	case change.Done:
+		if s.Finding != "" {
+			fmt.Fprintf(stdout, "Is the finding %s gone? %s.\n", s.Finding, s.Gone)
+		}
+		fmt.Fprintf(stdout, "Done. To take it back: besfort approve --back %s\n", s.ID)
+	case change.NotDone:
+		return fmt.Errorf("not done. %s", s.Why)
+	case change.Different:
+		return errors.New("the rule looks different from both before and after. Look at the device")
+	default:
+		return fmt.Errorf("not known yet: the change was sent and the device has not confirmed it. Don't ask for it again. In 6 minutes, besfort approve %s looks at the rule", s.ID)
+	}
+	return nil
+}
+
+// showChange prints everything that the relay kept about a change.
+func showChange(r *change.Relay, id string, stdout io.Writer) error {
+	s, err := r.State(id)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "%s\nState: %s. %s\n", s.Text(), s.Where, s.Why)
+	if !s.At.IsZero() {
+		fmt.Fprintf(stdout, "Approved by %q at %s\n", s.Approver, s.At.Format(time.RFC3339))
+	}
+	if s.Backup != "" {
+		where := r.BackupFile(s.ID)
+		if !s.Removed.IsZero() {
+			where = "removed at " + s.Removed.Format(time.RFC3339)
+		}
+		fmt.Fprintf(stdout, "Backup: %s\nSHA-256 of the backup: %s\n", where, s.Backup)
+	}
+	if s.Gone != "" {
+		fmt.Fprintf(stdout, "Is the finding %s gone? %s\n", s.Finding, s.Gone)
+	}
+	if s.InUse != "" {
+		fmt.Fprintf(stdout, "Does the device do it, by its own counters? %s\n", s.InUse)
+	}
+	for i, e := range s.Exchanges {
+		fmt.Fprintf(stdout, "\nSent %d: %s %s\n%s\nAnswer: HTTP %d\n%q\n", i+1, e.Method, e.Path, e.Sent, e.Status, e.Answer)
+	}
+	return nil
+}
+
+func listOpen(r *change.Relay, stdout io.Writer) error {
+	open, err := r.Open()
+	if err != nil {
+		return err
+	}
+	if len(open) == 0 {
+		fmt.Fprintln(stdout, "Nothing waits for an approval.")
+	}
+	for _, s := range open {
+		fmt.Fprintf(stdout, "%s\n", s.Text())
+	}
+	return nil
+}
+
+// changer has two tools more for a connector. Neither changes anything on a device.
+type changer struct{ relay *change.Relay }
+
+type fortiChanger struct {
+	*fortigate.Connector
+	changer
+}
+
+type opnChanger struct {
+	*opnsense.Connector
+	changer
+}
+
+// Tools implements sdk.Connector.
+func (c fortiChanger) Tools() []*sdk.Tool {
+	return append(slices.Clone(c.Connector.Tools()), c.more()...)
+}
+
+// Tools implements sdk.Connector.
+func (c opnChanger) Tools() []*sdk.Tool {
+	return append(slices.Clone(c.Connector.Tools()), c.more()...)
+}
+
+// changeTools adds the tools for changes to a relay that runs as a service for a Besfort server. Without changes.json there are
+// none. "besfort mcp" and the extension of Claude Desktop never have them: there the AI client can have the same rights as
+// the relay.
+func changeTools(ctx context.Context, cfgPath string, cfg *config.Config, log *audit.Log, logger *slog.Logger, connectors []sdk.Connector) ([]sdk.Connector, error) {
+	r, err := loadChanges(ctx, cfgPath, cfg, log)
+	if errors.Is(err, errOff) {
+		return connectors, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := r.Finish(ctx); err != nil {
+		logger.Error("a change has no known end yet", "error", shownError(err).Error())
+	}
+	with := slices.Clone(connectors)
+	for i, c := range with {
+		switch c := c.(type) {
+		case *fortigate.Connector:
+			with[i] = fortiChanger{c, changer{r}}
+		case *opnsense.Connector:
+			with[i] = opnChanger{c, changer{r}}
+		}
+	}
+	return with, nil
+}
+
+type prepareArgs struct {
+	Device  string `json:"device" jsonschema:"name of the device, as in list_devices"`
+	Rule    string `json:"rule" jsonschema:"the firewall rule: on a FortiGate its number (policy ID), on an OPNsense its id from list_firewall_rules"`
+	Kind    string `json:"kind" jsonschema:"comment for a new comment, logging to log all sessions of the rule, status to switch the rule off. On an OPNsense only logging and status"`
+	Comment string `json:"comment,omitempty" jsonschema:"only for the kind comment: the whole new comment, on one line"`
+	Finding string `json:"finding,omitempty" jsonschema:"id of the check, such as OPN-002, when this is to fix one of its findings on an OPNsense. The relay looks afterwards whether the finding is gone."`
+}
+
+// Unlisted are the three calls of the page on the Besfort server where a person approves a change.
+// change_sign checks the signature of the person's passkey before anything begins.
+func (c changer) Unlisted() []*sdk.Tool {
+	sign := sdk.MustTool("change_sign", "Approve a change", "Starts a change that the person signed with their passkey.", sdk.Read, c.sign)
+	sign.InputSchema.Properties["signed"].WriteOnly = true // a sign for the server not to keep it
+	return []*sdk.Tool{
+		sdk.MustTool("change_preview", "Show a change", "The change as the relay prepared it, for the page where the person approves it.", sdk.Read, c.preview),
+		sign,
+		sdk.MustTool("approver_offer", "Offer a passkey", "Keeps the new passkey of the person for an hour, until an administrator adds it at the relay's own computer.", sdk.Read, c.offer),
+	}
+}
+
+type offerArgs struct {
+	App    string `json:"app" jsonschema:"address of the Besfort server in the browser"`
+	ID     string `json:"id" jsonschema:"ID of the passkey, in base64url"`
+	Public string `json:"public" jsonschema:"public key of the passkey, in base64url"`
+}
+
+type offerAnswer struct {
+	Code  string `json:"code"`
+	Until string `json:"until"`
+}
+
+func (c changer) offer(ctx context.Context, in offerArgs) (any, error) {
+	who, err := asker(ctx)
+	if err != nil {
+		return nil, err
+	}
+	o, err := c.relay.Offer(change.Offer{App: in.App, ID: in.ID, Public: in.Public, For: who})
+	if err != nil {
+		return nil, err
+	}
+	return offerAnswer{approverCode(o.App, o.For.ID, o.ID, o.Public), o.Until.Format(time.RFC3339)}, nil
+}
+
+type previewArgs struct {
+	ID string `json:"id" jsonschema:"number of the change"`
+}
+
+type signArgs struct {
+	ID     string         `json:"id" jsonschema:"number of the change"`
+	Signed passkey.Signed `json:"signed" jsonschema:"what the browser gave back, each part in base64url"`
+}
+
+// page is what the page shows. Text is what the person reads, and SHA256 is of these bytes: that is what the passkey signs.
+type page struct {
+	changeAnswer
+	Text   string `json:"text"`
+	SHA256 string `json:"sha256"`
+	// Here says that a passkey is not enough for this change.
+	Here bool `json:"only_at_the_relay"`
+}
+
+func (c changer) own(ctx context.Context, id string) (change.State, error) {
+	who, err := asker(ctx)
+	if err != nil {
+		return change.State{}, err
+	}
+	s, err := c.relay.State(id)
+	if err != nil || s.For.ID != who.ID {
+		return change.State{}, errors.New("you have no change with this number")
+	}
+	sdk.Asks(ctx, s.Device)
+	return s, ctx.Err()
+}
+
+func (c changer) pageOf(s change.State) page {
+	return page{c.answerFor(s), s.Text(), s.Hash(), s.Kind == change.Status}
+}
+
+// pageLook is how long a page waits for the devices. The server gives a page 15 seconds in all.
+const pageLook = 6 * time.Second
+
+func (c changer) preview(ctx context.Context, in previewArgs) (any, error) {
+	s, err := c.own(ctx, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	look, stop := context.WithTimeout(ctx, pageLook)
+	defer stop()
+	if s, err = c.again(look, s); err != nil {
+		return nil, err
+	}
+	return c.pageOf(s), nil
+}
+
+func (c changer) sign(ctx context.Context, in signArgs) (any, error) {
+	if _, err := c.own(ctx, in.ID); err != nil {
+		return nil, err
+	}
+	s, err := c.relay.Sign(ctx, in.ID, in.Signed)
+	if err != nil {
+		return nil, err
+	}
+	return c.pageOf(s), nil
+}
+
+type changeArgs struct {
+	Device string `json:"device" jsonschema:"name of the device, as in list_devices"`
+	Change string `json:"change" jsonschema:"number of the change, from prepare_change"`
+}
+
+type changeAnswer struct {
+	Change  string `json:"change"`
+	State   string `json:"state"`
+	Why     string `json:"why,omitempty"`
+	Device  string `json:"device"`
+	Kind    string `json:"kind"`
+	Rule    string `json:"rule"`
+	Name    string `json:"rule_name"`
+	Before  string `json:"before"`
+	After   string `json:"after"`
+	Finding string `json:"finding,omitempty"`
+	Gone    string `json:"finding_gone,omitempty"`
+	InUse   string `json:"device_does_it,omitempty"` // by its own counters, minutes later
+	Until   string `json:"can_be_approved_until"`
+	Next    string `json:"next"`
+}
+
+func (c changer) more() []*sdk.Tool {
+	return []*sdk.Tool{
+		sdk.MustTool("prepare_change", "Prepare a change", "Writes down one change of one firewall rule, for a person to approve: logging of all sessions, switching the rule off, or, on a FortiGate only, a new comment. This changes nothing on the device. Only use it when the user asked for exactly this change. A newer one takes the place of the one before.", sdk.Read, c.prepare),
+		sdk.MustTool("change_status", "What became of a change", "Says whether a change from prepare_change was approved and done. Only this answer counts, not what a page or a program said.", sdk.Read, c.status),
+	}
+}
+
+func (c changer) prepare(ctx context.Context, in prepareArgs) (any, error) {
+	if c.relay.Devices[in.Device] == nil {
+		return nil, errors.New("no change is allowed on this device")
+	}
+	sdk.Asks(ctx, in.Device)
+	if err := ctx.Err(); err != nil { // this AI client may not read the device
+		return nil, err
+	}
+	who, err := asker(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p, err := c.relay.Prepare(ctx, change.Wish{Device: in.Device, Kind: in.Kind, Rule: in.Rule, After: in.Comment, Finding: in.Finding, For: who})
+	if err != nil {
+		return nil, err
+	}
+	return c.answerFor(change.State{Preview: p, Where: change.Prepared}), nil
+}
+
+func (c changer) status(ctx context.Context, in changeArgs) (any, error) {
+	who, err := asker(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s, err := c.relay.State(in.Change)
+	if err != nil || s.For.ID != who.ID || s.Device != in.Device {
+		return nil, errors.New("you have no change with this number")
+	}
+	sdk.Asks(ctx, s.Device)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if s, err = c.again(ctx, s); err != nil {
+		return nil, err
+	}
+	return c.answerFor(s), nil
+}
+
+// again looks at the device once more when nobody knows yet how the change ended, or whether the device does it.
+func (c changer) again(ctx context.Context, s change.State) (change.State, error) {
+	if (s.Where == change.Started || s.Where == change.Done && s.InUse == "") && c.relay.Finish(ctx) == nil {
+		return c.relay.State(s.ID)
+	}
+	return s, nil
+}
+
+// asker is the person who asks, as the Besfort server names them.
+func asker(ctx context.Context) (audit.Party, error) {
+	if p := mcpserver.Person(ctx); p != nil {
+		return *p, nil
+	}
+	return audit.Party{}, errors.New("nobody says who asks, so no change can be prepared")
+}
+
+func (c changer) answerFor(s change.State) changeAnswer {
+	a := changeAnswer{Change: s.ID, State: s.Where, Why: s.Why, Device: s.Device, Kind: s.Kind, Rule: s.Rule, Name: s.RuleName, Before: s.Before, After: s.After, Finding: s.Finding, Gone: s.Gone, InUse: s.InUse, Until: s.Until.UTC().Format(time.RFC3339)}
+	switch s.Where {
+	case change.Prepared:
+		a.Next = "Nothing is changed yet. Tell the user that an administrator of the computer of the relay has to read and approve it there, in a terminal: besfort approve " + s.ID + ". You can't do this for them. Then ask change_status."
+		if s.Kind != change.Status && c.relay.App != "" && len(c.relay.Passkeys[s.For.ID]) > 0 {
+			a.Next = "Nothing is changed yet. Tell the user to read it on the page " + c.relay.App + "/changes/" + s.ID + " and to approve it there with their passkey. You can't do this for them. Then ask change_status."
+		}
+	case change.Started:
+		a.Next = "It was approved, and nobody knows yet whether the device did it. Don't prepare it again. Ask change_status in 6 minutes."
+	case change.Done:
+		a.Next = "The change is done. The relay read it again after the change. To take it back: besfort approve --back " + s.ID
+	case change.Different:
+		a.Next = "The rule is not for sure as before, and not for sure as approved. Tell the user to look at the device."
+	default:
+		a.Next = "Nothing was changed. If the user still wants it, prepare it again."
+	}
+	return a
+}

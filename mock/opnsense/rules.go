@@ -15,7 +15,7 @@ func Rule(n int, group string, fields object) object {
 		"sort_order": fmt.Sprintf("%s.0%06d", group, n), "prio_group": group, "action": "pass", "%action": "Pass", "quick": "1", "interfacenot": "0", "interface": "lan", "%interface": "LAN",
 		"received-on-not": "0", "received-on": "", "direction": "in", "%direction": "In", "ipprotocol": "inet", "%ipprotocol": "IPv4", "protocol": "any", "%protocol": "any", "icmptype": "", "icmp6type": "",
 		"source_net": "any", "source_not": "0", "source_port": "", "destination_net": "any", "destination_not": "0", "destination_port": "", "divert-to": "", "gateway": "", "replyto": "", "disablereplyto": "0",
-		"log": "0", "allowopts": "0", "nosync": "0", "nopfsync": "0", "statetimeout": "", "max-src-nodes": "", "max-src-states": "", "max-src-conn": "", "max": "", "max-src-conn-rate": "", "max-src-conn-rates": "", "max-pkt-rate-number": "", "max-pkt-rate-seconds": "",
+		"log": "0", "allowopts": "0", "nosync": "0", "nopfsync": "0", "statetimeout": "", "udp-first": "", "udp-multiple": "", "udp-single": "", "adaptivestart": "", "adaptiveend": "", "set-prio-low": "", "audit": "", "max-src-nodes": "", "max-src-states": "", "max-src-conn": "", "max": "", "max-src-conn-rate": "", "max-src-conn-rates": "", "max-pkt-rate-number": "", "max-pkt-rate-seconds": "",
 		"overload": "", "prio": "", "set-prio": "", "tag": "", "tagged": "", "tcpflags1": "", "tcpflags2": "", "tcpflags_any": "0", "categories": "", "sched": "", "tos": "", "shaper1": "", "shaper2": "", "description": "",
 		"category_colors": list{}, "evaluations": 900, "packets": 420, "bytes": 65536, "states": 2, "pf_rules": 1,
 	}

@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/besfort-ai/relay/internal/audit"
 	"github.com/besfort-ai/relay/internal/guard"
@@ -21,7 +23,11 @@ const maxLinkResult = link.MaxResult / 2
 // Link returns the tools in the form a relay tells them to a Besfort server.
 func (ts *Tools) Link() ([]link.Tool, error) {
 	var out []link.Tool
-	for _, t := range ts.list {
+	all := slices.Clone(ts.list)
+	for _, name := range slices.Sorted(maps.Keys(ts.unlisted)) {
+		all = append(all, ts.unlisted[name])
+	}
+	for _, t := range all {
 		schema, err := json.Marshal(t.InputSchema)
 		if err != nil {
 			return nil, fmt.Errorf("mcpserver: %s: %w", t.Name, err)
@@ -31,10 +37,17 @@ func (ts *Tools) Link() ([]link.Tool, error) {
 	return out, nil
 }
 
+// serverPage is the ID that a Besfort server sends for its own pages.
+const serverPage = "besfort-page"
+
 // RunLink does a call that came from a Besfort server, with the same steps as a local
 // one. It fits [link.Relay.Run].
 func (ts *Tools) RunLink(ctx context.Context, c link.Call) link.Result {
-	if t := ts.find(c.Tool); t != nil {
+	t := ts.find(c.Tool)
+	if t == nil && c.Connection.ID == serverPage {
+		t = ts.unlisted[c.Tool]
+	}
+	if t != nil {
 		if c.Objects && len(ts.opts.FindingKey) > 0 {
 			ctx = sdk.WithFingerprint(ctx, ts.opts.FindingKey)
 		}

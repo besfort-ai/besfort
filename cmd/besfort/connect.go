@@ -489,9 +489,13 @@ func keepConnected(ctx context.Context, cfgPath string, stderr io.Writer) error 
 	if err != nil {
 		return err
 	}
+	connectors, err := changeTools(ctx, cfgPath, cfg, log, logger, loaded.all())
+	if err != nil {
+		return err
+	}
 	tools, err := mcpserver.NewTools(mcpserver.Options{
 		Version: version, Audit: log, MaxResultBytes: cfg.MaxResultBytes(), CallsPerMinute: cfg.CallsPerMinute, Logger: logger, FindingKey: findings,
-	}, loaded.all()...)
+	}, connectors...)
 	if err != nil {
 		return err
 	}

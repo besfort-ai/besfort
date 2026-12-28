@@ -1,0 +1,122 @@
+# Change a firewall rule from the chat
+
+The relay changes nothing by default. If you turn it on, it can make changes, one at a time, after you approve each one.
+
+It needs relay v0.7.0 and server v0.4.0 or newer.
+
+| | FortiGate 7.4 (from 7.4.14) | OPNsense 26.7 (from 26.7.11) |
+|---|---|---|
+| Change the comment of a rule | yes | no |
+| Log every session of a rule | yes | yes |
+| Switch a rule off | yes | yes |
+
+You can take each of them back. On another version, the relay changes nothing. The same goes for a rule with a field
+that the relay doesn't know: then it says which one.
+
+**How it goes:** You ask the assistant. The relay shows you what it would do, and you approve it with your passkey on the page of your Besfort server. Switching a rule off, or on again, is approved at the relay's own computer. Then the relay keeps a backup of the rule, makes the change, and looks at the rule again. When it can't see on an OPNsense how the change ended, it tries once to put the old value back, without asking again.
+
+## Before you turn it on
+
+- **A change can lock the relay out of the firewall.** Then somebody has to go there and change it back.
+- **The relay needs a second key,** one that may change firewall rules. Let it work only from the relay's address.
+- **On an OPNsense, the relay applies everything that is saved there,** also what somebody else saved and didn't apply yet.
+- **The relay has to run as [a service on Linux](connect.md#linux),** connected to a Besfort server that has the page "Changes".
+
+## 1. Make a second key
+
+The first key stays, and the relay goes on reading with it.
+
+- **FortiGate:** an admin profile that may only change policies, made in the CLI as below, a
+  [REST API admin](fortigate-setup.md#2-rest-api-admin) with this profile, and the relay's address as trusted host.
+- **OPNsense:** a group with the right **Firewall: Rules** and nothing else, a user in it, and an API key for this user. Put the relay's address into **Source Networks** of the group.
+
+```text
+config system accprofile
+    edit "besfort-change"
+        set fwgrp custom
+        config fwgrp-permission
+            set policy read-write
+        end
+    next
+end
+```
+
+Store the key under a name of its own. The command asks for it:
+
+```sh
+sudo /usr/local/bin/besfort secret set systemd:fw1-change
+```
+
+Then run `sudo systemctl edit besfort`, and add a line for it below the ones of [the other keys](connect.md#linux). Without
+this line, the relay doesn't start any more once changes are on:
+
+```ini
+LoadCredentialEncrypted=fw1-change
+```
+
+## 2. Turn it on
+
+As root, make the file `changes.json` next to the relay's config. Name only the devices that you want to change:
+
+```json
+{
+  "fortigate": [{"name": "fw1", "credential": "systemd:fw1-change"}],
+  "opnsense": [{"name": "fw2", "user": "KEY", "credential": "systemd:fw2-change"}]
+}
+```
+
+Only root may write the file, and only the relay's user may read it. Otherwise the relay doesn't start:
+
+```sh
+sudo chown root:besfort /etc/besfort/relay/changes.json
+sudo chmod 640 /etc/besfort/relay/changes.json
+sudo systemctl restart besfort
+```
+
+`root:besfort` is for a relay that runs under the user `besfort`. With another user, put the group of that user there.
+
+**Turn it off:** delete the file, restart the relay, and delete the second key on the device.
+
+## 3. Add your passkey
+
+1. Make a passkey on the page "Changes" of your Besfort server. It shows a code.
+2. On the relay's computer, start `sudo /usr/local/bin/besfort --config /etc/besfort/relay/config.json approver add`. Compare the whole code, then type its first four characters.
+3. Restart the relay: `sudo systemctl restart besfort`.
+
+## 4. Ask
+
+- "Log rule 5 on fw1."
+- "Switch off the rule Old test on fw2."
+
+You can approve a change once, within five minutes after it was prepared. Right before the change, the relay reads the rule again.
+If it is different from the preview, the relay changes nothing.
+
+At the relay's computer, this approves a change:
+
+```sh
+sudo systemd-run --pty --wait -p User=besfort -p StateDirectory=besfort -p StateDirectoryMode=0700 -p LoadCredentialEncrypted=fw1 -p LoadCredentialEncrypted=fw1-change /usr/local/bin/besfort --config /etc/besfort/relay/config.json approve NUMBER
+```
+
+Write one `-p LoadCredentialEncrypted=NAME` for each key of the devices in `changes.json`, the first and the second one. `User=besfort` is
+the user of the relay's service. With another one, put that name there. Without `NUMBER`, it lists what waits.
+
+## Take it back
+
+The same line with `approve --back NUMBER` at its end. The relay keeps the backup of the last change on each device.
+
+By hand: `approve --show NUMBER` says what the value was before and where the backup is. Put it back on the device. You need this after an update to a version that the relay doesn't change, too.
+
+## When something goes wrong
+
+| It says | What to do |
+|---|---|
+| `nobody knows yet how change ... ended` | Wait 6 minutes. The relay looks again, and changes nothing else on this device until it knows |
+| `different` | Look at the device: the rule is neither as before nor as approved |
+| `this rule could let the relay itself in` | Change this rule on the device. The relay leaves it alone, because it could lock itself out |
+| `the relay changes rules only on the versions in its guide` | Change it on the device. The table above has the versions |
+| `the device sent this rule without the field ...`, `with the field ...` or `the field ... in a form` | Change this rule on the device |
+
+Every change stands in the [record of calls](tools.md): who asked, who approved, what was sent and what the device answered.
+Of an answer that is long or holds something that the relay doesn't show, only the length and the SHA-256 stand there.
+
+All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

@@ -20,8 +20,8 @@ There is no contributor licence agreement.
 - Go standard library first. A new dependency needs a reason in the pull request
   and a permissive licence (MIT, BSD, Apache-2.0; MPL-2.0 only unmodified). GPL
   and AGPL are refused by the licence check.
-- Tools are read-only unless an approval check exists for writes. Mark every tool
-  with `sdk.Read` or `sdk.Write`; the relay refuses `sdk.Write` today.
+- Tools only read. Mark every tool with `sdk.Read`; the relay refuses `sdk.Write`. A change goes only
+  through `internal/change`, with a preview, the approval of a person and a way back.
 - Never log or return a credential. Device output goes through the guard.
 - Tests run against the mock FortiOS API (`mock/fortios`), never a real device.
 - People come from the newest release to the guides on `main`. When a guide describes something that this release doesn't

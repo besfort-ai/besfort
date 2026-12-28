@@ -1,7 +1,7 @@
 // Copyright 2026 The Besfort Relay Authors
 // SPDX-License-Identifier: MIT
 
-// Command besfort runs the Besfort relay: read-only tools for firewalls, network switches,
+// Command besfort runs the Besfort relay: tools for firewalls, network switches,
 // Active Directory, Microsoft Entra ID, Microsoft Azure and backup servers, for AI clients, as a local MCP server (stdio) or over a connection to a Besfort
 // server, plus a review on the command line.
 package main
@@ -55,7 +55,7 @@ import (
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
 
-const usage = `besfort: read-only bridge between AI clients and the devices on your network.
+const usage = `besfort: connects AI clients to the devices on your network.
 Version: %s
 
 Usage:
@@ -76,6 +76,10 @@ Use:
   mcp                  the connection for an AI client on this computer, which starts it
   extension            the same for the extension of Claude Desktop
   audit                show the last calls, and check the record of all calls
+
+Changes, when an administrator turned them on:
+  approve [NUMBER]     show what waits, approve a change, or take it back
+  approver add         add the passkey of a person
 
 With a Besfort server:
   connect SERVER CODE  connect this relay, with a one-time code from there
@@ -113,7 +117,7 @@ func (q quietLog) Write(p []byte) (int, error) {
 }
 
 // commands are the ones in the switch of run.
-var commands = []string{"init", "fingerprint", "secret", "entra-key", "check", "review", "compare", "mcp", "extension", "connect", "run", "status", "disconnect", "audit", "support", "version", "help"}
+var commands = []string{"init", "fingerprint", "secret", "entra-key", "check", "review", "compare", "mcp", "extension", "connect", "run", "status", "disconnect", "audit", "support", "approve", "approver", "version", "help"}
 
 // alone are the commands that take nothing. The others look at what stands behind them by themselves.
 var alone = []string{"init", "check", "extension", "status", "disconnect", "support", "version"}
@@ -208,6 +212,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return 2
 		}
 		fmt.Fprint(stderr, page)
+	case "approve":
+		err = cmdApprove(ctx, *cfgPath, rest[1:], stdin, stdout)
+	case "approver":
+		err = cmdApprover(ctx, *cfgPath, rest[1:], stdin, stdout)
 	default:
 		fmt.Fprintf(stderr, "unknown command %q\n\n", rest[0])
 		global.Usage()

@@ -1,0 +1,93 @@
+//go:build !windows
+
+// Copyright 2026 The Besfort Relay Authors
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"syscall"
+)
+
+// Another one in tests.
+var (
+	myUser = os.Geteuid
+	admin  = uint32(0) // beside root
+)
+
+// onlyForAdmins checks that the relay doesn't run as root, that its config and changes.json belong to root,
+// and that others have no rights to change them or the folders above them.
+func onlyForAdmins(cfgPath string) error {
+	if myUser() == 0 {
+		return errors.New("changes only work under the user of the relay's service, not as root. The guide for the service shows how to start a command as this user")
+	}
+	folder, err := filepath.Abs(filepath.Dir(cfgPath))
+	if err != nil {
+		return err
+	}
+	if folder, err = filepath.EvalSymlinks(folder); err != nil {
+		return err
+	}
+	for _, name := range []string{filepath.Base(cfgPath), "changes.json"} {
+		path := filepath.Join(folder, name)
+		// 0o027: the relay's user reads them over the group. Nobody else does, and only root writes.
+		if err := belongsToRoot(path, 0o027, false); err != nil {
+			return err
+		}
+	}
+	// The folders above count, too.
+	for {
+		if err := belongsToRoot(folder, 0o022, true); err != nil {
+			return err
+		}
+		up := filepath.Dir(folder)
+		if up == folder {
+			return nil
+		}
+		folder = up
+	}
+}
+
+// belongsToRoot refuses a link, another owner, and each of these rights.
+func belongsToRoot(path string, no os.FileMode, dir bool) error {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	s, ok := info.Sys().(*syscall.Stat_t)
+	switch {
+	case !ok || info.IsDir() != dir || !dir && !info.Mode().IsRegular():
+		return fmt.Errorf("changes are not possible: %s is not what it should be", path)
+	case s.Uid != 0 && s.Uid != admin:
+		return fmt.Errorf("changes are not possible: %s has to belong to root", path)
+	case info.Mode().Perm()&no != 0 && info.Mode()&os.ModeSticky == 0: // as /tmp, where nobody can move what others own
+		return fmt.Errorf("changes are not possible: others on this computer have too many rights on %s", path)
+	}
+	return nil
+}
+
+// putInPlace puts a new content in place of a file, all of it or nothing. Owner, group and rights stay as they are.
+func putInPlace(path string, b []byte) error {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	s, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || !info.Mode().IsRegular() {
+		return fmt.Errorf("%s is no file of its own", path)
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), ".changes-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(f.Name()) }() // when it is in place, there is nothing to remove
+	_, err = f.Write(b)
+	if err := errors.Join(err, f.Chown(int(s.Uid), int(s.Gid)), f.Chmod(info.Mode().Perm()), f.Sync(), f.Close()); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
+}

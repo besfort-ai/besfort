@@ -282,7 +282,7 @@ func TestInstructionsFitTheTools(t *testing.T) {
 		review, none bool
 	}{"a firewall": {labConnector(t), true, false}, "other tools": {listConnector{"x"}, false, false}, "no device": {withoutDevices{listConnector{"x"}}, false, true}} {
 		says := connect(t, mcpserver.Options{Audit: &memAudit{}}, x.connector).InitializeResult().Instructions
-		if !strings.Contains(says, "read-only") || strings.Contains(says, review) != x.review || strings.Contains(says, none) != x.none {
+		if !strings.Contains(says, "cannot change anything. ") || strings.Contains(says, review) != x.review || strings.Contains(says, none) != x.none {
 			t.Errorf("%s: %s", name, says)
 		}
 	}

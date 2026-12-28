@@ -247,7 +247,7 @@ func (s *seats) leave(c *Conn) {
 type Conn struct {
 	Relay   string // the relay's id
 	Version string // what the relay says about itself
-	Tools   []Tool // all of them only read
+	Tools   []Tool // all of them are marked as tools that read
 	Limits  bool   // whether it can keep a call to some of its devices, see [Call.Only]
 
 	wire wire

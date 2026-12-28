@@ -170,6 +170,30 @@ Examples:
   besfort audit --last 50 --refused
   besfort audit verify
 `,
+	"approve": `besfort approve [--show | --back] [NUMBER]
+
+Changes of firewall rules that somebody asked for in the chat. They are off until an administrator turns them on. The guide:
+https://github.com/besfort-ai/relay/blob/main/docs/change-rules.md
+
+  NUMBER  the change to approve. The relay shows it and asks you, and only then makes it
+  --show  only show the change, what became of it and where its backup is
+  --back  take the change back, after the relay asked you
+
+Without a number, it lists what waits for an approval.
+
+Examples:
+  besfort approve
+  besfort approve MZXW6YTBOI2TGNBVGY3TQOJQGE
+  besfort approve --back MZXW6YTBOI2TGNBVGY3TQOJQGE
+`,
+	"approver": `besfort approver add
+
+Adds the passkey that somebody just made on the page of the Besfort server, so that this person can approve their own changes
+there. It shows a code, and you compare it with the one on the page. Run it as root, then restart the relay.
+
+Example:
+  besfort approver add
+`,
 	"support": `besfort support
 
 Writes a file for somebody who helps you, into the folder where you are. The names, addresses and keys of your

@@ -516,20 +516,30 @@ A device that has no report on one of the two sides is named, and not compared. 
 the config. A FortiGate and an Active Directory also say their own name: when that is another one, nothing is compared. For
 every other kind the relay can't tell whether another device has the same name in the config now.
 
+## Change a firewall rule
+
+Only there when an administrator [turned it on](change-rules.md).
+
+| Tool | Reads | Answers |
+|---|---|---|
+| `prepare_change` | the rule | Prepares one change, and gives back its text and its number. It changes nothing |
+| `change_status` | the relay's own files | What became of this change? |
+
 ## Safety rules in the code
 
-- **Read-only, twice.** The relay refuses to load any tool marked as a write,
-  and the FortiGate client's HTTP transport refuses every method except GET.
+- **Reading and changing are apart.** The tools that read a firewall send only GET. `prepare_change` sends nothing that changes. An
+  [approved change](change-rules.md) goes out over a client of its own, with a key of its own. Besides reading rules,
+  this client sends only these changes.
+  The relay refuses to load any tool marked as a write, and the HTTP transport of the FortiGate client that reads refuses every method except GET.
   Use a FortiGate API admin with a read-only profile as the third layer.
   For Active Directory a gate on the connection lets only sign-in, search and sign-out
   through, and only searches for attributes from a fixed list.
-  For OPNsense, too, the requests are GET only, and only for nine addresses. This list
-  is what keeps the relay from changing anything.
-  And for Veeam:
-  The relay only reads. To sign in at Veeam it sends one request, everything else are GET requests.
+  For OPNsense, too, the tools that read send only GET, and only to nine addresses. This list
+  is what keeps them from changing anything.
+  From Veeam, the relay only reads. To sign in there, it sends one request, everything else are GET requests.
   The code allows only this one sign-in, with its address and its content, and only seven addresses to read.
   For UniFi the requests are GET only, and only for six kinds of addresses. The details of a WiFi, which have its password, are not among them.
-  For Microsoft Entra: The relay only reads: one request to sign in, everything else is GET. It doesn't use a directory when it sees that
+  For Microsoft Entra, the relay only reads: one request to sign in, everything else is GET. It doesn't use a directory when it sees that
   the app may write. The code allows six kinds of addresses to read, each with a fixed query or none: the users, the groups, the members of one group, and three lists about admin roles. The one for members goes out with one more fixed header.
   For Microsoft Azure it is the same: one request to sign in, and GET for six lists. It uses no subscription in which it sees
   that the app has another role than Reader.

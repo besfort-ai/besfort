@@ -327,7 +327,7 @@ func cut(s string) string {
 	return s
 }
 
-// checkTools makes sure that no tool can change anything.
+// checkTools makes sure that no tool is marked as a write.
 func checkTools(tools []Tool) error {
 	if len(tools) > MaxTools {
 		return fmt.Errorf("%w: %d tools, at most %d", ErrMessage, len(tools), MaxTools)

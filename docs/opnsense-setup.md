@@ -3,7 +3,7 @@
 The relay reads OPNsense firewalls through their API, from version 26.7 on, and port forwards from 26.7.4 on.
 Compare important answers with what the firewall itself shows.
 
-**The relay only reads.** It sends nothing but GET, and only to nine addresses. Give the key only the rights below.
+**With this key, the relay only reads.** It sends nothing but GET, and only to nine addresses. Give the key only the rights below.
 
 - The right "System: Deny config write" in step 1 makes OPNsense refuse changes to its settings with this key.
 - The key can also read secrets in the settings of the internet line and the sign-in of a web page that fills an alias. Its rights
@@ -110,8 +110,8 @@ Start with these:
 - "Can 192.0.2.20 reach 198.51.100.7 on port 443, and which rule decides?"
 - "Which VPN connections on edge are down?"
 
-Compare the first answers with the firewall. The relay can't change anything there: it only reads, and the group
-from step 1 refuses changes to the settings.
+Compare the first answers with the firewall. With this key, the relay only reads, and the
+group from step 1 refuses changes to the settings. Change a rule from the chat? [Turn it on](change-rules.md).
 
 What the assistant reads goes to the company that runs its AI model, unless the model runs on your own computer.
 

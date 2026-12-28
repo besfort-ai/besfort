@@ -14,7 +14,7 @@ Only a restore that you try shows that.
 [public guide of the REST API](https://helpcenter.veeam.com/references/vbr/13/rest/1.3-rev3/tag/SectionOverview). If something is different on yours,
 [please tell us](https://github.com/besfort-ai/relay/issues).
 
-**The relay only reads. To sign in at Veeam it sends one request, everything else are GET requests.** The sign-in gives it
+**From Veeam, the relay only reads. To sign in at Veeam it sends one request, everything else are GET requests.** The sign-in gives it
 a token, which ends by itself after 15 minutes. Then the relay signs in again. It keeps the token in memory only.
 
 ## 1. The application in Veeam

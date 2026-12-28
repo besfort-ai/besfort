@@ -46,7 +46,6 @@ The assistant never reads it. The relay takes it out and says so:
 > [removed by relay: text looked like instructions to an AI]
 
 It takes out passwords and keys that it recognizes, too, but not every one. So write none into comments and names.
-Your devices stay as they are either way.
 
 ## Install
 
@@ -107,7 +106,7 @@ Should your colleagues ask too, but without a key to your devices on every compu
 
 ## What works today
 
-The relay reads from these devices. There is no tool in it that changes anything on them.
+The relay reads from these devices, and it changes nothing by default. If you turn it on, it can make changes, one at a time, after you approve each one: [what it can change](docs/change-rules.md).
 
 | Device | What it reads | How to connect it |
 |---|---|---|

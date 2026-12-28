@@ -42,6 +42,7 @@ add-generic-password
 added
 address
 addresses
+adds
 admin
 administrative
 administrator
@@ -84,6 +85,10 @@ applied
 applies
 approle
 approval
+approve
+approved
+approver
+approves
 apps
 are
 area
@@ -116,6 +121,7 @@ backups
 bad
 base
 be
+became
 because
 before
 began
@@ -173,9 +179,11 @@ certificates
 certutil
 challenge
 change
+change_status
 changed
 changes
 characters
+chat
 check
 checked
 checks
@@ -223,6 +231,7 @@ computers
 conditional
 config
 configured
+confirmed
 connect
 connected
 connection
@@ -240,6 +249,7 @@ contract
 control
 controller
 controllers
+conversation
 copies
 copy
 correct
@@ -309,6 +319,7 @@ doesn
 domain
 domains
 don
+done
 dot
 doubt
 down
@@ -533,7 +544,6 @@ large
 larger
 last
 last_sign_in
-late
 later
 ldap
 leads
@@ -731,6 +741,7 @@ part
 parts
 pass
 passes
+passkey
 password
 passwords
 paste
@@ -764,6 +775,9 @@ ports
 possible
 pppoe
 pre-shared
+prepare
+prepare_change
+prepared
 prev_hash
 principals
 print
@@ -844,6 +858,7 @@ review
 review_firewall
 reviewed
 reviews
+revoke
 right
 rights
 role
@@ -894,6 +909,7 @@ servers
 service
 services
 session
+sessions
 set
 setting
 settings
@@ -1033,6 +1049,8 @@ try
 trying
 tunnel
 turn
+turned
+turns
 twice
 two
 type

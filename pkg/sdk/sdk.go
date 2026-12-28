@@ -27,7 +27,7 @@ import (
 type Access int
 
 const (
-	// Read tools never change device state.
+	// Read tools don't change a device by themselves. A change needs an approval, see internal/change.
 	Read Access = iota + 1
 	// Write tools can change device state. The relay refuses to register them.
 	Write

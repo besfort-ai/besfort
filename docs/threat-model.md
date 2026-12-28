@@ -4,10 +4,11 @@ This page is about the relay as it is in the repository today.
 
 <!-- Is something here newer than the newest release? It belongs into a list here, in the order of the alphabet, which begins with **Not in** and the version. Nothing newer? Take the list out. -->
 
-Scope: the relay with its read-only tools for FortiGate firewalls, network switches, Active Directory,
+Scope: the relay with its tools that read, for FortiGate firewalls, network switches, Active Directory,
 Microsoft Azure, Microsoft Entra ID, OPNsense, UniFi and Veeam, as a local MCP server, and `besfort review` with a connected FortiGate or a
 [backup file](#a-backup-file). [Its files](#the-relays-own-files) and the
 [connection to a server](#connection-to-a-besfort-server) have sections of their own.
+So has the part that [changes a firewall rule](#changing-a-firewall-rule) after a person approved it. It is off by default.
 
 ## What we protect
 
@@ -23,17 +24,17 @@ Microsoft Azure, Microsoft Entra ID, OPNsense, UniFi and Veeam, as a local MCP s
 | UniFi API key | Read access to devices, connected clients, networks, and also to the passwords of the WiFi networks, which the relay never asks for. Keep it as safe as a password |
 | Device config and state | Network layout, rules, VPN peers |
 | The audit file | Proof of what the AI read, for the customer and auditors |
-| The firewall itself | Must never change because of the relay |
+| The firewall itself | The relay may change it only after an approval, and only when that is turned on |
 
 ## Trust boundaries
 
 ```mermaid
 flowchart LR
   M[Model and AI client<br/>untrusted input] -->|tool calls| R[Relay]
-  R -->|GET only| F[FortiGate<br/>output treated as untrusted]
+  R -->|GET only, and approved changes when turned on| F[FortiGate<br/>output treated as untrusted]
   R -->|SNMP, reads only| W[Switch<br/>output treated as untrusted]
   R -->|sign-in and search only| D[Domain controller<br/>output treated as untrusted]
-  R -->|GET only| P[OPNsense<br/>output treated as untrusted]
+  R -->|GET only, and approved changes when turned on| P[OPNsense<br/>output treated as untrusted]
   R -->|one POST to sign in, otherwise GET only| V[Veeam<br/>output treated as untrusted]
   R -->|one POST to sign in, otherwise GET only| E[Microsoft Entra ID<br/>output treated as untrusted]
   R -->|one POST to sign in, otherwise GET only| Z[Microsoft Azure<br/>output treated as untrusted]
@@ -50,9 +51,9 @@ not trusted either: a comment field can carry text written for the model.
 
 | Threat | Control in code | Test |
 |---|---|---|
-| Model or injected text makes the relay change the firewall | Write tools refused at startup; HTTP transport allows only GET; read-only API profile on the device | `TestWritesFailClosed`, `TestOnlyGET` |
+| Model or injected text makes the relay change the firewall | Write tools refused at startup; the HTTP transport of the tools that read allows only GET; read-only API profile on the device | `TestWritesFailClosed`, `TestOnlyGET` |
 | The same for Active Directory | A gate on the connection lets only sign-in, search and sign-out through; an ordinary account without admin rights | `TestGate`, `TestConnector` |
-| The same for OPNsense, where the key itself could do more | The HTTP transport allows only GET without a body, and only nine addresses with a fixed query. The right "System: Deny config write" makes OPNsense refuse changes to its settings | `TestGate`, `TestConnector` |
+| The same for OPNsense, where the key itself could do more | The HTTP transport of the tools that read allows only GET without a body, and only nine addresses with a fixed query. The right "System: Deny config write" makes OPNsense refuse changes to its settings | `TestGate`, `TestConnector` |
 | The same for Veeam, where nobody can sign in with GET | The relay only reads. To sign in at Veeam it sends one request, everything else are GET requests. The HTTP transport allows a POST only to the address of the sign-in and only with its one line of content, and otherwise only GET without a body for seven addresses, each with a fixed form of what may stand behind the `?`. The role Backup Viewer can only look | `TestOnlyTheSignInAndGET`, `TestConnector` |
 | The token from Veeam leaks, or goes to somebody else | It is in memory only, in no file, log or error. The guard knows it, and the one before, and removes a text that holds one. It goes only to the server in the config: the certificate is pinned, from your own CA or trusted by the computer, with no proxy and no redirects | `TestNothingOfTheSignInIsShown`, `TestOwnToken`, `TestRedirects`, `TestCertificate`, `TestOnlyTheSignInAndGET`, `TestVeeamOnly` |
 | The same for UniFi, and somebody reads the password of a WiFi | The HTTP transport allows only GET without a body, and only the version and five lists with a fixed query. The details of a WiFi, with its password, are refused. Addresses of Ubiquiti's cloud are refused | `TestGate`, `TestConnector`, `TestConfig` |
@@ -86,6 +87,21 @@ not trusted either: a comment field can carry text written for the model.
 | Call runs without an audit line | Result withheld if the audit write fails | `TestNoAuditNoResult` |
 | Malicious dependency | Few dependencies, all permissive licences, licence check and govulncheck in CI | CI |
 | Text from a device or its certificate steers the terminal of the person who runs `besfort` | `check`, `fingerprint` and `review` pass device text through the guard. No command that prints for people prints control characters; `mcp` speaks JSON to the AI client | `TestCheckOutputIsChecked`, `TestFingerprintOutputIsChecked`, `TestReviewOutputHasNoControls` |
+
+## Changing a firewall rule
+
+Off until an administrator [turns it on](change-rules.md).
+
+| Threat | Control in code | Test |
+|---|---|---|
+| It is on without anybody wanting it | Without `changes.json` there is no tool for it, no second key is read, and nothing can be approved | `TestChangesAreOff` |
+| Model or injected text makes the relay change a rule | The tool only prepares. The change starts with the signature of a passkey that root added, or at a terminal of the relay's computer | `TestPrepareAndApprove`, `TestApproveNeedsATerminal`, `TestNoChangesOverMCP` |
+| A change starts without an approval | The relay checks the signature of a passkey that was added at its computer, or asks for the number of the rule in a terminal there. Switching a rule off is approved only at the relay's computer | `TestSign`, `TestSwitchingOffNeedsTheRelaysComputer`, `TestPageCallsAreOnlyForPages`, `TestApproveNeedsATerminal` |
+| A comment holds a sign that can't be shown | The relay refuses to change this comment, or to write such a one | `TestNotShown` |
+| The device has a version, or a rule a field, that the relay doesn't know | The relay changes nothing | `TestOnlyListedVersions`, `TestOnlyKnownFields` |
+| An approval is used twice, or late | A preview can be approved once, within five minutes after it was made. Right before the change, the relay reads the rule again and compares it | `TestApproved`, `TestSign`, `TestNotApproved`, `TestRuleChangedSince` |
+| A change closes the way of the relay | On an OPNsense, the relay refuses a rule when its port can be the relay's own or one that tunnels often use | `TestRefusedBeforehand` |
+| Another user of the relay's computer approves | The relay makes the folder of the changes for its own user only, and its config has to belong to root | `TestAnotherUserOfThisComputer`, `TestOnlyForAdmins` |
 
 ## The relay's own files
 
@@ -132,7 +148,7 @@ Nothing proves that a backup is complete or comes from your FortiGate. The revie
 | A one-time code is lost or shown to somebody else | The code goes out only after the certificate was checked, and only when this computer can keep the key | `TestConnectSparesTheCode` |
 | A recorded answer is used again, or at another server | The challenge, the server's address and the relay's id are part of what is signed. The server takes its address from its settings, not from the request | `TestOnlyTheRightRelayGetsIn`, `TestARefusedRelayStopsAndSaysWhy` |
 | A one-time code is used twice | The place that keeps the codes must use one up in a single step. That is up to the server, this package only passes the answer on | `TestEnroll` |
-| A tool that changes something is offered or called | The relay does not start with one, and the server refuses a relay that offers one. Both ends refuse a call to a tool that was not offered or does not only read | `TestTheListOfTools`, `TestNothingThatWrites`, `TestOnlyOfferedToolsThatRead` |
+| A tool that is marked as a write is offered or called | The relay does not start with one, and the server refuses a relay that offers one. Both ends refuse a call to a tool that was not offered or is marked as a write. A change that is approved over this connection needs the signature of a passkey | `TestSign`, `TestTheListOfTools`, `TestNothingThatWrites`, `TestOnlyOfferedToolsThatRead` |
 | Broken, huge or endless messages | 4 KB before the relay is known, 465 KB to the relay, 2 MB to the server, 500 tools, 500 devices, 1 MB and 100 texts in a result. A message or a first request that does not end is cut off. A relay has one connection at a time: a new one ends the one before, and the relay's log says so | `TestBrokenMessages`, `TestBrokenAnswersEndTheCalls`, `TestSilence`, `TestManyEmptyEntriesTakeNoMemory`, `TestAnEndlessFirstRequest`, `TestARefusedConnectionEnds`, `TestARelayHasOneConnection`, `TestARelayHearsThatAnotherTookItsPlace`, `TestAConnectionThatHangsMakesRoom`, `FuzzParse` |
 | Too many or endless calls | 16 calls at a time and 2 minutes for a call. Each end keeps these limits by itself. On the relay, a call counts until it has stopped and its result is sent | `TestTheRelayKeepsTheLimits`, `TestACallKeepsItsPlace`, `TestTheServerKeepsTheLimits` |
 | An AI client asks for a device that the server doesn't let it read | The server names the allowed devices with the call. The relay checks them before any connector gets the call, fills in the device when only one is possible, never names another one, and withholds a result when a tool asks another device all the same. A tool that has no argument for the device is refused, except `list_devices` and `list_end_dates`: these two leave out every other device by themselves, and ask none of them. The server sends such a call only to a relay that says it can do this, and drops an answer about another device. | `TestOnlySomeDevices`, `TestAToolThatAsksAnotherDevice`, `TestACallForSomeDevices`, `TestAnOlderRelayGetsNoCallForSomeDevices` |

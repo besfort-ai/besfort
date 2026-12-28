@@ -14,7 +14,7 @@ It doesn't say when somebody last signed in, or whether Microsoft 365 works.
 
 If something on this page is different in your directory, [please tell us](https://github.com/besfort-ai/relay/issues).
 
-**The relay only reads: one request to sign in, everything else is GET.** It reads the users, the groups, the members of a
+**From Entra, the relay only reads: one request to sign in, everything else is GET.** It reads the users, the groups, the members of a
 group, and who has an admin role. The code allows no other request and only two hosts, `login.microsoftonline.com` and `graph.microsoft.com`. No setting
 changes them, so it works only with Microsoft's global cloud, not with the ones for China or the US government.
 

@@ -120,7 +120,7 @@ it, or see [a switch that has only SHA-1](#a-switch-that-has-only-sha-1). `/syst
 only the device itself use it, before the last line switches SNMP on. If another program reads with `public`, it stops
 working.
 
-**Leave `write-access` at `no`.** The relay only reads.
+**Leave `write-access` at `no`.** From a switch, the relay only reads.
 
 ```text
 /snmp/community/set [find name=public] addresses=127.0.0.1/32

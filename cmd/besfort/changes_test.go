@@ -1,0 +1,414 @@
+//go:build !windows
+
+// Copyright 2026 The Besfort Relay Authors
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/besfort-ai/relay/internal/audit"
+	"github.com/besfort-ai/relay/internal/change"
+	"github.com/besfort-ai/relay/internal/config"
+	"github.com/besfort-ai/relay/internal/devicetls"
+	"github.com/besfort-ai/relay/internal/mcpserver"
+	"github.com/besfort-ai/relay/mock/fortios"
+	"github.com/besfort-ai/relay/pkg/link"
+)
+
+// changeable is a config with a FortiGate whose rule 5 may be changed. prepare makes a preview, as an AI client would.
+func changeable(t *testing.T) (cfg string, fgt *fortios.Changeable, prepare func(after string) change.Preview) {
+	t.Helper()
+	asService(t)
+	reads, err := fortios.New("read-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reads.Version = "v7.4.14"
+	fgt = &fortios.Changeable{Server: reads, Key: "change-key", Rules: map[int]map[string]any{5: fortios.Policy(map[string]any{"policyid": 5, "name": "Office to web", "comments": "old text", "status": "enable", "logtraffic": "utm"})}}
+	ts := httptest.NewTLSServer(fgt)
+	t.Cleanup(ts.Close)
+	sum := sha256.Sum256(ts.Certificate().Raw)
+	t.Setenv("FGT_READ", "read-key")
+	t.Setenv("FGT_CHANGE", "change-key")
+	dir := t.TempDir()
+	cfg = filepath.Join(dir, "config.json")
+	text := fmt.Sprintf(`{"fortigate":[{"name":"edge","url":%[1]q,"vdom":"root","credential":"env:FGT_READ","pin_sha256":%[2]q},
+		{"name":"other","url":%[1]q,"vdom":"root","credential":"env:FGT_READ","pin_sha256":%[2]q}]}`, ts.URL, devicetls.FormatPin(sum[:]))
+	for name, s := range map[string]string{"config.json": text, "changes.json": `{"fortigate":[{"name":"edge","credential":"env:FGT_CHANGE"}]}`} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return cfg, fgt, func(after string) change.Preview {
+		t.Helper()
+		c, err := config.Load(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		log, err := audit.Open(c.AuditFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = log.Close() }()
+		r, err := loadChanges(t.Context(), cfg, c, log)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := r.Prepare(t.Context(), change.Wish{Device: "edge", Kind: change.Comment, Rule: "5", After: after, For: audit.Party{ID: "u1", Name: "Ann"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+}
+
+func approve(cfg, typed string, args ...string) (code int, out string) {
+	var b bytes.Buffer
+	code = run(append([]string{"--config", cfg, "approve"}, args...), strings.NewReader(typed), &b, &b)
+	return code, b.String()
+}
+
+func typedByPerson(t *testing.T) {
+	t.Helper()
+	was := atTerminal
+	atTerminal = func(io.Reader) bool { return true }
+	t.Cleanup(func() { atTerminal = was })
+}
+
+func TestApproveCommand(t *testing.T) {
+	typedByPerson(t)
+	cfg, fgt, prepare := changeable(t)
+	if code, out := approve(cfg, ""); code != 0 || !strings.Contains(out, "Nothing waits") {
+		t.Fatalf("%d %s", code, out)
+	}
+	p := prepare("new text")
+	if code, out := approve(cfg, ""); code != 0 || !strings.Contains(out, p.Text()) {
+		t.Errorf("%d %s", code, out)
+	}
+	for _, typed := range []string{"", "\n", "y\n", "yes\n", "55\n", "05\n"} {
+		if code, out := approve(cfg, typed, p.ID); code != 0 || !strings.Contains(out, "Nothing was done.") || !strings.Contains(out, p.Text()) {
+			t.Errorf("%q: %d %s", typed, code, out)
+		}
+	}
+	if n := len(fgt.Changes()); n != 0 {
+		t.Fatalf("%d changes", n)
+	}
+	if code, out := approve(cfg, "5\n", p.ID); code != 0 || !strings.Contains(out, "Done. To take it back") || fgt.Rule(5)["comments"] != "new text" {
+		t.Errorf("%d %s", code, out)
+	}
+	if code, out := approve(cfg, "5\n", p.ID); code != 0 || !strings.Contains(out, ": done.") || len(fgt.Changes()) != 1 {
+		t.Errorf("%d %s", code, out)
+	}
+	if code, out := approve(cfg, "5\n", "--back", p.ID); code != 0 || !strings.Contains(out, "Undoes:   "+p.ID) || fgt.Rule(5)["comments"] != "old text" {
+		t.Errorf("%d %s", code, out)
+	}
+	b, err := os.ReadFile(filepath.Join(filepath.Dir(cfg), "audit.jsonl"))
+	if err != nil || strings.Count(string(b), `"tool":"change_rule"`) != 6 || strings.Count(string(b), `"state":"backup removed"`) != 2 || strings.Contains(string(b), "change-key") {
+		t.Errorf("%v %s", err, b)
+	}
+}
+
+// Text from a pipe approves nothing, whatever it says.
+func TestApproveNeedsATerminal(t *testing.T) {
+	cfg, fgt, prepare := changeable(t)
+	p := prepare("new text")
+	if code, out := approve(cfg, "5\n", p.ID); code != 1 || !strings.Contains(out, "can only be approved in a terminal") || len(fgt.Changes()) != 0 {
+		t.Errorf("%d %s", code, out)
+	}
+	f, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	if atTerminal(f) {
+		t.Error("this is no terminal")
+	}
+}
+
+const aPasskey = `{"person":"u1","id":"YlMB442-u8JXDOPprhmKG8I__4bOfxQht36BobDJaBw","public_key":"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEFqBLq9BSk6aoZL8C4cE3twj2UmicLkYlIDtOEG7T_BZy1IG_bcInP58RN9pTg6LhCZml_sAXNgG9CX_rFteFtA"}`
+
+func TestChangesConfig(t *testing.T) {
+	typedByPerson(t)
+	cfg, _, _ := changeable(t)
+	file := filepath.Join(filepath.Dir(cfg), "changes.json")
+	for text, want := range map[string]string{
+		`{"fortigate":[{"name":"edge","credential":"env:FGT_READ"}]}`:                                                   "needs a second key",
+		`{"fortigate":[{"name":"core","credential":"env:FGT_CHANGE"}]}`:                                                 "no FortiGate in the config",
+		`{"fortigate":[{"name":"edge","credential":"env:FGT_CHANGE","all":true}]}`:                                      "can't be read",
+		`{"fortigate":[{"name":"edge","credential":"env:NOT_THERE"}]}`:                                                  "there is no secret under this name",
+		`{"app":"https://besfort.example.com","passkeys":[` + aPasskey + `]}`:                                           "",
+		`{"app":"http://besfort.example.com","passkeys":[` + aPasskey + `]}`:                                            "has to look like https",
+		`{"passkeys":[` + aPasskey + `]}`:                                                                               "has to look like https",
+		`{"app":"https://besfort.example.com","passkeys":[` + strings.Replace(aPasskey, `"u1"`, `""`, 1) + `]}`:         "passkey 1: it names no person",
+		`{"app":"https://besfort.example.com","passkeys":[` + aPasskey + `,{"person":"u1","id":"x","public_key":"x"}]}`: "passkey 2: this is no ID",
+		`{}`: "",
+	} {
+		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if code, out := approve(cfg, ""); (code == 0) != (want == "") || !strings.Contains(out, want) {
+			t.Errorf("%s: %d %s", text, code, out)
+		}
+	}
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := approve(cfg, ""); code != 1 || !strings.Contains(out, "changes are off") {
+		t.Errorf("%d %s", code, out)
+	}
+}
+
+// The whole way: an AI client prepares, a person approves in a terminal, the client sees the end.
+func TestPrepareAndApprove(t *testing.T) {
+	typedByPerson(t)
+	cfg, fgt, _ := changeable(t)
+	asks := serverAsks(t, cfg)
+	ask := func(tool, args string) (a changeAnswer, text string) {
+		t.Helper()
+		failed, text := asks("ann", tool, args, nil)
+		if !failed {
+			if err := json.Unmarshal([]byte(text), &a); err != nil {
+				t.Fatalf("%v %s", err, text)
+			}
+		}
+		return a, text
+	}
+	a, text := ask("prepare_change", wishFor5)
+	if a.State != change.Prepared || a.Before != "old text" || a.After != "new text" || !strings.Contains(a.Next, "besfort approve "+a.Change) || len(fgt.Changes()) != 0 {
+		t.Fatalf("%s", text)
+	}
+	mine := fmt.Sprintf(`{"device":"edge","change":%q}`, a.Change)
+	if b, text := ask("change_status", mine); b.State != change.Prepared {
+		t.Errorf("%s", text)
+	}
+	if code, out := approve(cfg, "5\n", a.Change); code != 0 {
+		t.Fatalf("%d %s", code, out)
+	}
+	if b, text := ask("change_status", mine); b.State != change.Done || fgt.Rule(5)["comments"] != "new text" {
+		t.Errorf("%s", text)
+	}
+	if _, text := ask("prepare_change", strings.Replace(wishFor5, "new text", "password: Tr0ub4dor-and-3", 1)); !strings.Contains(text, "does not show") || strings.Contains(text, "Tr0ub") {
+		t.Errorf("%s", text)
+	}
+	b, err := os.ReadFile(filepath.Join(filepath.Dir(cfg), "audit.jsonl"))
+	if err != nil || strings.Contains(string(b), "Tr0ub") {
+		t.Errorf("%v: the record holds the password", err)
+	}
+	if _, text := ask("approve", mine); !strings.Contains(text, "no such tool") {
+		t.Errorf("an AI client can approve: %s", text)
+	}
+}
+
+// An AI client that starts the relay itself has the rights of the relay. It gets no tool for changes, whatever the files say.
+func TestNoChangesOverMCP(t *testing.T) {
+	cfg, _, _ := changeable(t)
+	cs := overStdio(t, cfg)
+	if says := cs.InitializeResult().Instructions; !strings.Contains(says, "let them make it themselves") {
+		t.Errorf("the AI client is told: %s", says)
+	}
+	tools, err := cs.ListTools(t.Context(), nil)
+	if err != nil || len(tools.Tools) < 10 {
+		t.Fatal(err)
+	}
+	for _, tool := range tools.Tools {
+		if strings.Contains(tool.Name, "change_status") || strings.Contains(tool.Name, "prepare") {
+			t.Errorf("%s is there", tool.Name)
+		}
+	}
+}
+
+// Without a name, nobody could say later who asked.
+func TestNobodyAsks(t *testing.T) {
+	if who, err := asker(t.Context()); err == nil {
+		t.Error(who)
+	}
+}
+
+// Through a Besfort server, each person sees only their own changes, and a client only its devices.
+func TestChangesOfOthers(t *testing.T) {
+	cfg, fgt, _ := changeable(t)
+	ask := serverAsks(t, cfg)
+	if failed, text := ask("ann", "prepare_change", wishFor5, []string{"core"}); !failed {
+		t.Errorf("a client that may not read this device: %s", text)
+	}
+	if files, _ := filepath.Glob(filepath.Join(filepath.Dir(cfg), "changes", "*.json")); len(files) != 0 {
+		t.Errorf("%d files after it", len(files))
+	}
+	failed, text := ask("ann", "prepare_change", wishFor5, []string{"edge"})
+	var a changeAnswer
+	if err := json.Unmarshal([]byte(text), &a); failed || err != nil {
+		t.Fatalf("%v %s", err, text)
+	}
+	status := fmt.Sprintf(`{"device":"edge","change":%q}`, a.Change)
+	if failed, text := ask("ann", "change_status", status, []string{"edge"}); failed || !strings.Contains(text, "prepared") {
+		t.Errorf("%s", text)
+	}
+	if failed, text := ask("bob", "change_status", status, nil); !failed || !strings.Contains(text, "no change with this number") {
+		t.Errorf("%s", text)
+	}
+	if failed, text := ask("ann", "change_status", strings.Replace(status, "edge", "other", 1), nil); !failed || !strings.Contains(text, "no change with this number") {
+		t.Errorf("%s", text)
+	}
+	if failed, text := ask("ann", "prepare_change", strings.Replace(wishFor5, "edge", "other", 1), nil); !failed || !strings.Contains(text, "no change is allowed") {
+		t.Errorf("%s", text)
+	}
+	if failed, text := ask("ann", "change_status", status, []string{"core"}); !failed {
+		t.Errorf("%s", text)
+	}
+	if len(fgt.Changes()) != 0 {
+		t.Error("something was changed")
+	}
+	b, err := os.ReadFile(filepath.Join(filepath.Dir(cfg), "audit.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for line := range strings.Lines(string(b)) {
+		if strings.Contains(line, `"outcome":"ok"`) && !strings.Contains(line, `"device":"edge","decision"`) {
+			t.Errorf("the record doesn't name the device: %s", line)
+		}
+	}
+}
+
+// serverAsks starts the tools of the relay, and calls them as a Besfort server does for a person.
+func serverAsks(t *testing.T, cfg string) func(who, tool, args string, only []string) (failed bool, text string) {
+	t.Helper()
+	tools := serverTools(t, cfg)
+	return func(who, tool, args string, only []string) (bool, string) {
+		res := tools.RunLink(context.Background(), link.Call{Tool: tool, Args: json.RawMessage(args), Person: link.Party{ID: who, Name: who}, Connection: link.Party{ID: "besfort-page", Name: "Besfort in the browser"}, Only: only})
+		return res.Failed, strings.Join(res.Texts, " ")
+	}
+}
+
+func serverTools(t *testing.T, cfg string) *mcpserver.Tools {
+	t.Helper()
+	c, conn, err := loadDevices(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log, err := audit.Open(c.AuditFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = log.Close() })
+	all, err := changeTools(t.Context(), cfg, c, log, slog.New(slog.DiscardHandler), conn.all())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tools, err := mcpserver.NewTools(mcpserver.Options{Version: "test", Audit: log}, all...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(tools.Flush)
+	return tools
+}
+
+const wishFor5 = `{"device":"edge","kind":"comment","rule":"5","comment":"new text"}`
+
+// Nobody knows how the change ended. The command says so, and later the status looks at the rule, and so do the page and the next start.
+func TestNotKnownYet(t *testing.T) {
+	typedByPerson(t)
+	clock := time.Now()
+	changeClock = func() time.Time { return clock }
+	t.Cleanup(func() { changeClock = time.Now })
+	for _, by := range []string{"status", "page", "start"} {
+		cfg, fgt, prepare := changeable(t)
+		ask := serverAsks(t, cfg)
+		p := prepare("new text")
+		fgt.Before = func(r *http.Request) bool { return r.Method != http.MethodPut }
+		if code, out := approve(cfg, "5\n", p.ID); code != 1 || !strings.Contains(out, "not known yet") {
+			t.Errorf("%s: %d %s", by, code, out)
+		}
+		status := fmt.Sprintf(`{"device":"edge","change":%q}`, p.ID)
+		if failed, text := ask("u1", "change_status", status, nil); failed || !strings.Contains(text, `"state":"started"`) {
+			t.Errorf("%s: %s", by, text)
+		}
+		clock = clock.Add(3 * time.Minute)
+		if by == "start" {
+			serverAsks(t, cfg)
+			if b, err := os.ReadFile(filepath.Join(filepath.Dir(cfg), "changes", p.ID+".json")); err != nil || !strings.Contains(string(b), `"where":"not done"`) {
+				t.Errorf("%v %s", err, b)
+			}
+			continue
+		}
+		later, with := "change_status", status
+		if by == "page" {
+			later, with = "change_preview", fmt.Sprintf(`{"id":%q}`, p.ID)
+		}
+		if failed, text := ask("u1", later, with, nil); failed || !strings.Contains(text, `"state":"not done"`) {
+			t.Errorf("%s: %s", by, text)
+		}
+	}
+}
+
+// The page of the server waits only some seconds. It shows the change also when the device says nothing now.
+func TestThePageDoesNotWaitLong(t *testing.T) {
+	typedByPerson(t)
+	clock := time.Now()
+	changeClock = func() time.Time { return clock }
+	t.Cleanup(func() { changeClock = time.Now })
+	cfg, fgt, prepare := changeable(t)
+	ask := serverAsks(t, cfg)
+	id := prepare("new text").ID
+	fgt.Before = func(r *http.Request) bool { return r.Method != http.MethodPut }
+	if code, out := approve(cfg, "5\n", id); code != 1 || !strings.Contains(out, "not known yet") {
+		t.Errorf("%d %s", code, out)
+	}
+	clock = clock.Add(3 * time.Minute)
+	fgt.Before = func(r *http.Request) bool { <-r.Context().Done(); return false }
+	began := time.Now()
+	failed, text := ask("u1", "change_preview", fmt.Sprintf(`{"id":%q}`, id), nil)
+	if took := time.Since(began); failed || !strings.Contains(text, `"state":"started"`) || took > 10*time.Second {
+		t.Errorf("after %s: %s", took, text)
+	}
+}
+
+func TestRefusedByTheDevice(t *testing.T) {
+	typedByPerson(t)
+	cfg, fgt, prepare := changeable(t)
+	p := prepare("new text")
+	fgt.Refuse = http.StatusForbidden
+	if code, out := approve(cfg, "5\n", p.ID); code != 1 || !strings.Contains(out, "not done. The device refused it") {
+		t.Errorf("%d %s", code, out)
+	}
+}
+
+// The comments of this device stay in the relay, so nobody can change them here.
+func TestHiddenComments(t *testing.T) {
+	cfg, _, _ := changeable(t)
+	b, err := os.ReadFile(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg, bytes.Replace(b, []byte(`"vdom":`), []byte(`"hide_users_and_public_addresses":true,"vdom":`), 1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if failed, text := serverAsks(t, cfg)("ann", "prepare_change", wishFor5, nil); !failed || !strings.Contains(text, "keeps the comments") || strings.Contains(text, "old text") {
+		t.Errorf("%s", text)
+	}
+}
+
+// The text of a change calls the relay as the page of the server does.
+func TestNameOfTheRelayInAChange(t *testing.T) {
+	cfg, _, prepare := changeable(t)
+	if err := os.WriteFile(connectionPath(cfg), []byte(`{"name":"office"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if text := prepare("new text").Text(); !strings.HasPrefix(text, "Relay:    \"office\"\n") {
+		t.Error(text)
+	}
+}

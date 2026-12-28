@@ -52,7 +52,7 @@ computer that nobody else uses.
 ### Behind a company proxy
 
 Best is a rule that lets this computer reach the address of your Besfort server directly, or at least a proxy that
-doesn't open this traffic. Your devices' tokens don't go this way.
+doesn't open this traffic. Your devices' tokens don't go this way, and the relay sends a change to a device only after an approval.
 
 **1. Name the proxy.** The relay takes it from `HTTPS_PROXY`, the command `connect` as well as the service. On Linux,
 put it into a file that only root can read, because it can hold a password. `besfort init` has made the folder:

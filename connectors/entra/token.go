@@ -87,7 +87,7 @@ func (r *rights) note() string {
 	if len(all) == 0 {
 		return ""
 	}
-	return strings.Join(append(all, "The relay itself only reads."), " ")
+	return strings.Join(append(all, "In Microsoft Entra, the relay only reads."), " ")
 }
 
 // readRights looks into the middle part of a token. When that doesn't work, the relay goes

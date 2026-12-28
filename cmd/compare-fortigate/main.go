@@ -3,7 +3,7 @@
 
 // Command compare-fortigate reads a FortiGate itself, asks the relay the same, and says for
 // every field where the two differ. It shows whether the relay is right about your device and
-// your version of FortiOS. It only reads, like the relay. Development only: it is not part of
+// your version of FortiOS. It only reads. Development only: it is not part of
 // release packages.
 //
 // It uses the config file of the relay:
