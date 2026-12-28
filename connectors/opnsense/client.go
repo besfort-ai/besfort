@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -62,7 +63,10 @@ var ErrNotReadOnly = errors.New("OPNsense: only reading a fixed list of addresse
 // ErrIncomplete means that the firewall sent less than a whole answer.
 var ErrIncomplete = errors.New("the answer is not complete")
 
-// gate refuses every request that is not on the list, before anything is sent.
+// onlyReads is the form of an address that reads. In OPNsense the last part says what is done.
+var onlyReads = regexp.MustCompile(`^[a-z0-9_]+(/[a-z0-9_]+)?/(get|show|status|search|searchroute|search_[a-z0-9_]+|system_information|interfaces_info)$`)
+
+// gate refuses every request that is not on the list or has another form, before anything is sent.
 type gate struct {
 	host string
 	next http.RoundTripper
@@ -73,7 +77,7 @@ func (g gate) RoundTrip(r *http.Request) (*http.Response, error) {
 	allowed, known := readPaths[path]
 	if r.Method != http.MethodGet || r.URL.Scheme != "https" || r.Body != nil || r.URL.Host != g.host || r.URL.RawPath != "" ||
 		r.URL.Opaque != "" || r.URL.ForceQuery || r.Host != "" && r.Host != g.host || // these change what goes out, too
-		!ok || !known || r.URL.RawQuery != allowed.query {
+		!ok || !known || !onlyReads.MatchString(path) || r.URL.RawQuery != allowed.query {
 		return nil, ErrNotReadOnly
 	}
 	return g.next.RoundTrip(r)

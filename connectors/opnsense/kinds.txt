@@ -1,0 +1,1507 @@
+= page-dhcp-kea-ctrl-agent Services: DHCP: Kea Ctrl Agent
+= page-dhcp-kea-ddns Services: DHCP: Kea DDNS Agent
+= page-dhcp-kea-v4 Services: DHCP: Kea(v4)
+= page-dhcp-kea-v6 Services: DHCP: Kea(v6)
+= page-diagnostics-logs-settings-targets System: Settings: Logging
+= page-filter-api Firewall: Rules
+= page-filter-snat-api Firewall: NAT: Source NAT
+= page-firewall-aliases Firewall: Aliases
+= page-firewall-nat-1-1-edit Firewall: NAT: 1:1
+= page-firewall-nat-npt Firewall: NAT: NPTv6
+= page-firewall-nat-portforward-edit Firewall: NAT: Destination NAT
+= page-firewall-trafficshaper Firewall: Shaper
+= page-firewall-virtualipaddress-edit Interfaces: Virtual IPs: Settings
+= page-hostdiscovery Interfaces: Hostwatch
+= page-interfaces-assignnetworkports Interfaces: Assign network ports
+= page-interfaces-bridge-edit Interfaces: Bridge
+= page-interfaces-gif-edit Interfaces: GIF
+= page-interfaces-gre-edit Interfaces: GRE
+= page-interfaces-groups-edit Firewall: Groups
+= page-interfaces-lagg-edit Interfaces: LAGG: Edit
+= page-interfaces-loopback Interfaces: Loopback
+= page-interfaces-neighbor Interfaces: Neighbors
+= page-interfaces-tap Interfaces: TAP
+= page-interfaces-vlan-edit Interfaces: VLAN
+= page-interfaces-vxlan Interfaces: VXLAN
+= page-interfaces-wireless-edit Interfaces: Wireless edit
+= page-openvpn-csc VPN: OpenVPN: Client Specific Override
+= page-openvpn-instances VPN: OpenVPN: Instances
+= page-services-captiveportal Services: Captive Portal
+= page-services-dhcprelay Services: DHCRelay
+= page-services-dnsforwarder Services: Dnsmasq DNS/DHCP: Settings
+= page-services-ids Services: Intrusion Detection
+= page-services-monit Services: Monit
+= page-services-router-advertisements Services: Router Advertisements: Settings
+= page-services-unbound Services: Unbound
+= page-status-ipsec-spd Status: IPsec: SPD
+= page-system-advanced-network Interfaces: Settings
+= page-system-advanced-sysctl System: Advanced: Tunables
+= page-system-camanager System: Trust: Authorities
+= page-system-certmanager System: Trust: Certificates
+= page-system-cron System: Settings: Cron
+= page-system-gatewaygroups System: Gateway Groups
+= page-system-gateways System: Gateways
+= page-system-hasync System: High Availability
+= page-system-staticroutes System: Static Routes
+= page-system-trust-settings System: Trust: Settings
+= page-system-usermanager System: Access: Management
+= page-vpn-ipsec-connections VPN: IPsec: Connections
+= page-vpn-ipsec-editkeys VPN: IPsec: Edit Pre-Shared Keys
+= page-vpn-ipsec-keypairs VPN: IPsec: Key Pairs
+= page-wireguard-config VPN: WireGuard: Configuration
+auth/group list auth/group/search page-system-usermanager -
+ gid gid
+ name text
+ scope text
+ description description
+ priv priv harmless
+ member member
+ source_networks network
+auth/priv page auth/priv/get page-system-usermanager priv
+ users reference
+ groups reference
+auth/user list auth/user/search page-system-usermanager -
+ uid uid
+ name username
+ disabled boolean
+ scope text
+ expires expires
+ authorizedkeys storeb64 harmless
+ otp_seed text secret
+ shell jsonkeyvaluestore
+ password updateonlytext secret
+ scrambled_password boolean harmless
+ pwd_changed_at text
+ landing_page text
+ comment text
+ email text
+ apikeys apikey secret
+ priv priv harmless
+ language jsonkeyvaluestore
+ group_memberships groupmembership
+ descr description
+ dashboard json
+ menu_favorites json
+captiveportal/template list captiveportal/template/search_templates page-services-captiveportal -
+ fileid text
+ name text
+ content text
+captiveportal/zone list captiveportal/settings/search_zones page-services-captiveportal -
+ enabled boolean
+ zoneid integer
+ interfaces reference
+ disableRules boolean
+ authservers authenticationserver
+ roaming boolean
+ alwaysSendAccountingReqs boolean
+ authEnforceGroup authgroup
+ idletimeout integer
+ hardtimeout integer
+ concurrentlogins boolean
+ certificate reference
+ servername text
+ corsPolicy option
+ corsOrigins origin
+ allowedAddresses network
+ allowedMACAddresses mac-address
+ extendedPreAuthData boolean
+ template reference
+ description description
+core/hasync page core/hasync/get page-system-hasync hasync
+ disablepreempt boolean
+ disconnectppps boolean
+ pfsyncinterface reference
+ pfsyncpeerip network
+ pfsyncversion option
+ pfsyncdefer boolean
+ synchronizetoip text
+ verifypeer boolean
+ username text
+ password text secret
+ syncitems jsonkeyvaluestore
+core/tunables/item list core/tunables/search_item page-system-advanced-sysctl -
+ tunable stricttext
+ value text
+ descr text
+ default_value text
+ type text
+cron/job list cron/settings/search_jobs page-system-cron -
+ origin text
+ enabled boolean
+ minutes text
+ hours text
+ days text
+ months text
+ weekdays text
+ who text
+ command configdactions
+ parameters text secret
+ description description
+dhcrelay/destinations list dhcrelay/settings/search_dest page-services-dhcprelay -
+ name text
+ server network
+dhcrelay/relays list dhcrelay/settings/search_relay page-services-dhcprelay -
+ enabled boolean
+ interface reference
+ destination reference
+ agent_info boolean
+ circuit_id stricttext
+ remote_id stricttext
+ carp_depend_on virtualip
+dnsmasq page dnsmasq/settings/get page-services-dnsforwarder dnsmasq
+ dhcp_boot list
+ dhcp_options list
+ dhcp_ranges list
+ dhcp_tags list
+ domainoverrides list
+ hosts list
+ enable boolean
+ regdhcp boolean
+ regdhcpstatic boolean
+ dhcpfirst boolean
+ strict_order boolean
+ domain_needed boolean
+ no_private_reverse boolean harmless
+ no_resolv boolean
+ log_queries boolean
+ no_hosts boolean
+ expand_hosts boolean
+ strictbind boolean
+ dnssec boolean
+ regdhcpdomain hostname
+ interface reference
+ port integer
+ dns_port integer
+ dns_forward_max integer
+ cache_size integer
+ local_ttl integer
+ add_mac option
+ add_subnet boolean
+ strip_subnet boolean
+ dhcp.no_interface reference
+ dhcp.fqdn boolean
+ dhcp.domain hostname
+ dhcp.local boolean
+ dhcp.lease_max integer
+ dhcp.authoritative boolean
+ dhcp.default_fw_rules boolean
+ dhcp.reply_delay integer
+ dhcp.enable_ra boolean
+ dhcp.host_ping boolean
+ dhcp.nosync boolean
+ dhcp.log_dhcp boolean
+ dhcp.log_quiet boolean
+ no_ident boolean
+dnsmasq/dhcp_boot list dnsmasq/settings/search_boot page-services-dnsforwarder -
+ interface reference
+ tag reference
+ filename stricttext
+ servername stricttext
+ address stricttext
+ description description
+dnsmasq/dhcp_options list dnsmasq/settings/search_option page-services-dnsforwarder -
+ type option
+ option jsonkeyvaluestore
+ option6 jsonkeyvaluestore
+ interface reference
+ tag reference
+ set_tag reference
+ value stricttext
+ force boolean
+ description description
+dnsmasq/dhcp_ranges list dnsmasq/settings/search_range page-services-dnsforwarder -
+ interface reference
+ set_tag reference
+ start_addr rangeaddress
+ end_addr rangeaddress
+ subnet_mask network
+ constructor reference
+ mode option
+ prefix_len integer
+ lease_time integer
+ domain_type option
+ domain hostname
+ nosync boolean
+ ra_mode option
+ ra_priority option
+ ra_mtu integer
+ ra_interval integer
+ ra_router_lifetime integer
+ description description
+dnsmasq/dhcp_tags list dnsmasq/settings/search_tag page-services-dnsforwarder -
+ tag description
+dnsmasq/domainoverrides list dnsmasq/settings/search_domain page-services-dnsforwarder -
+ sequence integer
+ domain hostname
+ ipset reference
+ srcip network
+ port port
+ ip domainip
+ descr text
+dnsmasq/hosts list dnsmasq/settings/search_host page-services-dnsforwarder -
+ host hostname
+ domain hostname
+ local boolean
+ ip network
+ cnames hostname
+ client_id text
+ hwaddr mac-address
+ lease_time integer
+ ignore boolean
+ set_tag reference
+ descr text
+ comments text
+ aliases hostname
+firewall/alias list firewall/alias/search_item page-firewall-aliases -
+ enabled boolean
+ name aliasname
+ type option
+ path_expression text
+ proto option
+ interface reference
+ counters boolean
+ updatefreq number
+ content aliascontent
+ password text secret
+ username text
+ authtype option
+ expire integer
+ categories reference
+ current_items integer
+ last_updated text
+ eval_nomatch integer
+ eval_match integer
+ in_block_p integer
+ in_block_b integer
+ in_pass_p integer harmless
+ in_pass_b integer harmless
+ out_block_p integer
+ out_block_b integer
+ out_pass_p integer harmless
+ out_pass_b integer harmless
+ description description
+firewall/category list firewall/category/search_item page-firewall-nat-portforward-edit -
+ name text
+ auto boolean
+ color text
+firewall/d_nat/rule list firewall/d_nat/search_rule page-firewall-nat-portforward-edit custom
+ sequence dnatsequence
+ disabled boolean
+ nordr boolean
+ interface reference
+ ipprotocol option
+ protocol protocol
+ source.network networkmapped
+ source.address networkmapped
+ source.port portmapped
+ source.not boolean
+ destination.network networkmapped
+ destination.address networkmapped
+ destination.port portmapped
+ destination.not boolean
+ target networkalias
+ local-port port
+ poolopts option
+ log boolean
+ category category
+ categories categorymap
+ descr description
+ tag stricttext
+ tagged stricttext
+ nosync boolean
+ natreflection option
+ pass option harmless
+ audit jsonaudit
+ associated-rule-id dnatassociatedrule
+ created jsonaudit
+firewall/filter/rule list firewall/filter/search_rule page-filter-api custom
+ enabled boolean
+ statetype option
+ state-policy option
+ sequence filtersequence
+ sort_order text
+ prio_group text
+ action option
+ quick boolean
+ interfacenot boolean
+ interface reference
+ received-on-not boolean
+ received-on reference
+ direction option
+ ipprotocol option
+ protocol protocol
+ icmptype option
+ icmp6type option
+ source_net networkalias
+ source_not boolean
+ source_port port
+ destination_net networkalias
+ destination_not boolean
+ destination_port port
+ divert-to jsonkeyvaluestore
+ gateway jsonkeyvaluestore
+ replyto jsonkeyvaluestore
+ disablereplyto boolean
+ log boolean
+ allowopts boolean
+ nosync boolean
+ nopfsync boolean
+ statetimeout integer
+ udp-first integer
+ udp-multiple integer
+ udp-single integer
+ max-src-nodes integer
+ max-src-states integer
+ max-src-conn integer
+ max integer
+ max-src-conn-rate integer
+ max-src-conn-rates integer
+ max-pkt-rate-number integer
+ max-pkt-rate-seconds integer
+ overload reference
+ adaptivestart integer
+ adaptiveend integer
+ prio option
+ set-prio option
+ set-prio-low option
+ tag stricttext
+ tagged stricttext
+ tcpflags1 option
+ tcpflags2 option
+ tcpflags_any boolean
+ categories reference
+ sched schedule
+ tos tos
+ shaper1 reference
+ shaper2 reference
+ description description
+ audit jsonaudit
+firewall/group/ifgroupentry list firewall/group/search_item page-interfaces-groups-edit -
+ ifname groupname
+ members reference
+ nogroup boolean
+ sequence integer
+ descr description
+firewall/npt/rule list firewall/npt/search_rule page-firewall-nat-npt -
+ enabled boolean
+ log boolean
+ sequence filtersequence
+ sort_order text
+ prio_group text
+ interface reference
+ source_net network
+ destination_net network
+ trackif reference
+ categories reference
+ description description
+ audit jsonaudit
+firewall/one_to_one/rule list firewall/one_to_one/search_rule page-firewall-nat-1-1-edit -
+ enabled boolean
+ log boolean
+ sequence filtersequence
+ sort_order text
+ prio_group text
+ interface reference
+ type option
+ source_net networkalias
+ source_not boolean
+ destination_net networkalias
+ destination_not boolean
+ external network
+ natreflection option
+ categories reference
+ description description
+ audit jsonaudit
+firewall/source_nat/rule list firewall/source_nat/search_rule page-filter-snat-api custom
+ enabled boolean
+ nonat boolean
+ nosync boolean
+ sequence filtersequence
+ sort_order text
+ prio_group text
+ interface reference
+ ipprotocol option
+ protocol protocol
+ source_net networkalias
+ source_not boolean
+ source_port port
+ destination_net networkalias
+ destination_not boolean
+ destination_port port
+ target networkalias
+ target_port port
+ poolopts option
+ poolopts_sourcehashkey stricttext harmless
+ staticnatport boolean
+ log boolean
+ categories reference
+ tag stricttext
+ tagged stricttext
+ endpoint-independent boolean
+ description description
+ audit jsonaudit
+hostdiscovery page hostdiscovery/settings/get page-hostdiscovery hostdiscovery
+ general.enabled boolean
+ general.promisc boolean
+ general.verbose boolean
+ general.skip_nets network
+ general.expire4_interval integer
+ general.expire6_interval integer
+ general.interface reference
+ids page ids/settings/get page-services-ids ids
+ fileTags list
+ files list
+ policies list
+ rules list
+ userDefinedRules list
+ general.enabled boolean
+ general.mode option
+ general.divert_listeners integer
+ general.promisc boolean
+ general.interfaces reference
+ general.homenet network
+ general.defaultPacketSize integer
+ general.UpdateCron reference
+ general.AlertLogrotate option
+ general.AlertSaveLogs integer
+ general.MPMAlgo option
+ general.detect.Profile option
+ general.detect.toclient_groups integer
+ general.detect.toserver_groups integer
+ general.syslog boolean
+ general.syslog_eve boolean
+ general.LogPayload boolean
+ general.verbosity option
+ general.eveLog.http.enable boolean
+ general.eveLog.http.extended boolean
+ general.eveLog.http.dumpAllHeaders option
+ general.eveLog.tls.enable boolean
+ general.eveLog.tls.extended boolean
+ general.eveLog.tls.sessionResumption boolean
+ general.eveLog.tls.custom option
+ general.eveLog.quic.enable boolean
+ids/policy list ids/settings/search_policy page-services-ids -
+ enabled boolean
+ prio integer
+ action option
+ rulesets reference
+ content policycontent
+ new_action option
+ description description
+ids/policy_rule list ids/settings/search_policy_rule page-services-ids -
+ sid integer
+ enabled boolean
+ action option
+ msg text
+ source text
+ids/rule list ids/settings/search_user_rule page-services-ids -
+ enabled boolean
+ source network
+ destination network
+ fingerprint text
+ description description
+ action option
+ bypass boolean harmless
+interfaces page interfaces/settings/get page-system-advanced-network settings
+ disablechecksumoffloading boolean
+ disablesegmentationoffloading boolean
+ disablelargereceiveoffloading boolean
+ disablevlanhwfilter option
+ disableipv6 boolean
+ dhcp6_norelease boolean
+ dhcp6_debug boolean
+ dhcp6_duid duid
+ dhcp6_ratimeout integer
+interfaces/assignment/interface list interfaces/assignment/search_item page-interfaces-assignnetworkports -
+ descr ifdesc
+ identifier text
+ pending_action text
+ icon text
+ optgroup text
+ if device
+ lock boolean
+ enable boolean
+ blockpriv boolean harmless
+ blockbogons boolean
+ spoofmac mac-address
+ promisc boolean
+ media mediatypes
+ hw_settings_overwrite boolean
+ disablechecksumoffloading boolean
+ disablesegmentationoffloading boolean
+ disablelargereceiveoffloading boolean
+ disablevlanhwfilter option
+ gateway_interface boolean
+ mtu integer
+ mss integer
+ type4 option
+ type6 option
+ ipaddr network
+ ipaddrv6 network
+ alias-address network
+ alias-subnet integer
+ dhcprejectfrom network
+ dhcphostname hostname
+ dhcphonourmtu boolean
+ dhcpvlanprio option
+ dhcp_send_options dhcp4sendoptions
+ dhcp_request_options dhcp4requestoptions
+ dhcp6vlanprio option
+ dhcp6-ia-pd-len option
+ dhcp6prefixonly boolean
+ dhcp6_request_dns boolean
+ dhcp6-information-only boolean
+ dhcp6-ia-pd-send-hint boolean
+ dhcp6_rapid_commit boolean
+ dhcp6-prefix-id text
+ dhcp6_ifid text
+ dhcp6_assoc_pd integer
+ dhcp6_send_options dhcp6sendoptions
+ dhcp6_request_options dhcp6requestoptions
+ prefix-6rd network
+ gateway-6rd network
+ prefix-6rd-v4plen integer
+ prefix-6rd-v4addr network
+ track6-interface reference
+ track6-prefix-id text
+ track6_ifid text
+ track6_prefix_range integer
+ track6_assoc_pd integer
+ dhcpd6track6allowoverride boolean
+ gateway gateway
+ gatewayv6 gateway
+interfaces/bridge/bridged list interfaces/bridge_settings/search_item page-interfaces-bridge-edit -
+ bridgeif text
+ members bridgemember
+ linklocal boolean
+ enablestp boolean
+ proto option
+ stp bridgemember
+ maxage integer
+ fwdelay integer
+ holdcnt integer
+ maxaddr integer
+ timeout integer
+ span bridgemember
+ edge bridgemember
+ autoedge bridgemember
+ ptp bridgemember
+ autoptp bridgemember
+ static bridgemember
+ private bridgemember harmless
+ descr description
+interfaces/gif list interfaces/gif_settings/search_item page-interfaces-gif-edit -
+ local-addr linkaddress
+ if text
+ ipaddr text
+ gifif text
+ remote-addr network
+ tunnel-local-addr network
+ tunnel-remote-addr network
+ tunnel-remote-net integer
+ descr description
+ link1 boolean
+ link2 boolean
+ noclamp boolean
+interfaces/gre list interfaces/gre_settings/search_item page-interfaces-gre-edit -
+ local-addr linkaddress
+ if text
+ ipaddr text
+ greif text
+ remote-addr network
+ tunnel-local-addr network
+ tunnel-remote-addr network
+ tunnel-remote-net integer
+ descr description
+interfaces/lagg list interfaces/lagg_settings/search_item page-interfaces-lagg-edit -
+ laggif text
+ members lagginterface
+ primary_member lagginterface
+ proto option
+ lacp_fast_timeout boolean
+ use_flowid option
+ lagghash option
+ lacp_strict option
+ mtu integer
+ descr description
+interfaces/loopback list interfaces/loopback_settings/search_item page-interfaces-loopback -
+ deviceId integer
+ description description
+interfaces/neighbor list interfaces/neighbor_settings/search_item page-interfaces-neighbor -
+ etheraddr mac-address
+ ipaddress network
+ descr description
+ origin text
+interfaces/tap list interfaces/tap_settings/search_item page-interfaces-tap -
+ deviceId integer
+ deviceName text
+ description description
+interfaces/vip list interfaces/vip_settings/search_item page-firewall-virtualipaddress-edit -
+ interface vipinterface
+ mode option
+ subnet vipnetwork
+ subnet_bits vipnetwork
+ gateway network
+ noexpand boolean
+ nobind boolean
+ password text secret
+ vhid integer
+ advbase integer
+ advskew integer
+ peer network
+ peer6 network
+ nosync boolean
+ address text
+ vhid_txt text
+ descr description
+interfaces/vlan list interfaces/vlan_settings/search_item page-interfaces-vlan-edit -
+ if vlaninterface
+ tag integer
+ pcp option
+ proto option
+ descr description
+ vlanif text
+interfaces/vxlan list interfaces/vxlan_settings/search_item page-interfaces-vxlan -
+ deviceId integer
+ vxlanid integer
+ vxlanlocal network
+ vxlanlocalport port
+ vxlanremote network
+ vxlanremoteport port
+ vxlangroup network
+ vxlandev reference
+interfaces/wireless/clone list interfaces/wireless_settings/search_item page-interfaces-wireless-edit -
+ if jsonkeyvaluestore
+ mode option
+ descr description
+ cloneif stricttext
+ use_common boolean
+ standard option
+ pureg boolean
+ puren boolean
+ protmode option
+ txpower integer
+ channel integer
+ diversity option
+ txantenna option
+ rxantenna option
+ regdomain jsonkeyvaluestore
+ regcountry jsonkeyvaluestore
+ reglocation option
+ ssid text
+ wme boolean
+ hidessid boolean
+ wep.enable boolean
+ wep.keys text secret
+ wpa.enable boolean
+ wpa.auth_algs option
+ wpa.wpa_mode option
+ wpa.wpa_key_mgmt option harmless
+ wpa.wpa_eap_method option
+ wpa.wpa_eap_p2_auth option
+ wpa.wpa_eap_cacertref reference
+ wpa.wpa_eap_cltcertref reference
+ wpa.wpa_pairwise option
+ wpa.wpa_group_rekey integer harmless
+ wpa.wpa_gmk_rekey integer harmless
+ wpa.identity text
+ wpa.passphrase text secret
+ wpa.wpa_strict_rekey boolean harmless
+ wpa.ieee8021x boolean
+ auth_server_addr network
+ auth_server_port integer
+ auth_server_shared_secret text secret
+ auth_server_port2 integer
+ auth_server_shared_secret2 text secret
+ apbridge boolean
+ rsn_preauth boolean
+ipsec/connections/Connection list ipsec/connections/search_connection page-vpn-ipsec-connections -
+ enabled boolean
+ proposals ipsecproposal
+ unique option
+ aggressive boolean
+ version option
+ mobike boolean
+ local_addrs ikeaddress
+ local_port option
+ remote_addrs ikeaddress
+ remote_port option
+ encap boolean
+ reauth_time integer
+ rekey_time integer harmless
+ over_time integer
+ dpd_delay integer
+ dpd_timeout integer
+ pools pools
+ send_certreq boolean
+ send_cert option
+ keyingtries integer harmless
+ description description
+ local_ts text
+ remote_ts text
+ipsec/connections/child list ipsec/connections/search_child page-vpn-ipsec-connections -
+ enabled boolean
+ connection reference
+ reqid integer
+ esp_proposals ipsecproposal
+ sha256_96 boolean
+ start_action option
+ close_action option
+ dpd_action option
+ mode option
+ policies boolean
+ local_ts network
+ remote_ts network
+ rekey_time integer harmless
+ replay_window integer
+ description description
+ipsec/connections/local list ipsec/connections/search_local page-vpn-ipsec-connections -
+ enabled boolean
+ connection reference
+ round integer
+ auth option
+ id stricttext
+ eap_id stricttext
+ certs reference
+ pubkeys reference harmless
+ description description
+ipsec/connections/remote list ipsec/connections/search_remote page-vpn-ipsec-connections -
+ enabled boolean
+ connection reference
+ round integer
+ auth option
+ id stricttext
+ eap_id stricttext
+ groups authgroup
+ certs reference
+ cacerts reference
+ pubkeys reference harmless
+ description description
+ipsec/key_pairs/keyPair list ipsec/key_pairs/search_item page-vpn-ipsec-keypairs -
+ name text
+ keyType option harmless
+ publicKey text harmless
+ privateKey text secret
+ keySize integer harmless
+ keyFingerprint text harmless
+ipsec/manual_spd/SPD list ipsec/manual_spd/search page-status-ipsec-spd -
+ enabled boolean
+ protocol option
+ reqid integer
+ connection_child reference
+ source network
+ destination network
+ description description
+ origin text
+ipsec/pools/Pool list ipsec/pools/search page-vpn-ipsec-connections -
+ enabled boolean
+ name text
+ addrs network
+ dns network
+ipsec/pre_shared_keys/preSharedKey list ipsec/pre_shared_keys/search_item page-vpn-ipsec-editkeys -
+ ident text
+ remote_ident text
+ keyType option harmless
+ Key text secret
+ description description
+ipsec/vti list ipsec/vti/search page-vpn-ipsec-connections -
+ enabled boolean
+ reqid integer
+ local network
+ remote network
+ tunnel_local network
+ tunnel_remote network
+ tunnel_local2 network
+ tunnel_remote2 network
+ skip_fw boolean
+ origin text
+ description description
+kea/ctrl_agent page kea/ctrl_agent/get page-dhcp-kea-ctrl-agent ctrlagent
+ general.enabled boolean
+ general.http_host network
+ general.http_port port
+kea/ddns page kea/ddns/get page-dhcp-kea-ddns ddns
+ general.enabled boolean
+ general.manual_config boolean
+ general.server_ip network
+ general.server_port port
+kea/dhcpv4 page kea/dhcpv4/get page-dhcp-kea-v4 dhcpv4
+ ha_peers list
+ options list
+ reservations list
+ subnets list
+ general.enabled boolean
+ general.manual_config boolean
+ general.interfaces reference
+ general.service_sockets_max_retries integer
+ general.service_sockets_retry_wait_time integer
+ general.valid_lifetime integer
+ general.decline_probation_period integer
+ general.fwrules boolean
+ general.dhcp_socket_type option
+ general.compatibility option
+ lexpire.hold_reclaimed_time integer
+ lexpire.reclaim_timer_wait_time integer
+ lexpire.flush_reclaimed_timer_wait_time integer
+ lexpire.max_reclaim_time integer
+ lexpire.max_reclaim_leases integer
+ lexpire.unwarned_reclaim_cycles integer
+ ha.enabled boolean
+ ha.this_server_name text
+ ha.max_unacked_clients integer
+kea/dhcpv4/option list kea/dhcpv4/search_option page-dhcp-kea-v4 -
+ code jsonkeyvaluestore
+ encoding option
+ data keaoptiondata
+ force boolean
+ match_code jsonkeyvaluestore
+ match_encoding option
+ match_data keaoptiondata
+ description description
+kea/dhcpv4/peer list kea/dhcpv4/search_peer page-dhcp-kea-v4 -
+ name text
+ role option
+ url url
+kea/dhcpv4/reservation list kea/dhcpv4/search_reservation page-dhcp-kea-v4 -
+ subnet reference
+ ip_address network
+ hw_address mac-address
+ client_id text
+ hostname hostname
+ description description
+ next_server network
+ server_hostname stricttext
+ boot_file_name stricttext
+ option_data.domain_name_servers network
+ option_data.domain_search hostname
+ option_data.routers network
+ option_data.static_routes keastaticroutes
+ option_data.classless_static_route keaclasslessstaticroute
+ option_data.domain_name hostname
+ option_data.ntp_servers network
+ option_data.time_servers network
+ option_data.tftp_server_name text
+ option_data.boot_file_name text
+ option reference
+kea/dhcpv4/subnet4 list kea/dhcpv4/search_subnet page-dhcp-kea-v4 -
+ interface reference
+ match_code jsonkeyvaluestore
+ match_encoding option
+ match_data keaoptiondata
+ subnet_id integer
+ subnet network
+ valid_lifetime integer
+ next_server network
+ server_hostname stricttext
+ boot_file_name stricttext
+ option_data_autocollect boolean
+ option_data.domain_name_servers network
+ option_data.domain_search hostname
+ option_data.routers network
+ option_data.static_routes keastaticroutes
+ option_data.classless_static_route keaclasslessstaticroute
+ option_data.domain_name hostname
+ option_data.ntp_servers network
+ option_data.time_servers network
+ option_data.tftp_server_name text
+ option_data.boot_file_name text
+ option_data.v6_only_preferred integer
+ option_data.v4_dnr text
+ option reference
+ match-client-id boolean
+ allocator option
+ pools keapools
+ ping_check boolean
+ ddns_forward_zone hostname
+ ddns_reverse_zone hostname
+ ddns_qualifying_suffix hostname
+ ddns_dns_server network
+ ddns_dns_port port
+ ddns_domain_key_name text harmless
+ ddns_domain_key_secret base64 secret
+ ddns_domain_key_algorithm option harmless
+ ddns_override_no_update boolean
+ ddns_override_client_update boolean
+ ddns_update_on_renew boolean
+ ddns_conflict_resolution_mode option
+ description description
+kea/dhcpv6 page kea/dhcpv6/get page-dhcp-kea-v6 dhcpv6
+ ha_peers list
+ options list
+ pd_pools list
+ reservations list
+ subnets list
+ general.enabled boolean
+ general.manual_config boolean
+ general.interfaces reference
+ general.service_sockets_max_retries integer
+ general.service_sockets_retry_wait_time integer
+ general.valid_lifetime integer
+ general.decline_probation_period integer
+ general.mac_sources option
+ general.fwrules boolean
+ lexpire.hold_reclaimed_time integer
+ lexpire.reclaim_timer_wait_time integer
+ lexpire.flush_reclaimed_timer_wait_time integer
+ lexpire.max_reclaim_time integer
+ lexpire.max_reclaim_leases integer
+ lexpire.unwarned_reclaim_cycles integer
+ ha.enabled boolean
+ ha.this_server_name text
+ ha.max_unacked_clients integer
+kea/dhcpv6/option list kea/dhcpv6/search_option page-dhcp-kea-v6 -
+ code jsonkeyvaluestore
+ encoding option
+ data keaoptiondata
+ force boolean
+ match_code jsonkeyvaluestore
+ match_encoding option
+ match_data keaoptiondata
+ description description
+kea/dhcpv6/pd_pool list kea/dhcpv6/search_pd_pool page-dhcp-kea-v6 -
+ subnet reference
+ prefix network
+ prefix_len integer
+ delegated_len integer
+ description description
+kea/dhcpv6/peer list kea/dhcpv6/search_peer page-dhcp-kea-v6 -
+ name text
+ role option
+ url url
+kea/dhcpv6/reservation list kea/dhcpv6/search_reservation page-dhcp-kea-v6 -
+ subnet reference
+ ip_address network
+ prefix network
+ duid text
+ hw_address mac-address
+ hostname hostname
+ domain_search hostname
+ option reference
+ description description
+kea/dhcpv6/subnet6 list kea/dhcpv6/search_subnet page-dhcp-kea-v6 -
+ subnet_id integer
+ subnet network
+ valid_lifetime integer
+ allocator option
+ pd-allocator option
+ option_data_autocollect boolean
+ option_data.dns_servers network
+ option_data.domain_search hostname
+ option_data.v6_dnr text
+ option reference
+ pools keapools
+ interface reference
+ dynamic_prefix boolean
+ ddns_forward_zone hostname
+ ddns_reverse_zone hostname
+ ddns_qualifying_suffix hostname
+ ddns_dns_server network
+ ddns_dns_port port
+ ddns_domain_key_name text harmless
+ ddns_domain_key_secret base64 secret
+ ddns_domain_key_algorithm option harmless
+ ddns_override_no_update boolean
+ ddns_override_client_update boolean
+ ddns_update_on_renew boolean
+ ddns_conflict_resolution_mode option
+ description description
+monit page monit/settings/get page-services-monit monit
+ alert list
+ service list
+ test list
+ general.enabled boolean
+ general.interval integer
+ general.startdelay integer
+ general.mailserver hostname
+ general.port integer
+ general.username stricttext
+ general.password stricttext secret
+ general.ssl boolean
+ general.sslversion option
+ general.sslverify boolean
+ general.logfile stricttext
+ general.statefile stricttext
+ general.eventqueuePath stricttext
+ general.eventqueueSlots integer
+ general.httpdEnabled boolean
+ general.httpdUsername stricttext
+ general.httpdPassword stricttext secret
+ general.httpdPort integer
+ general.httpdAllow csvlist
+ general.mmonitUrl stricttext
+ general.mmonitTimeout integer
+ general.mmonitRegisterCredentials boolean harmless
+monit/alert list monit/settings/search_alert page-services-monit -
+ enabled boolean
+ recipient email
+ noton boolean
+ events option
+ format text
+ reminder integer
+ description description
+monit/service list monit/settings/search_service page-services-monit -
+ enabled boolean
+ name stricttext
+ description description
+ type option
+ pidfile stricttext
+ match stricttext
+ path stricttext
+ timeout integer
+ starttimeout integer
+ address hostname
+ interface reference
+ start stricttext secret
+ stop stricttext secret
+ tests reference
+ depends reference
+ polltime stricttext
+ invertpolltime boolean
+monit/test list monit/settings/search_test page-services-monit -
+ name stricttext
+ type option
+ condition stricttext
+ action option
+ path stricttext
+openvpn/client_overwrites/Overwrite list openvpn/client_overwrites/search page-openvpn-csc -
+ enabled boolean
+ servers openvpnserver
+ common_name stricttext
+ block boolean
+ push_reset boolean
+ tunnel_network network
+ tunnel_networkv6 network
+ local_networks network
+ remote_networks network
+ route_gateway network
+ redirect_gateway option
+ register_dns boolean
+ dns_domain hostname
+ dns_domain_search hostname
+ dns_servers network
+ ntp_servers network
+ wins_servers network
+ description description
+openvpn/instances/Instance list openvpn/instances/search page-openvpn-instances -
+ vpnid vpnid
+ enabled boolean
+ dev_type option
+ verb option
+ proto option
+ port port
+ port-share ipport
+ local network
+ topology option
+ remote remotehost
+ role option
+ server network
+ server_ipv6 network
+ nopool boolean
+ bridge_gateway network
+ bridge_pool text
+ route network
+ push_route network
+ push_excluded_routes network
+ cert reference
+ crl reference
+ ca reference
+ cert_depth option
+ remote_cert_tls boolean
+ verify_client_cert option
+ use_ocsp boolean
+ auth option
+ data-ciphers option
+ data-ciphers-fallback option
+ tls_key reference harmless
+ authmode authenticationserver
+ local_group authgroup
+ various_flags option
+ various_push_flags option
+ push_inactive integer
+ username_as_common_name boolean
+ strictusercn option
+ username text
+ password text secret
+ maxclients integer
+ keepalive_interval integer
+ keepalive_timeout integer
+ reneg-sec integer
+ auth-gen-token integer harmless
+ auth-gen-token-renewal integer harmless
+ auth-gen-token-secret text secret
+ provision_exclusive boolean
+ redirect_gateway option
+ route_metric integer
+ register_dns boolean
+ dns_domain hostname
+ dns_domain_search hostname
+ dns_servers network
+ ntp_servers network
+ tun_mtu integer
+ fragment integer
+ mssfix boolean
+ carp_depend_on virtualip
+ description description
+ compress_migrate boolean
+ ifconfig-pool-persist boolean
+ http-proxy ipport
+ verify-x509-name stricttext
+openvpn/instances/StaticKey list openvpn/instances/search_static_key page-openvpn-instances -
+ mode option
+ key text secret
+ description description
+radvd/entries list radvd/settings/search_entry page-services-router-advertisements -
+ enabled boolean
+ interface reference
+ Base6Interface reference
+ mode option
+ DeprecatePrefix option
+ RemoveAdvOnExit option
+ RemoveRoute option
+ routes network
+ RDNSS network
+ DNSSL hostname
+ dns boolean
+ MinRtrAdvInterval integer
+ MaxRtrAdvInterval integer
+ AdvDNSSLLifetime integer
+ AdvDefaultLifetime integer
+ AdvLinkMTU integer
+ AdvPreferredLifetime integer
+ AdvRASrcAddress viplinklocal
+ AdvRDNSSLifetime integer
+ AdvRouteLifetime integer
+ AdvValidLifetime integer
+ AdvDefaultPreference option
+ nat64prefix network
+ nat64prefixLifetime integer
+ AdvCurHopLimit integer
+routes/route list routes/routes/searchroute page-system-staticroutes -
+ network network
+ gateway jsonkeyvaluestore
+ descr description
+ enabled boolean
+routing/gateway_item list routing/settings/search_gateway page-system-gateways custom
+ disabled boolean
+ name text
+ descr description
+ interface reference
+ ipprotocol option
+ gateway text
+ defaultgw boolean
+ fargw boolean
+ monitor_disable boolean
+ monitor_noroute boolean
+ monitor_killstates boolean
+ monitor_killstates_priority boolean
+ monitor text
+ force_down boolean
+ nosync boolean
+ priority integer
+ weight integer
+ latencylow integer
+ latencyhigh integer
+ losslow integer
+ losshigh integer
+ interval integer
+ time_period integer
+ loss_interval integer
+ data_length integer
+routing/group/gateway_group list routing/group_settings/search page-system-gatewaygroups -
+ name text
+ item2 jsonkeyvaluestore
+ item3 jsonkeyvaluestore
+ item4 jsonkeyvaluestore
+ item5 jsonkeyvaluestore
+ item gatewaygroupitem
+ trigger option
+ poolopts option
+ descr description
+syslog page syslog/settings/get page-diagnostics-logs-settings-targets syslog
+ destinations list
+ general.enabled boolean
+ general.loglocal boolean
+ general.maxpreserve integer
+ general.maxfilesize integer
+syslog/destination list syslog/settings/search_destinations page-diagnostics-logs-settings-targets -
+ enabled boolean
+ transport option
+ program jsonkeyvaluestore
+ level option
+ facility option
+ hostname hostname
+ certificate reference
+ port port
+ rfc5424 boolean
+ suppress boolean
+ description description
+trafficshaper/pipe list trafficshaper/settings/search_pipes page-firewall-trafficshaper -
+ number integer
+ enabled boolean
+ bandwidth integer
+ bandwidthMetric option
+ queue integer
+ mask option
+ buckets integer
+ scheduler option
+ codel_enable boolean
+ codel_target integer
+ codel_interval integer
+ codel_ecn_enable boolean
+ pie_enable boolean
+ fqcodel_quantum integer
+ fqcodel_limit integer
+ fqcodel_flows integer
+ origin text
+ delay integer
+ description description
+trafficshaper/queue list trafficshaper/settings/search_queues page-firewall-trafficshaper -
+ number integer
+ enabled boolean
+ pipe reference
+ weight integer
+ mask option
+ buckets integer
+ codel_enable boolean
+ codel_target integer
+ codel_interval integer
+ codel_ecn_enable boolean
+ pie_enable boolean
+ description description
+ origin text
+trafficshaper/rule list trafficshaper/settings/search_rules page-firewall-trafficshaper -
+ enabled boolean
+ sequence integer
+ interface reference
+ interface2 reference
+ proto option
+ iplen integer
+ source network
+ source_not boolean
+ src_port port
+ destination network
+ destination_not boolean
+ dst_port port
+ dscp option
+ direction option
+ target reference
+ description description
+ origin text
+trust page trust/settings/get page-system-trust-settings trust
+ store_intermediate_certs boolean
+ install_crls boolean
+ fetch_crls boolean
+ enable_legacy_sect boolean
+ enable_config_constraints boolean
+ CipherString jsonkeyvaluestore
+ Ciphersuites jsonkeyvaluestore
+ SignatureAlgorithms option
+ groups jsonkeyvaluestore
+ MinProtocol option
+ MinProtocol_DTLS option
+trust/ca list trust/ca/search page-system-camanager -
+ refid text
+ descr description
+ crt text
+ prv text secret
+ serial integer
+ caref reference
+ action option
+ key_type option harmless
+ digest option
+ lifetime integer
+ city text
+ state text
+ organization text
+ organizationalunit text
+ country country
+ email text
+ commonname text
+ ocsp_uri url
+ crt_payload text
+ prv_payload text secret
+ refcount integer
+ name text
+ valid_from text
+ valid_to text
+trust/cert list trust/cert/search page-system-certmanager -
+ refid text
+ descr description
+ caref reference
+ crt text
+ csr text
+ prv text secret
+ action option
+ key_type option harmless
+ digest option
+ cert_type option
+ lifetime integer
+ private_key_location option harmless
+ city text
+ state text
+ organization text
+ organizationalunit text
+ country country
+ email text
+ commonname text
+ ocsp_uri url
+ altnames_dns text
+ altnames_ip text
+ altnames_uri text
+ altnames_email text
+ crt_payload text
+ csr_payload text
+ prv_payload text secret
+ rfc3280_purpose text
+ in_use boolean
+ is_user boolean
+ name text
+ valid_from text
+ valid_to text
+unbound page unbound/settings/get page-services-unbound unbound
+ aliases list
+ dnsbl list
+ dots list
+ hosts list
+ general.enabled boolean
+ general.port port
+ general.stats boolean
+ general.active_interface unboundinterface
+ general.dnssec boolean
+ general.dns64 boolean
+ general.dns64prefix network
+ general.noarecords boolean
+ general.regdhcp boolean
+ general.regdhcpdomain text
+ general.regdhcpstatic boolean
+ general.noreglladdr6 boolean
+ general.noregrecords boolean
+ general.txtsupport boolean
+ general.cacheflush boolean
+ general.safesearch_providers option
+ general.local_zone_type option
+ general.outgoing_interface unboundinterface
+ general.enable_wpad boolean
+ advanced.hideidentity boolean
+ advanced.hideversion boolean
+ advanced.prefetch boolean
+ advanced.prefetchkey boolean harmless
+ advanced.dnssecstripped boolean
+ advanced.belownxdomain boolean
+ advanced.aggressivensec boolean
+ advanced.serveexpired boolean
+ advanced.serveexpiredreplyttl number
+ advanced.serveexpiredttl number
+ advanced.serveexpiredttlreset boolean
+ advanced.serveexpiredclienttimeout number
+ advanced.qnameminstrict boolean
+ advanced.extendedstatistics boolean
+ advanced.logqueries boolean
+ advanced.logreplies boolean
+ advanced.logtagqueryreply boolean
+ advanced.logservfail boolean
+ advanced.loglocalactions boolean
+ advanced.logverbosity option
+ advanced.valloglevel option
+ advanced.privatedomain csvlist harmless
+ advanced.privateaddress network harmless
+ advanced.insecuredomain csvlist
+ advanced.msgcachesize stricttext
+ advanced.rrsetcachesize stricttext
+ advanced.outgoingnumtcp number
+ advanced.incomingnumtcp number
+ advanced.numqueriesperthread number
+ advanced.outgoingrange number
+ advanced.jostletimeout number
+ advanced.discardtimeout number
+ advanced.cachemaxttl number
+ advanced.cachemaxnegativettl number
+ advanced.cacheminttl number
+ advanced.infrahostttl number
+ advanced.infrakeepprobing boolean
+ advanced.infracachenumhosts number
+ advanced.unwantedreplythreshold number
+ acls.default_action option
+ forwarding.enabled boolean
+unbound/acl list unbound/settings/search_acl page-services-unbound -
+ enabled boolean
+ name stricttext
+ action option
+ networks network
+ description description
+unbound/alias list unbound/settings/search_host_alias page-services-unbound -
+ enabled boolean
+ host reference
+ hostname hostname
+ domain text
+ description description
+unbound/blocklist list unbound/settings/search_dnsbl page-services-unbound -
+ enabled boolean
+ type option
+ lists csvlist
+ allowlists csvlist
+ blocklists csvlist
+ wildcards csvlist
+ source_nets network
+ address network
+ nxdomain boolean
+ cache_ttl integer
+ description description
+unbound/dot list unbound/settings/search_forward page-services-unbound -
+ enabled boolean
+ type option
+ domain hostname
+ server network
+ port port
+ verify hostname
+ forward_tcp_upstream boolean
+ forward_first boolean
+ description description
+unbound/host list unbound/settings/search_host_override page-services-unbound -
+ enabled boolean
+ hostname hostname
+ domain text
+ rr option
+ mxprio integer
+ mx hostname
+ ttl integer
+ server network
+ txtdata description
+ addptr boolean
+ aliases aliasreflector
+ description description
+wireguard/client list wireguard/client/search_client page-wireguard-config -
+ enabled boolean
+ name text
+ pubkey base64 harmless
+ psk base64 secret
+ tunneladdress network
+ serveraddress hostname
+ serverport port
+ endpoint ipport
+ keepalive integer
+ servers reference
+ privkey base64 secret
+wireguard/general page wireguard/general/get page-wireguard-config general
+ enabled boolean
+wireguard/server list wireguard/server/search_server page-wireguard-config -
+ enabled boolean
+ name text
+ instance integer
+ pubkey base64 harmless
+ privkey base64 secret
+ port port
+ mtu integer
+ dns network
+ tunneladdress network
+ disableroutes boolean
+ gateway network
+ carp_depend_on virtualip
+ peers reference
+ debug boolean
+ cnfFilename text
+ statFilename text
+ interface text
+ endpoint text
+ peer_dns text
+ allowed_ips text

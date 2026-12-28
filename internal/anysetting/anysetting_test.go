@@ -1,0 +1,98 @@
+// Copyright 2026 The Besfort Relay Authors
+// SPDX-License-Identifier: MIT
+
+package anysetting
+
+import (
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestWhatIsHidden(t *testing.T) {
+	for name, want := range map[string]bool{
+		"password": true, "passwd": true, "vpnPassphrase": true, "private-key": true, "privkey": true, "psksecret": true, "pre_shared_key": true, "apiKey": true, "api-key": true,
+		"key": true, "ssl_key": true, "token": true, "otp_seed": true, "prv": true, "prv_payload": true, "auth_server_shared_secret": true, "community": true, "sae-password": true,
+		"http-headers": true, "script": true, "webhook": true, "credentials": true, "secretkey": true, "passcode": true, "keytab": true, "keydata": true, "history0": true, "crl_private": true, "tls_auth": true, "auth_string": true,
+		"history": false, "log-history": false,
+		"name": false, "comment": false, "server": false, "monkey-bar": false, "interface": false, "description": false, "primary": false, "pinned": false, "compass": false, "bypass": false,
+	} {
+		f := Field{Name: name, Type: "string"}
+		if f.Hidden() != want {
+			t.Errorf("%s: %v", name, f.Hidden())
+		}
+		if f.Type = "integer"; f.Hidden() {
+			t.Errorf("the number %s is hidden", name)
+		}
+		if f.Secret = true; !f.Hidden() {
+			t.Errorf("%s is a secret for the device, and not hidden", name)
+		}
+	}
+}
+
+// Some values stay in the relay although nothing about the name of their field says why.
+func TestValuesThatAreHidden(t *testing.T) {
+	long := strings.Repeat("a", 301)
+	for text, want := range map[string]string{
+		"ENC made-up": Secret, "********": Secret, "https://user:made-up@example.net/x": Secret, "-----BEGIN RSA " + "PRIVATE KEY-----": Secret,
+		long: LongText, "set password made-up\nend": LongText, "a line\n": "a line\n", "https://example.net/x": "https://example.net/x", "ENCODED": "ENCODED", "": "",
+	} {
+		k := Kind{Fields: []Field{{Name: "comment", Type: "string"}, {Name: "list", Type: "string"}, {Name: "decided", Type: "string", Harmless: true}}}
+		got := k.Show(map[string]any{"comment": text, "list": []any{text}, "decided": text}, true).Values
+		if got["comment"] != want || got["list"].([]any)[0] != want {
+			t.Errorf("%.40q: %v", text, got)
+		}
+		if want == LongText && got["decided"] != text || want == Secret && got["decided"] != Secret {
+			t.Errorf("%.40q, decided: %v", text, got["decided"])
+		}
+	}
+}
+
+func TestShow(t *testing.T) {
+	k := Kind{Name: "made/up", Key: "name", Fields: []Field{
+		{Name: "name", Type: "string", Default: "x"},
+		{Name: "size", Type: "integer", Default: "5"},
+		{Name: "list", Type: "string"},
+		{Name: "plain", Type: "string"},
+		{Name: "inside", Fields: []Field{{Name: "id", Type: "integer"}, {Name: "password", Type: "string"}}},
+	}}
+	got := k.Show(map[string]any{
+		"name": "x", "size": 5, "list": []any{"a", "b"}, "plain": map[string]any{"what": "ever"},
+		"inside": []any{map[string]any{"id": 1, "password": "p", "more": "m"}, "text"}, "new": "n",
+	}, false)
+	want := Entry{
+		Values:   map[string]any{"name": "x", "list": []any{"a", "b"}, "inside": []any{map[string]any{"id": 1, "password": Secret}}},
+		Unknown:  []string{"inside", "inside.more", "new", "plain"},
+		Defaults: 1,
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("%+v", got)
+	}
+}
+
+// What stands in a list with a name like a secret is one, too, also when its own name says nothing.
+func TestInsideOfASecret(t *testing.T) {
+	inside := []Field{{Name: "id", Type: "integer"}, {Name: "value", Type: "string"}, {Name: "more", Fields: []Field{{Name: "text", Type: "string"}}}}
+	v := []any{map[string]any{"id": 1, "value": "made-up", "more": []any{map[string]any{"text": "made-up"}}}}
+	for name, hidden := range map[string]bool{"http-headers": true, "icap-headers": true, "headers": true, "community": true, "snmp-community": true, "servers": false} {
+		k := Kind{Fields: []Field{{Name: name, Fields: inside}}}
+		text := fmt.Sprint(k.Show(map[string]any{name: v}, true).Values)
+		if strings.Contains(text, "made-up") == hidden || !strings.Contains(text, "id:1") {
+			t.Errorf("%s: %s", name, text)
+		}
+		for _, a := range k.About() {
+			if a.Secret != (hidden && (strings.HasSuffix(a.Name, ".value") || strings.HasSuffix(a.Name, ".text"))) {
+				t.Errorf("%s: secret is %v", a.Name, a.Secret)
+			}
+		}
+	}
+}
+
+func TestPeople(t *testing.T) {
+	k := Kind{Fields: []Field{{Name: "who", Type: "string", People: true}, {Name: "all", People: true, Fields: []Field{{Name: "name", Type: "string"}}}, {Name: "nobody", Type: "string", People: true}}}
+	got := k.Show(map[string]any{"who": "Anna", "all": []any{map[string]any{"name": "Anna"}}, "nobody": ""}, true).Values
+	if want := (map[string]any{"who": People, "all": People, "nobody": ""}); !reflect.DeepEqual(got, want) {
+		t.Errorf("%v", got)
+	}
+}
