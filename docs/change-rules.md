@@ -14,6 +14,7 @@ It needs relay v0.7.0 and server v0.4.0 or newer. Relay v0.7.0 and v0.7.1 only c
 | Change the logging | yes | yes |
 | Switch a rule off or on | yes | yes |
 | Add, change or delete an address, a service or a group of them | yes | as an alias: hosts, networks, ports, or a group of aliases |
+| How you approve each of them, also taking it back | with your passkey on the page "Changes", or at the relay's own computer | the same |
 
 You can take each of them back. On another version, the relay changes nothing. The same goes for a rule with a field
 that the relay doesn't know: then it says which one.

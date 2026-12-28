@@ -69,8 +69,9 @@ func cmdApprover(ctx context.Context, cfgPath string, args []string, stdin io.Re
 	for _, o := range all {
 		fmt.Fprintf(stdout, "App:     %s\nPerson:  %q %q\nCode:    %s\n\n", o.App, o.For.Name, o.For.ID, approverCode(o.App, o.For.ID, o.ID, o.Public))
 	}
-	fmt.Fprint(stdout, `With such a passkey, the person can approve their own changes of devices on the page of the app, but not
-switch a rule off or on again.
+	fmt.Fprint(stdout, `With such a passkey, the person can approve the changes that the relay prepares for them, on the page of the app. That
+goes for every kind of change, such as a new firewall rule or one that is switched off. With "only_at_the_relay": true
+in changes.json, a passkey is not enough.
 
 Look at the page where the passkey was made. Is its whole code here, next to the right person?
 Then type the first 4 characters of it. Anything else does nothing: `)

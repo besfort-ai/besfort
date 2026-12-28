@@ -138,6 +138,9 @@ Linux computer not get the key? Then do it [as in step 1](#1-get-the-new-version
 | Linux and macOS | `tar -xzf FOLDER.tar.gz`, then `sudo install -m 755 FOLDER/besfort /usr/local/bin/besfort-old`. macOS may stop its first start: [step 2 of the start guide](start.md#2-unpack) says what to do |
 | Windows, as Administrator | Tick Unblock in the properties of the zip. Then, in the folder of the download, `Expand-Archive -Force FOLDER.zip -DestinationPath .` and `Copy-Item .\FOLDER\besfort.exe "C:\Program Files\Besfort\besfort-old.exe"` |
 
+**Back to v0.7.1 or v0.7.0?** It doesn't know `"only_at_the_relay"` in `changes.json`, and doesn't start when it finds it. So take that line out before you
+go back. There, a passkey is then enough for a new comment and for the logging. If you don't want that, take out `passkeys`, too. An older relay changes less: the [guide](change-rules.md) says what.
+
 **Back to v0.5.0?** It doesn't know the part `azure`, and it doesn't know `hide_users_and_public_addresses` for a UniFi console. It doesn't start when
 it finds one of them. So take both out of `config.json` before you go back. From then on, the AI client gets the names of the connected clients again.
 

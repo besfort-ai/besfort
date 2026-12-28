@@ -65,7 +65,7 @@ func TestApprovedOnThePage(t *testing.T) {
 	if failed, text := serverAsks(t, cfg)("ann", "approver_offer", offerOf(app, b), nil); failed || !strings.Contains(text, code) {
 		t.Fatal(text)
 	}
-	if ended, out := addApprover(cfg, code[:4]+"\n", "add"); ended != 0 || !strings.Contains(out, code) {
+	if ended, out := addApprover(cfg, code[:4]+"\n", "add"); ended != 0 || !strings.Contains(out, code) || !strings.Contains(out, "goes for every kind of change") || !strings.Contains(out, "a passkey is not enough") {
 		t.Fatalf("%d %s", ended, out)
 	}
 	ask := serverAsks(t, cfg)

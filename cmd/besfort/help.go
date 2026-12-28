@@ -190,7 +190,8 @@ Examples:
 	"approver": `besfort approver add
 
 Adds the passkey that somebody just made on the page of the Besfort server, so that this person can approve their own changes
-there. It shows a code, and you compare it with the one on the page. Run it as root, then restart the relay.
+there. With "only_at_the_relay": true in changes.json, a passkey is not enough. The command shows a code, and you compare
+it with the one on the page. Run it as root, then restart the relay.
 
 Example:
   besfort approver add
