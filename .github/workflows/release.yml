@@ -120,8 +120,8 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, file: linux-amd64.tar.gz }
-          - { os: ubuntu-24.04-arm, file: linux-arm64.tar.gz }
-          - { os: macos-15-intel, file: macos-amd64.tar.gz } # GitHub takes it away on 29 November 2027, see full.yml
+          - { os: ubuntu-26.04-arm, file: linux-arm64.tar.gz }
+          - { os: macos-26-intel, file: macos-amd64.tar.gz }
           - { os: macos-latest, file: macos-arm64.tar.gz }
           - { os: windows-latest, file: windows-amd64.zip }
           - { os: windows-11-arm, file: windows-arm64.zip }

@@ -71,13 +71,13 @@ jobs:
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - run: scripts/third-party-notices.sh --check
 
-  # The tests run on an Intel Mac here, until GitHub takes macos-15-intel away on 29 November 2027.
+  # The tests run on an Intel Mac here.
   # release.yml runs them on an Apple chip too.
   other-os:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15-intel]
+        os: [windows-latest, macos-26-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
