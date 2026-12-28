@@ -37,7 +37,7 @@ besfort connect https://besfort.example.com
 | Option | What it does |
 |---|---|
 | `--name NAME` | the name people see on the server, otherwise the name of this computer |
-| `--ca-file FILE` | your own certificate authority (PEM), if the server's certificate comes from one. The relay keeps a copy, so when the authority changes, run `besfort disconnect` and connect it again |
+| `--ca-file FILE` | your own certificate authority (PEM), if the server's certificate comes from one. The relay keeps a copy, so when the authority changes, run `besfort disconnect` and connect it again. On Windows, copy FILE to `%ProgramData%\Besfort\relay` first: the relay refuses one that others can change |
 
 The certificate is always checked. Behind a company proxy, read [this](#behind-a-company-proxy) first. An address with
 `http://localhost` works only for a server on the same computer, and there is no certificate then. Use it only on a
@@ -48,6 +48,30 @@ computer that nobody else uses.
 | Linux | systemd credential, encrypted (`/etc/credstore.encrypted`) | root |
 | Windows | encrypted file (DPAPI) that only Administrators and the service can open | Administrator |
 | macOS | your keychain | yourself |
+
+### On Windows without internet
+
+The relay needs no internet, only a way to your Besfort server and to your devices.
+
+1. On a computer with internet, [download the zip](start.md#1-download) and `SHA256SUMS` and compare the SHA-256 there. Then carry the zip over.
+2. Does this computer not find your server's name, because no name server here knows it? Add it to the hosts file, in PowerShell opened with
+   "Run as administrator":
+
+   ```powershell
+   notepad "$env:windir\System32\drivers\etc\hosts"
+   ```
+
+   One line at the end, with the address and the name of your server: `192.0.2.10 besfort.example.com`
+3. Connect as above. If it says `certificate signed by unknown authority`, the authority of your server's certificate can be missing on
+   this computer. On the computer with internet, open your server in a browser and look at its certificate: the authority is the topmost
+   name in its path. This shows whether it is here, with that name instead of `NAME`:
+
+   ```powershell
+   Get-ChildItem Cert:\LocalMachine\Root | Where-Object Subject -like "*NAME*" | Format-List Subject, Thumbprint, NotAfter
+   ```
+
+   No answer? Then export the certificate of that authority in the browser as a Base-64 file (PEM), copy it to
+   `C:\ProgramData\Besfort\relay\ca.pem`, and connect with `--ca-file C:\ProgramData\Besfort\relay\ca.pem`. From then on, the relay takes only certificates from this authority for the server.
 
 ### Behind a company proxy
 
@@ -299,6 +323,8 @@ Remove-Item -Recurse -Force "C:\Program Files\Besfort", "$env:ProgramData\Besfor
 It says that a file is in use? Then an AI client still runs the relay. Close it and run the line again.
 
 - Did you set `HTTPS_PROXY` for the relay, and nothing else uses it? Take it out of the system variables.
+- Did you add your server to the hosts file? Take the line out, if nothing else uses it.
+- Delete what you downloaded or carried over: the zip, its folder, and a copy of `ca.pem`.
 - Did you use the relay with an AI client on this computer too? Then its own config and tokens are in
   `%LOCALAPPDATA%\Besfort`. [Take that out](start.md#remove-it) as well.
 

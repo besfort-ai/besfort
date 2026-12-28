@@ -49,6 +49,9 @@ Compare the SHA-256 with the one your browser shows for the page from step 1, be
 thumbprint with 40 characters is another, shorter value. If the server has a certificate from your own authority, use
 `ca_file` instead of `pin_sha256`.
 
+**Is the relay on the backup server itself?** Then `https://localhost:9419` works too, for the fingerprint and as `url`. With
+`pin_sha256`, the name in the certificate doesn't matter.
+
 When Veeam gets a new certificate, the relay stops and says so. Find out first whether somebody really changed it.
 
 ## 3. The relay
@@ -120,10 +123,10 @@ When the role is missing, the first question about backups says so.
 | `HTTP 403: the application of the relay needs the role Backup Viewer` | Not from the check, but from a question about backups. Give the application this role, then start the relay again if it is running. Without a new start it can take 14 minutes until the role counts |
 | `HTTP 403: something refuses the request` | Veeam lets everybody read its clock, so something else refuses it. Look at what is between the relay and the server, such as a proxy |
 | `HTTP 404`, `HTTP 302` or the like | Something else answers at this address. Look at the port |
-| `HTTP 500` or a higher number | After a restart, wait some minutes until Veeam is ready. Otherwise the server has a problem of its own: look at Veeam's services there |
+| `HTTP 500` or a higher number, such as 503 | After a restart, wait some minutes until Veeam is ready. Otherwise the server has a problem of its own: look at Veeam's services there |
 | `nothing takes the connection` | After a restart, wait some minutes until Veeam is ready. Otherwise look whether Veeam's services run, at the port, and at the firewall in between. In v0.7.0 and older, the message is `the relay can't reach` |
 | `no longer takes the token of the sign-in` | The relay signed in again, and it didn't help. Look whether the application is still there |
-| `the relay can't reach` | Look at the address, the port and the firewall in between |
+| `the relay can't reach` | After a restart, wait some minutes until Veeam is ready. Otherwise look at the address, the port and the firewall in between |
 
 **A relay that runs keeps the secret it started with.** So start it again after you stored another one. By itself, it tries a
 refused sign-in again after 5 minutes, and then less and less often, down to once an hour (not in v0.7.0). That is enough
@@ -173,6 +176,7 @@ What the assistant reads goes to the company that runs its AI model, unless the 
 - **Space that is `not known`** is neither full nor fine. It is there when Veeam sends no number, or one that can't be right:
   a capacity of 0, a number below 0, or more free space than capacity. For storage in a cloud that may be normal.
 - **Storage that is `offline`** can be a disk that somebody took out. Its state and numbers can be old, and the answer has no date for them.
+  So `online` and `offline` can both be out of date. When disks are swapped, one that isn't there right now can be missing in the list.
   In the review, it is no finding when the storage is set up for drives that somebody swaps (not in v0.7.0).
 - **The relay can't see whether a disk that somebody can take out is there right now.** Its storage can be `online`, and a
   copy on it can be a `good copy`.
