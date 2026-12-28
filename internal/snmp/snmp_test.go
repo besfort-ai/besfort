@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -230,9 +231,9 @@ func TestErrorInsteadOfFewerRows(t *testing.T) {
 // Some devices give one error for all values when one of them isn't there, and an error at the end of all that they have.
 func TestErrorForAMissingValue(t *testing.T) {
 	const there, missing, last = "1.3.6.1.2.1.1.5.0", "1.3.6.1.2.1.33.1.1.1.0", "1.3.6.1.9.1"
-	asked := 0
+	var asked atomic.Int32
 	s := open(t, start(t, agent(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		asked++
+		asked.Add(1)
 		names := r.URL.Query()["oid"]
 		switch {
 		case slices.Contains(names, missing), names[0] == last && r.URL.Path == "/bulk":
@@ -248,8 +249,8 @@ func TestErrorForAMissingValue(t *testing.T) {
 		}
 	}), config()))
 	rows, err := s.Get(MustOID(there), MustOID(missing), MustOID(there))
-	if err != nil || len(rows) != 3 || string(rows[0].Value.Bytes) != "hall" || rows[1].Value.Exists() || string(rows[2].Value.Bytes) != "hall" || asked != 4 {
-		t.Errorf("%+v %v after %d requests", rows, err, asked)
+	if err != nil || len(rows) != 3 || string(rows[0].Value.Bytes) != "hall" || rows[1].Value.Exists() || string(rows[2].Value.Bytes) != "hall" || asked.Load() != 4 {
+		t.Errorf("%+v %v after %d requests", rows, err, asked.Load())
 	}
 	if rows, err := s.Get(MustOID(missing)); err != nil || len(rows) != 1 || rows[0].Value.Exists() {
 		t.Errorf("alone: %+v %v", rows, err)

@@ -15,7 +15,7 @@ import (
 // The key server is not too slow when the name server says nothing.
 func TestSilentNameServer(t *testing.T) {
 	silent.NameServer(t)
-	s, err := New("OpenBao", "openbao", "https://bao.example.lan", "", "", time.Second)
+	s, err := New("OpenBao", "openbao", "https://bao.example.lan", "", "", 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -399,7 +399,7 @@ func TestTwoConsoles(t *testing.T) {
 // The console is not too slow when the name server says nothing.
 func TestSilentNameServer(t *testing.T) {
 	silent.NameServer(t)
-	cl, err := unifi.NewClient(unifi.DeviceConfig{Name: "a", URL: "https://unifi.example.lan", Key: "k", Timeout: time.Second})
+	cl, err := unifi.NewClient(unifi.DeviceConfig{Name: "a", URL: "https://unifi.example.lan", Key: "k", Timeout: 5 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}

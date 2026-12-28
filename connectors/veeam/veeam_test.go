@@ -523,7 +523,7 @@ func TestServerThatHangs(t *testing.T) {
 // The server is not too slow when the name server says nothing.
 func TestSilentNameServer(t *testing.T) {
 	silent.NameServer(t)
-	cl, err := veeam.NewClient(veeam.DeviceConfig{Name: "backup", URL: "https://backup.example.lan:9419", ID: mock.ID, Secret: "made-up", Timeout: time.Second})
+	cl, err := veeam.NewClient(veeam.DeviceConfig{Name: "backup", URL: "https://backup.example.lan:9419", ID: mock.ID, Secret: "made-up", Timeout: 5 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}

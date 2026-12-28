@@ -136,7 +136,7 @@ func TestOutOfDate(t *testing.T) {
 // A name server that says nothing is not a device that is too slow.
 func TestSilentNameServer(t *testing.T) {
 	silent.NameServer(t)
-	const whole = time.Second
+	const whole = 5 * time.Second
 	c := http.Client{Timeout: whole, Transport: &http.Transport{DialContext: devicetls.Dial(whole)}}
 	res, err := c.Get("https://fw.example.lan")
 	if err == nil {

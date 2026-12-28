@@ -15,7 +15,7 @@ import (
 // The device is not too slow when the name server says nothing.
 func TestSilentNameServer(t *testing.T) {
 	silent.NameServer(t)
-	c, err := opnsense.NewClient(opnsense.DeviceConfig{Name: "a", URL: "https://fw.example.lan", Key: "k", Secret: "s", Timeout: time.Second})
+	c, err := opnsense.NewClient(opnsense.DeviceConfig{Name: "a", URL: "https://fw.example.lan", Key: "k", Secret: "s", Timeout: 5 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}

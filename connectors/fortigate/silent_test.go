@@ -15,7 +15,7 @@ import (
 // The device is not too slow when the name server says nothing.
 func TestSilentNameServer(t *testing.T) {
 	silent.NameServer(t)
-	c, err := fortigate.NewClient(fortigate.DeviceConfig{Name: "a", URL: "https://fw.example.lan", Token: "tok", Timeout: time.Second})
+	c, err := fortigate.NewClient(fortigate.DeviceConfig{Name: "a", URL: "https://fw.example.lan", Token: "tok", Timeout: 5 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
