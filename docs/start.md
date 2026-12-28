@@ -66,8 +66,10 @@ New-Item -ItemType Directory -Force "C:\Program Files\Besfort"
 Copy-Item .\FOLDER\besfort.exe "C:\Program Files\Besfort"
 ```
 
-Close that window. For the next steps open a normal PowerShell and type this. The first line lets you write `besfort` as on this
-page, until you close the window. So type it again in each new one:
+**Which PowerShell for the next steps?** For the relay as a [service that connects to a server](connect.md#1-connect), stay in this one, with
+"Run as administrator". For an AI client on this computer without a server, close it and open a normal one. The two have different config files.
+
+Type this. The first line lets you write `besfort` as on this page, until you close the window. So type it again in each new one:
 
 ```powershell
 Set-Alias besfort "C:\Program Files\Besfort\besfort.exe"
@@ -127,7 +129,8 @@ When both are the same, open the config file:
 
 | System | Command |
 |---|---|
-| Windows (PowerShell) | `notepad "$env:LOCALAPPDATA\Besfort\relay\config.json"` |
+| Windows, for an AI client on this computer (PowerShell) | `notepad "$env:LOCALAPPDATA\Besfort\relay\config.json"` |
+| Windows, for the service (PowerShell with "Run as administrator") | `notepad "$env:ProgramData\Besfort\relay\config.json"` |
 | macOS | `nano "$HOME/Library/Application Support/besfort/relay/config.json"` |
 | Linux | `nano ~/.config/besfort/relay/config.json` |
 
@@ -147,7 +150,7 @@ means that it is stored.
 besfort secret set keychain:fortigate-fw1
 ```
 
-**Windows:** this asks for the key and stores it encrypted. Only programs that run as you can read it. You don't see it while you
+**Windows:** this asks for the key and stores it encrypted. For the service, use the PowerShell with "Run as administrator" again. Otherwise only programs that run as you can read it. You don't see it while you
 paste. When it is stored, a line that begins with "Stored for" says so.
 
 ```powershell

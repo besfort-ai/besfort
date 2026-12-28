@@ -54,7 +54,8 @@ When Veeam gets a new certificate, the relay stops and says so. Find out first w
 ## 3. The relay
 
 `besfort init` makes the config file, if there is none yet, and says where it is. On Linux, run it as your normal user, not as root: for root
-it prepares the [service](connect.md). Its example is a FortiGate: if you have none, take the whole `fortigate` part out.
+it prepares the [service](connect.md). On Windows, use PowerShell with "Run as administrator" for the service, here and for `secret set` below, and a normal one
+otherwise. Its example is a FortiGate: if you have none, take the whole `fortigate` part out.
 Several kinds of devices stand side by side between the outer `{ }`, with a comma after each part but the last one.
 
 ```json
