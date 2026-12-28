@@ -97,7 +97,7 @@ func is[T any](v T) *T { return &v }
 
 func TestHealthOfAPrinter(t *testing.T) {
 	h := health(t, mock.Printer().Handler())
-	if h.NotTested != switches.NotTested || fmt.Sprint(h.NotOffered) != "[storage ups]" || h.UPS != nil || len(h.Printers) != 1 {
+	if h.Support != switches.GeneralSupport || fmt.Sprint(h.NotOffered) != "[storage ups]" || h.UPS != nil || len(h.Printers) != 1 {
 		t.Fatalf("%s", asJSON(t, h))
 	}
 	want := `{"name":"Made-up Color 400","state":"idle","problems":["low toner","input tray empty"],"supplies":[` +
@@ -205,8 +205,8 @@ func TestProgramsStayOut(t *testing.T) {
 	}
 }
 
-// Every answer says that this device isn't tested, and no text calls it a switch.
-func TestNotTested(t *testing.T) {
+// Every answer names the general support, and no text calls it a switch.
+func TestGeneralSupport(t *testing.T) {
 	cl := open(t, mock.Switch().Handler())
 	c, err := snmpdevices.New(cl)
 	if err != nil {
@@ -218,14 +218,14 @@ func TestNotTested(t *testing.T) {
 			t.Fatal(tool.Name, err)
 		}
 		got := asJSON(t, res)
-		if !strings.Contains(got, `"not_tested":"Not tested. Values can be missing or wrong."`) || strings.Contains(got, "This switch") {
+		if !strings.Contains(got, `"support":"General support. A value can be missing or wrong, so compare important ones with the device."`) || strings.Contains(got, "This switch") {
 			t.Errorf("%s: %s", tool.Name, got)
 		}
-		if !strings.Contains(tool.Description, "not_tested means") {
-			t.Errorf("%s doesn't explain not_tested", tool.Name)
+		if !strings.Contains(tool.Description, "support means") {
+			t.Errorf("%s doesn't explain support", tool.Name)
 		}
 	}
-	if d := c.Devices(); len(d) != 1 || d[0].Type != "SNMP device (not tested)" {
+	if d := c.Devices(); len(d) != 1 || d[0].Type != "SNMP device (general support)" {
 		t.Error(d)
 	}
 	nobody := mock.Values{}

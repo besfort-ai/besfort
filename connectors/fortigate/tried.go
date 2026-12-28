@@ -15,5 +15,5 @@ var Tried = tried.Kind{
 	Guide:   "fortigate-setup.md",
 	MadeFor: "FortiOS " + madeFor,
 	Tried:   "FortiOS " + strings.Join(testedOn, ", "),
-	Others:  "the relay reads it, and says with the answer that it was not tested with this version. Values can be missing or wrong. The same goes for the review of a [backup file](backup-review.md).",
+	Others:  "the relay reads it, and says with the answer for which version it is made. A value can be missing or wrong. The same goes for the review of a [backup file](backup-review.md).",
 }

@@ -37,7 +37,7 @@ func TestNewerFortiOS(t *testing.T) {
 		if got, _ := json.Marshal(rep.Findings); string(got) != string(want) || len(rep.NotChecked) != len(old.NotChecked) {
 			t.Errorf("%s: %s, not checked %v, want %s", version, got, rep.NotChecked, want)
 		}
-		if !strings.Contains(rep.VersionNote, "untested") {
+		if !strings.Contains(rep.VersionNote, "This FortiGate has") {
 			t.Errorf("%s: %q", version, rep.VersionNote)
 		}
 		if !strings.Contains(services, `"protocol":"TCP/UDP/UDP-Lite/SCTP"`) || !strings.Contains(services, `"udp_lite":"5004"`) || strings.Contains(services, "not_sent") {

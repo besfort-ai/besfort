@@ -34,7 +34,7 @@ func VersionNote(version string) string {
 	case m[1] == madeFor:
 		return fmt.Sprintf("This relay is made for FortiOS %s and tested on %s. This FortiGate has %s.%s.", madeFor, tested, m[1], m[2])
 	}
-	return fmt.Sprintf("FortiOS %s.%s is untested with this relay, which is made for %s and tested on %s. Values can be missing or wrong, so compare them with the firewall.", m[1], m[2], madeFor, tested)
+	return fmt.Sprintf("This relay is made for FortiOS %s and tested on %s. This FortiGate has %s.%s. A value can be missing or wrong, so compare important ones with the firewall.", madeFor, tested, m[1], m[2])
 }
 
 // before reports whether a version is older than this patch of a line. False when it can't be read.

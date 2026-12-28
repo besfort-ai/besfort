@@ -71,8 +71,8 @@ type State string
 
 // The three states.
 const (
-	Recognized    State = "Recognized"
-	NotTested     State = "Not tested"
+	Recognized    State = "Full support"
+	General       State = "General support"
 	NotRecognized State = "Not recognized"
 )
 

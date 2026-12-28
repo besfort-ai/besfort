@@ -21,9 +21,9 @@ func TestVersionNote(t *testing.T) {
 		"v7.4.14":    "",
 		"v7.4.8":     "This relay is made for FortiOS 7.4 and tested on 7.4.14. This FortiGate has 7.4.8.",
 		"v7.4.140":   "This FortiGate has 7.4.140.",
-		"v7.6.3":     "FortiOS 7.6.3 is untested with this relay, which is made for 7.4 and tested on 7.4.14. Values can be missing or wrong, so compare them with the firewall.",
-		"v8.0.0":     "FortiOS 8.0.0 is untested",
-		"v17.4.14":   "FortiOS 17.4.14 is untested",
+		"v7.6.3":     "This relay is made for FortiOS 7.4 and tested on 7.4.14. This FortiGate has 7.6.3. A value can be missing or wrong, so compare important ones with the firewall.",
+		"v8.0.0":     "This relay is made for FortiOS 7.4 and tested on 7.4.14. This FortiGate has 8.0.0. A value",
+		"v17.4.14":   "This relay is made for FortiOS 7.4 and tested on 7.4.14. This FortiGate has 17.4.14. A value",
 		"":           "The FortiGate does not name its FortiOS version.",
 		"v7.4":       "in a way that this relay can't read",
 		"7.4.14 ENC": "in a way that this relay can't read",
@@ -38,14 +38,14 @@ func TestVersionNote(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(string(b), "Made for FortiOS 7.4 and tested on 7.4.14. Other versions are untested.") {
+		if !strings.Contains(string(b), "Made for FortiOS 7.4 and tested on 7.4.14. It reads other versions, too.") {
 			t.Errorf("%s does not say which versions are tested", page)
 		}
 	}
 }
 
-// Every answer about an untested version says so, and none about a tested one.
-func TestUntestedVersionIsNamed(t *testing.T) {
+// Every answer about another version says so, and none about the one that the relay was tested on.
+func TestOtherVersionIsNamed(t *testing.T) {
 	conn, m := lab(t, time.Now())
 	d, _ := conn.Device("")
 	for version, noted := range map[string]bool{"v7.6.3": true, "": true, "v7.4.14": false} {

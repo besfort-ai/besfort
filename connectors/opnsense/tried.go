@@ -11,5 +11,5 @@ var Tried = tried.Kind{
 	Guide:   "opnsense-setup.md",
 	MadeFor: "OPNsense 26.7",
 	Tried:   "OPNsense 26.7.11",
-	Others:  "the relay refuses a version before 26.7. From the next line on, such as 27.1, it says with the answer that it was not tested with this version. For every 26.7 it gives no note, so compare important answers there, too.",
+	Others:  "the relay refuses a version before 26.7. From the next line on, such as 27.1, it says with the answer for which version it is made. For every 26.7 it gives no note, so compare important answers there, too.",
 }

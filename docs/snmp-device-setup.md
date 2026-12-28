@@ -3,8 +3,8 @@
 **Not in v0.8.2 and older.** Printers, storage systems, UPS, servers, access points: most devices in a network can answer over SNMP. The
 relay reads the standard tables that they share, whoever made the device.
 
-**Not tested. Values can be missing or wrong.** Every answer says so, and `besfort check` does, too. So compare the first
-answers with the device. A [switch](switch-setup.md) or another
+**General support:** a value can be missing or wrong, so compare the first answers with the device. Every answer says so, and
+`besfort check` does, too. A [switch](switch-setup.md) or another
 [device with a reader of its own](devices.md) belongs in its own part of the config: the relay reads more there.
 
 You don't know which devices you have? [Search for them](search.md).

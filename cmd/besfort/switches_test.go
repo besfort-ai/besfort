@@ -74,29 +74,29 @@ func addSNMPDevice(t *testing.T, cfg string) {
 	}
 }
 
-// A device of any kind stands beside the switches, and each place says that it isn't tested.
+// A device of any kind stands beside the switches, and each place says what kind of support it has.
 func TestAnySNMPDevice(t *testing.T) {
 	cfg := labConfig(t)
 	addSwitches(t, cfg)
 	addSNMPDevice(t, cfg)
 	out, errOut, code := runCLI(t, "--config", cfg, "check")
-	if code != 0 || !strings.Contains(out, "sw2: ok, switch sw-floor-1\n") || !strings.Contains(out, "nas-1: ok, device nas-1\n    Not tested. Values can be missing or wrong. This device is read over SNMPv2c.") {
+	if code != 0 || !strings.Contains(out, "sw2: ok, switch sw-floor-1\n") || !strings.Contains(out, "nas-1: ok, device nas-1\n    General support. A value can be missing or wrong, so compare important ones with the device. This device is read over SNMPv2c.") {
 		t.Errorf("check: %d %s %s", code, out, errOut)
 	}
 	cs := overStdio(t, cfg)
 	for _, c := range []struct{ tool, device, want string }{
 		{"get_device_health", "nas-1", "/volume1"},
-		{"get_device_health", "nas-1", "Not tested. Values can be missing or wrong."},
+		{"get_device_health", "nas-1", "General support. A value can be missing or wrong, so compare important ones with the device."},
 		{"get_device_health", "sw1", "does not work for sw1 (Switch)"},
-		{"review_switch", "nas-1", "does not work for nas-1 (SNMP device (not tested))"},
+		{"review_switch", "nas-1", "does not work for nas-1 (SNMP device (general support))"},
 		{"get_device_status", "sw1", "sw-floor-1"},
 	} {
 		if got := call(t, cs, c.tool, c.device); !strings.Contains(got, c.want) {
 			t.Errorf("%s of %s: %s", c.tool, c.device, got)
 		}
 	}
-	if got := call(t, cs, "get_device_status", "sw1"); strings.Contains(got, "not_tested") {
-		t.Error("a switch says that it isn't tested:", got)
+	if got := call(t, cs, "get_device_status", "sw1"); strings.Contains(got, "support") {
+		t.Error("a switch says general support:", got)
 	}
 	edit(t, cfg, `"snmp_devices":[{"name":"nas-1"`, `"snmp_devices":[{"name":"nas-2","address":""},{"name":"nas-1"`)
 	if _, errOut, code := runCLI(t, "--config", cfg, "check"); code == 0 || !strings.Contains(errOut, `snmp_devices "nas-2": address is missing: the name or the IP address of the device`) {

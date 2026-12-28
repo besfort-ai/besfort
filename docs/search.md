@@ -36,8 +36,8 @@ medical devices: some of them stop when somebody asks them something. The relay 
 
 | Word | Meaning | Next |
 |---|---|---|
-| Recognized | The relay has a reader for this kind. The page of [devices and versions](devices.md) has the versions | Its guide |
-| Not tested | It answers over SNMP, so the relay can read it. Values can be missing or wrong | The guide for a [switch](switch-setup.md) or for [another device](snmp-device-setup.md) |
+| Full support | The relay has questions and checks of its own for this kind. The page of [devices and versions](devices.md) has the versions | Its guide |
+| General support | It answers over SNMP, so the relay can read it. A value can be missing or wrong, so compare important ones with the device | The guide for a [switch](switch-setup.md) or for [another device](snmp-device-setup.md) |
 | Not recognized | Something answers, but doesn't say what it is | Look which device it is, and whether it can speak SNMP or has [an API](api-device-setup.md) |
 
 A device can say anything about itself, and anybody can give a device another certificate. So the list is a hint: look at the

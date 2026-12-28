@@ -3,8 +3,8 @@
 The relay needs a REST API admin with a **read-only** profile. The steps below follow FortiOS 7.4
 and were compared with the admin pages of 7.4.14.
 
-Made for FortiOS 7.4 and tested on 7.4.14. Other versions are untested. On those, the relay says so in every answer, in the review and
-in `besfort check`. It still works, but values can be missing or wrong, so compare them with the firewall.
+Made for FortiOS 7.4 and tested on 7.4.14. It reads other versions, too. There a value can be missing or wrong, so compare important
+ones with the firewall. Every answer, the review and `besfort check` name the version.
 [A small program](compare-fortigate.md), which you build with Go, compares the lists of the relay with your FortiGate.
 
 Do you come from [the start page](start.md) or from [the extension](claude-desktop-extension.md)? Then go on with section 1. Otherwise first write an

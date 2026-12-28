@@ -18,6 +18,7 @@ type Kind struct {
 	Name    string // for example "FortiGate"
 	MadeFor string
 	Tried   string // the system and the version that the relay was tested with. Without it, the kind is not in the first table
+	General bool   // the relay reads it in a general way, without questions and checks of its own for this kind
 	Others  string // what the relay does with another version
 	Guide   string // the file in docs that sets it up
 	Tools   []*sdk.Tool
@@ -27,17 +28,24 @@ type Kind struct {
 func Page(kinds []Kind) string {
 	var b strings.Builder
 	b.WriteString("# Devices and versions\n\nWhat the relay reads, and for which versions it is made. Compare important answers with what the device itself shows.\n\n" +
-		"<!-- Made from the code by: make docs -->\n\n| Device | Made for | Tested with |\n|---|---|---|\n")
-	also := ""
+		"<!-- Made from the code by: make docs -->\n\n## Full support\n\nThe relay has questions of its own for each of these, and a review for all but Microsoft Entra ID.\n\n| Device | Made for | Tested with |\n|---|---|---|\n")
+	also, general := "", ""
 	for _, k := range kinds {
-		if k.Tried == "" {
-			also += fmt.Sprintf("- [%s](%s): %s\n", k.Name, k.Guide, k.MadeFor)
+		switch line := fmt.Sprintf("- [%s](%s): %s\n", k.Name, k.Guide, k.MadeFor); {
+		case k.General:
+			general += line
+			continue
+		case k.Tried == "":
+			also += line
 			continue
 		}
 		fmt.Fprintf(&b, "| [%s](%s) | %s | %s |\n", k.Name, k.Guide, k.MadeFor, k.Tried)
 	}
 	if also != "" {
-		b.WriteString("\nThe relay also reads:\n\n" + also)
+		b.WriteString("\nAnd:\n\n" + also)
+	}
+	if general != "" {
+		b.WriteString("\n## General support\n\nThe relay reads what these tell by themselves, whoever made them. Compare important values with the device.\n\n" + general)
 	}
 	b.WriteString("\n## Another version\n\n")
 	for _, k := range kinds {

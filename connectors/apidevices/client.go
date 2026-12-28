@@ -185,14 +185,14 @@ func hasReader(c *x509.Certificate) bool { return search.HasReader(c) }
 
 // Answer is what the device said.
 type Answer struct {
-	Device    string `json:"device"`
-	NotTested string `json:"not_tested"`
-	Path      string `json:"path"`
-	Answer    any    `json:"answer"`
+	Device  string `json:"device"`
+	Support string `json:"support"`
+	Path    string `json:"path"`
+	Answer  any    `json:"answer"`
 }
 
-// NotTested is in every answer.
-const NotTested = "Not tested. Values can be missing or wrong, and an answer can hold a password that the relay doesn't recognize."
+// GeneralSupport is in every answer.
+const GeneralSupport = "General support. A value can be missing or wrong, so compare important ones with the device. An answer can hold a password that the relay doesn't recognize."
 
 // Get asks for one path.
 func (c *Client) Get(ctx context.Context, text string) (*Answer, error) {
@@ -225,7 +225,7 @@ func (c *Client) Get(ctx context.Context, text string) (*Answer, error) {
 	if len(c.known) < mostKnown {
 		c.known[to.RequestURI()] = fields(answer)
 	}
-	return &Answer{c.name, NotTested, to.RequestURI(), answer}, nil
+	return &Answer{c.name, GeneralSupport, to.RequestURI(), answer}, nil
 }
 
 // may says whether the relay asks now, and counts the try.

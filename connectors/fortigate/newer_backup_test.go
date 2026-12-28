@@ -82,7 +82,7 @@ end
 			if a, b := say(rep), say(live); a != b {
 				t.Errorf("%s, %s\nfrom the backup:\n%s\nfrom the device:\n%s", version, name, a, b)
 			}
-			if !strings.Contains(rep.VersionNote, "untested") {
+			if !strings.Contains(rep.VersionNote, "This FortiGate has") {
 				t.Errorf("%s: %q", version, rep.VersionNote)
 			}
 		}

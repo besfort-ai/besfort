@@ -58,20 +58,20 @@ func NewClient(cfg DeviceConfig) (*Client, error) {
 	return &Client{name: cfg.Name, address: cfg.SNMP.Address, readable: cfg.SNMP.Community != "", oldSignIn: cfg.SNMP.Community == "" && cfg.SNMP.Auth == "sha1", limit: readTime, wait: pause, snmp: c}, nil
 }
 
-// NotTested stands on every answer of a device that the relay has no reader of its own for.
-const NotTested = "Not tested. Values can be missing or wrong."
+// GeneralSupport stands on every answer of a device that the relay has no reader of its own for.
+const GeneralSupport = "General support. A value can be missing or wrong, so compare important ones with the device."
 
-// SetNotTested says that this can be any device, and not only a switch.
-func (c *Client) SetNotTested() {
+// SetGeneral says that this can be any device, and not only a switch.
+func (c *Client) SetGeneral() {
 	c.any = true
 	if c.snmp != nil {
 		c.snmp.RowByRow()
 	}
 }
 
-func (c *Client) notTested() string {
+func (c *Client) support() string {
 	if c.any {
-		return NotTested
+		return GeneralSupport
 	}
 	return ""
 }

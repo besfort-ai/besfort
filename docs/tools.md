@@ -119,7 +119,7 @@ after two minutes.
 
 ## Any other device with SNMP
 
-**Not in v0.8.2 and older. Not tested:** every answer says so in `not_tested`. See the [guide](snmp-device-setup.md).
+**Not in v0.8.2 and older. General support:** every answer says so in `support`. See the [guide](snmp-device-setup.md).
 
 | Tool | Reads (standard tables over SNMP) | Answers |
 |---|---|---|
@@ -130,7 +130,7 @@ after two minutes.
 
 ## Any other device with an API
 
-**Not in v0.8.2 and older. Not tested:** every answer says so in `not_tested`. See the [guide](api-device-setup.md).
+**Not in v0.8.2 and older. General support:** every answer says so in `support`. See the [guide](api-device-setup.md).
 
 | Tool | Reads | Answers |
 |---|---|---|

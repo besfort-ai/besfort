@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Package snmpdevices is the read-only connector for devices of any kind and maker that answer over SNMP, such as printers,
-// storage systems and UPS. It reads them as the relay reads switches, with fewer tools. Every answer says "Not tested".
+// storage systems and UPS. It reads them as the relay reads switches, with fewer tools. Every answer says "General support".
 package snmpdevices
 
 import (
@@ -20,7 +20,7 @@ type Connector struct{ all *switches.Connector }
 // New builds a connector for the given devices.
 func New(clients ...*switches.Client) (*Connector, error) {
 	for _, c := range clients {
-		c.SetNotTested()
+		c.SetGeneral()
 	}
 	all, err := switches.New(clients...)
 	return &Connector{all}, err
@@ -33,7 +33,7 @@ func (c *Connector) Name() string { return "snmpdevices" }
 func (c *Connector) Devices() []sdk.Device {
 	list := c.all.Devices()
 	for i := range list {
-		list[i].Type = "SNMP device (not tested)"
+		list[i].Type = "SNMP device (general support)"
 	}
 	return list
 }
@@ -43,10 +43,11 @@ func (c *Connector) Device(name string) (*switches.Client, error) { return c.all
 
 // Tried is for docs/devices.md.
 var Tried = tried.Kind{
+	General: true,
 	Name:    "Any other device with SNMP",
 	Guide:   "snmp-device-setup.md",
 	MadeFor: "printers, storage systems, UPS, servers and the like, of any brand, with SNMPv3 or with SNMPv2c and the standard tables",
-	Others:  "the relay doesn't look at brand or version. Each answer says \"" + switches.NotTested + "\"",
+	Others:  "the relay doesn't look at brand or version. Each answer says \"" + switches.GeneralSupport + "\"",
 }
 
 type deviceArg struct {
@@ -77,7 +78,7 @@ func (c *Connector) page(ctx context.Context, in portArgs) (*switches.Client, er
 }
 
 const (
-	notes = "not_tested means that the relay isn't tested with this kind of device: tell the user that values can be missing or wrong. not_offered names what the device has no data for: it doesn't offer it, or the relay's user may not read it. Tell the user so. It is not 0 and not empty, and the same is true for a field that is missing. A field that is there and empty is empty on the device."
+	notes = "support means that the relay reads this kind of device in a general way: tell the user that a value can be missing or wrong. not_offered names what the device has no data for: it doesn't offer it, or the relay's user may not read it. Tell the user so. It is not 0 and not empty, and the same is true for a field that is missing. A field that is there and empty is empty on the device."
 	works = "Works for other devices that answer over SNMP, such as printers, storage systems and UPS. "
 )
 

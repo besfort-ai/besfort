@@ -49,7 +49,7 @@ func (h heard) judge() Found {
 	case h.maker == mikroTik || strings.HasPrefix(h.greeting, "SSH-2.0-ROSSSH"):
 		f.State, f.What, f.Guide = Recognized, "MikroTik", guideSwitch
 	case h.snmp:
-		f.State, f.What, f.Guide = NotTested, makers[h.maker], guideSNMP
+		f.State, f.What, f.Guide = General, makers[h.maker], guideSNMP
 	}
 	return f
 }

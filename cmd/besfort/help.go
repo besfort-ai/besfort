@@ -21,7 +21,9 @@ by itself. It tries no password, opens no page, and stores the list nowhere.
 RANGE is private IPv4 only, at most 4,096 addresses. Before it starts, you have to type "yes": a search can set off
 security alarms, and some machines and medical devices stop when somebody asks them something.
 
-Each device is "Recognized", "Not tested" or "Not recognized", and the next step stands below it.
+"Full support" means that the relay has questions and checks of its own for this kind of device. "General support"
+means that it reads what the device tells over SNMP. "Not recognized" means that something answers, but doesn't say
+what it is. The next step stands below each device.
 
 Examples:
   besfort search

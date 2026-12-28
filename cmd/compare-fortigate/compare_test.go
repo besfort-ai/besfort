@@ -857,7 +857,7 @@ func TestFindingAboutSeveralPolicies(t *testing.T) {
 }
 
 // The comparison knows what the relay has to say about a missing field, an empty one and an
-// untested version.
+// other version.
 func TestOtherVersion(t *testing.T) {
 	t.Parallel()
 	m, d, ask := lab(t)
@@ -897,13 +897,13 @@ func TestOtherVersion(t *testing.T) {
 		t.Errorf("empty fields: %d\n%s", n, out)
 	}
 	quiet := changed(ask, "get_device_status", func(pages []string) ([]string, string) {
-		return []string{strings.Replace(pages[0], "is untested", "is fine", 1)}, ""
+		return []string{strings.Replace(pages[0], "A value can be missing", "No value can be missing", 1)}, ""
 	})
 	if n, out := check(t, d, quiet, ""); n != 1 {
 		t.Errorf("a wrong note: %d\n%s", n, out)
 	}
 	quiet = changed(ask, "list_service_objects", func(pages []string) ([]string, string) {
-		pages[0] = strings.Replace(pages[0], "is untested", "is fine", 1)
+		pages[0] = strings.Replace(pages[0], "A value can be missing", "No value can be missing", 1)
 		return pages, ""
 	})
 	if n, out := check(t, d, quiet, ""); n != 1 {

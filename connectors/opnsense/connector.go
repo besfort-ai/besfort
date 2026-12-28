@@ -128,7 +128,7 @@ type Page[T any] struct {
 	Offset      int      `json:"offset"`
 	Items       []T      `json:"items"`
 	More        bool     `json:"more"`
-	VersionNote string   `json:"version_note,omitempty"` // the relay was not tested with this version
+	VersionNote string   `json:"version_note,omitempty"` // the relay is made for another version
 	Notes       []string `json:"notes,omitempty"`        // what is not in the list
 }
 
@@ -180,7 +180,7 @@ const forOPNsense = "Works for OPNsense. "
 func (c *Connector) Tools() []*sdk.Tool {
 	return []*sdk.Tool{
 		sdk.MustTool("get_device_status", "Device status",
-			forOPNsense+"Name and version, and the gateways with loss and delay. Status not watched means that OPNsense does not test this gateway. Gateways that are switched off are missing. When the gateways could not be read, the note says why. If version_note is there, tell the user: the relay was not tested with this version. "+devicetls.ForTools,
+			forOPNsense+"Name and version, and the gateways with loss and delay. Status not watched means that OPNsense does not test this gateway. Gateways that are switched off are missing. When the gateways could not be read, the note says why. If version_note is there, tell the user what it says. "+devicetls.ForTools,
 			sdk.Read, func(ctx context.Context, a DeviceArg) (any, error) { return c.Status(ctx, a.Device) }),
 		sdk.MustTool("list_interfaces", "List interfaces",
 			forOPNsense+"Interfaces with addresses, VLAN and state. default_route marks the one that leads to the internet. more_addresses has further ones, such as virtual addresses that two firewalls share. An interface whose device is gone, such as a network card that was taken out, is missing.",
@@ -236,7 +236,7 @@ func (c *Connector) Tools() []*sdk.Tool {
 				"port_forward is there when one gives the traffic another destination before the rules look at it. "+
 				"nearly are rules that fit in all but one thing, or that would fit if they came first. That is often what somebody looks for. Pass on what decision_note says. For the name of a computer, ask for its IP address. "+
 				"For traffic out of a VPN, from_interface is IPsec, OpenVPN or WireGuard, and never the interface to the internet. "+
-				"If version_note is there, tell the user: the relay was not tested with this version.",
+				"If version_note is there, tell the user what it says.",
 			sdk.Read, func(ctx context.Context, a TrafficArgs) (any, error) {
 				cl, err := c.client(ctx, a.Device)
 				if err != nil {

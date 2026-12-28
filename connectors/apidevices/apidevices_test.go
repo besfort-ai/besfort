@@ -104,7 +104,7 @@ func (d *device) get(t *testing.T, path string, requests int64, want string) {
 
 func TestGet(t *testing.T) {
 	d := start(t, apidevices.DeviceConfig{}, nil)
-	d.get(t, status, 1, `"not_tested":"Not tested. Values can be missing or wrong, and an answer can hold a password that the relay doesn't recognize.","path":"/api/v1/status","answer":{"model":"Example 24"`)
+	d.get(t, status, 1, `"support":"General support. A value can be missing or wrong, so compare important ones with the device. An answer can hold a password that the relay doesn't recognize.","path":"/api/v1/status","answer":{"model":"Example 24"`)
 	d.get(t, "/api/v1/users", 1, "HTTP 403: the key may not read this path. New paths left to try: 19")
 	d.get(t, "/nothing", 1, "HTTP 404: the device doesn't know this path. New paths left to try: 18")
 	d.get(t, "/api/v1/system/reboot", 0, `path has "reboot" in it`)

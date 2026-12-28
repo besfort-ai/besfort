@@ -131,8 +131,8 @@ how they are used, so these stand under "not checked":
 
 FortiOS leaves out of a backup what has its default value. For those settings
 the relay takes the defaults of FortiOS 7.4. Only for "match VIP" it knows that
-the default was another one before 7.2.4. With another version the report says
-that it is untested.
+the default was another one before 7.2.4. With another version the report names
+both.
 
 For FGT-012, no rules for the passwords of the admins, the relay reads from the
 file whether the password policy is on and for whom it counts. It takes no password. FortiOS has this policy on

@@ -23,7 +23,7 @@ type Status struct {
 	Device      string `json:"device"`
 	Name        string `json:"name"`
 	Version     string `json:"version"`
-	VersionNote string `json:"version_note,omitempty"` // the relay was not tested with this version
+	VersionNote string `json:"version_note,omitempty"` // the relay is made for another version
 	Note        string `json:"note,omitempty"`
 	devicetls.Certificate
 	Gateways []Gateway `json:"gateways"` // nil when they could not be read
@@ -71,7 +71,7 @@ func (c *Client) version(ctx context.Context) (*Status, error) {
 	case year < 26 || year == 26 && part < 7:
 		return nil, fmt.Errorf("OPNsense %s: this is version %s: %w", c.name, st.Version, ErrTooOld)
 	case year != 26 || part != 7:
-		st.VersionNote = "Made for OPNsense 26.7. Version " + st.Version + " is untested."
+		st.VersionNote = "This relay is made for OPNsense 26.7. This one has " + st.Version + ". A value can be missing or wrong, so compare important ones with the firewall."
 	}
 	return st, nil
 }

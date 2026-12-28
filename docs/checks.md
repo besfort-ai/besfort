@@ -145,7 +145,7 @@ No finding about these does not mean that they are fine.
 - Other virtual domains (VDOMs) than the one that the review reads.
 - The hit counters of policies that are hidden by an earlier one. FGT-006 names them already, so FGT-007 and FGT-008 don't.
 - The VPN: who can connect, and how strong its encryption is.
-- Whether the firmware has known bugs, and whether licenses and signatures are up to date. The report names the version, and says when the relay was not tested with it.
+- Whether the firmware has known bugs, and whether licenses and signatures are up to date. The report names the version, and says when the relay is made for another one.
 - Logs, attacks that are going on, and how busy the FortiGate is.
 - Everything that doesn't pass the FortiGate, such as a second router, or two computers in the same network.
 

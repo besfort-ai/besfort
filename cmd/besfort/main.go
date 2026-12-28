@@ -1064,7 +1064,7 @@ func checkSwitch(ctx context.Context, conn interface {
 	if st.Name != nil && *st.Name != "" {
 		what = kind + " " + shown(*st.Name)
 	}
-	return checked{what: what, note: notes(st.NotTested, st.Connection)}
+	return checked{what: what, note: notes(st.Support, st.Connection)}
 }
 
 func checkDomain(ctx context.Context, conn *activedirectory.Connector, name string) checked {
@@ -1096,7 +1096,7 @@ func checkAPIDevice(ctx context.Context, conn *apidevices.Connector, name string
 	if err != nil {
 		return checked{err: err}
 	}
-	return checked{what: "device with an API. It answers. The key isn't tried here, because no path is known that every device has", note: notes(apidevices.NotTested, note)}
+	return checked{what: "device with an API. It answers. The key isn't tried here, because no path is known that every device has", note: notes(apidevices.GeneralSupport, note)}
 }
 
 func checkUniFi(ctx context.Context, conn *unifi.Connector, name string) checked {

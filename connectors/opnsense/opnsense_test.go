@@ -230,7 +230,7 @@ func TestGaps(t *testing.T) {
 	sim, c, _, _ := start(t, 0, nil)
 	for v, want := range map[string]string{
 		"26.7": `"version":"26.7","certificate_ends":"2084-01-29","gateways"`, "26.7.11p3": `"version":"26.7.11p3","certificate_ends":"2084-01-29","gateways"`, "26.7.3_1": `"version":"26.7.3_1","certificate_ends":"2084-01-29","gateways"`,
-		"26.10.1": `"version_note":"Made for OPNsense 26.7. Version 26.10.1 is untested."`, "27.1": `"version_note":"Made for OPNsense 26.7. Version 27.1 is untested."`,
+		"26.10.1": `"version_note":"This relay is made for OPNsense 26.7. This one has 26.10.1. A value can be missing or wrong, so compare important ones with the firewall."`, "27.1": `"version_note":"This relay is made for OPNsense 26.7. This one has 27.1. A value can be missing or wrong, so compare important ones with the firewall."`,
 	} {
 		version("OPNsense " + v + "-amd64")(sim)
 		if got, err := call(t, c, "get_device_status", `{}`); err != nil || !strings.Contains(got, want) {
@@ -257,7 +257,7 @@ func TestStatusWithoutGateways(t *testing.T) {
 		sim, c, _, _ := start(t, 0, nil)
 		change(sim)
 		sim.Answers["diagnostics/system/system_information"] = map[string]any{"name": "fw", "versions": []any{"OPNsense 27.1-amd64"}}
-		if got, err := call(t, c, "get_device_status", `{}`); err != nil || !strings.Contains(got, `"version":"27.1"`) || !strings.Contains(got, `Version 27.1 is untested."`) || !strings.Contains(got, `"note":"The gateways could not be read: `) || !strings.Contains(got, want) || !strings.Contains(got, `"gateways":null`) {
+		if got, err := call(t, c, "get_device_status", `{}`); err != nil || !strings.Contains(got, `"version":"27.1"`) || !strings.Contains(got, `This one has 27.1. A value can be missing or wrong, so compare important ones with the firewall."`) || !strings.Contains(got, `"note":"The gateways could not be read: `) || !strings.Contains(got, want) || !strings.Contains(got, `"gateways":null`) {
 			t.Errorf("%s: %v %s", want, err, got)
 		}
 	}
@@ -268,7 +268,7 @@ func TestBothNotes(t *testing.T) {
 	sim, c, _, _ := start(t, 0, nil)
 	sim.Answers["diagnostics/system/system_information"] = map[string]any{"name": "fw", "versions": []any{"OPNsense 27.1-amd64"}}
 	sim.Answers["routes/gateway/status"] = map[string]any{"status": "failed", "items": []any{}}
-	if got, err := call(t, c, "get_device_status", `{}`); err != nil || !strings.Contains(got, `Version 27.1 is untested."`) || !strings.Contains(got, `"note":"OPNsense sent no gateway.`) {
+	if got, err := call(t, c, "get_device_status", `{}`); err != nil || !strings.Contains(got, `This one has 27.1. A value can be missing or wrong, so compare important ones with the firewall."`) || !strings.Contains(got, `"note":"OPNsense sent no gateway.`) {
 		t.Errorf("%v %s", err, got)
 	}
 }
@@ -371,7 +371,7 @@ func TestWrongCertificate(t *testing.T) {
 func TestVersionInEveryTool(t *testing.T) {
 	for v, want := range map[string]string{
 		"26.1.11": "this is version 26.1.11: the relay reads OPNsense from version 26.7 on",
-		"27.1":    `"version_note":"Made for OPNsense 26.7. Version 27.1 is untested."`,
+		"27.1":    `"version_note":"This relay is made for OPNsense 26.7. This one has 27.1. A value can be missing or wrong, so compare important ones with the firewall."`,
 	} {
 		sim, c, _, _ := start(t, 0, nil)
 		sim.Answers["diagnostics/system/system_information"] = map[string]any{"name": "fw", "versions": []any{"OPNsense " + v + "-amd64"}}

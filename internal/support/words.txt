@@ -434,11 +434,13 @@ four
 free
 from
 front
+full
 further
 future
 gaps
 gateways
 gave
+general
 generated
 get
 get_entra_group_members
@@ -498,6 +500,7 @@ identity
 ids
 if
 ike
+important
 in
 inactive_days
 incomplete
@@ -697,7 +700,6 @@ normally
 not
 not_offered
 not_sent
-not_tested
 note
 noted
 nothing
@@ -1031,6 +1033,7 @@ taken
 takes
 tcp
 tell
+tells
 template
 terminal
 tested
@@ -1098,7 +1101,6 @@ unless
 unlock
 unseal
 unsure
-untested
 until
 unused
 up

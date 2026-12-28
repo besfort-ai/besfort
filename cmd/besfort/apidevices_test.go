@@ -47,12 +47,12 @@ func addAPIDevice(t *testing.T, cfg string) (*apidevice.Server, string) {
 	return device, ts.Listener.Addr().String()
 }
 
-// A device that the relay has no reader for stands beside the others. Each place says that it isn't tested.
+// A device that the relay has no reader for stands beside the others. Each place says what kind of support it has.
 func TestAnyAPIDevice(t *testing.T) {
 	cfg := labConfig(t)
 	device, _ := addAPIDevice(t, cfg)
 	out, errOut, code := runCLI(t, "--config", cfg, "check")
-	if code != 0 || !strings.Contains(out, "hall-1: ok, device with an API.") || !strings.Contains(out, "Not tested. Values can be missing or wrong, and an answer can hold a password") {
+	if code != 0 || !strings.Contains(out, "hall-1: ok, device with an API.") || !strings.Contains(out, "An answer can hold a password") {
 		t.Errorf("check: %d %s %s", code, out, errOut)
 	}
 	cs := overStdio(t, cfg)
@@ -62,12 +62,12 @@ func TestAnyAPIDevice(t *testing.T) {
 	}{
 		{"list_api_paths", "hall-1", "", `"paths":[]`},
 		{"read_api_path", "hall-1", "/api/v1/status", "Example 24"},
-		{"read_api_path", "hall-1", "/api/v1/status", "Not tested. Values can be missing or wrong, and an answer can hold a password"},
+		{"read_api_path", "hall-1", "/api/v1/status", "An answer can hold a password"},
 		{"list_api_paths", "hall-1", "", `"path":"/api/v1/status"`},
 		{"read_api_path", "hall-1", "/api/v1/system/reboot", "reboot"},
 		{"read_api_path", "hall-1", "https://192.0.2.9/api", "path"},
 		{"read_api_path", "lab", "/api/v2/monitor/system/status", "does not work for lab"},
-		{"get_device_status", "hall-1", "", "does not work for hall-1 (API device (not tested))"},
+		{"get_device_status", "hall-1", "", "does not work for hall-1 (API device (general support))"},
 	} {
 		args := map[string]any{"device": c.device}
 		if c.path != "" {

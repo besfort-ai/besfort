@@ -83,7 +83,7 @@ func TestOPNsenseOnly(t *testing.T) {
 	}
 	delete(sim.Refused, "routes/gateway/status")
 	sim.Answers["diagnostics/system/system_information"] = map[string]any{"name": "fw", "versions": []any{"OPNsense 27.1-amd64"}}
-	if out, _, code := runCLI(t, "--config", cfg, "check"); code != 0 || !strings.Contains(out, "Version 27.1 is untested.") {
+	if out, _, code := runCLI(t, "--config", cfg, "check"); code != 0 || !strings.Contains(out, "This relay is made for OPNsense 26.7. This one has 27.1.") {
 		t.Errorf("a newer version: %d %s", code, out)
 	}
 	sim.Answers["diagnostics/system/system_information"] = map[string]any{"name": "fw", "versions": []any{"OPNsense 26.1.9-amd64"}}

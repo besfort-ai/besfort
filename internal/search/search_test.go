@@ -179,8 +179,8 @@ func TestJudge(t *testing.T) {
 		"signed on an OPNsense": {heard{certificates: []*x509.Certificate{{Subject: pkix.Name{CommonName: "nas.example.com"}, Issuer: pkix.Name{CommonName: "OPNsense-CA"}}}}, Found{State: NotRecognized, Says: "nas.example.com"}},
 		"signed on a FortiGate": {heard{certificates: []*x509.Certificate{{Subject: pkix.Name{CommonName: "nas.example.com"}, Issuer: pkix.Name{CommonName: "FGT60F", Organization: []string{"Fortinet"}, OrganizationalUnit: []string{"FortiGate CA"}}}}}, Found{State: NotRecognized, Says: "nas.example.com"}},
 		"SSH of a MikroTik":     {heard{greeting: "SSH-2.0-ROSSSH\r\n"}, Found{State: Recognized, What: "MikroTik", Guide: guideSwitch}},
-		"a printer":             {heard{snmp: true, maker: 2435, certificates: cert(pkix.Name{CommonName: "BRN1"})}, Found{State: NotTested, What: "Brother", Says: "BRN1", Guide: guideSNMP}},
-		"a program on many":     {heard{snmp: true, maker: 8072}, Found{State: NotTested, Guide: guideSNMP}},
+		"a printer":             {heard{snmp: true, maker: 2435, certificates: cert(pkix.Name{CommonName: "BRN1"})}, Found{State: General, What: "Brother", Says: "BRN1", Guide: guideSNMP}},
+		"a program on many":     {heard{snmp: true, maker: 8072}, Found{State: General, Guide: guideSNMP}},
 		"only a web page":       {heard{certificates: cert(pkix.Name{CommonName: "intranet"})}, Found{State: NotRecognized, Says: "intranet"}},
 		"nothing known":         {heard{greeting: "SSH-2.0-OpenSSH_9.9\r\n"}, Found{State: NotRecognized}},
 	} {

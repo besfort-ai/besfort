@@ -46,7 +46,7 @@ var (
 // Health is what a server, a storage system, a printer or a UPS says about its state.
 type Health struct {
 	Device      string     `json:"device"`
-	NotTested   string     `json:"not_tested,omitempty"`
+	Support     string     `json:"support,omitempty"`
 	Storage     []*Storage `json:"storage,omitempty"`
 	MoreStorage int        `json:"more_storage,omitempty"`
 	Printers    []*Printer `json:"printers,omitempty"`
@@ -112,7 +112,7 @@ const mostStorage = 200
 
 // Health reads storage, printers and the UPS.
 func (c *Client) Health(ctx context.Context) (*Health, error) {
-	h := &Health{Device: c.name, NotTested: c.notTested()}
+	h := &Health{Device: c.name, Support: c.support()}
 	missing, err := c.read(ctx, func(r *reading) error {
 		// Without a name, the user may read nothing. Then every part would look as if it wasn't there.
 		if _, err := r.system(); err != nil {
