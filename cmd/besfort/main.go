@@ -188,7 +188,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "extension":
 		err = cmdExtension(ctx, *cfgPath, stderr)
 	case "connect":
-		err = cmdConnect(ctx, *cfgPath, rest[1:], stdout, stderr)
+		err = cmdConnect(ctx, *cfgPath, rest[1:], stdin, stdout, stderr)
 	case "run":
 		err = cmdRun(ctx, *cfgPath, rest[1:], stderr)
 	case "status":
@@ -344,7 +344,7 @@ func cmdSecret(ctx context.Context, args []string, stdin io.Reader, stderr io.Wr
 		fmt.Fprintln(stderr, "macOS asks for the API token or password now (it is not shown while you type).")
 		return setter.Set(ctx, key, "")
 	}
-	value, err := readSecret(stdin, stderr)
+	value, err := readSecret("API token or password", stdin, stderr)
 	if err != nil {
 		return err
 	}
@@ -369,9 +369,10 @@ func notInEnv(system string) string {
 	return "env: the relay only reads variables. In the terminal that starts the relay, run  read -rs NAME && export NAME  with your name for NAME, and paste the key" + never
 }
 
-func readSecret(stdin io.Reader, stderr io.Writer) (string, error) {
+// readSecret asks for something that nobody else should see. what says it in the terminal.
+func readSecret(what string, stdin io.Reader, stderr io.Writer) (string, error) {
 	if f, ok := stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
-		fmt.Fprint(stderr, "API token or password (not shown): ")
+		fmt.Fprint(stderr, what+" (not shown): ")
 		b, err := term.ReadPassword(int(f.Fd()))
 		fmt.Fprintln(stderr)
 		return strings.TrimSpace(string(b)), err

@@ -28,10 +28,10 @@ Set up your devices first: a [FortiGate](fortigate-setup.md), an [OPNsense](opns
 `%ProgramData%\Besfort\relay`, closed for everybody else.
 
 In Besfort, open the page "Relay" and click "Connect a relay". It shows a command with a code that works
-once. Run it on the computer with the relay:
+once. On the computer with the relay, run it without the code. It asks for the code then (**not in v0.7.1 and older**: there, write the code behind the address):
 
 ```sh
-besfort connect https://besfort.example.com CODE
+besfort connect https://besfort.example.com
 ```
 
 | Option | What it does |
@@ -79,7 +79,7 @@ python3 -c 'import getpass, urllib.parse as u; print(u.quote(getpass.getpass("Te
 Then connect like this:
 
 ```sh
-( set -a; . /etc/besfort/relay/proxy.env; besfort connect https://besfort.example.com CODE )
+( set -a; . /etc/besfort/relay/proxy.env; besfort connect https://besfort.example.com )
 ```
 
 For the service, add this line below `[Service]` when you run `systemctl edit besfort` in step 2:

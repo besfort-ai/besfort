@@ -193,7 +193,7 @@ func keyStore(backend string) (secrets.Keeper, error) {
 	return store, nil
 }
 
-func cmdConnect(ctx context.Context, cfgPath string, args []string, stdout, stderr io.Writer) error {
+func cmdConnect(ctx context.Context, cfgPath string, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	host, _ := os.Hostname()
 	fs := flag.NewFlagSet("connect", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -203,8 +203,8 @@ func cmdConnect(ctx context.Context, cfgPath string, args []string, stdout, stde
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if fs.NArg() != 2 {
-		return errors.New("usage: besfort connect [--name NAME] [--ca-file FILE] [--key-in-file] https://SERVER CODE")
+	if fs.NArg() != 1 && fs.NArg() != 2 {
+		return errors.New("usage: besfort connect [--name NAME] [--ca-file FILE] [--key-in-file] https://SERVER [CODE]")
 	}
 	if old, err := loadConnection(cfgPath); err == nil {
 		return fmt.Errorf("this relay is already connected to %s: run besfort disconnect first", old.Server)
@@ -263,7 +263,15 @@ func cmdConnect(ctx context.Context, cfgPath string, args []string, stdout, stde
 		return fmt.Errorf("the code was not used, because this computer cannot keep the connection: %w", err)
 	}
 
-	relay, private, err := link.Enroll(ctx, address, network, fs.Arg(1), *name)
+	code := fs.Arg(1)
+	if fs.NArg() == 1 {
+		if code, err = readSecret(`Code from the page "Relay"`, stdin, stderr); err != nil {
+			return fmt.Errorf("the code cannot be read: %w", err)
+		} else if code == "" {
+			return errors.New("there was no code, so this relay is not connected. Run this command again and paste the code when it asks")
+		}
+	}
+	relay, private, err := link.Enroll(ctx, address, network, code, *name)
 	if err != nil {
 		return err
 	}

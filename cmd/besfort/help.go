@@ -115,10 +115,10 @@ What the extension for Claude Desktop starts. It gets the address and the key fr
 Example, how the extension starts it:
   besfort extension
 `,
-	"connect": `besfort connect [--name NAME] [--ca-file FILE] [--key-in-file] https://SERVER CODE
+	"connect": `besfort connect [--name NAME] [--ca-file FILE] [--key-in-file] https://SERVER [CODE]
 
 Connects this relay to a Besfort server. An admin gets the code there, on the page "Relay". It works once, and only
-for a few minutes. The relay needs its config first, see "besfort help init". On Linux, do this as root, and on
+for a few minutes. Without the code, the command asks for it. The relay needs its config first, see "besfort help init". On Linux, do this as root, and on
 Windows in a terminal opened with "Run as administrator". After that, start "besfort run".
 
   --name NAME     what people see on the server. Without it, the name of this computer
@@ -126,7 +126,7 @@ Windows in a terminal opened with "Run as administrator". After that, start "bes
   --key-in-file   for a container: keep the relay's own key in a file, which nothing encrypts
 
 Example:
-  besfort connect --name relay1 https://besfort.example.com CODE
+  besfort connect --name relay1 https://besfort.example.com
 `,
 	"run": `besfort run [--log]
 

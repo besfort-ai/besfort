@@ -769,6 +769,30 @@ func TestConnectSparesTheCode(t *testing.T) {
 	s.cli(0, "is now known", "connect", "--ca-file", s.ca, s.url, "good-code")
 }
 
+// Without the code behind the address, the command asks for it, and only when everything else is right.
+func TestConnectAsksForTheCode(t *testing.T) {
+	s := newBesfortServer(t)
+	connect := func(typed string, args ...string) (string, int) {
+		var out, errOut bytes.Buffer
+		code := run(append([]string{"--config", s.cfg, "connect", "--ca-file", s.ca}, args...), strings.NewReader(typed), &out, &errOut)
+		return out.String() + errOut.String(), code
+	}
+	for typed, want := range map[string]string{"": "there was no code", " \n": "there was no code", "wrong-code\n": link.ErrBadCode.Error()} {
+		if said, code := connect(typed, s.url); code != 1 || !strings.Contains(said, want) {
+			t.Errorf("%q: %d %s", typed, code, said)
+		}
+	}
+	for _, args := range [][]string{{}, {s.url, "good-code", "more"}} {
+		if said, code := connect("good-code\n", args...); code != 1 || !strings.Contains(said, "https://SERVER [CODE]") {
+			t.Errorf("%q: %d %s", args, code, said)
+		}
+	}
+	s.cli(1, "not connected to a server", "status")
+	if said, code := connect(" good-code\r\n", s.url); code != 0 || !strings.Contains(said, "is now known") || strings.Contains(said, "good-code") {
+		t.Errorf("%d %s", code, said)
+	}
+}
+
 // Somebody copied the whole folder from another computer, or the folder of the keys isn't mounted.
 // disconnect is the way out, but it must not say that it deleted the key.
 func TestDisconnectWhenTheKeyIsNotThere(t *testing.T) {
