@@ -123,7 +123,7 @@ type (
 	}
 )
 
-var groupRE = regexp.MustCompile(`(?i)^/subscriptions/(` + guid + `)/resourceGroups/([^/]+)/providers/Microsoft\.Network/(networkSecurityGroups|applicationSecurityGroups|publicIPAddresses|networkInterfaces)/([^/]+)$`)
+var groupRE = regexp.MustCompile(`(?i)^/subscriptions/(` + guid + `)/resourceGroups/([^/]+)/providers/Microsoft\.Network/(networkSecurityGroups|applicationSecurityGroups|publicIPAddresses|networkInterfaces|virtualNetworks|routeTables)/([^/]+)$`)
 
 // parts returns the subscription, the resource group and the name of something of this kind.
 func (r resource) parts(kind string) (n GroupName, ok bool) {
@@ -212,19 +212,12 @@ func (q *question) groups(ctx context.Context, app, subscription string) ([]*gro
 	if err != nil {
 		return nil, err
 	}
-	apps, last, err := list[appGroup](ctx, q, path+appGroups, version, mostGroups)
+	known, err := q.apps(ctx, app, subscription)
 	switch {
 	case err != nil:
 		return nil, err
-	case token.app != app || last.app != app: // a new token came in the middle
-		return nil, q.incomplete(path+appGroups, "the token no longer says which app this is")
-	}
-	known := map[string]bool{}
-	for _, one := range apps {
-		if n, _ := one.parts(appGroups); n.Subscription != subscription {
-			return nil, q.incomplete(path+appGroups, "an entry belongs to another subscription")
-		}
-		known[strings.ToLower(one.ID)] = true
+	case token.app != app: // a new token came in the middle
+		return nil, q.incomplete(path+securityGroups, "the token no longer says which app this is")
 	}
 	slices.SortFunc(all, func(a, b securityGroup) int { return strings.Compare(strings.ToLower(a.ID), strings.ToLower(b.ID)) })
 	var out []*group
@@ -239,6 +232,26 @@ func (q *question) groups(ctx context.Context, app, subscription string) ([]*gro
 		out = append(out, g)
 	}
 	return out, nil
+}
+
+// apps are the application security groups of a subscription, by their IDs in small letters.
+func (q *question) apps(ctx context.Context, app, subscription string) (map[string]bool, error) {
+	path := subscriptionsPath + "/" + subscription + networkPath + appGroups
+	all, token, err := list[appGroup](ctx, q, path, url.Values{versionField: {networkVersion}}, mostGroups)
+	switch {
+	case err != nil:
+		return nil, err
+	case token.app != app:
+		return nil, q.incomplete(path, "the token no longer says which app this is")
+	}
+	known := map[string]bool{}
+	for _, one := range all {
+		if n, _ := one.parts(appGroups); n.Subscription != subscription {
+			return nil, q.incomplete(path, "an entry belongs to another subscription")
+		}
+		known[strings.ToLower(one.ID)] = true
+	}
+	return known, nil
 }
 
 // read brings a group into the relay's form. wrong says why nobody can know its rules or their order.

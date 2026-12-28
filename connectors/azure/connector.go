@@ -228,6 +228,12 @@ func (c *Connector) Tools() []*sdk.Tool {
 				"notes say what is odd or not known: pass them on. subscriptions says of which ones the addresses are missing here, and why. "+
 				"This tool doesn't try to reach an address. So this list is not everything that can be reached from the internet: machines behind a load balancer are not named, and the addresses of single machines in a scale set may be missing. It doesn't read the rules of Azure Virtual Network Manager, which come before those of the groups.",
 			sdk.Read, func(ctx context.Context, a AddressArgs) (any, error) { return c.Addresses(ctx, a) }),
+		sdk.MustTool("find_deciding_rule", "Which rule decides?",
+			"Works for Microsoft Azure. Says whether the network security groups let certain traffic through: from one IP address to another, to one port. Use it for questions such as whether somebody on the internet can reach a machine with remote desktop, and why not. "+
+				"One of the two addresses must be that of a machine in Azure, private or public: list_public_addresses has the public ones. For somebody on the internet, pass a public address. "+
+				"result is Allow, Deny or not known. security_groups are the groups on the way, each with the rule that decides there. All of them have to allow it. may_come_first are rules that decide before it if they fit: unsure names what nobody can tell from here. "+
+				"nearly are rules that fit in all but one thing, or that would fit if they came first. Pass on what decision_note says.",
+			sdk.Read, func(ctx context.Context, a TrafficArgs) (any, error) { return c.Decide(ctx, a) }),
 		sdk.MustTool("review_firewall", "Review a firewall",
 			"Works for Microsoft Azure. Reviews the rules of the network security groups in each subscription that the relay may use: inbound rules that let everything in or open a risky service to the internet, and rules that never apply. "+
 				"It looks at each group by itself. So when a subnet and a network card both have one, a rule can be a finding although the other group keeps the traffic out. "+

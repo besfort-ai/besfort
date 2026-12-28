@@ -480,6 +480,7 @@ Each tool first reads `subscriptions`, and the `roleAssignments` of the relay's 
 | `get_device_status` | nothing more | Which subscriptions can the relay see, may it use each of them, and when does its certificate end? |
 | `list_firewall_rules` | `networkSecurityGroups` and `applicationSecurityGroups` | Which rules are there, in which order, and on what does each group hang? |
 | `list_public_addresses` | `publicIPAddresses`, `networkInterfaces` and `networkSecurityGroups` | Which public addresses are there, what uses them, and which groups stand in front? |
+| `find_deciding_rule` (not in v0.7.1 and older) | the same as the two above, `virtualNetworks` and `routeTables` | Do the security groups let traffic from one address to another through, and which rule decides? |
 | `review_firewall` | the same as `list_firewall_rules` | What is open to the internet, and which rules never apply? [The checks](checks.md#microsoft-azure) |
 
 [More about the answers](azure-setup.md#what-the-answers-say)
@@ -546,7 +547,7 @@ Only there when an administrator [turned it on](change-rules.md).
   For UniFi the requests are GET only, and only for six kinds of addresses. The details of a WiFi, which have its password, are not among them.
   For Microsoft Entra, the relay only reads: one request to sign in, everything else is GET. It doesn't use a directory when it sees that
   the app may write. The code allows seven kinds of addresses to read, each with a fixed query or none: the users, the groups, the members of one group, three lists about admin roles, and one admin role by its ID (not in v0.7.0 and older). The one for members goes out with one more fixed header.
-  For Microsoft Azure it is the same: one request to sign in, and GET for six lists. It uses no subscription in which it sees
+  For Microsoft Azure it is the same: one request to sign in, and GET for eight lists (six in v0.7.1 and older). It uses no subscription in which it sees
   that the app has another role than Reader.
 - **Credentials stay local.** Keys and passwords live in the store of the operating system (macOS Keychain,
   Windows DPAPI, systemd credentials), or where you keep them yourself: in a variable, a file, OpenBao or Infisical. The

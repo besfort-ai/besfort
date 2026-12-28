@@ -40,6 +40,8 @@ type Server struct {
 	Apps          map[string][]entra.Object // the application security groups, by the ID of a subscription
 	Addresses     map[string][]entra.Object // the public addresses, by the ID of a subscription
 	Cards         map[string][]entra.Object // the network cards, by the ID of a subscription
+	Nets          map[string][]entra.Object // the virtual networks, by the ID of a subscription
+	Routes        map[string][]entra.Object // the route tables, by the ID of a subscription
 	Refused       map[string]int            // the code of the answer to a question about the roles, by the ID of a subscription. With / and the name of another list behind it, for that one
 	PageSize      int                       // the most entries in a page
 	NoFilter      bool                      // leaves the filter out of the address of the next page
@@ -56,6 +58,7 @@ func New(certificate *x509.Certificate) *Server {
 	s.Assignments = map[string][]entra.Object{ID(1): {Assignment(1, 1, Reader)}}
 	s.Networks, s.Apps = map[string][]entra.Object{}, map[string][]entra.Object{}
 	s.Addresses, s.Cards = map[string][]entra.Object{}, map[string][]entra.Object{}
+	s.Nets, s.Routes = map[string][]entra.Object{}, map[string][]entra.Object{}
 	return s
 }
 
@@ -144,6 +147,35 @@ func Card(subscription int, name, subnet string, changes ...any) entra.Object {
 	}, changes)}
 }
 
+// Net is a virtual network with this range and these subnets. Each change is a field of its properties and the value.
+func Net(subscription int, name, addresses string, subnets []string, changes ...any) entra.Object {
+	all := entra.List{}
+	for _, s := range subnets {
+		all = append(all, entra.Object{"name": s, "id": NetworkID(subscription, "virtualNetworks/"+name+"/subnets/"+s), "properties": entra.Object{"provisioningState": "Succeeded"}})
+	}
+	return entra.Object{"id": NetworkID(subscription, "virtualNetworks/"+name), "name": name, "type": "Microsoft.Network/virtualNetworks", "location": "made-up", "properties": change(entra.Object{
+		"provisioningState": "Succeeded", "addressSpace": entra.Object{"addressPrefixes": entra.List{addresses}}, "subnets": all, "virtualNetworkPeerings": entra.List{},
+	}, changes)}
+}
+
+// Peering connects a virtual network with another one that has this range. Each change is a field of its properties and the value.
+func Peering(addresses string, changes ...any) entra.Object {
+	return entra.Object{"name": "peering", "properties": change(entra.Object{
+		"peeringState": "Connected", "peeringSyncLevel": "FullyInSync", "allowVirtualNetworkAccess": true, "useRemoteGateways": false, "peerCompleteVnets": true,
+		"remoteVirtualNetworkAddressSpace": entra.Object{"addressPrefixes": entra.List{addresses}},
+		"remoteAddressSpace":               entra.Object{"addressPrefixes": entra.List{addresses}},
+	}, changes)}
+}
+
+// RouteTable has a route to each of these places.
+func RouteTable(subscription int, name string, to ...string) entra.Object {
+	all := entra.List{}
+	for _, prefix := range to {
+		all = append(all, entra.Object{"name": "made-up", "properties": entra.Object{"addressPrefix": prefix, "nextHopType": "VirtualAppliance", "provisioningState": "Succeeded"}})
+	}
+	return entra.Object{"id": NetworkID(subscription, "routeTables/"+name), "name": name, "type": "Microsoft.Network/routeTables", "location": "made-up", "properties": entra.Object{"provisioningState": "Succeeded", "routes": all}}
+}
+
 func change(o entra.Object, changes []any) entra.Object {
 	for i := 0; i < len(changes); i += 2 {
 		o[changes[i].(string)] = changes[i+1]
@@ -153,7 +185,7 @@ func change(o entra.Object, changes []any) entra.Object {
 
 var (
 	rolesOf  = regexp.MustCompile(`^/subscriptions/([0-9a-f-]{36})/providers/Microsoft\.Authorization/roleAssignments$`)
-	groupsOf = regexp.MustCompile(`^/subscriptions/([0-9a-f-]{36})/providers/Microsoft\.Network/(networkSecurityGroups|applicationSecurityGroups|publicIPAddresses|networkInterfaces)$`)
+	groupsOf = regexp.MustCompile(`^/subscriptions/([0-9a-f-]{36})/providers/Microsoft\.Network/(networkSecurityGroups|applicationSecurityGroups|publicIPAddresses|networkInterfaces|virtualNetworks|routeTables)$`)
 	filterRE = regexp.MustCompile(`^(?:principalId eq '([0-9a-f-]{36})'|assignedTo\('([0-9a-f-]{36})'\))$`)
 )
 
@@ -172,7 +204,7 @@ func (s *Server) read(u *url.URL) (int, entra.Object) {
 		if !slices.ContainsFunc(s.Subscriptions, func(o entra.Object) bool { return o["subscriptionId"] == groups[1] }) {
 			return no(http.StatusNotFound, "no such subscription")
 		}
-		version, rows = "2026-03-01", map[string]map[string][]entra.Object{"networkSecurityGroups": s.Networks, "applicationSecurityGroups": s.Apps, "publicIPAddresses": s.Addresses, "networkInterfaces": s.Cards}[groups[2]][groups[1]]
+		version, rows = "2026-03-01", map[string]map[string][]entra.Object{"networkSecurityGroups": s.Networks, "applicationSecurityGroups": s.Apps, "publicIPAddresses": s.Addresses, "networkInterfaces": s.Cards, "virtualNetworks": s.Nets, "routeTables": s.Routes}[groups[2]][groups[1]]
 	case roles != nil:
 		if s.Refused[roles[1]] != 0 {
 			return no(s.Refused[roles[1]], "not now")

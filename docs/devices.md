@@ -38,7 +38,7 @@ The names of the tools, with what they read, are on the page of [all tools](tool
 | Device status | yes | yes | | yes | yes | yes | yes | yes |
 | List interfaces | yes | yes | | yes | | | | |
 | List firewall rules | yes | | | yes | | | | yes |
-| Which rule decides? | yes | | | yes | | | | |
+| Which rule decides? | yes | | | yes | | | | yes |
 | Hit counters of firewall rules | yes | | | | | | | |
 | List address objects | yes | | | yes | | | | |
 | List service objects | yes | | | | | | | |

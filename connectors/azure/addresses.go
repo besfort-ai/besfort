@@ -94,6 +94,8 @@ type (
 		Properties struct {
 			State   string          `json:"provisioningState"`
 			Machine *resource       `json:"virtualMachine"`
+			Private *resource       `json:"privateEndpoint"`
+			Link    *resource       `json:"privateLinkService"`
 			Group   *resource       `json:"networkSecurityGroup"`
 			Configs []configuration `json:"ipConfigurations"`
 		} `json:"properties"`
@@ -101,8 +103,9 @@ type (
 	configuration struct {
 		resource
 		Properties struct {
-			Private string    `json:"privateIPAddress"`
-			Subnet  *resource `json:"subnet"`
+			Private string     `json:"privateIPAddress"`
+			Subnet  *resource  `json:"subnet"`
+			Apps    []resource `json:"applicationSecurityGroups"`
 		} `json:"properties"`
 	}
 )
@@ -173,35 +176,51 @@ func (c *Connector) Addresses(ctx context.Context, a AddressArgs) (*AddressPage,
 	return out, nil
 }
 
-// addresses reads the public addresses of a subscription, by their IDs, and everything that says what stands in front of them.
+// addresses reads the public addresses of a subscription, by their IDs, and what stands in front of them.
 func (q *question) addresses(ctx context.Context, app, subscription string) ([]PublicAddress, error) {
+	f, all, err := q.fronts(ctx, app, subscription)
+	if err != nil {
+		return nil, err
+	}
+	var out []PublicAddress
+	for _, one := range all {
+		n, _ := one.parts(publicAddresses)
+		p := PublicAddress{Subscription: n.Subscription, ResourceGroup: n.ResourceGroup, Name: n.Group, SKU: notKnown}
+		f.describe(&p, one)
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+// fronts reads everything that says what stands in front of the machines of a subscription, and its public addresses by their IDs.
+func (q *question) fronts(ctx context.Context, app, subscription string) (*fronts, []publicAddress, error) {
 	path := subscriptionsPath + "/" + subscription + networkPath
 	version := url.Values{versionField: {networkVersion}}
 	all, first, err := list[publicAddress](ctx, q, path+publicAddresses, version, mostAddresses)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	cards, second, err := list[networkCard](ctx, q, path+networkCards, version, mostCards)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	groups, third, err := list[securityGroup](ctx, q, path+securityGroups, version, mostGroups)
 	switch {
 	case err != nil:
-		return nil, err
+		return nil, nil, err
 	case first.app != app || second.app != app || third.app != app: // a new token came in the middle
-		return nil, q.incomplete(path+securityGroups, "the token no longer says which app this is")
+		return nil, nil, q.incomplete(path+securityGroups, "the token no longer says which app this is")
 	}
-	f := &fronts{subscription: subscription, cards: map[string]oneCard{}, groups: map[string][]string{}, unsure: map[string]bool{}}
+	f := &fronts{read: groups, subscription: subscription, cards: map[string]oneCard{}, groups: map[string][]string{}, unsure: map[string]bool{}}
 	for _, g := range groups {
 		if n, _ := g.parts(securityGroups); n.Subscription != subscription {
-			return nil, q.incomplete(path+securityGroups, "an entry belongs to another subscription")
+			return nil, nil, q.incomplete(path+securityGroups, "an entry belongs to another subscription")
 		}
 		f.unsure[strings.ToLower(g.ID)] = !strings.EqualFold(g.Properties.State, "Succeeded")
 		for _, place := range slices.Concat(g.Properties.Subnets, g.Properties.Cards) {
 			id := strings.ToLower(place.ID)
 			if !strings.HasPrefix(id, "/subscriptions/") { // then nobody can say that a place has no group
-				return nil, q.incomplete(path+securityGroups, "a group hangs on something without an ID that the relay understands")
+				return nil, nil, q.incomplete(path+securityGroups, "a group hangs on something without an ID that the relay understands")
 			}
 			if !slices.ContainsFunc(f.groups[id], func(other string) bool { return strings.EqualFold(other, g.ID) }) {
 				f.groups[id] = append(f.groups[id], g.ID)
@@ -210,28 +229,23 @@ func (q *question) addresses(ctx context.Context, app, subscription string) ([]P
 	}
 	for _, card := range cards {
 		if n, _ := card.parts(networkCards); n.Subscription != subscription {
-			return nil, q.incomplete(path+networkCards, "an entry belongs to another subscription")
+			return nil, nil, q.incomplete(path+networkCards, "an entry belongs to another subscription")
 		}
 		for _, one := range card.Properties.Configs {
 			id := strings.ToLower(one.ID)
 			if _, twice := f.cards[id]; twice {
-				return nil, q.incomplete(path+networkCards, "two network cards have an IP configuration with the same ID. "+changed)
+				return nil, nil, q.incomplete(path+networkCards, "two network cards have an IP configuration with the same ID. "+changed)
 			}
 			f.cards[id] = oneCard{card, one}
 		}
 	}
 	slices.SortFunc(all, func(a, b publicAddress) int { return strings.Compare(strings.ToLower(a.ID), strings.ToLower(b.ID)) })
-	var out []PublicAddress
 	for _, one := range all {
-		n, _ := one.parts(publicAddresses)
-		if n.Subscription != subscription {
-			return nil, q.incomplete(path+publicAddresses, "an entry belongs to another subscription")
+		if n, _ := one.parts(publicAddresses); n.Subscription != subscription {
+			return nil, nil, q.incomplete(path+publicAddresses, "an entry belongs to another subscription")
 		}
-		p := PublicAddress{Subscription: n.Subscription, ResourceGroup: n.ResourceGroup, Name: n.Group, SKU: notKnown}
-		f.describe(&p, one)
-		out = append(out, p)
 	}
-	return out, nil
+	return f, all, nil
 }
 
 // oneCard is an IP configuration and the network card that has it.
@@ -242,6 +256,10 @@ type oneCard struct {
 
 // fronts is what stands in front of the addresses of one subscription.
 type fronts struct {
+	read         []securityGroup
+	public       []publicAddress     // this and the next two only when somebody asks which rule decides
+	apps         map[string]bool     // the application security groups, by their IDs in small letters
+	nets         map[string]*network // by their IDs in small letters
 	subscription string
 	cards        map[string]oneCard  // by the ID of the IP configuration, in small letters
 	groups       map[string][]string // the IDs of the groups, by the ID of a subnet or a network card in small letters
@@ -286,6 +304,27 @@ func (f *fronts) describe(p *PublicAddress, a publicAddress) {
 	}
 }
 
+// before are the security groups in front of an IP configuration: that of the subnet, then that of the card. wrong says why nobody
+// knows them.
+func (f *fronts) before(one oneCard) (subnet string, groups []InFront, wrong string) {
+	s := one.config.Properties.Subnet
+	if s == nil || !strings.HasPrefix(strings.ToLower(s.ID), "/subscriptions/"+f.subscription+"/") || len(s.ID) > longestID {
+		return "", nil, "Microsoft names no subnet of this subscription for the network card. "
+	}
+	atSubnet, atCard := f.groups[strings.ToLower(s.ID)], f.groups[strings.ToLower(one.card.ID)]
+	own := one.card.Properties.Group
+	if len(atSubnet) > 1 || len(atCard) > 1 || (own != nil) != (len(atCard) == 1) || own != nil && !strings.EqualFold(own.ID, atCard[0]) {
+		return s.ID, nil, "The lists of Microsoft don't fit together: they name different security groups for the same place. " + changed + ". "
+	}
+	for _, id := range atSubnet {
+		groups = append(groups, InFront{"subnet", id})
+	}
+	for _, id := range atCard {
+		groups = append(groups, InFront{cardKind, id})
+	}
+	return s.ID, groups, ""
+}
+
 // card says what stands in front of the network card with this IP configuration.
 func (f *fronts) card(p *PublicAddress, config string) {
 	const unknown = "So the relay doesn't know which security groups stand in front of it, or what gets in."
@@ -304,23 +343,10 @@ func (f *fronts) card(p *PublicAddress, config string) {
 	if ip, err := netip.ParseAddr(one.config.Properties.Private); err == nil && ip.Zone() == "" {
 		p.Private = ip.String()
 	}
-	subnet := one.config.Properties.Subnet
-	if subnet == nil || !strings.HasPrefix(strings.ToLower(subnet.ID), "/subscriptions/"+f.subscription+"/") || len(subnet.ID) > longestID {
-		p.Inbound = "Microsoft names no subnet of this subscription for the network card. " + unknown
+	var wrong string
+	if p.Subnet, p.Groups, wrong = f.before(one); wrong != "" {
+		p.Inbound = wrong + unknown
 		return
-	}
-	p.Subnet = subnet.ID
-	atSubnet, atCard := f.groups[strings.ToLower(subnet.ID)], f.groups[strings.ToLower(one.card.ID)]
-	own := one.card.Properties.Group
-	if len(atSubnet) > 1 || len(atCard) > 1 || (own != nil) != (len(atCard) == 1) || own != nil && !strings.EqualFold(own.ID, atCard[0]) {
-		p.Inbound = "The lists of Microsoft don't fit together: they name different security groups for the same place. " + changed + ". " + unknown
-		return
-	}
-	for _, id := range atSubnet {
-		p.Groups = append(p.Groups, InFront{"subnet", id})
-	}
-	for _, id := range atCard {
-		p.Groups = append(p.Groups, InFront{cardKind, id})
 	}
 	// Rules of Azure Virtual Network Manager come before all groups, and can let traffic in as well as keep it out.
 	const manager = " A rule of Azure Virtual Network Manager can change that. The relay doesn't read those."

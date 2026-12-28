@@ -62,7 +62,7 @@ func TestAzureFromTheKeyToTheAnswer(t *testing.T) {
 		}
 	}
 	tools, err := cs.ListTools(t.Context(), &mcp.ListToolsParams{})
-	if err != nil || len(tools.Tools) != 6 {
+	if err != nil || len(tools.Tools) != 7 {
 		t.Errorf("tools: %+v %v", tools, err)
 	}
 	for _, device := range []string{"", "office"} {

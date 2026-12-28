@@ -40,6 +40,9 @@ var Checks = checks.System{Name: "Microsoft Azure", Checks: []*checks.Check{chec
 	"What several earlier rules together keep out, or one of them only in part. AZU-001 and AZU-002 leave a rule out only when one earlier rule keeps the whole internet out.",
 	"Outbound rules that allow everything. A default rule of Azure does that anyway.",
 	"Whether the flow logs are on.",
+	"Which rules are never used, or not for a long time.",
+	"Whether something looks into the allowed traffic for attacks.",
+	"Who may sign in to Azure itself, and from where. For the admins of the directory there is the review of Microsoft Entra ID.",
 	"A rule that is hidden by several others together. AZU-003 looks for one that is enough.",
 	"Rights, storage accounts, databases, web apps and everything else in Azure that is not a network security group.",
 }}

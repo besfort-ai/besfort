@@ -266,7 +266,7 @@ func TestHostileAddresses(t *testing.T) {
 			t.Error(text)
 		}
 	}
-	if tools := must(azure.New()).Tools(); len(tools) != 4 || !strings.Contains(tools[2].Description, "single machines in a scale set may be missing") || slices.ContainsFunc(tools, func(tool *sdk.Tool) bool { return tool.Access != sdk.Read }) {
+	if tools := must(azure.New()).Tools(); len(tools) != 5 || !strings.Contains(tools[2].Description, "single machines in a scale set may be missing") || slices.ContainsFunc(tools, func(tool *sdk.Tool) bool { return tool.Access != sdk.Read }) {
 		t.Error("a tool that doesn't only read")
 	}
 }

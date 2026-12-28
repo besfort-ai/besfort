@@ -6,6 +6,7 @@ The relay can read the network rules in your subscriptions of Microsoft Azure. F
 
 - "Which rules in Azure let the internet in?"
 - "Which public addresses do we have, and what stands in front of each of them?"
+- "Can somebody on the internet reach 198.51.100.7 with remote desktop?" (not in v0.7.1 and older)
 - "Review the firewall rules in Azure."
 - "Which subscriptions can the relay see, and when does its certificate end?"
 
@@ -115,6 +116,8 @@ says [how to change the key](entra-setup.md#7-a-new-key), and what to do when so
   number first.
 - **Two groups:** the subnet and the network card can both have one. Then both have to allow the traffic. The answer says where each group hangs.
 - **Public addresses:** what uses each of them, and which groups stand in front. For a load balancer or a gateway, the relay doesn't know what gets in.
+- **Which rule decides** (not in v0.7.1 and older): ask for one address, another one and a port, such as "Can somebody on the internet reach 198.51.100.7 with remote desktop?"
+  The relay goes through the groups on both ends, in Azure's order. It doesn't look at the firewall on the machine, or whether a route leads there.
 - **The review:** [three checks](checks.md#microsoft-azure), for each group by itself. What the relay can't judge stands in the report with the reason.
   A finding that somebody accepted opens again when the rule lets other traffic through, or when its group hangs at other subnets or network cards. The relay
   doesn't see when another machine comes into one of these subnets or into an application security group,
