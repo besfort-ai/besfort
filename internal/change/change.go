@@ -71,6 +71,8 @@ const (
 	NotDone   = "not done"
 	part      = "part"      // some steps are done and others are not. No change ends like this
 	Different = "different" // the device is neither as before nor as approved
+	// TakenBack is Done, and a later change undid it. Only State says it, no file does.
+	TakenBack = "taken back"
 )
 
 // Exchange is one request of a change and its answer, word for word. The key is not in it.
@@ -89,6 +91,9 @@ type Device interface {
 	// List reads all objects of a kind, in their order.
 	List(ctx context.Context, object string) ([]Thing, error)
 	Read(ctx context.Context, object, id string) (Thing, error)
+	// Place turns the place that somebody asked for into the ID of the object that comes right after it. An error means
+	// that the device can't put it there. all is the list as it is now.
+	Place(s Step, all []Thing) (next string, err error)
 	// Check says what a person has to know before these steps. An error means that they must not be done. mine are the
 	// objects that the relay changed itself so lately that the device can still show their old state.
 	Check(ctx context.Context, steps []Step, mine []string) (notes []string, err error)
@@ -107,6 +112,16 @@ type Device interface {
 
 // ErrRefused is an answer of the device that it did not do it. After every other error nobody knows.
 var ErrRefused = errors.New("the device refused the change")
+
+// RefusedError is an ErrRefused that names the fields, in the words of the relay.
+type RefusedError struct{ Fields []string }
+
+func (e *RefusedError) Error() string {
+	return "The device refused it. It does not take this: " + strings.Join(e.Fields, ", ") + "."
+}
+
+// Is says that this is an ErrRefused.
+func (e *RefusedError) Is(other error) bool { return other == ErrRefused }
 
 // Preview is what a person approves. The relay makes and keeps it.
 type Preview struct {
@@ -233,6 +248,8 @@ type State struct {
 	// Got is for each step what the device had after it: the ID, also of a new object, and the hash of all its fields.
 	Got  []Got  `json:"got,omitempty"`
 	Gone string `json:"finding_gone,omitempty"` // yes, no or not known
+	// UndoneBy is the later change that undid this one. State fills it, and no file has it.
+	UndoneBy string `json:"-"`
 }
 
 // Got is an object after a step.
@@ -427,7 +444,7 @@ func (r *Relay) fill(ctx context.Context, d Device, s Step, lists map[string][]T
 			lists[s.Object] = all
 		}
 	}
-	all := lists[s.Object]
+	all, off := lists[s.Object], true
 	if s.Action == Add {
 		s.Whole, s.Rest, s.Was, s.WasName = "", "", "", ""
 	} else {
@@ -435,6 +452,7 @@ func (r *Relay) fill(ctx context.Context, d Device, s Step, lists map[string][]T
 		if err != nil {
 			return s, err
 		}
+		off = o.off(t.Values[o.Off.Field])
 		if s.Name = t.Name; shown(ctx, s.Name) != nil || r.hides(d.Name()) {
 			s.Name = "(name not shown)"
 		}
@@ -449,6 +467,13 @@ func (r *Relay) fill(ctx context.Context, d Device, s Step, lists map[string][]T
 		}
 	}
 	if s.Placed {
+		if s.Action != Delete {
+			next, err := d.Place(s, all)
+			if err != nil {
+				return s, err
+			}
+			s.Next = next
+		}
 		if err := s.at(all, was); err != nil {
 			return s, err
 		}
@@ -460,12 +485,26 @@ func (r *Relay) fill(ctx context.Context, d Device, s Step, lists map[string][]T
 			}
 		}
 	}
+	i := slices.IndexFunc(s.Values, func(v Value) bool { return v.Field == o.Off.Field })
+	if s.Action == Add {
+		off = i >= 0 && o.off(s.Values[i].After)
+	} else if s.Action == Edit && i >= 0 {
+		off = false
+	}
+	if off {
+		s.Effects = []string{offEffect}
+		return s, d.Table().check(ctx, s)
+	}
 	for _, v := range s.Values {
 		if e := o.Fields[v.Field].Effect; e != nil && s.Action == Edit {
 			s.Effects = append(s.Effects, e(v.Before, v.After))
 		}
 	}
-	if e := o.Effects[s.Action]; e != "" {
+	says := s.Action
+	if s.Action == Add && s.All != nil {
+		says = Return
+	}
+	if e := o.Effects[says]; e != "" {
 		s.Effects = append(s.Effects, e)
 	}
 	return s, d.Table().check(ctx, s)
@@ -552,7 +591,10 @@ func (s Step) restIs(o Object, t Thing) (bool, error) {
 
 // values are all fields of an object that goes, for the person who approves, and the whole of it for the way back.
 func (s *Step) values(ctx context.Context, o Object, t Thing, hides bool) {
-	s.Values, s.All = nil, t.Fields
+	s.Values, s.All = nil, maps.Clone(t.Fields)
+	for _, name := range o.Private {
+		delete(s.All, name)
+	}
 	for _, name := range slices.Sorted(maps.Keys(t.Values)) {
 		v := t.Values[name]
 		if hides && o.Fields[name].Is == Words || slices.ContainsFunc(v, func(one string) bool { return shown(ctx, one) != nil }) {
@@ -746,7 +788,11 @@ func (r *Relay) approve(ctx context.Context, id, hash, approver string) (State, 
 	case err == nil && where == Done && !refused:
 		return r.end(ctx, s, Done, "")
 	case err == nil && where == NotDone && refused:
-		return r.end(ctx, s, NotDone, "The device refused it.")
+		why := "The device refused it."
+		if named := (*RefusedError)(nil); errors.As(sent, &named) && len(named.Fields) != 0 {
+			why = named.Error()
+		}
+		return r.end(ctx, s, NotDone, why)
 	case err == nil && where == Different:
 		return r.end(ctx, s, Different, "")
 	case !d.Reverts() && !half:
@@ -1242,7 +1288,24 @@ func (r *Relay) State(id string) (State, error) {
 	if err == nil && s.Where == Prepared && r.Now().After(s.Until) {
 		s.Where, s.Why = NotDone, "Nobody approved it in time."
 	}
+	if err != nil || s.Where != Done {
+		return s, err
+	}
+	all, err := r.all()
+	if s.UndoneBy = undoneBy(all, id); s.UndoneBy != "" {
+		s.Where = TakenBack
+	}
 	return s, err
+}
+
+// undoneBy is the change that undid this one, when nothing undid that one again.
+func undoneBy(all []State, id string) string {
+	for _, s := range all {
+		if s.TakesBack == id && s.Where == Done && undoneBy(all, s.ID) == "" { // each one is newer than the one before
+			return s.ID
+		}
+	}
+	return ""
 }
 
 // Open are the previews that can still be approved, the oldest first.

@@ -317,7 +317,7 @@ func serverTools(t *testing.T, cfg string) *mcpserver.Tools {
 	return tools
 }
 
-const wishFor5 = `{"device":"edge","kind":"comment","rule":"5","comment":"new text"}`
+const wishFor5 = `{"device":"edge","steps":[{"action":"edit","object":"rule","id":"5","fields":{"comment":["new text"]}}]}`
 
 // Nobody knows how the change ended. The command says so, and later the status looks at the rule, and so do the page and the next start.
 func TestNotKnownYet(t *testing.T) {

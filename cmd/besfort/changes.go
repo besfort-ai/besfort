@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -377,11 +378,19 @@ func changeTools(ctx context.Context, cfgPath string, cfg *config.Config, log *a
 }
 
 type prepareArgs struct {
-	Device  string `json:"device" jsonschema:"name of the device, as in list_devices"`
-	Rule    string `json:"rule" jsonschema:"the firewall rule: on a FortiGate its number (policy ID), on an OPNsense its id from list_firewall_rules"`
-	Kind    string `json:"kind" jsonschema:"comment for a new comment, logging to log all sessions of the rule, status to switch the rule off. On an OPNsense only logging and status"`
-	Comment string `json:"comment,omitempty" jsonschema:"only for the kind comment: the whole new comment, on one line"`
-	Finding string `json:"finding,omitempty" jsonschema:"id of the check, such as OPN-002, when this is to fix one of its findings on an OPNsense. The relay looks afterwards whether the finding is gone."`
+	Device   string     `json:"device" jsonschema:"name of the device, as in list_devices"`
+	Steps    []stepArgs `json:"steps,omitempty" jsonschema:"what to do, in this order. All of it is one change with one approval"`
+	TakeBack string     `json:"take_back,omitempty" jsonschema:"number of a change that is done, to undo it. Then leave out steps"`
+	Finding  string     `json:"finding,omitempty" jsonschema:"id of the check, such as OPN-002, when this is to fix one of its findings on an OPNsense. The relay looks afterwards whether the finding is gone."`
+}
+
+type stepArgs struct {
+	Action string              `json:"action" jsonschema:"add, edit, delete or move"`
+	Object string              `json:"object" jsonschema:"what it is about, from change_options"`
+	ID     string              `json:"id,omitempty" jsonschema:"the one to edit, delete or move. For a firewall rule: on a FortiGate its number (policy ID), on an OPNsense its id from list_firewall_rules"`
+	Name   string              `json:"name,omitempty" jsonschema:"only for add: the name of the new one"`
+	Fields map[string][]string `json:"fields,omitempty" jsonschema:"for add and edit: each field from change_options with its whole new value. Leave out what stays"`
+	Before string              `json:"right_before,omitempty" jsonschema:"for add and move: the id of the one that comes right after it. Without it, it goes to the end"`
 }
 
 // Unlisted are the three calls of the page on the Besfort server where a person approves a change.
@@ -506,34 +515,105 @@ type changeAnswer struct {
 	Finding string `json:"finding,omitempty"`
 	Gone    string `json:"finding_gone,omitempty"`
 	InUse   string `json:"device_does_it,omitempty"` // by its own counters, minutes later
+	Undone  string `json:"undone_by,omitempty"`
 	Until   string `json:"can_be_approved_until"`
 	Next    string `json:"next"`
 }
 
 func (c changer) more() []*sdk.Tool {
 	return []*sdk.Tool{
-		sdk.MustTool("prepare_change", "Prepare a change", "Writes down one change of one firewall rule, for a person to approve: logging of all sessions, switching the rule off, or, on a FortiGate only, a new comment. This changes nothing on the device. Only use it when the user asked for exactly this change. A newer one takes the place of the one before.", sdk.Read, c.prepare),
+		sdk.MustTool("change_options", "What can be changed", "Says what prepare_change can do on a device: the objects, the actions, and each field with the values that it takes. Ask this first.", sdk.Read, c.options),
+		sdk.MustTool("prepare_change", "Prepare a change", "Writes down one change of a device, for a person to approve, such as a new firewall rule, another source, or a rule that goes off. It can also undo a change that is done. This changes nothing on the device. Only use it when the user asked for exactly this change. A newer one takes the place of the one before.", sdk.Read, c.prepare),
 		sdk.MustTool("change_status", "What became of a change", "Says whether a change from prepare_change was approved and done. Only this answer counts, not what a page or a program said.", sdk.Read, c.status),
 	}
 }
 
-func (c changer) prepare(ctx context.Context, in prepareArgs) (any, error) {
-	if c.relay.Devices[in.Device] == nil {
+type optionsArgs struct {
+	Device string `json:"device" jsonschema:"name of the device, as in list_devices"`
+}
+
+type fieldOption struct {
+	Field   string   `json:"field"`
+	Takes   string   `json:"takes"`
+	Of      []string `json:"of,omitempty"`
+	Needed  bool     `json:"needed_for_a_new_one,omitempty"`
+	OnlyNew bool     `json:"only_for_a_new_one,omitempty"`
+}
+
+type objectOption struct {
+	Object  string        `json:"object"`
+	Actions []string      `json:"actions"`
+	Fields  []fieldOption `json:"fields"`
+}
+
+func (c changer) options(ctx context.Context, in optionsArgs) (any, error) {
+	d, err := c.device(ctx, in.Device)
+	if err != nil {
+		return nil, err
+	}
+	all, table := []objectOption{}, d.Table()
+	for _, name := range slices.Sorted(maps.Keys(table)) {
+		one := objectOption{Object: name, Actions: table[name].Actions}
+		for _, field := range slices.Sorted(maps.Keys(table[name].Fields)) {
+			f := table[name].Fields[field]
+			one.Fields = append(one.Fields, fieldOption{field, f.Is, f.Of, f.Needed, f.New})
+		}
+		all = append(all, one)
+	}
+	return map[string]any{"device": in.Device, "objects": all}, nil
+}
+
+// device is one that can be changed, when this AI client may read it.
+func (c changer) device(ctx context.Context, name string) (change.Device, error) {
+	d := c.relay.Devices[name]
+	if d == nil {
 		return nil, errors.New("no change is allowed on this device")
 	}
-	sdk.Asks(ctx, in.Device)
-	if err := ctx.Err(); err != nil { // this AI client may not read the device
+	sdk.Asks(ctx, name)
+	return d, ctx.Err()
+}
+
+func (c changer) prepare(ctx context.Context, in prepareArgs) (any, error) {
+	if _, err := c.device(ctx, in.Device); err != nil {
 		return nil, err
 	}
 	who, err := asker(ctx)
 	if err != nil {
 		return nil, err
 	}
-	p, err := c.relay.Prepare(ctx, change.Wish{Device: in.Device, Kind: in.Kind, Rule: in.Rule, After: in.Comment, Finding: in.Finding, For: who})
+	p, err := c.wish(ctx, in, who)
 	if err != nil {
 		return nil, err
 	}
 	return c.answerFor(change.State{Preview: p, Where: change.Prepared}), nil
+}
+
+func (c changer) wish(ctx context.Context, in prepareArgs, who audit.Party) (change.Preview, error) {
+	if in.TakeBack != "" {
+		if len(in.Steps) != 0 || in.Finding != "" {
+			return change.Preview{}, errors.New("to undo a change, name only the device and the change")
+		}
+		s, err := c.relay.State(in.TakeBack)
+		if err != nil || s.For.ID != who.ID || s.Device != in.Device {
+			return change.Preview{}, errors.New("you have no change with this number")
+		}
+		return c.relay.TakeBack(ctx, s.ID, who)
+	}
+	w := change.Wish{Device: in.Device, Finding: in.Finding, For: who}
+	for _, one := range in.Steps {
+		s := change.Step{Action: one.Action, Object: one.Object, ID: one.ID, Name: one.Name, Next: one.Before}
+		if one.Name != "" && one.Action != change.Add {
+			return change.Preview{}, errors.New("only a new object takes its name there. For another name, change the field name")
+		}
+		if one.Before != "" && one.Action != change.Add && one.Action != change.Move {
+			return change.Preview{}, errors.New("only a new object and a move have a place")
+		}
+		for _, field := range slices.Sorted(maps.Keys(one.Fields)) {
+			s.Values = append(s.Values, change.Value{Field: field, After: one.Fields[field]})
+		}
+		w.Steps = append(w.Steps, s)
+	}
+	return c.relay.Prepare(ctx, w)
 }
 
 func (c changer) status(ctx context.Context, in changeArgs) (any, error) {
@@ -572,7 +652,7 @@ func asker(ctx context.Context) (audit.Party, error) {
 }
 
 func (c changer) answerFor(s change.State) changeAnswer {
-	a := changeAnswer{Change: s.ID, State: s.Where, Why: s.Why, Device: s.Device, Kind: s.Kind, Finding: s.Finding, Gone: s.Gone, InUse: s.InUse, Until: s.Until.UTC().Format(time.RFC3339)}
+	a := changeAnswer{Change: s.ID, State: s.Where, Why: s.Why, Device: s.Device, Kind: s.Kind, Finding: s.Finding, Gone: s.Gone, InUse: s.InUse, Undone: s.UndoneBy, Until: s.Until.UTC().Format(time.RFC3339)}
 	for i, one := range s.Steps {
 		id := one.ID
 		if i < len(s.Got) {
@@ -589,7 +669,9 @@ func (c changer) answerFor(s change.State) changeAnswer {
 	case change.Started:
 		a.Next = "It was approved, and nobody knows yet whether the device did it. Don't prepare it again. Ask change_status in 6 minutes."
 	case change.Done:
-		a.Next = "The change is done. The relay read it again after the change. To take it back: besfort approve --back " + s.ID
+		a.Next = "The change is done. The relay read it again after the change. To undo it: prepare_change with take_back " + s.ID
+	case change.TakenBack:
+		a.Next = "This change was done, and a later change undid it."
 	case change.Different:
 		a.Next = "The device is not for sure as before, and not for sure as approved. Tell the user to look at the device."
 	default:

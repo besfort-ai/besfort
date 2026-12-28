@@ -31,15 +31,30 @@ type Object struct {
 	Ordered bool     // its place in the list says what it does
 	Right   string   // what the key for changes needs, in the words of the device
 	Fields  map[string]Field
-	// Places are the fields on the device that hold the place in the list. They can change when another object moves.
+	// Places are the fields that the device writes by itself for an object that is there, such as its place in the list. That
+	// they differ says nothing.
 	Places []string
 	// Given are the fields that the device writes itself, such as an ID. A new object has its own.
 	Given []string
+	// Private are fields that the relay never keeps, such as what is in an alias. That they change is still seen.
+	Private []string
 	// Blind are the actions of which the device never shows whether it does what it saved.
 	Blind []string
-	// Effects are for each action a sentence for the person who approves, such as what doesn't come back after a delete.
+	// Effects are for each action a sentence for the person who approves, such as what doesn't come back after a delete. Under
+	// Return stands the one for a deleted object that comes back.
 	Effects map[string]string
+	// Off is the value of an object that does nothing, such as a rule that is switched off. Before and after a step like this,
+	// no traffic changes.
+	Off Value
 }
+
+// Return is no action: a deleted object comes back with Add, whole as it was.
+const Return = "return"
+
+const offEffect = "it is switched off and stays off, so no traffic changes now"
+
+// off says whether this is the value of an object that does nothing.
+func (o Object) off(got []string) bool { return o.Off.Field != "" && slices.Equal(got, o.Off.After) }
 
 // Field is one field of an object.
 type Field struct {
@@ -48,6 +63,7 @@ type Field struct {
 	Is     string
 	Of     []string // the choices, or the kinds of object whose names it takes
 	Needed bool     // a new object has to have it
+	New    bool     // only a new object takes it
 	// Whole says that it is only put back when nothing else in the object changed since.
 	Whole bool
 	// Effect is a sentence for the person who approves. Without one, the text shows only before and after.
@@ -133,6 +149,9 @@ func (t Table) check(ctx context.Context, s Step) error {
 			return errors.New("the relay knows no such change")
 		}
 		seen[v.Field] = true
+		if f.New && s.Action == Edit {
+			return fmt.Errorf("the %s of a %s stays. Make a new one instead", v.Field, s.Object)
+		}
 		if s.All != nil {
 			continue // it only says what goes, or what comes back
 		}
@@ -186,7 +205,7 @@ func (f Field) Takes(ctx context.Context, all []string) error {
 			p, n := netip.ParsePrefix(v)
 			ok = a == nil && !strings.Contains(v, "%") || n == nil && p == p.Masked()
 		case Ports:
-			ok = isPorts(v)
+			ok = IsPorts(v)
 		}
 		if !ok {
 			return errors.New("the relay doesn't know this value for it")
@@ -197,8 +216,8 @@ func (f Field) Takes(ctx context.Context, all []string) error {
 
 const mostValues = 200
 
-// isPorts takes 443 and 8000-8080.
-func isPorts(s string) bool {
+// IsPorts takes 443 and 8000-8080.
+func IsPorts(s string) bool {
 	from, to, more := strings.Cut(s, "-")
 	if !more {
 		to = from
@@ -249,7 +268,7 @@ func (o Object) same(t Thing, all map[string]any) (bool, error) {
 	var sums [2]string
 	for i, fields := range []map[string]any{t.Fields, all} {
 		fields = maps.Clone(fields)
-		for _, name := range slices.Concat(o.Given, o.Places) {
+		for _, name := range slices.Concat(o.Given, o.Places, o.Private) {
 			delete(fields, name)
 		}
 		var err error

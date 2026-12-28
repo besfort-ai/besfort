@@ -522,7 +522,8 @@ Only there when an administrator [turned it on](change-rules.md).
 
 | Tool | Reads | Answers |
 |---|---|---|
-| `prepare_change` | the rule | Prepares one change, and gives back its text and its number. It changes nothing |
+| `change_options` | nothing | What can be changed on this device: the actions, and each field with what it takes |
+| `prepare_change` | the rules, and the names that a rule can use | Prepares one change, or undoes one that is done, and gives back its text and its number. It changes nothing |
 | `change_status` | the relay's own files | What became of this change? |
 
 ## Safety rules in the code

@@ -179,6 +179,7 @@ certificates
 certutil
 challenge
 change
+change_options
 change_status
 changed
 changes
@@ -911,7 +912,6 @@ servers
 service
 services
 session
-sessions
 set
 setting
 settings
@@ -1005,6 +1005,7 @@ tab
 table
 tagged
 take
+take_back
 taken
 takes
 tcp
@@ -1061,6 +1062,8 @@ udp
 under
 underscore
 understand
+undid
+undo
 unencrypted
 unexpected
 unifi

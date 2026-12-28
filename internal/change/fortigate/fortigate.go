@@ -188,6 +188,9 @@ var errNoList = errors.New("FortiGate: the relay reads no list here")
 // List is for changes that add, move or delete.
 func (c *Client) List(context.Context, string) ([]change.Thing, error) { return nil, errNoList }
 
+// Place has nothing to add: a rule of a FortiGate can stand anywhere.
+func (c *Client) Place(s change.Step, _ []change.Thing) (string, error) { return s.Next, nil }
+
 // Read reads one object.
 func (c *Client) Read(ctx context.Context, object, id string) (change.Thing, error) {
 	if _, ok := table[object]; !ok {

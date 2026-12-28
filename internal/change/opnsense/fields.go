@@ -34,6 +34,9 @@ disablereplyto log allowopts nosync nopfsync statetimeout udp-first udp-multiple
 max-src-conn-rate max-src-conn-rates max-pkt-rate-number max-pkt-rate-seconds overload adaptivestart adaptiveend prio set-prio set-prio-low tag tagged
 tcpflags1 tcpflags2 tcpflags_any categories sched tos shaper1 shaper2 description audit`
 
+// aliasFields have the beginning of what is in an alias, and that can be the sign-in of a web page.
+var aliasFields = []string{"alias_meta_source_net", "alias_meta_source_port", "alias_meta_destination_net", "alias_meta_destination_port"}
+
 var ruleFields = change.NewFields(map[string]string{change.Text: texts, change.List: "category_colors"}, func(name string) string {
 	field, shown := strings.CutPrefix(name, "%")
 	switch {
@@ -41,7 +44,7 @@ var ruleFields = change.NewFields(map[string]string{change.Text: texts, change.L
 		return change.Text
 	case slices.Contains(counters, name): // only in a rule that is in use
 		return change.Number
-	case slices.Contains([]string{"alias_meta_source_net", "alias_meta_source_port", "alias_meta_destination_net", "alias_meta_destination_port"}, name):
+	case slices.Contains(aliasFields, name):
 		return change.List
 	}
 	return ""

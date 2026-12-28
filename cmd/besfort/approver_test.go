@@ -125,7 +125,7 @@ func TestApprovedOnThePage(t *testing.T) {
 	if err != nil || !strings.Contains(string(record), `"approver":"passkey:ann"`) {
 		t.Errorf("%v: the record doesn't say who approved", err)
 	}
-	if _, text := ask("ann", "prepare_change", `{"device":"edge","kind":"status","rule":"5"}`, nil); strings.Contains(text, "in a terminal") || !strings.Contains(text, "/changes/") {
+	if _, text := ask("ann", "prepare_change", `{"device":"edge","steps":[{"action":"edit","object":"rule","id":"5","fields":{"status":["disable"]}}]}`, nil); strings.Contains(text, "in a terminal") || !strings.Contains(text, "/changes/") {
 		t.Error(text)
 	}
 }
@@ -215,8 +215,8 @@ func TestOnlyAtTheRelay(t *testing.T) {
 			}
 		}
 		ask := serverAsks(t, cfg)
-		for _, kind := range []string{"status", "logging"} {
-			_, text := ask("ann", "prepare_change", fmt.Sprintf(`{"device":"edge","kind":%q,"rule":"5"}`, kind), nil)
+		for kind, to := range map[string]string{"status": "disable", "logging": "all"} {
+			_, text := ask("ann", "prepare_change", fmt.Sprintf(`{"device":"edge","steps":[{"action":"edit","object":"rule","id":"5","fields":{%q:[%q]}}]}`, kind, to), nil)
 			var a changeAnswer
 			if err := json.Unmarshal([]byte(text), &a); err != nil {
 				t.Fatalf("%v %s", err, text)

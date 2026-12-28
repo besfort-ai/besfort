@@ -2,18 +2,20 @@
 
 The relay changes nothing by default. If you turn it on, it can make changes, one at a time, after you approve each one.
 
-It needs relay v0.7.0 and server v0.4.0 or newer.
+It needs relay v0.7.0 and server v0.4.0 or newer. Relay v0.7.0 and v0.7.1 only change the comment of a rule (on a FortiGate), log every session of a rule, and switch a rule off. There, somebody approves switching a rule off, and taking a change back, at the relay's own computer. The rest needs relay v0.8.0 and server v0.5.0 or newer.
 
 | | FortiGate 7.4 (from 7.4.14) | OPNsense 26.7 (from 26.7.11) |
 |---|---|---|
-| Change the comment of a rule | yes | no |
-| Log every session of a rule | yes | yes |
-| Switch a rule off | yes | yes |
+| Add a rule, delete it, move it | no | yes |
+| Change source, destination, port, protocol, action | no | yes |
+| Change the comment or the description | yes | yes |
+| Change the logging | yes | yes |
+| Switch a rule off or on | yes | yes |
 
 You can take each of them back. On another version, the relay changes nothing. The same goes for a rule with a field
 that the relay doesn't know: then it says which one.
 
-**How it goes:** You ask the assistant. The relay shows you what it would do, and you approve it with your passkey on the page of your Besfort server. Switching a rule off, or on again, is approved at the relay's own computer. Then the relay keeps a backup of the rule, makes the change, and looks at the rule again. When it can't see on an OPNsense how the change ended, it tries once to put the old value back, without asking again.
+**How it goes:** You ask the assistant. The relay shows you what it would do, and you approve it with your passkey on the page of your Besfort server. Then the relay keeps a backup of the rule, makes the change, and looks at the rule again. When it can't see on an OPNsense how the change ended, it tries once to undo it, without asking again.
 
 ## Before you turn it on
 
@@ -65,6 +67,8 @@ As root, make the file `changes.json` next to the relay's config. Name only the 
 }
 ```
 
+With `"only_at_the_relay": true` in this file, a passkey is not enough: somebody approves each change at the relay's own computer.
+
 Only root may write the file, and only the relay's user may read it. Otherwise the relay doesn't start:
 
 ```sh
@@ -87,6 +91,11 @@ sudo systemctl restart besfort
 
 - "Log rule 5 on fw1."
 - "Switch off the rule Old test on fw2."
+- "Add a rule on fw2: 192.0.2.0/24 from LAN to 198.51.100.7, TCP port 8443, right before Default allow."
+- "Move the rule Block guests on fw2 to the top."
+
+On an OPNsense, a new rule takes aliases, and interfaces that its other rules use already. A rule only moves among rules of its own kind:
+those for several interfaces, those for a group of interfaces, and those for one interface.
 
 You can approve a change once, within five minutes after it was prepared. Right before the change, the relay reads the rule again.
 If it is different from the preview, the relay changes nothing.
@@ -102,7 +111,10 @@ the user of the relay's service. With another one, put that name there. Without 
 
 ## Take it back
 
-The same line with `approve --back NUMBER` at its end. The relay keeps the backup of the last change on each device.
+Ask for it: "Take back the last change on fw2." You approve it like the change itself. At the relay's computer, it is the same line with
+`approve --back NUMBER` at its end. The relay keeps the backup of the last change on each device.
+
+A deleted rule comes back with its place and its ID. Its counters begin at 0.
 
 By hand: `approve --show NUMBER` says what the value was before and where the backup is. Put it back on the device. You need this after an update to a version that the relay doesn't change, too.
 
@@ -111,7 +123,7 @@ By hand: `approve --show NUMBER` says what the value was before and where the ba
 | It says | What to do |
 |---|---|
 | `nobody knows yet how change ... ended` | Wait 6 minutes. The relay looks again, and changes nothing else on this device until it knows |
-| `different` | Look at the device: the rule is neither as before nor as approved |
+| `different` | Look at the device: a rule is neither as before nor as approved |
 | `this rule could let the relay itself in` | Change this rule on the device. The relay leaves it alone, because it could lock itself out |
 | `the relay changes rules only on the versions in its guide` | Change it on the device. The table above has the versions |
 | `the device sent this rule without the field ...`, `with the field ...` or `the field ... in a form` | Change this rule on the device |

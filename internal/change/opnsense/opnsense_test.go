@@ -495,7 +495,7 @@ func TestGoneInTheMiddle(t *testing.T) {
 
 func TestOnlyThis(t *testing.T) {
 	w := start(t)
-	for _, c := range [][2]string{{http.MethodPost, "/api/firewall/filter/del_rule/" + open}, {http.MethodPost, "/api/firewall/filter/del_rule/" + open + "/0"}, {http.MethodPost, "/api/firewall/filter/set_rule/" + open}, {http.MethodPost, togglePath + open}, {http.MethodPost, togglePath + open + "," + other + "/0"},
+	for _, c := range [][2]string{{http.MethodPost, delPath + open + "," + other}, {http.MethodPost, movePath + open}, {http.MethodPost, movePath + open + "/x"}, {http.MethodPost, "/api/firewall/filter/add_rule"}, {http.MethodPost, "/api/firewall/filter/del_rule/" + open + "/0"}, {http.MethodPost, "/api/firewall/filter/set_rule/" + open}, {http.MethodPost, togglePath + open}, {http.MethodPost, togglePath + open + "," + other + "/0"},
 		{http.MethodPost, logPath + open}, {http.MethodPost, logPath + open + "/2"}, {http.MethodPost, applyPath + "/x"}, {http.MethodPost, rulesPath}, {http.MethodGet, applyPath}, {http.MethodGet, "/api/core/backup/download/this"}, {http.MethodPut, togglePath + open + "/0"}} {
 		if _, err := w.dev.ask(t.Context(), c[0], c[1], ""); err == nil || !strings.Contains(err.Error(), errOther.Error()) {
 			t.Errorf("%v: %v", c, err)

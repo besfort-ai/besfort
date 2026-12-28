@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -63,7 +64,7 @@ func TestFixAFinding(t *testing.T) {
 	if failed, text := ask("ann", "review_firewall", `{"device":"fw","check":"OPN-002"}`, nil); failed || !strings.Contains(text, "Remote desktop from outside") {
 		t.Fatal(text)
 	}
-	failed, text := ask("ann", "prepare_change", fmt.Sprintf(`{"device":"fw","kind":"status","rule":%q,"finding":"OPN-002"}`, id), nil)
+	failed, text := ask("ann", "prepare_change", fmt.Sprintf(`{"device":"fw","steps":[{"action":"edit","object":"rule","id":%q,"fields":{"status":["disable"]}}],"finding":"OPN-002"}`, id), nil)
 	var a changeAnswer
 	if err := json.Unmarshal([]byte(text), &a); failed || err != nil || a.State != change.Prepared || a.Finding != "OPN-002" || len(fw.Sent()) != 0 {
 		t.Fatalf("%v %s", err, text)
@@ -85,5 +86,47 @@ func TestFixAFinding(t *testing.T) {
 	}
 	if code, out := approve(cfg, "7a000000\n", "--back", a.Change); code != 0 || !strings.Contains(out, "Undoes:   "+a.Change) || fw.Rule(id)["enabled"] != "1" {
 		t.Errorf("%d %s", code, out)
+	}
+
+	// A new rule from the chat, right before the first one, and the same way back.
+	if failed, text := ask("ann", "change_options", `{"device":"fw"}`, nil); failed || !strings.Contains(text, `"actions":["add","edit","delete","move"]`) || !strings.Contains(text, `"field":"source"`) {
+		t.Error(text)
+	}
+	names := func() (all []string) {
+		for _, r := range fw.Answers["firewall/filter/search_rule"].([]any) {
+			all = append(all, fmt.Sprint(r.(map[string]any)["description"]))
+		}
+		return all
+	}
+	before := names()
+	failed, text = ask("ann", "prepare_change", fmt.Sprintf(`{"device":"fw","steps":[{"action":"add","object":"rule","name":"Web shop","right_before":%q,
+		"fields":{"action":["pass"],"interface":["wan"],"protocol":["TCP"],"source":["192.0.2.0/24"],"destination":["198.51.100.7"],"port":["8443"]}}]}`, id), nil)
+	a = changeAnswer{}
+	if err := json.Unmarshal([]byte(text), &a); failed || err != nil || a.State != change.Prepared || len(a.Steps) != 1 {
+		t.Fatalf("%v %s", err, text)
+	}
+	if code, out := approve(cfg, a.Change[:8]+"\n", a.Change); code != 0 || !strings.Contains(out, "Web shop") {
+		t.Fatalf("%d %s", code, out)
+	}
+	if i := slices.Index(names(), "Web shop"); i < 0 || names()[i+1] != "Remote desktop from outside" {
+		t.Errorf("the order is %q", names())
+	}
+	undo := fmt.Sprintf(`{"device":"fw","take_back":%q}`, a.Change)
+	if failed, text := ask("bob", "prepare_change", undo, nil); !failed || !strings.Contains(text, "no change with this number") {
+		t.Error(text)
+	}
+	if failed, text := ask("ann", "prepare_change", strings.Replace(undo, "}", `,"finding":"OPN-002"}`, 1), nil); !failed {
+		t.Error(text)
+	}
+	failed, text = ask("ann", "prepare_change", undo, nil)
+	a = changeAnswer{}
+	if err := json.Unmarshal([]byte(text), &a); failed || err != nil || a.State != change.Prepared {
+		t.Fatalf("%v %s", err, text)
+	}
+	if code, out := approve(cfg, a.Steps[0].ID[:8]+"\n", a.Change); code != 0 || !slices.Equal(names(), before) {
+		t.Errorf("%d %s\n%q", code, out, names())
+	}
+	if failed, text := ask("ann", "change_status", strings.Replace(undo, "take_back", "change", 1), nil); failed || !strings.Contains(text, `"state":"taken back"`) || !strings.Contains(text, `"undone_by":"`+a.Change) {
+		t.Error(text)
 	}
 }

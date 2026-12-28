@@ -85,6 +85,7 @@ func (d *device) Check(_ context.Context, steps []Step, _ []string) ([]string, e
 	return nil, nil
 }
 func (d *device) Backup(context.Context, []Step) ([]byte, error) { return []byte("all"), nil }
+func (d *device) Place(s Step, _ []Thing) (string, error)        { return s.Next, nil }
 func (d *device) Reverts() bool                                  { return d.reverts }
 func (d *device) Slow() time.Duration                            { return 0 }
 func (d *device) Load(context.Context) ([]Exchange, error)       { d.load++; return nil, nil }
@@ -480,5 +481,26 @@ func TestChangeOfAnOlderRelay(t *testing.T) {
 	}
 	if s, err := r.Approve(t.Context(), p.ID, p.Hash(), "root"); err != nil || s.Where != Done || d.rules[0].Values[Comment][0] != "a" {
 		t.Errorf("%v %s %s", err, s.Where, s.Why)
+	}
+}
+
+// A change that was undone says so, until its undoing is undone, too.
+func TestTakenBack(t *testing.T) {
+	r, _, _ := relay(t)
+	first := change(t, r, Step{Action: Delete, Object: RuleObject, ID: "2"})
+	last := first.ID
+	for _, want := range []string{TakenBack, Done} {
+		p, err := r.TakeBack(t.Context(), last, bea)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s, err := r.Approve(t.Context(), p.ID, p.Hash(), "root"); err != nil || s.Where != Done {
+			t.Fatalf("%v %s %s", err, s.Where, s.Why)
+		}
+		s, err := r.State(first.ID)
+		if err != nil || s.Where != want || want == TakenBack && s.UndoneBy != p.ID {
+			t.Errorf("%v %s, undone by %q", err, s.Where, s.UndoneBy)
+		}
+		last = p.ID
 	}
 }
