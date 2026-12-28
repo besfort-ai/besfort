@@ -1146,7 +1146,7 @@ func (r *Relay) look(ctx context.Context, d Device, s *State, sure bool) (where 
 	if len(s.Got) != len(s.Steps) { // a change of an older relay, or one that never began
 		s.Got = make([]Got, len(s.Steps))
 	}
-	lists, taken := map[string][]Thing{}, map[string]bool{}
+	lists, taken := map[string][]Thing{}, map[string][]string{} // two kinds can have the same ID
 	for i, st := range s.Steps {
 		o, ok := d.Table()[st.Object]
 		if !ok {
@@ -1194,7 +1194,7 @@ func (r *Relay) look(ctx context.Context, d Device, s *State, sure bool) (where 
 }
 
 // step says how one step ended, and what the object is now. nil means that it is not there.
-func (s *State) step(ctx context.Context, d Device, o Object, i int, all []Thing, taken map[string]bool) (string, *Thing, error) {
+func (s *State) step(ctx context.Context, d Device, o Object, i int, all []Thing, taken map[string][]string) (string, *Thing, error) {
 	st := s.Steps[i]
 	if st.Action == Edit {
 		t, err := d.Read(ctx, st.Object, st.ID)
@@ -1214,7 +1214,7 @@ func (s *State) step(ctx context.Context, d Device, o Object, i int, all []Thing
 	}
 	if st.Action == Add {
 		for _, t := range all {
-			if slices.Contains(s.Had[st.Object], t.ID) || taken[t.ID] {
+			if slices.Contains(s.Had[st.Object], t.ID) || slices.Contains(taken[st.Object], t.ID) {
 				continue
 			}
 			is := t.Name == st.Name && t.has(st.Values)
@@ -1227,7 +1227,7 @@ func (s *State) step(ctx context.Context, d Device, o Object, i int, all []Thing
 			if !is {
 				continue
 			}
-			taken[t.ID] = true
+			taken[st.Object] = append(taken[st.Object], t.ID)
 			return Done, &t, nil
 		}
 		return NotDone, nil, nil // fits says when there is another one

@@ -125,6 +125,22 @@ func TestRuleWithItsObjects(t *testing.T) {
 	}
 }
 
+// FortiOS lets an address and a service have the same name. In one change, they stay two things.
+func TestSameNameForTwoKinds(t *testing.T) {
+	w := withObjects(t)
+	p, err := w.steps(of(change.Add, addressObject, "camera", value("network", "192.0.2.80")), of(change.Add, serviceObject, "camera", value("tcp_ports", "8443")))
+	if s := w.does(p, err); s.Where != change.Done || s.Got[0] == s.Got[1] {
+		t.Fatalf("%q %s, %v", s.Where, s.Why, s.Got)
+	}
+	u, err := w.relay.TakeBack(t.Context(), p.ID, ann)
+	if s := w.does(u, err); s.Where != change.Done {
+		t.Fatalf("%q %s", s.Where, s.Why)
+	}
+	if w.fgt.Object(fortios.Addresses, "camera") != nil || w.fgt.Object(fortios.Services, "camera") != nil {
+		t.Error("something is left")
+	}
+}
+
 // What somebody else uses by now stays when the change is taken back, and everything around it, too. The person reads that before.
 func TestTakenBackButStillInUse(t *testing.T) {
 	add := []change.Step{of(change.Add, addressObject, "printers", value("network", "192.0.2.64/28")), of(change.Add, addressGroup, "floor 2", value("members", "printers")), of(change.Add, serviceObject, "print", value("tcp_ports", "9100"))}

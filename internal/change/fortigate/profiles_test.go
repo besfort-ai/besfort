@@ -39,6 +39,8 @@ func TestProfiles(t *testing.T) {
 		"a group":         {map[string]any{"utm-status": "enable", "profile-type": "group", "profile-group": "x"}, edit(value("antivirus", "default")), "", no, nil},
 		"nobody knows it": {guarded, edit(value("antivirus", "office")), "", "no rule on this device has the antivirus profile", nil},
 		"denies":          {map[string]any{"action": "deny"}, edit(value("security_profiles", "yes")), "", "a rule that denies has no security profiles", nil},
+		"off, one is in": {map[string]any{"utm-status": "disable", "av-profile": "office-av"}, edit(value("security_profiles", "yes")), "THIS CAN BLOCK TRAFFIC", "",
+			map[string]any{"utm-status": "enable", "av-profile": "office-av"}},
 		"a new one": {nil, newRule("5", value("security_profiles", "yes"), value("ips", "high_security")), "high_security", "",
 			map[string]any{"utm-status": "enable", "ips-sensor": "high_security"}},
 	} {
