@@ -563,9 +563,11 @@ type changeAnswer struct {
 }
 
 func (c changer) more() []*sdk.Tool {
+	prepare := sdk.MustTool("prepare_change", "Prepare a change", "Writes down one change of a device, for a person to approve, such as a new firewall rule, another source, or a rule that goes off. It can also undo a change that is done. This changes nothing on the device. Only use it when the user asked for exactly this change. Several can wait at the same time. Does the user correct one that still waits, name it in instead_of.", sdk.Read, c.prepare)
+	prepare.WritesDown = true
 	return []*sdk.Tool{
 		sdk.MustTool("change_options", "What can be changed", "Says what prepare_change can do on a device: the objects, the actions, and each field with the values that it takes. Ask this first.", sdk.Read, c.options),
-		sdk.MustTool("prepare_change", "Prepare a change", "Writes down one change of a device, for a person to approve, such as a new firewall rule, another source, or a rule that goes off. It can also undo a change that is done. This changes nothing on the device. Only use it when the user asked for exactly this change. Several can wait at the same time. Does the user correct one that still waits, name it in instead_of.", sdk.Read, c.prepare),
+		prepare,
 	}
 }
 

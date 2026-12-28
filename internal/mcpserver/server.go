@@ -260,17 +260,16 @@ func (ts *Tools) Server() *mcp.Server {
 		}
 	})
 	for _, t := range ts.list {
+		hints := &mcp.ToolAnnotations{Title: t.Title, ReadOnlyHint: !t.WritesDown, IdempotentHint: !t.WritesDown, OpenWorldHint: boolPtr(false)}
+		if t.WritesDown { // without this, a client takes it for one that can destroy something
+			hints.DestructiveHint = boolPtr(false)
+		}
 		s.AddTool(&mcp.Tool{
 			Name:        t.Name,
 			Title:       t.Title,
 			Description: t.Description,
 			InputSchema: t.InputSchema,
-			Annotations: &mcp.ToolAnnotations{
-				Title:          t.Title,
-				ReadOnlyHint:   true,
-				IdempotentHint: true,
-				OpenWorldHint:  boolPtr(false),
-			},
+			Annotations: hints,
 		}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			var args json.RawMessage
 			if req.Params != nil {

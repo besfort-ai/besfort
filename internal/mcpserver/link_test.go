@@ -734,3 +734,42 @@ func TestFingerprintsPassTheCheck(t *testing.T) {
 		}
 	}
 }
+
+// notebook has one tool that reads and one that writes something down.
+type notebook struct{}
+
+func (notebook) Name() string          { return "notebook" }
+func (notebook) Devices() []sdk.Device { return []sdk.Device{{Name: "desk", Type: "Notebook"}} }
+func (notebook) Tools() []*sdk.Tool {
+	none := func(context.Context, struct{}) (any, error) { return "done", nil }
+	write := sdk.MustTool("write_note", "Write", "Writes a note.", sdk.Read, none)
+	write.WritesDown = true
+	return []*sdk.Tool{sdk.MustTool("read_note", "Read", "Reads a note.", sdk.Read, none), write}
+}
+
+// An AI client and a server hear which tool writes something down, and that it destroys nothing.
+func TestWritesDown(t *testing.T) {
+	opts := mcpserver.Options{Version: "test", Audit: &memAudit{}}
+	tools, err := connect(t, opts, notebook{}).ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for _, tool := range tools.Tools {
+		h, writes := tool.Annotations, tool.Name == "write_note"
+		if writes || tool.Name == "read_note" {
+			seen++
+		}
+		if h.ReadOnlyHint == writes || h.IdempotentHint == writes || writes && (h.DestructiveHint == nil || *h.DestructiveHint) {
+			t.Errorf("%s: %+v", tool.Name, h)
+		}
+	}
+	for _, tool := range linked(t, opts, notebook{}).Tools {
+		if tool.WritesDown != (tool.Name == "write_note") || tool.Access != link.ReadOnly {
+			t.Errorf("over the link: %+v", tool)
+		}
+	}
+	if seen != 2 {
+		t.Errorf("%d of the two tools", seen)
+	}
+}

@@ -32,7 +32,7 @@ func (ts *Tools) Link() ([]link.Tool, error) {
 		if err != nil {
 			return nil, fmt.Errorf("mcpserver: %s: %w", t.Name, err)
 		}
-		out = append(out, link.Tool{Name: t.Name, Title: t.Title, Description: t.Description, Access: t.Access.String(), InputSchema: schema})
+		out = append(out, link.Tool{Name: t.Name, Title: t.Title, Description: t.Description, Access: t.Access.String(), InputSchema: schema, WritesDown: t.WritesDown})
 	}
 	return out, nil
 }

@@ -326,6 +326,11 @@ func TestPageCallsAreOnlyForPages(t *testing.T) {
 	}
 	tools := serverTools(t, cfg)
 	conn := overLink(t, tools)
+	for _, tool := range conn.Tools {
+		if tool.WritesDown != (tool.Name == "prepare_change") || tool.Access != link.ReadOnly {
+			t.Errorf("%s: writes down %v, access %q", tool.Name, tool.WritesDown, tool.Access)
+		}
+	}
 	ask := func(from, tool string) string {
 		t.Helper()
 		res, err := conn.Call(t.Context(), link.Call{Tool: tool, Args: json.RawMessage(`{"id":"7"}`), Person: link.Party{ID: "ann", Name: "Ann"}, Connection: link.Party{ID: from, Name: "x"}})

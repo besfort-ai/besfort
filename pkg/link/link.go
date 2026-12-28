@@ -112,6 +112,9 @@ type Tool struct {
 	Description string          `json:"description,omitempty"`
 	Access      string          `json:"access"`
 	InputSchema json.RawMessage `json:"input_schema,omitempty"`
+	// WritesDown says that the tool writes something down in Besfort, such as a change that a person has to approve. Its Access
+	// is ReadOnly all the same, because it touches no device. An older server or relay leaves this out.
+	WritesDown bool `json:"writes_down,omitempty"`
 }
 
 // ReadOnly is the only access a tool can have here.

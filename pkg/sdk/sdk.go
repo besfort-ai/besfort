@@ -56,6 +56,9 @@ type Tool struct {
 	Access Access
 	// InputSchema is the JSON Schema of the arguments (draft 2020-12).
 	InputSchema *jsonschema.Schema
+	// WritesDown marks a Read tool that writes something down in Besfort, such as a change that a person has to approve. It
+	// touches no device.
+	WritesDown bool
 
 	resolved *jsonschema.Resolved
 	run      func(ctx context.Context, args json.RawMessage) (any, error)
