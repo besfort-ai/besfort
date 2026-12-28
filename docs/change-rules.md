@@ -2,7 +2,7 @@
 
 The relay changes nothing by default. If you turn it on, it can make changes, one at a time, after you approve each one.
 
-It needs relay v0.7.0 and server v0.4.0 or newer. Relay v0.7.0 and v0.7.1 only change the comment of a rule (on a FortiGate), log every session of a rule, and switch a rule off. There, somebody approves switching a rule off, and taking a change back, at the relay's own computer. The rest needs relay v0.8.0 and server v0.5.0 or newer.
+It needs relay v0.7.0 and server v0.4.0 or newer. Relay v0.7.0 and v0.7.1 only change the comment of a rule (on a FortiGate), log every session of a rule, and switch a rule off. There, somebody approves switching a rule off, and taking a change back, at the relay's own computer. The rest needs relay v0.8.1 and server v0.5.0 or newer.
 
 | | FortiGate 7.4 (from 7.4.14) | OPNsense 26.7 (from 26.7.11) |
 |---|---|---|
