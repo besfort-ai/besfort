@@ -130,6 +130,10 @@ The computer of the relay needs the right time, best from a time server (NTP). W
 
 `besfort audit verify` checks the file. The file itself, `audit.jsonl`, has one line for each call.
 
+At the end it shows a text such as `4711/9af0…`, the number and the hash of the last event. Keep it on another computer, for
+example once a month. Later, `besfort audit verify --kept 4711/9af0…` with the whole text checks that all events up to
+that one are still there and unchanged. (**Not in v0.7.1 and older**: they show the number and the hash, and you look for that line in the file yourself.)
+
 `besfort audit` shows the last 20
 calls: when, what was asked and by whom, which device, and why a call was refused or failed.
 
@@ -172,8 +176,8 @@ about as long. This is what we measured with four processors:
 
 A million calls are 2,700 on each day of a year. Does the start take too long for you, or does your AI client give up
 before the relay is ready? Then put the file aside with the three steps above. Nothing gets lost: `besfort audit`
-and `besfort audit verify` read the old file as before, when you name it. Keep the number of events and
-the last hash that `verify` shows on another computer. Then somebody can't cut off the end of the old file without you noticing.
+and `besfort audit verify` read the old file as before, when you name it. Before you put it aside,
+keep the text that `verify` shows [on another computer](#the-record-of-calls).
 
 ## The connection to a server
 

@@ -153,17 +153,18 @@ Example:
   besfort disconnect
 `,
 	"audit": `besfort audit [--last N] [--day YYYY-MM-DD] [--device NAME] [--refused] [FILE]
-besfort audit verify [FILE]
+besfort audit verify [--kept NUMBER/HASH] [FILE]
 
 Shows the last calls: when, what was asked and by whom, which device, and why one was refused or failed. "verify"
-checks the whole record: whether somebody changed a line in it or took one out. It can't notice lines that are
-missing at the end, or that somebody wrote the whole file anew. So keep the number and the hash that it shows on
-another computer.
+checks the whole record: whether somebody changed a line in it or took one out. It also shows a text with the number
+and the hash of the last event. Keep that on another computer. With it, "verify --kept" checks later that all events
+up to that one are still there and unchanged.
 
   --last N          that many calls, not 20
   --day YYYY-MM-DD  the calls of one day, in the time of this computer
   --device NAME     the calls to one device
   --refused         only the calls that the relay refused
+  --kept TEXT       with verify: the text that an earlier verify showed
   FILE              another file than the one in the config, for example one that you put aside
 
 Examples:

@@ -193,8 +193,8 @@ Does a company proxy open HTTPS connections? Then [let the address of your serve
 - **The audit file:** the relay never deletes anything in it. It holds the names that somebody asked for, and with a
   server also who asked. To begin a new one, stop the relay and move the file away. When the disk is full, the relay gives
   no more answers from devices.
-- **Do you need the audit file as proof?** Then copy it to another machine, or keep the number of events and the last hash
-  there. Later, the event with that `seq` must still have that hash.
+- **Do you need the audit file as proof?** Then copy it to another machine, or keep the text there that
+  `besfort audit verify` shows, and [compare it later](problems.md#the-record-of-calls).
 - **Comments and names on your devices:** write no passwords into them. The filter doesn't recognize every password.
 - **Answers:** text from a device can still try to influence the AI. So compare important answers with the device.
 - **Switches:** use SNMPv3 where the switch has it, because SNMPv2c is not encrypted. Give each switch

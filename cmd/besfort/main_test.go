@@ -628,7 +628,7 @@ func TestHelpForEachCommand(t *testing.T) {
 			}
 		}
 	}
-	if len(inCode["audit"]) != 4 || len(helps) != len(commands) {
+	if len(inCode["audit"]) != 5 || len(helps) != len(commands) {
 		t.Fatalf("found %v in the code, %d pages for %d commands", inCode, len(helps), len(commands))
 	}
 	explained := regexp.MustCompile(`(?m)^  (--[a-z-]+) `)

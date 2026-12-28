@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -283,4 +284,78 @@ func TestAuditHidesWhatIsNoCheck(t *testing.T) {
 			t.Errorf("%s has it: %s", where, text)
 		}
 	}
+}
+
+// Whoever kept the end of the record sees when it no longer has these events.
+func TestVerifyWithAKeptEnd(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name string, calls int) (string, string) {
+		path := filepath.Join(dir, name)
+		last, err := grow(path, calls)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, errOut, code := runCLI(t, "audit", "verify", path)
+		_, after, found := strings.Cut(out, "Keep this on another computer: ")
+		kept, _, _ := strings.Cut(after, "\n")
+		if code != 0 || found != (calls > 0) || calls > 0 && kept != fmt.Sprintf("%d/%s", calls, last.Hash) {
+			t.Fatalf("%d %s%s", code, out, errOut)
+		}
+		return path, kept
+	}
+	verify := func(wantCode int, want, kept, path string) {
+		t.Helper()
+		out, errOut, code := runCLI(t, "audit", "verify", "--kept", kept, path)
+		if code != wantCode || !strings.Contains(out+errOut, want) {
+			t.Errorf("--kept %q %s: %d %s%s, want %q", kept, filepath.Base(path), code, out, errOut, want)
+		}
+	}
+	path, three := write("one", 3)
+	verify(0, "Event 3 is still the one you kept", three, path)
+	verify(0, "Event 3 is still the one you kept", " 3/"+strings.ToUpper(three[2:])+" ", path)
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := grow(path, 2); err != nil { // the relay went on
+		t.Fatal(err)
+	}
+	verify(0, "Event 3 is still the one you kept", three, path)
+	verify(0, "5 events, chain intact", three, path)
+
+	// A record that begins anew, a shorter one and an empty one: each is whole by itself.
+	other, _ := write("other", 4)
+	verify(1, "event 3 has another hash than the one you kept", three, other)
+	short := filepath.Join(dir, "short")
+	if err := os.WriteFile(short, before[:bytes.IndexByte(before, '\n')+1], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	verify(1, "event 3, which you kept, is not in this file. Did you put a file aside", three, short)
+	none, _ := write("none", 0)
+	verify(1, "event 3, which you kept, is not in this file", three, none)
+	// A broken file is a broken file, whatever somebody kept.
+	broken := filepath.Join(dir, "broken")
+	if err := os.WriteFile(broken, bytes.Replace(before, []byte(`"tool":"one"`), []byte(`"tool":"two"`), 1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	verify(1, "line 1: hash does not match its content", three, broken)
+
+	for _, wrong := range []string{"", "3", "3/", "/" + three[2:], "0/" + three[2:], "-1/" + three[2:], three + "0", three[:len(three)-2], three + "/x", "x" + three} {
+		verify(1, "--kept needs the text that besfort audit verify showed", wrong, path)
+	}
+}
+
+// grow adds calls to an audit file.
+func grow(path string, calls int) (audit.Event, error) {
+	l, err := audit.Open(path)
+	if err != nil {
+		return audit.Event{}, err
+	}
+	var last audit.Event
+	for range calls {
+		if last, err = l.Append(audit.Event{Tool: filepath.Base(path), Access: "read", Decision: "allow", Outcome: "ok"}); err != nil {
+			break
+		}
+	}
+	return last, errors.Join(err, l.Close())
 }
