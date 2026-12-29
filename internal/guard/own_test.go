@@ -63,6 +63,69 @@ func TestOwnKeyNeverPasses(t *testing.T) {
 	for before := range 4 {
 		forms[fmt.Sprintf("base64 behind %d signs", before)] = base64.StdEncoding.EncodeToString([]byte("abc:"[:before] + ownKey + " and more"))
 	}
+	neverPasses(t, forms)
+}
+
+// An AI reads a key in letters that only look like ours as well as the key itself.
+func TestOwnKeyInOtherLettersNeverPasses(t *testing.T) {
+	forgetOwn(t)
+	wide := func(s string) string {
+		return strings.Map(func(r rune) rune {
+			if r > ' ' && r <= '~' {
+				return r - '!' + '\uff01'
+			}
+			return r
+		}, s)
+	}
+	bold := func(s string) string {
+		return strings.Map(func(r rune) rune {
+			switch {
+			case r >= 'A' && r <= 'Z':
+				return r - 'A' + 0x1d400
+			case r >= 'a' && r <= 'z':
+				return r - 'a' + 0x1d41a
+			}
+			return r
+		}, s)
+	}
+	each := func(sign, s string) string {
+		var b strings.Builder
+		for _, r := range s {
+			fmt.Fprintf(&b, sign, r)
+		}
+		return b.String()
+	}
+	cyrillic := strings.NewReplacer("a", "\u0430", "e", "\u0435", "o", "\u043e", "H", "\u041d", "T", "\u0422").Replace(ownKey)
+	greek := strings.NewReplacer("a", "\u03b1", "o", "\u03bf", "i", "\u03b9", "H", "\u0397", "T", "\u03a4").Replace(ownKey)
+	neverPasses(t, map[string]string{
+		"wide":                            wide(ownKey),
+		"wide in a sentence":              "the device said " + wide(ownKey) + ", and more",
+		"wide in part":                    ownKey[:9] + wide(ownKey[9:]),
+		"wide capitals":                   wide(strings.ToUpper(ownKey)),
+		"wide with unseen signs":          strings.Join(strings.Split(wide(ownKey), ""), "\u200b"),
+		"wide with line ends as text":     wide(ownKey[:12]) + `\n` + wide(ownKey[12:]),
+		"wide with other letters between": strings.Join(strings.Split(wide(ownKey), ""), "\u0430"),
+		"wide in percent signs":           url.QueryEscape(wide(ownKey)),
+		"wide in percent signs, twice":    url.QueryEscape(url.QueryEscape(wide(ownKey))),
+		"wide percent signs":              wide(each("%%%02X", ownKey)),
+		"wide as in JSON":                 each(`\u%04x`, wide(ownKey)),
+		"wide for a web page":             each("&#%d;", wide(ownKey)),
+		"wide hex":                        wide(hex.EncodeToString([]byte(ownKey))),
+		"wide base64":                     wide(base64.StdEncoding.EncodeToString([]byte(ownKey))),
+		"mathematical":                    bold(ownKey),
+		"Cyrillic":                        cyrillic,
+		"Cyrillic in percent signs":       url.QueryEscape(cyrillic),
+		"Cyrillic as in JSON":             each(`\u%04x`, cyrillic),
+		"Cyrillic with line ends as text": strings.ReplaceAll(cyrillic, " ", `\n`),
+		"Cyrillic and wide":               wide(cyrillic),
+		"Greek":                           greek,
+		"Greek for a web page":            each("&#x%X;", greek),
+	})
+}
+
+// neverPasses checks that no way out of the guard lets one of these texts pass once it knows ownKey.
+func neverPasses(t *testing.T, forms map[string]string) {
+	t.Helper()
 	missed := 0
 	for name, text := range forms {
 		if _, reason := Text(t.Context(), text); reason != "" {
@@ -106,7 +169,8 @@ func TestOwnKeyNeverPasses(t *testing.T) {
 
 func TestOwnKeyLeavesOtherTextAlone(t *testing.T) {
 	forgetOwn(t)
-	texts := []string{"Green House", "Window and Garden Table", "a green house with a window", "lab-token", "fw1", "%zz 100% \\x"}
+	texts := []string{"Green House", "Window and Garden Table", "a green house with a window", "lab-token", "fw1", "%zz 100% \\x",
+		"\uff27\uff52\uff45\uff45\uff4e \uff28\uff4f\uff55\uff53\uff45", "\u041e\u043a\u043d\u043e \u0432 \u0441\u0430\u0434"}
 	Own("lab-token") // too short to look for
 	Own("")
 	Own(ownKey)

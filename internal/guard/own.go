@@ -109,8 +109,8 @@ var (
 	codedWeb = regexp.MustCompile(`&#[xX]?0{0,6}[0-9a-fA-F]{2,3};`)
 )
 
-// holdsOwn reports whether one of the relay's own keys is in s. When ctx is over before the end, it says
-// yes.
+// holdsOwn reports whether one of the relay's own keys is in s, also in wide letters or in others that look like
+// ours. When ctx is over before the end, it says yes.
 func holdsOwn(ctx context.Context, s string) bool {
 	own.mu.RLock()
 	defer own.mu.RUnlock()
@@ -120,6 +120,12 @@ func holdsOwn(ctx context.Context, s string) bool {
 	for range codedTimes {
 		if ctx.Err() != nil || ownPieceIn(lettersAndDigits(s)) {
 			return true
+		}
+		// Both ways: letters of another alphabet between wide ones are only signs in between, or they are a part of the key.
+		for _, read := range []func(string) string{narrow, alike} {
+			if plain := read(s); plain != s && ownPieceIn(lettersAndDigits(plain)) {
+				return true
+			}
 		}
 		plain := decoded(s)
 		if strings.Contains(plain, "&#") {

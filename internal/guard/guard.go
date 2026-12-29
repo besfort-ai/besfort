@@ -450,14 +450,14 @@ func check(ctx context.Context, raw, clean string) (text, reason string) {
 	// One of our marks that only another reading shows isn't from the relay. One in clean gets named by the caller.
 	own := hasOwnMark(clean)
 	holds := func(form string) bool {
+		if holdsOwn(ctx, form) {
+			return true
+		}
 		found, err := secret.InContext(ctx, form)
 		return found || err != nil
 	}
 	bad := func(form string) bool { return looksLikeInstruction(ctx, form) || !own && hasOwnMark(form) }
 	for form := range forms(raw, clean) {
-		if holdsOwn(ctx, form) {
-			return removedSecret, "secret"
-		}
 		if holds(form) {
 			return removedSecret, "secret"
 		}
@@ -673,7 +673,7 @@ func withoutSecrets(v any) (out any, found bool) {
 		}
 		return t, found
 	case string:
-		if anyForm(t, func(form string) bool { return holdsOwn(context.Background(), form) }) || anyReading(t, secret.In) {
+		if anyReading(t, func(form string) bool { return holdsOwn(context.Background(), form) || secret.In(form) }) {
 			return removedSecret, true
 		}
 	case json.Number:
