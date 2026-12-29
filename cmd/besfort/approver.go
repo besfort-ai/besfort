@@ -42,11 +42,9 @@ func cmdApprover(ctx context.Context, cfgPath string, args []string, stdin io.Re
 	if err != nil {
 		return err
 	}
-	var file changesConfig
-	d := json.NewDecoder(bytes.NewReader(before))
-	d.DisallowUnknownFields()
-	if err := d.Decode(&file); err != nil {
-		return errors.New("changes.json can't be read, so nothing was added")
+	file, settings, err := readChanges(before)
+	if err != nil {
+		return fmt.Errorf("changes.json can't be read, so nothing was added: %w", err)
 	}
 	cfg, err := config.Load(cfgPath)
 	if err != nil {
@@ -89,6 +87,18 @@ Then type the first 4 characters of it. Anything else does nothing: `)
 	after, err := json.MarshalIndent(file, "", "  ")
 	if err != nil {
 		return err
+	}
+	if settings != nil { // back to where they were read from
+		own, err := json.Marshal(change.Extra.Setting)
+		if err != nil {
+			return err
+		}
+		var all bytes.Buffer
+		with := slices.Concat(after[:len(after)-1], []byte(","), own, []byte(":"), settings, []byte("}"))
+		if err := json.Indent(&all, with, "", "  "); err != nil {
+			return err
+		}
+		after = all.Bytes()
 	}
 	if err := putInPlace(path, append(after, '\n')); err != nil {
 		return err

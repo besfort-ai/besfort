@@ -973,7 +973,7 @@ func TestSign(t *testing.T) {
 		"no such change":             {strings.Repeat("0", len(p.ID)), signs(t, anns, p), ""},
 		"on a page of somebody else": {p.ID, signs(t, &browser.Browser{Key: anns.Key, Origin: "https://besfort.example.org"}, p), "another address"},
 	} {
-		if s, err := w.relay.Sign(t.Context(), c.id, c.signed); err == nil || !strings.Contains(err.Error(), c.want) {
+		if s, err := w.relay.Sign(t.Context(), c.id, ann.ID, c.signed); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v %+v", name, err, s)
 		}
 	}
@@ -981,24 +981,24 @@ func TestSign(t *testing.T) {
 		t.Fatalf("%d changes", n)
 	}
 	signed := signs(t, second, p)
-	s, err := w.relay.Sign(t.Context(), p.ID, signed)
+	s, err := w.relay.Sign(t.Context(), p.ID, ann.ID, signed)
 	if err != nil || s.Where != change.Done || s.Approver != "passkey:u1" || w.fgt.Rule(5)["comments"] != "new text" {
 		t.Fatalf("%v %+v", err, s)
 	}
-	if s, err := w.relay.Sign(t.Context(), p.ID, signed); err == nil {
+	if s, err := w.relay.Sign(t.Context(), p.ID, ann.ID, signed); err == nil {
 		t.Errorf("the same signature again: %+v", s)
 	}
 	late := wish(change.Comment, "late")
 	signed = signs(t, anns, late)
 	w.later(25 * time.Hour)
-	if _, err := w.relay.Sign(t.Context(), late.ID, signed); err == nil || !strings.Contains(err.Error(), "no longer valid") {
+	if _, err := w.relay.Sign(t.Context(), late.ID, ann.ID, signed); err == nil || !strings.Contains(err.Error(), "no longer valid") {
 		t.Error(err)
 	}
 	if n := len(w.fgt.Changes()); n != 1 {
 		t.Errorf("%d changes", n)
 	}
 	w.relay.App = ""
-	if _, err := w.relay.Sign(t.Context(), late.ID, signed); err == nil || !strings.Contains(err.Error(), "doesn't know this passkey") {
+	if _, err := w.relay.Sign(t.Context(), late.ID, ann.ID, signed); err == nil || !strings.Contains(err.Error(), "doesn't know this passkey") {
 		t.Error(err)
 	}
 }
@@ -1012,18 +1012,18 @@ func TestSwitchingOffWithAPasskey(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.relay.Here = func(change.Preview) bool { return true }
-	if _, err := w.relay.Sign(t.Context(), off.ID, signs(t, b, off)); err == nil || !strings.Contains(err.Error(), "relay's own computer") || len(w.fgt.Changes()) != 0 {
+	if _, err := w.relay.Sign(t.Context(), off.ID, ann.ID, signs(t, b, off)); err == nil || !strings.Contains(err.Error(), "relay's own computer") || len(w.fgt.Changes()) != 0 {
 		t.Error(err)
 	}
 	w.relay.Here = nil
-	if s, err := w.relay.Sign(t.Context(), off.ID, signs(t, b, off)); err != nil || s.Where != change.Done || w.fgt.Rule(5)["status"] != "disable" {
+	if s, err := w.relay.Sign(t.Context(), off.ID, ann.ID, signs(t, b, off)); err != nil || s.Where != change.Done || w.fgt.Rule(5)["status"] != "disable" {
 		t.Fatal(err)
 	}
 	on, err := w.relay.TakeBack(t.Context(), off.ID, ann)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s, err := w.relay.Sign(t.Context(), on.ID, signs(t, b, on)); err != nil || s.Where != change.Done || w.fgt.Rule(5)["status"] != "enable" {
+	if s, err := w.relay.Sign(t.Context(), on.ID, ann.ID, signs(t, b, on)); err != nil || s.Where != change.Done || w.fgt.Rule(5)["status"] != "enable" {
 		t.Error(err)
 	}
 }
@@ -1046,7 +1046,7 @@ func TestStillAllowedAtTheApproval(t *testing.T) {
 		signed := signs(t, anns, p)
 		w.later(23 * time.Hour)
 		c.do(w)
-		s, err := w.relay.Sign(t.Context(), p.ID, signed)
+		s, err := w.relay.Sign(t.Context(), p.ID, ann.ID, signed)
 		if err == nil || !strings.Contains(err.Error(), c.want) || s.Where == change.Done || len(w.fgt.Changes()) != 0 {
 			t.Errorf("%s: %v %s, %d changes", name, err, s.Where, len(w.fgt.Changes()))
 		}

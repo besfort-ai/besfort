@@ -9,6 +9,8 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
@@ -18,9 +20,12 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/term"
 
@@ -40,6 +45,11 @@ import (
 const docs = "https://github.com/besfort-ai/relay/blob/main/docs/"
 
 var errOff = errors.New("changes are off on this relay. The guide says how to turn them on: " + docs + "change-rules.md")
+
+// unreadError is a changes.json that this relay doesn't understand. Then nothing can be changed, and reading goes on.
+type unreadError string
+
+func (e unreadError) Error() string { return string(e) }
 
 // changeClock is another one in tests.
 var changeClock = time.Now
@@ -71,6 +81,99 @@ type passkeyConfig struct {
 	PublicKey string `json:"public_key"`
 }
 
+// readChanges reads changes.json. An unknown part is an error: it could be one that says when a change is not allowed.
+// settings are those of the check that this build adds, if it has one and they are there. An error shows nothing from the file.
+func readChanges(b []byte) (file changesConfig, settings json.RawMessage, err error) {
+	text := b
+	if x := change.Extra; x != nil {
+		var parts map[string]json.RawMessage
+		if json.Unmarshal(b, &parts) != nil {
+			return file, nil, mistake(text)
+		}
+		if settings = parts[x.Setting]; settings != nil {
+			if string(settings) == "null" {
+				return file, nil, fmt.Errorf("%s has no value", x.Setting)
+			}
+			delete(parts, x.Setting)
+			if b, err = json.Marshal(parts); err != nil {
+				return file, nil, err
+			}
+		}
+	}
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	if d.Decode(&file) != nil {
+		return file, nil, mistake(text)
+	}
+	if d.Decode(new(json.RawMessage)) != io.EOF { // what stands behind the last bracket could be a part, too
+		return file, nil, mistake(text)
+	}
+	return file, settings, nil
+}
+
+// mistake says what is wrong in a changes.json that can't be read, and where. It shows nothing that stands there, also no
+// name: somebody may have put a key in the wrong place.
+func mistake(text []byte) error {
+	as := []jsonv2.Options{json.DefaultOptionsV1(), json.ReportErrorsWithLegacySemantics(false)}
+	line := func(at int64) int { return 1 + bytes.Count(text[:at], []byte("\n")) }
+	err := jsonv2.Unmarshal(text, new(changesConfig), as...)
+	if form, ok := errors.AsType[*jsontext.SyntacticError](err); ok {
+		at := form.ByteOffset
+		why := "this is no JSON"
+		if at >= int64(len(text)) {
+			why = "the end of the file is missing"
+		} else if json.Valid(text[:at]) {
+			why = "something stands behind the last bracket"
+		}
+		column := 1 + utf8.RuneCount(text[1+bytes.LastIndexByte(text[:at], '\n'):at])
+		return fmt.Errorf("line %d, column %d: %s", line(at), column, why)
+	}
+	if meaning, ok := errors.AsType[*jsonv2.SemanticError](err); ok {
+		return fmt.Errorf("line %d: %s", line(meaning.ByteOffset), needs(meaning))
+	}
+	const unknown = "a part that this relay doesn't know"
+	err = jsonv2.Unmarshal(text, new(changesConfig), append(as, jsonv2.RejectUnknownMembers(true))...)
+	meaning, ok := errors.AsType[*jsonv2.SemanticError](err)
+	if !ok || change.Extra != nil && meaning.JSONPointer == jsontext.Pointer("").AppendToken(change.Extra.Setting) {
+		return errors.New(unknown) // the one that this build knows stands in front of it
+	}
+	return fmt.Errorf("line %d: %s", line(meaning.ByteOffset), unknown)
+}
+
+// settingNames are the names in changes.json that an error can show.
+var settingNames = []string{"fortigate", "opnsense", "name", "user", "credential", "app", "only_at_the_relay", "passkeys", "person", "id", "public_key"}
+
+// needs says which setting has a value of the wrong kind, and what it needs.
+func needs(err *jsonv2.SemanticError) string {
+	where := ""
+	for part := range err.JSONPointer.Tokens() {
+		if n, err := strconv.Atoi(part); err == nil {
+			where += fmt.Sprintf(" number %d", n+1)
+		} else if i := slices.IndexFunc(settingNames, func(name string) bool { return strings.EqualFold(name, part) }); i >= 0 {
+			if where != "" {
+				where += ": "
+			}
+			where += settingNames[i]
+		}
+	}
+	if where == "" {
+		return "the file has to begin with {"
+	}
+	if err.GoType != nil {
+		switch err.GoType.Kind() {
+		case reflect.String:
+			return where + " needs a text in quotation marks"
+		case reflect.Bool:
+			return where + " needs true or false, without quotation marks"
+		case reflect.Slice:
+			return where + " needs a list in [ ]"
+		case reflect.Struct:
+			return where + " needs settings in { }"
+		}
+	}
+	return where + " has a value of the wrong kind"
+}
+
 // changesDir is where the relay keeps its changes.
 func changesDir(cfg *config.Config) string {
 	return filepath.Join(filepath.Dir(cfg.AuditFile), "changes")
@@ -89,11 +192,9 @@ func loadChanges(ctx context.Context, cfgPath string, cfg *config.Config, log *a
 	if err := onlyForAdmins(cfgPath); err != nil {
 		return nil, err
 	}
-	var file changesConfig
-	d := json.NewDecoder(bytes.NewReader(b))
-	d.DisallowUnknownFields()
-	if err := d.Decode(&file); err != nil {
-		return nil, errors.New("changes.json can't be read. It looks like this: {\"fortigate\": [{\"name\": \"fw1\", \"credential\": \"env:FGT_CHANGE_KEY\"}]}")
+	file, settings, err := readChanges(b)
+	if err != nil {
+		return nil, unreadError(fmt.Sprintf("changes.json can't be read: %v. It looks like this: {\"fortigate\": [{\"name\": \"fw1\", \"credential\": \"env:FGT_CHANGE_KEY\"}]}", err))
 	}
 	stores, err := storesFor(cfgPath, cfg)
 	if err != nil {
@@ -109,6 +210,14 @@ func loadChanges(ctx context.Context, cfgPath string, cfg *config.Config, log *a
 		server = c.Server
 	}
 	r := &change.Relay{Name: name, ID: own, Here: func(change.Preview) bool { return file.Here }, Version: version, Dir: changesDir(cfg), Log: log, Devices: map[string]change.Device{}, Now: func() time.Time { return changeClock() }}
+	if settings != nil {
+		if r.Added, err = change.Extra.New(settings); err != nil {
+			return nil, unreadError(fmt.Sprintf("changes.json: %s: %v", change.Extra.Setting, err))
+		}
+		if r.Added != nil && r.Added.Here == nil && file.Here {
+			return nil, unreadError(fmt.Sprintf("changes.json: with %s and only_at_the_relay together, nobody can approve a change", change.Extra.Setting))
+		}
+	}
 	r.Hides = func(device string) bool {
 		if i := slices.IndexFunc(cfg.FortiGate, func(f config.FortiGate) bool { return f.Name == device }); i >= 0 {
 			return cfg.FortiGate[i].HideUsersAndPublicAddresses
@@ -368,6 +477,10 @@ func changeTools(ctx context.Context, cfgPath string, cfg *config.Config, log *a
 	if errors.Is(err, errOff) {
 		return connectors, nil
 	}
+	if unread := unreadError(""); errors.As(err, &unread) {
+		logger.Error("changes are off, and the relay only reads", "error", unread.Error())
+		return connectors, nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -459,42 +572,49 @@ type page struct {
 	Here bool `json:"only_at_the_relay"`
 	// Back says that change_back can prepare the way back, and that the person has a passkey for it.
 	Back bool `json:"can_go_back_here"`
+	// Added is what the check that this build adds says about it.
+	Added any `json:"added,omitempty"`
 }
 
-func (c changer) own(ctx context.Context, id string) (change.State, error) {
+// own is a change whose page opens for the person who asks, and that person.
+func (c changer) own(ctx context.Context, id string) (change.State, audit.Party, error) {
 	who, err := asker(ctx)
 	if err != nil {
-		return change.State{}, err
+		return change.State{}, who, err
 	}
 	s, err := c.relay.State(id)
-	if err != nil || s.For.ID != who.ID {
-		return change.State{}, errors.New("you have no change with this number")
+	if err != nil || !c.relay.Shows(s.Preview, who.ID) {
+		return change.State{}, who, errors.New("you have no change with this number")
 	}
 	sdk.Asks(ctx, s.Device)
-	return s, ctx.Err()
+	return s, who, ctx.Err()
 }
 
-func (c changer) pageOf(s change.State) page {
-	return page{c.answerFor(s), s.Text(), s.Hash(), c.relay.Here(s.Preview), s.Where == change.Done && c.relay.App != "" && len(c.relay.Passkeys[s.For.ID]) > 0}
+func (c changer) pageOf(s change.State, who audit.Party) page {
+	p := page{changeAnswer: c.answerFor(s), Text: s.Text(), SHA256: s.Hash(), Here: c.relay.Here(s.Preview), Back: s.Where == change.Done && c.relay.App != "" && len(c.relay.Passkeys[who.ID]) > 0}
+	if a := c.relay.Added; a != nil && a.Page != nil {
+		p.Added = a.Page(s)
+	}
+	return p
 }
 
 func (c changer) back(ctx context.Context, in previewArgs) (any, error) {
-	s, err := c.own(ctx, in.ID)
+	s, who, err := c.own(ctx, in.ID)
 	if err != nil {
 		return nil, err
 	}
-	p, err := c.relay.TakeBack(ctx, s.ID, s.For)
+	p, err := c.relay.TakeBack(ctx, s.ID, who)
 	if err != nil {
 		return nil, err
 	}
-	return c.pageOf(change.State{Preview: p, Where: change.Prepared}), nil
+	return c.pageOf(change.State{Preview: p, Where: change.Prepared}, who), nil
 }
 
 // pageLook is how long a page waits for the devices. The server gives a page 15 seconds in all.
 const pageLook = 6 * time.Second
 
 func (c changer) preview(ctx context.Context, in previewArgs) (any, error) {
-	s, err := c.own(ctx, in.ID)
+	s, who, err := c.own(ctx, in.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -503,11 +623,11 @@ func (c changer) preview(ctx context.Context, in previewArgs) (any, error) {
 	if s, err = c.again(look, s); err != nil {
 		return nil, err
 	}
-	return c.pageOf(s), nil
+	return c.pageOf(s, who), nil
 }
 
 func (c changer) decline(ctx context.Context, in previewArgs) (any, error) {
-	s, err := c.own(ctx, in.ID)
+	s, who, err := c.own(ctx, in.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -517,18 +637,19 @@ func (c changer) decline(ctx context.Context, in previewArgs) (any, error) {
 	if s, err = c.relay.State(s.ID); err != nil {
 		return nil, err
 	}
-	return c.pageOf(s), nil
+	return c.pageOf(s, who), nil
 }
 
 func (c changer) sign(ctx context.Context, in signArgs) (any, error) {
-	if _, err := c.own(ctx, in.ID); err != nil {
-		return nil, err
-	}
-	s, err := c.relay.Sign(ctx, in.ID, in.Signed)
+	_, who, err := c.own(ctx, in.ID)
 	if err != nil {
 		return nil, err
 	}
-	return c.pageOf(s), nil
+	s, err := c.relay.Sign(ctx, in.ID, who.ID, in.Signed)
+	if err != nil {
+		return nil, err
+	}
+	return c.pageOf(s, who), nil
 }
 
 type changeArgs struct {

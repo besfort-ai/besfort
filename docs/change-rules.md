@@ -109,6 +109,9 @@ sudo chmod 640 /etc/besfort/relay/changes.json
 sudo systemctl restart besfort
 ```
 
+When the relay can't understand the file, for example because a comma is missing, changes are off and it goes on reading
+(not in v0.9.2 and older: there it doesn't start). Its log says what is wrong.
+
 `root:besfort` is for a relay that runs under the user `besfort`. With another user, put the group of that user there.
 
 **Turn it off:** delete the file, restart the relay, and delete the second key on the device.

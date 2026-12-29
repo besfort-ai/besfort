@@ -1,0 +1,143 @@
+// Copyright 2026 The Besfort Relay Authors
+// SPDX-License-Identifier: MIT
+
+package change
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/besfort-ai/relay/internal/change/passkey"
+)
+
+// Addition is a check of its own that a build of the relay can add after the check of the passkey. This program has none.
+type Addition struct {
+	// Setting is the name of its part in changes.json. A relay without this check refuses a file that has it.
+	Setting string
+	// New reads its settings. A nil Added does nothing.
+	New func(settings json.RawMessage) (*Added, error)
+}
+
+// Added is such a check with its settings. It can say no or not yet, and never starts a change that the relay itself refuses.
+// Each function can be nil.
+type Added struct {
+	Valid time.Duration // how long a preview can be approved. 0 is as long as without this check
+	// Rules are lines in the text that is signed. Other ones by the time of the approval end the preview.
+	Rules func(Preview) []string
+	// Shows says whether the page of this change opens. The relay asks only when it knows a passkey of this person.
+	Shows func(p Preview, person string) bool
+	// Check runs after the check of the passkey, and before anything starts. An error says no. Without start, the change waits on.
+	// known is the relay's own check of a passkey for this text. kept stays with the change.
+	Check func(s State, person string, signed passkey.Signed, known func(string, passkey.Signed) error) (kept json.RawMessage, start bool, err error)
+	// Here says whether a command at the relay's own computer can approve this change, without Check. Without this function, none can.
+	Here func(State) error
+	// Page is what the page of the app gets to know about it.
+	Page func(State) any
+}
+
+// Extra is the check that this build adds. Without one, it is nil.
+var Extra *Addition
+
+func (r *Relay) valid() time.Duration {
+	if r.Added == nil || r.Added.Valid <= 0 {
+		return valid
+	}
+	return r.Added.Valid
+}
+
+func (r *Relay) rules(p Preview) []string {
+	if r.Added == nil || r.Added.Rules == nil {
+		return nil
+	}
+	return r.Added.Rules(p)
+}
+
+// Shows says whether the page of this change opens for this person.
+func (r *Relay) Shows(p Preview, person string) bool {
+	return person != "" && (person == p.For.ID || len(r.Passkeys[person]) > 0 && r.Added != nil && r.Added.Shows != nil && r.Added.Shows(p, person))
+}
+
+// known checks that this person signed the text of the change with a passkey that the relay knows.
+func (r *Relay) known(s State, person string, signed passkey.Signed) error {
+	keys := r.Passkeys[person]
+	i := slices.IndexFunc(keys, func(k passkey.Key) bool { return k.ID == signed.ID })
+	if person == "" || r.App == "" || i < 0 {
+		return errors.New("the relay doesn't know this passkey for the person who asked")
+	}
+	sum := sha256.Sum256([]byte(s.Text()))
+	return keys[i].Verify(r.App, sum[:], signed)
+}
+
+// Sign starts a change after this person signed the hash of its text with their passkey.
+func (r *Relay) Sign(ctx context.Context, id, person string, signed passkey.Signed) (State, error) {
+	s, err := r.load(id)
+	if err != nil {
+		return s, err
+	}
+	if r.Here != nil && r.Here(s.Preview) {
+		return s, errors.New("this change can only be approved at the relay's own computer")
+	}
+	if !r.Shows(s.Preview, person) {
+		return s, errors.New("the relay doesn't know this passkey for the person who asked")
+	}
+	if err := r.known(s, person, signed); err != nil {
+		return s, err
+	}
+	hash := s.Hash() // of the text that was signed
+	if err := r.sameRules(s); err != nil {
+		return s, err
+	}
+	if r.Added != nil && r.Added.Check != nil {
+		start := false
+		if err := r.alone(func() error {
+			if s, err = r.load(id); err != nil {
+				return err
+			}
+			if s.Hash() != hash {
+				return errOther
+			}
+			if !r.waits(s) {
+				return errors.New("this change doesn't wait any more. Nothing was done")
+			}
+			kept, ok, err := r.Added.Check(s, person, signed, func(person string, signed passkey.Signed) error { return r.known(s, person, signed) })
+			if err != nil {
+				return err
+			}
+			s.Kept, s.Approver = kept, "passkey:"+person
+			if err := r.record(s, "signed"); err != nil {
+				return err
+			}
+			s.Approver, start = "", ok
+			return r.save(s)
+		}); err != nil || !start {
+			return s, err
+		}
+	}
+	return r.start(ctx, id, hash, "passkey:"+person)
+}
+
+func (r *Relay) sameRules(s State) error {
+	if !slices.Equal(s.Rules, r.rules(s.Preview)) {
+		return errors.New("the settings of the relay changed since the preview. Prepare it again. Nothing was done")
+	}
+	return nil
+}
+
+// atRelay says whether the added check lets a command at the relay's own computer approve this change.
+func (r *Relay) atRelay(id string) error {
+	if r.Added == nil {
+		return nil
+	}
+	if r.Added.Here == nil {
+		return errors.New("this change can't be approved at the relay's own computer, only on the page. Nothing was done")
+	}
+	s, err := r.load(id)
+	if err != nil {
+		return err
+	}
+	return r.Added.Here(s)
+}

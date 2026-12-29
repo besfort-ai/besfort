@@ -162,6 +162,7 @@ type Preview struct {
 	// Uses is what the change relies on, as it was at the preview.
 	Uses  []Use       `json:"uses"`
 	Notes []string    `json:"notes,omitempty"`
+	Rules []string    `json:"rules,omitempty"` // of a check that this build adds
 	For   audit.Party `json:"for"`
 	Made  time.Time   `json:"made"`
 	Until time.Time   `json:"until"`
@@ -232,6 +233,9 @@ func (p Preview) Text() string {
 	for _, n := range p.Notes {
 		line("Know", n)
 	}
+	for _, one := range p.Rules {
+		line("Know", one)
+	}
 	stays := "It stays until this change is undone or another one follows on this device"
 	if p.TakesBack != "" {
 		stays = "It goes when this is done"
@@ -282,6 +286,8 @@ type State struct {
 	Exchanges []Exchange `json:"exchanges,omitempty"`
 	// Had are the IDs of each list that the change touches, in their order, right before it.
 	Had map[string][]string `json:"had,omitempty"`
+	// Kept is what the added check keeps with the change.
+	Kept json.RawMessage `json:"kept,omitempty"`
 	// Got is for each step what the device had after it: the ID, also of a new object, and the hash of all its fields.
 	Got  []Got  `json:"got,omitempty"`
 	Gone string `json:"finding_gone,omitempty"` // yes, no or not known
@@ -314,6 +320,8 @@ type Relay struct {
 	Passkeys map[string][]passkey.Key // by the ID of the person
 	// Here says that this change is only approved at the relay's own computer. Without it, a passkey is enough for all.
 	Here func(Preview) bool
+	// Added is the check that this build adds, if it has one.
+	Added *Added
 
 	mu    sync.Mutex   // the lock of the file is for other programs
 	files sync.RWMutex // Windows doesn't replace a file that somebody reads
@@ -467,10 +475,11 @@ func (r *Relay) prepare(ctx context.Context, w Wish, undo *State) (Preview, erro
 	}
 	notes = append(notes, unread...)
 	now := r.Now().UTC().Truncate(time.Second)
-	p := Preview{ID: rand.Text(), Relay: r.Name, RelayID: r.ID, Device: w.Device, Kind: w.Kind, Steps: steps, Order: orders(lists), Finding: w.Finding, Notes: notes, Uses: uses, For: w.For, Made: now, Until: now.Add(valid)}
+	p := Preview{ID: rand.Text(), Relay: r.Name, RelayID: r.ID, Device: w.Device, Kind: w.Kind, Steps: steps, Order: orders(lists), Finding: w.Finding, Notes: notes, Uses: uses, For: w.For, Made: now, Until: now.Add(r.valid())}
 	if undo != nil {
 		p.TakesBack, p.Stays = undo.ID, stays
 	}
+	p.Rules = r.rules(p)
 	err = r.alone(func() error {
 		there, old, err := r.room(p, w.Instead)
 		if err != nil {
@@ -794,6 +803,15 @@ func shown(ctx context.Context, s string) error {
 
 // Approve starts a change. hash is of the text that the person approved. The caller made sure who that is.
 func (r *Relay) Approve(ctx context.Context, id, hash, approver string) (State, error) {
+	if err := r.atRelay(id); err != nil {
+		return State{}, err
+	}
+	return r.start(ctx, id, hash, approver)
+}
+
+var errOther = errors.New("what was approved is not what the relay prepared. Nothing was done")
+
+func (r *Relay) start(ctx context.Context, id, hash, approver string) (State, error) {
 	s, err := r.approve(ctx, id, hash, approver)
 	_ = r.alone(r.tidy) // when it fails, Finish tries again. It says nothing about the change
 	return s, err
@@ -809,13 +827,16 @@ func (r *Relay) approve(ctx context.Context, id, hash, approver string) (State, 
 	case s.Where != Prepared:
 		return s, fmt.Errorf("this change can't be approved: it is %s", s.Where)
 	case hash != s.Hash():
-		return s, errors.New("what was approved is not what the relay prepared. Nothing was done")
+		return s, errOther
 	case approver == "":
 		return s, errors.New("nobody approved this change")
 	case s.Uses == nil:
 		return s, errors.New("another version of the relay prepared this change, and this one can't check it. Prepare it again. Nothing was done")
 	case now.After(s.Until) || now.Before(s.Made.Add(-time.Second)):
 		return s, errors.New("this preview is no longer valid. Nothing was done")
+	}
+	if err := r.sameRules(s); err != nil {
+		return s, err
 	}
 	d := r.Devices[s.Device]
 	if d == nil {
@@ -1097,27 +1118,6 @@ func (r *Relay) tidy() error {
 	return errors.Join(bad...)
 }
 
-// Sign starts a change after the person who asked for it signed the hash of its text with their passkey.
-func (r *Relay) Sign(ctx context.Context, id string, signed passkey.Signed) (State, error) {
-	s, err := r.load(id)
-	if err != nil {
-		return s, err
-	}
-	if r.Here != nil && r.Here(s.Preview) {
-		return s, errors.New("this change can only be approved at the relay's own computer")
-	}
-	keys := r.Passkeys[s.For.ID]
-	i := slices.IndexFunc(keys, func(k passkey.Key) bool { return k.ID == signed.ID })
-	if s.For.ID == "" || r.App == "" || i < 0 {
-		return s, errors.New("the relay doesn't know this passkey for the person who asked")
-	}
-	sum := sha256.Sum256([]byte(s.Text()))
-	if err := keys[i].Verify(r.App, sum[:], signed); err != nil {
-		return s, err
-	}
-	return r.Approve(ctx, id, hex.EncodeToString(sum[:]), "passkey:"+s.For.ID)
-}
-
 // Finish looks at the changes that began and have no end, for example after the computer stopped. It sends nothing.
 func (r *Relay) Finish(ctx context.Context) error {
 	// Two that look at the same time would both write the end.
@@ -1392,8 +1392,12 @@ func (r *Relay) record(s State, what string) error {
 	for i := range steps {
 		steps[i].All = nil // the backup has it, and the hash is here
 	}
-	args, err := json.Marshal(map[string]any{"change": s.ID, "kind": s.Kind, "steps": steps, "got": s.Got, "approved": s.Hash(), "approver": s.Approver, "state": what, "takes_back": s.TakesBack,
-		"finding": s.Finding, "finding_gone": s.Gone, "in_use": s.InUse, "backup_sha256": s.Backup, "exchanges": s.Exchanges})
+	all := map[string]any{"change": s.ID, "kind": s.Kind, "steps": steps, "got": s.Got, "approved": s.Hash(), "approver": s.Approver, "state": what, "takes_back": s.TakesBack,
+		"finding": s.Finding, "finding_gone": s.Gone, "in_use": s.InUse, "backup_sha256": s.Backup, "exchanges": s.Exchanges}
+	if s.Kept != nil {
+		all["kept"] = s.Kept
+	}
+	args, err := json.Marshal(all)
 	if err != nil {
 		return err
 	}

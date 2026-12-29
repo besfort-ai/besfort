@@ -19,6 +19,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -571,4 +572,110 @@ func TestAnotherAddressInTheNewSource(t *testing.T) {
 			office("192.0.2.0 255.255.255.240")
 		}
 	}
+}
+
+// Something behind the last bracket could be a setting that says when a change is not allowed. So nothing is changed, and reading goes on.
+func TestSomethingBehindTheSettings(t *testing.T) {
+	typedByPerson(t)
+	cfg, fgt, prepare := changeable(t)
+	p := prepare("new text")
+	b := newBrowser(t)
+	if failed, out := serverAsks(t, cfg)("ann", "approver_offer", offerOf(app, b), nil); failed {
+		t.Fatal(out)
+	}
+	path := filepath.Join(filepath.Dir(cfg), "changes.json")
+	const text = `{"fortigate":[{"name":"edge","credential":"env:FGT_CHANGE"}]},"only_at_the_relay":true}`
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ask := serverAsks(t, cfg)
+	if failed, out := ask("ann", "prepare_change", wishFor5, nil); !failed {
+		t.Error(out)
+	}
+	if failed, out := ask("ann", "list_devices", `{}`, nil); failed || !strings.Contains(out, "edge") {
+		t.Errorf("reading doesn't go on: %s", out)
+	}
+	if code, out := approve(cfg, "5\n", p.ID); code == 0 || !strings.Contains(out, "changes.json can't be read") || len(fgt.Changes()) != 0 {
+		t.Errorf("%d %s", code, out)
+	}
+	if code, out := addApprover(cfg, approverCode(app, "ann", b.ID(), b.Public())[:4]+"\n", "add"); code == 0 || !strings.Contains(out, "can't be read, so nothing was added") {
+		t.Errorf("%d %s", code, out)
+	}
+	if after, err := os.ReadFile(path); err != nil || string(after) != text {
+		t.Errorf("the file is another one: %v %s", err, after)
+	}
+}
+
+// The log and both commands say what is wrong in changes.json and where, and show nothing that stands in it.
+func TestMistakesInTheSettings(t *testing.T) {
+	typedByPerson(t)
+	cfg, _, _ := changeable(t)
+	path := filepath.Join(filepath.Dir(cfg), "changes.json")
+	c, conn, err := loadDevices(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log, err := audit.Open(c.AuditFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = log.Close() })
+	const marker, number = "Hn3kd93mzp05tbx4", "7305518264"
+	check := func(text, want string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var logged bytes.Buffer
+		all, err := changeTools(t.Context(), cfg, c, log, slog.New(slog.NewJSONHandler(&logged, nil)), conn.all())
+		if err != nil || !reflect.DeepEqual(all, conn.all()) {
+			t.Errorf("%s: not the same connectors as without changes: %v", text, err)
+		}
+		var line struct{ Level, Msg, Error string }
+		if err := json.Unmarshal(logged.Bytes(), &line); err != nil || line.Level != "ERROR" || line.Msg != "changes are off, and the relay only reads" || !strings.HasPrefix(line.Error, "changes.json can't be read: "+want+". It looks like this: ") {
+			t.Errorf("%s: %v %s", text, err, logged.String())
+		}
+		_, approved := approve(cfg, "", "X")
+		_, added := addApprover(cfg, "", "add")
+		for _, out := range []string{logged.String(), approved, added} {
+			if strings.Contains(out, marker) || strings.Contains(out, number) || strings.Contains(out, "'H'") {
+				t.Errorf("%s: it shows what stands in the file: %s", text, out)
+			}
+		}
+		if !strings.Contains(approved, want) || !strings.Contains(added, "nothing was added: "+want) {
+			t.Errorf("%s:\n%s\n%s", text, approved, added)
+		}
+	}
+	for text, want := range map[string]string{
+		"":                               "line 1, column 1: the end of the file is missing",
+		"{\n \"fortigate\": [":           "line 2, column 16: the end of the file is missing",
+		"{\n \"app\": " + marker + "\n}": "line 2, column 9: this is no JSON",
+		"{\n \"app\": \"" + marker + "\"\n " + marker + "}": "line 3, column 2: this is no JSON",
+		"{\n \"app\": \"ü\" " + marker + "}":                "line 2, column 13: this is no JSON",
+		"{\n \"app\": \"\\" + marker + "\"}":                "line 2, column 10: this is no JSON",
+		"{\n}\n " + marker:                                  "line 3, column 2: something stands behind the last bracket",
+		"{},\"" + marker + "\":" + number + "}":             "line 1, column 3: something stands behind the last bracket",
+		"{\n \"" + marker + "\": 1\n}":                      "line 2: a part that this relay doesn't know",
+		"{\"passkeys\": [\n {\"person\": \"" + marker + "\",\n  \"" + marker + "\": " + number + "}]}": "line 3: a part that this relay doesn't know",
+		"{\"passkeys\": [{\"id\": \"a\"},\n {\"public_key\": " + number + "}]}":                        "line 2: passkeys number 2: public_key needs a text in quotation marks",
+		"{\"fortigate\": [{\"name\": \"" + marker + "\", \"CREDENTIAL\": " + number + "}]}":            "line 1: fortigate number 1: credential needs a text in quotation marks",
+		"{\n \"only_at_the_relay\": \"" + marker + "\"}":                                               "line 2: only_at_the_relay needs true or false, without quotation marks",
+		"{\n \"passkeys\": \"" + marker + "\"}":                                                        "line 2: passkeys needs a list in [ ]",
+		"{\n \"passkeys\": [\"" + marker + "\"]}":                                                      "line 2: passkeys number 1 needs settings in { }",
+		"\"" + marker + "\"": "line 1: the file has to begin with {",
+		number:               "line 1: the file has to begin with {",
+	} {
+		check(text, want)
+	}
+
+	// With the settings of an added check in it, the lines are still those of the file.
+	change.Extra = &change.Addition{Setting: "own_part", New: func(json.RawMessage) (*change.Added, error) { return nil, nil }}
+	t.Cleanup(func() { change.Extra = nil })
+	own := "{\n \"own_part\": {\"a\": \"" + marker + "\"},\n "
+	check(own+"\"app\": "+number+"}", "line 3: app needs a text in quotation marks")
+	check(own+"\"app\": "+marker+"}", "line 3, column 9: this is no JSON")
+	check(own+"\""+marker+"\": 1}", "a part that this relay doesn't know")
+	check("{\n \""+marker+"\": 1,\n \"own_part\": 1}", "line 2: a part that this relay doesn't know")
+	check("{\"own_part\": null}", "own_part has no value")
+	check("{\"own_part\": 1}\n}", "line 2, column 1: something stands behind the last bracket")
 }

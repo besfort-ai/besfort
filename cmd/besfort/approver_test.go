@@ -15,6 +15,7 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http/httptest"
@@ -536,5 +537,92 @@ func TestOffersWait(t *testing.T) {
 	}
 	if err := give("more"); err != nil {
 		t.Error(err)
+	}
+}
+
+// A part of changes.json that this relay doesn't know could say when a change is not allowed. So nothing is changed, and reading goes on.
+func TestAnUnknownPartOfTheSettings(t *testing.T) {
+	typedByPerson(t)
+	cfg, fgt, _ := changeable(t)
+	path := filepath.Join(filepath.Dir(cfg), "changes.json")
+	const text = `{"fortigate":[{"name":"edge","credential":"env:FGT_CHANGE"}],"own_part":{"a":[1,2]}}`
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ask := serverAsks(t, cfg)
+	if failed, out := ask("ann", "prepare_change", wishFor5, nil); !failed {
+		t.Error(out)
+	}
+	if failed, out := ask("ann", "list_devices", `{}`, nil); failed || !strings.Contains(out, "edge") {
+		t.Errorf("reading doesn't go on: %s", out)
+	}
+	if ended, out := addApprover(cfg, "", "add"); ended == 0 || !strings.Contains(out, "can't be read, so nothing was added") {
+		t.Errorf("%d %s", ended, out)
+	}
+	if len(fgt.Changes()) != 0 {
+		t.Error("something was changed")
+	}
+
+	// With an added check that has this part, the check gets its settings, and adding a passkey keeps them.
+	var got string
+	refuse := true
+	change.Extra = &change.Addition{Setting: "own_part", New: func(b json.RawMessage) (*change.Added, error) {
+		if got = string(b); refuse {
+			return nil, errors.New("not like this")
+		}
+		return &change.Added{Page: func(change.State) any { return "from the check" }, Shows: func(change.Preview, string) bool { return true }}, nil
+	}}
+	t.Cleanup(func() { change.Extra = nil })
+	ask = serverAsks(t, cfg)
+	if failed, out := ask("ann", "prepare_change", wishFor5, nil); !failed {
+		t.Errorf("the check refuses its settings: %s", out)
+	}
+	if failed, out := ask("ann", "list_devices", `{}`, nil); failed {
+		t.Errorf("reading doesn't go on: %s", out)
+	}
+	refuse = false
+	for _, person := range []string{"ann", "bob"} {
+		b := newBrowser(t)
+		ask = serverAsks(t, cfg)
+		if failed, out := ask(person, "approver_offer", offerOf(app, b), nil); failed || !strings.Contains(strings.Join(strings.Fields(got), ""), `{"a":[1,2]}`) {
+			t.Fatalf("%s %s", out, got)
+		}
+		if ended, out := addApprover(cfg, approverCode(app, person, b.ID(), b.Public())[:4]+"\n", "add"); ended != 0 {
+			t.Fatal(out)
+		}
+	}
+	got = ""
+	ask = serverAsks(t, cfg)
+	var a changeAnswer
+	failed, out := ask("ann", "prepare_change", wishFor5, nil)
+	if err := json.Unmarshal([]byte(out), &a); failed || err != nil || len(strings.Fields(got)) == 0 || !strings.Contains(got, "2") {
+		t.Fatalf("%v %s %s", err, out, got)
+	}
+	id := fmt.Sprintf(`{"id":%q}`, a.Change)
+	if failed, out := ask("bob", "change_preview", id, nil); failed || !strings.Contains(out, `"added":"from the check"`) {
+		t.Errorf("the page with a known passkey: %s", out)
+	}
+	if failed, out := ask("eve", "change_preview", id, nil); !failed {
+		t.Errorf("the page without a known passkey: %s", out)
+	}
+	if failed, out := ask("bob", "change_status", fmt.Sprintf(`{"change":%q}`, a.Change), nil); !failed {
+		t.Errorf("an AI client sees it: %s", out)
+	}
+	if ended, out := approve(cfg, "5\n", a.Change); ended == 0 || !strings.Contains(out, "only on the page") || len(fgt.Changes()) != 0 {
+		t.Errorf("the right number at the relay's own computer: %d %s", ended, out)
+	}
+
+	// A part without a value, or one with which no change can be approved: nothing is changed, and reading goes on.
+	for _, more := range []string{`"own_part":null`, `"own_part":1,"only_at_the_relay":true`} {
+		if err := os.WriteFile(path, []byte(`{"fortigate":[{"name":"edge","credential":"env:FGT_CHANGE"}],`+more+`}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		ask = serverAsks(t, cfg)
+		if failed, out := ask("ann", "prepare_change", wishFor5, nil); !failed {
+			t.Errorf("%s: %s", more, out)
+		}
+		if failed, out := ask("ann", "list_devices", `{}`, nil); failed {
+			t.Errorf("%s: reading doesn't go on: %s", more, out)
+		}
 	}
 }
