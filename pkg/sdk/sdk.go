@@ -230,6 +230,9 @@ type Device struct {
 	Check func(ctx context.Context) (version string, err error)
 	// Note says what a person should know about that version, or nothing. It may be nil.
 	Note func(version string) string
+	// AccessNote says what a person should know about how the relay reaches the device, or nothing.
+	// It is in the list of devices, also when the device does not answer.
+	AccessNote string
 	// Hide says that users, e-mail addresses and public IP addresses of this device must not leave the
 	// relay. Nil means that they may.
 	Hide *Hide

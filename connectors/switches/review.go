@@ -110,7 +110,7 @@ func (c *Client) review(ctx context.Context) (*Report, error) {
 	r.ports(ports)
 	r.slow(ports)
 	if c.readable {
-		r.found(checkReadable, checkReadable.Severity, "access of the relay", "The relay reads this switch over SNMPv2c", "The community and all answers go over the network readable.").
+		r.found(checkReadable, checkReadable.Severity, "access of the relay", "The relay reads this switch over SNMPv2c", unencryptedNote).
 			About("access of the relay", "SNMPv2c")
 	}
 	if c.oldSignIn {

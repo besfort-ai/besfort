@@ -96,6 +96,13 @@ func Unusable(name, address string, why error) *Client {
 	return &Client{name: name, address: address, unusable: why}
 }
 
+// Unencrypted says that the config sets SNMPv2c for this switch. It is for an [Unusable] one, so that
+// the list of devices says it there, too.
+func (c *Client) Unencrypted() *Client {
+	c.readable = true
+	return c
+}
+
 // isAddress says whether this is an IP address or can be the name of a computer, with or without a port.
 func isAddress(s string) bool {
 	if host, port, err := net.SplitHostPort(s); err == nil {

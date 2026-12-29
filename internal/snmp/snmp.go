@@ -5,7 +5,8 @@
 // read (Get, GetNext and GetBulk) and has no code for the one that changes something.
 //
 // The normal way is SNMPv3 with sign-in and encryption. SNMPv2c works too, but it sends the
-// community and all answers readable over the network. SNMPv1 does not work.
+// community and all answers readable over the network. SNMPv1 does not work: it is only tried to
+// say why a device is silent to SNMPv2c.
 package snmp
 
 import (
@@ -30,6 +31,12 @@ var (
 	// ErrNoAnswer says that the device sent nothing in time.
 	ErrNoAnswer = errors.New("the device did not answer in time; check its address, the network in between, and whether it lets this computer in")
 )
+
+// errOnlyV1 is a device that answered version 1, and not version 2c.
+var errOnlyV1 = errors.New("this device answered SNMP version 1, but not version 2c, and the relay doesn't read version 1: switch on SNMP version 2c or 3 on the device if it has one of them, or look at the device on its own web page")
+
+// sysUpTime is what the relay asks for to see whether a device speaks version 1. Every device has it.
+var sysUpTime = MustOID("1.3.6.1.2.1.1.3.0")
 
 // Config says how to reach one device.
 type Config struct {
@@ -254,7 +261,18 @@ func (s *Session) ask(r request) ([]Row, error) {
 	}
 	if s.c.cfg.Community != "" {
 		message := wrap(tagSequence, integer(1), octets([]byte(s.c.cfg.Community)), pdu)
-		return exchange(s, message, func(in []byte) ([]Row, error) { return s.readV2(in, r.id) })
+		// A device that says nothing may know only version 1. So as long as nothing came back in a
+		// session, each repeat goes out together with a Get of version 1, with the community that went
+		// out already. That is so for a first Get and for the first step through a table.
+		var probe []byte
+		if s.bytes == 0 {
+			old, err := request{kind: getRequest, id: r.id, names: []OID{sysUpTime}}.encode()
+			if err != nil {
+				return nil, err
+			}
+			probe = wrap(tagSequence, integer(0), octets([]byte(s.c.cfg.Community)), old)
+		}
+		return exchange(s, message, probe, func(in []byte) ([]Row, error) { return s.readV2(in, r.id) })
 	}
 	return s.askV3(r.id, pdu)
 }
@@ -272,12 +290,16 @@ type unproven struct {
 
 func (u unproven) Unwrap() error { return u.error }
 
-// exchange sends the message until read accepts an answer or the time is over.
-func exchange[T any](s *Session, message []byte, read func([]byte) (T, error)) (none T, err error) {
+// exchange sends the message until read accepts an answer or the time is over. When it sends the
+// message again, it sends probe too, if there is one.
+func exchange[T any](s *Session, message, probe []byte, read func([]byte) (T, error)) (none T, err error) {
 	var reason unproven
-	for range attempts {
+	for attempt := range attempts {
 		if _, err := s.conn.Write(message); err != nil && s.ctx.Err() == nil {
 			return none, errClosed
+		}
+		if attempt > 0 && probe != nil {
+			_, _ = s.conn.Write(probe) // the message itself tells when nothing can be sent
 		}
 		_ = s.conn.SetReadDeadline(time.Now().Add(s.c.cfg.Timeout / attempts))
 		for {
@@ -285,6 +307,9 @@ func exchange[T any](s *Session, message []byte, read func([]byte) (T, error)) (
 			var timeout net.Error
 			switch {
 			case s.ctx.Err() != nil:
+				if errors.Is(reason.error, errOnlyV1) { // the time is over, and the reason is known
+					return none, errOnlyV1
+				}
 				return none, s.ctx.Err()
 			case errors.As(err, &timeout) && timeout.Timeout():
 			case err != nil:
@@ -331,7 +356,8 @@ func (s *Session) readV2(in []byte, id int64) ([]Row, error) {
 	if err != nil || len(outer.rest) > 0 {
 		return nil, unproven{error: errMalformed}
 	}
-	if _, err := all.number(1, 1); err != nil {
+	version, err := all.number(0, 1)
+	if err != nil {
 		return nil, unproven{error: err}
 	}
 	if community, err := all.expect(tagOctets); err != nil || string(community) != s.c.cfg.Community {
@@ -339,6 +365,15 @@ func (s *Session) readV2(in []byte, id int64) ([]Row, error) {
 	}
 	a, err := readPDU(all)
 	rows, err := finish(a, err, id)
+	if version == 0 { // the answer to the probe. The one to the request itself can still come
+		if errors.Is(err, errNotMine) { // to the probe of an earlier request
+			return nil, errNotMine
+		}
+		if errors.Is(err, errMalformed) {
+			return nil, unproven{error: errMalformed}
+		}
+		return nil, unproven{error: errOnlyV1}
+	}
 	if errors.Is(err, errMalformed) {
 		err = unproven{error: err}
 	}

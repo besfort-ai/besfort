@@ -21,6 +21,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/besfort-ai/relay/connectors/switches"
+	"github.com/besfort-ai/relay/internal/config"
 	"github.com/besfort-ai/relay/internal/secrets"
 	mock "github.com/besfort-ai/relay/mock/snmp"
 )
@@ -80,7 +82,7 @@ func TestAnySNMPDevice(t *testing.T) {
 	addSwitches(t, cfg)
 	addSNMPDevice(t, cfg)
 	out, errOut, code := runCLI(t, "--config", cfg, "check")
-	if code != 0 || !strings.Contains(out, "sw2: ok, switch sw-floor-1\n") || !strings.Contains(out, "nas-1: ok, device nas-1\n    General support. A value can be missing or wrong, so compare important ones with the device. This device is read over SNMPv2c.") {
+	if code != 0 || !strings.Contains(out, "sw2: ok, switch sw-floor-1\n") || !strings.Contains(out, "nas-1: ok, device nas-1\n    General support. A value can be missing or wrong, so compare important ones with the device. SNMP v2c isn't encrypted:") {
 		t.Errorf("check: %d %s %s", code, out, errOut)
 	}
 	cs := overStdio(t, cfg)
@@ -108,7 +110,7 @@ func TestCheckOfSwitches(t *testing.T) {
 	cfg := labConfig(t)
 	addSwitches(t, cfg)
 	out, errOut, code := runCLI(t, "--config", cfg, "check")
-	if code != 0 || !strings.Contains(out, "lab: ok, FGT-LAB") || !strings.Contains(out, "sw1: ok, switch sw-floor-1\n  sw2: ok, switch sw-floor-1\n    This switch is read over SNMPv2c.") {
+	if code != 0 || !strings.Contains(out, "lab: ok, FGT-LAB") || !strings.Contains(out, "sw1: ok, switch sw-floor-1\n  sw2: ok, switch sw-floor-1\n    SNMP v2c isn't encrypted:") {
 		t.Errorf("check: %d %s %s", code, out, errOut)
 	}
 	t.Setenv("SW_PRIV", "another-password")
@@ -238,6 +240,22 @@ func TestADeviceThatIsNotSetUp(t *testing.T) {
 	t.Setenv("SW_COMMUNITY", "")
 	if _, errOut, code := runCLI(t, "--config", cfg, "mcp"); code == 0 || !strings.Contains(errOut, "device lab: credential in env") {
 		t.Errorf("no device works: %d %s", code, errOut)
+	}
+}
+
+// Without its community a switch is never asked, and the list of devices still says that it is set to SNMPv2c.
+func TestNoteWithoutCommunity(t *testing.T) {
+	var broken []notSetUp
+	clients := loadSwitches(t.Context(), []config.Switch{
+		{Name: "v2c", Address: "192.0.2.10", AllowUnencrypted: true, CommunityCredential: "env:SW_NONE"},
+		{Name: "v3", Address: "192.0.2.11", User: "besfort", AuthCredential: "env:SW_NONE", PrivCredential: "env:SW_NONE"},
+	}, secrets.NewResolver(), &broken)
+	c, err := switches.New(clients...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list := c.Devices(); len(broken) != 2 || list[0].AccessNote == "" || list[1].AccessNote != "" {
+		t.Errorf("%+v %v", list, broken)
 	}
 }
 

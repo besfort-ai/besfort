@@ -94,7 +94,8 @@ type Unit struct {
 	Serial   *string `json:"serial,omitempty"`
 }
 
-const readableNote = "This %s is read over SNMPv2c. The community and all answers go over the network readable. SNMPv3 with sign-in and encryption protects them."
+// unencryptedNote is what the relay says everywhere about a device that it reads over SNMPv2c.
+const unencryptedNote = "SNMP v2c isn't encrypted: its community and all answers are readable on the network. Version 3 is, if the device has it."
 
 const oldSignInNote = "The relay signs in to this %[1]s with SHA-1, an old method. SHA-256 is better, if the %[1]s has it."
 
@@ -102,7 +103,7 @@ const oldSignInNote = "The relay signs in to this %[1]s with SHA-1, an old metho
 func (c *Client) Status(ctx context.Context) (*Status, error) {
 	st := &Status{Device: c.name, Support: c.support()}
 	if c.readable {
-		st.Connection = fmt.Sprintf(readableNote, c.what())
+		st.Connection = unencryptedNote
 	}
 	if c.oldSignIn {
 		st.Connection = fmt.Sprintf(oldSignInNote, c.what())

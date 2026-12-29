@@ -42,7 +42,11 @@ func (c *Connector) Devices() []sdk.Device {
 	var out []sdk.Device
 	for _, name := range c.order {
 		d := c.devices[name]
-		out = append(out, sdk.Device{Name: name, Type: "Switch", Address: d.address, Check: func(ctx context.Context) (string, error) {
+		note := ""
+		if d.readable {
+			note = unencryptedNote
+		}
+		out = append(out, sdk.Device{Name: name, Type: "Switch", Address: d.address, AccessNote: note, Check: func(ctx context.Context) (string, error) {
 			if d.unusable != nil {
 				return "", d.unusable
 			}

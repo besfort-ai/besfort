@@ -22,7 +22,7 @@ func (s *Session) askV3(id int64, pdu []byte) ([]Row, error) {
 		s.c.mu.Lock()
 		message := e.seal(&s.c.cfg, try, pdu)
 		s.c.mu.Unlock()
-		rows, err := exchange(s, message, func(in []byte) ([]Row, error) { return s.readV3(e, in, try, id) })
+		rows, err := exchange(s, message, nil, func(in []byte) ([]Row, error) { return s.readV3(e, in, try, id) })
 		if err == nil {
 			return rows, nil
 		}
@@ -70,7 +70,7 @@ func (s *Session) engine() (*engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	m, err := exchange(s, message, func(in []byte) (*sealed, error) {
+	m, err := exchange(s, message, nil, func(in []byte) (*sealed, error) {
 		m, err := readV3(slices.Clone(in))
 		if err != nil {
 			return nil, unproven{error: err}

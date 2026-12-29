@@ -30,6 +30,8 @@ type Agent struct {
 	Engine                                 string
 	Quiet                                  bool // says nothing when it can't decrypt a request, as Net-SNMP does
 	Twice                                  bool // every answer arrives two times
+	OnlyV1                                 bool // knows only SNMPv1, with the community
+	V1                                     bool // answers SNMPv1 too
 
 	mu          sync.Mutex
 	change      func(answer []byte) []byte
@@ -110,12 +112,16 @@ func (a *Agent) answer(in []byte, h http.Handler) (out []byte) {
 	if err != nil {
 		return nil
 	}
-	switch m.Children[0].Value.(int64) {
-	case 1:
-		if a.Community == "" || text(m.Children[1]) != a.Community {
+	version := m.Children[0].Value.(int64)
+	if a.OnlyV1 && version != 0 {
+		return nil // as real devices do
+	}
+	switch version {
+	case 0, 1:
+		if version == 0 && !a.OnlyV1 && !a.V1 || a.Community == "" || text(m.Children[1]) != a.Community {
 			return nil // as real devices do
 		}
-		return sequence(number(1), octets(a.Community), a.run(m.Children[2], h, maxMessage)).Bytes()
+		return sequence(number(version), octets(a.Community), a.run(m.Children[2], h, maxMessage)).Bytes()
 	case 3:
 		if a.User != "" {
 			return a.answerV3(in, m, h)

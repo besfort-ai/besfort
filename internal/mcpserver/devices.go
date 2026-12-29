@@ -47,9 +47,10 @@ func (ts *Tools) listDevices() *sdk.Tool {
 		Type string `json:"type"`
 		URL  string `json:"url,omitempty"`
 		VDOM string `json:"vdom,omitempty"`
+		Note string `json:"note,omitempty"`
 	}
 	return sdk.MustTool("list_devices", "List devices",
-		"Lists all devices this relay can read, of every kind, each with its type. Use the name as the device argument of the other tools.",
+		"Lists all devices this relay can read, of every kind, each with its type. If note is there, tell the user. Use the name as the device argument of the other tools.",
 		sdk.Read, func(ctx context.Context, _ struct{}) (any, error) {
 			only, _ := ctx.Value(onlyKey{}).(only)
 			all := []device{}
@@ -58,7 +59,7 @@ func (ts *Tools) listDevices() *sdk.Tool {
 					if !only.has(d.Name) {
 						continue
 					}
-					all = append(all, device{Name: d.Name, Type: d.Type, URL: ts.hide(d).Text(d.URL), VDOM: ts.hide(d).Text(d.VDOM)})
+					all = append(all, device{Name: d.Name, Type: d.Type, URL: ts.hide(d).Text(d.URL), VDOM: ts.hide(d).Text(d.VDOM), Note: d.AccessNote})
 				}
 			}
 			return all, nil
@@ -152,9 +153,11 @@ func (ts *Tools) Devices(ctx context.Context) []link.Device {
 		if !all[i].Reachable {
 			about = all[i].Version // the last known one
 		}
+		note := known[i].AccessNote
 		if known[i].Note != nil && (all[i].Reachable || about != "") {
-			all[i].Note = guard.Cut(ts.deviceNote(key, known[i].Note, about), link.MaxDeviceText-3)
+			note = strings.TrimSpace(note + " " + ts.deviceNote(key, known[i].Note, about))
 		}
+		all[i].Note = guard.Cut(note, link.MaxDeviceText-3)
 		last[key] = all[i]
 	}
 	ds.last = last

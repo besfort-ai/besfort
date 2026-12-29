@@ -25,7 +25,7 @@ func AskMaker(ctx context.Context, address string, wait time.Duration) (maker ui
 	if err != nil {
 		return 0, false
 	}
-	m, err := exchange(s, message, func(in []byte) (*sealed, error) {
+	m, err := exchange(s, message, nil, func(in []byte) (*sealed, error) {
 		m, err := readV3(slices.Clone(in))
 		if err != nil || m.id != id {
 			return nil, errNotMine

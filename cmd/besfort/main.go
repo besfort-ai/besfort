@@ -577,6 +577,9 @@ func loadSwitches(ctx context.Context, list []config.Switch, res *secrets.Resolv
 		if err != nil {
 			*broken = append(*broken, notSetUp{d.Name, err})
 			cl = switches.Unusable(d.Name, d.Address, notSetUp{d.Name, err})
+			if d.AllowUnencrypted {
+				cl.Unencrypted()
+			}
 		}
 		clients = append(clients, cl)
 	}

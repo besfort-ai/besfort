@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -447,5 +448,30 @@ func TestTheLogSaysWhenADeviceIsAway(t *testing.T) {
 	log.Reset()
 	if tools.Devices(t.Context()); strings.Count(log.String(), "can't be reached") != 1 {
 		t.Errorf("at the start: %q", log.String())
+	}
+}
+
+// A note about how the relay reaches a device is in both lists, also when the device never answered.
+func TestAccessNote(t *testing.T) {
+	devices := owner{
+		{Name: "open", Type: "Switch", AccessNote: "not encrypted.", Check: answers("", errors.New("no answer"))},
+		{Name: "both", Type: "FortiGate", AccessNote: "not encrypted.", Check: answers("v8.0.2", nil), Note: note},
+		{Name: "safe", Type: "Switch", Check: answers("1.0", nil)},
+	}
+	tools, err := mcpserver.NewTools(mcpserver.Options{Audit: &memAudit{}, Logger: slog.New(slog.DiscardHandler)}, devices)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, d := range tools.Devices(t.Context()) {
+		got = append(got, d.Note)
+	}
+	if want := []string{"not encrypted.", "not encrypted. v8.0.2 is untested", ""}; !slices.Equal(got, want) {
+		t.Errorf("%q", got)
+	}
+	res := tools.RunLink(t.Context(), link.Call{Tool: "list_devices"})
+	const want = `[{"name":"open","note":"not encrypted.","type":"Switch"},{"name":"both","note":"not encrypted.","type":"FortiGate"},{"name":"safe","type":"Switch"}]`
+	if res.Failed || len(res.Texts) != 1 || res.Texts[0] != want {
+		t.Errorf("%+v", res)
 	}
 }

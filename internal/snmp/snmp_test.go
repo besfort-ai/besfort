@@ -417,6 +417,19 @@ func TestAnswersThatDontCount(t *testing.T) {
 	}
 }
 
+// An answer to version 1 can come late, when the relay asks something else already. It doesn't count at all, so a request
+// that gets no answer then still ends with [ErrNoAnswer].
+func TestLateVersion1Answer(t *testing.T) {
+	c, err := NewClient(Config{Address: "::1", Community: "readable"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	late := wrap(tagSequence, integer(0), octets([]byte("readable")), wrap(tagResponse, integer(6), integer(0), integer(0), wrap(tagSequence)))
+	if _, err := (&Session{c: c}).readV2(late, 7); !errors.Is(err, errNotMine) || errors.As(err, new(unproven)) {
+		t.Errorf("%v", err)
+	}
+}
+
 func TestAddress(t *testing.T) {
 	for given, want := range map[string]string{"sw1": "sw1:161", "10.0.0.2:1161": "10.0.0.2:1161", "::1": "[::1]:161", "[::1]": "[::1]:161", "[::1]:1161": "[::1]:1161"} {
 		if c, err := NewClient(Config{Address: given, Community: "x"}); err != nil || c.cfg.Address != want {

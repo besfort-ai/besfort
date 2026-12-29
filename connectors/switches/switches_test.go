@@ -330,7 +330,7 @@ func TestPages(t *testing.T) {
 
 func TestReadableConnection(t *testing.T) {
 	got := askWith(t, &mock.Agent{Community: "made-up"}, mock.Switch().Handler(), snmp.Config{Community: "made-up"})("get_device_status", `{}`)
-	if !strings.Contains(got, `"connection_note":"This switch is read over SNMPv2c.`) || strings.Contains(got, "made-up\"") {
+	if !strings.Contains(got, `"connection_note":"SNMP v2c isn't encrypted:`) || strings.Contains(got, "made-up\"") {
 		t.Errorf("got %s", got)
 	}
 }
