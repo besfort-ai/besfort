@@ -501,6 +501,48 @@ func TestApproverRefused(t *testing.T) {
 	}
 }
 
+// A passkey is only added to a file that the relay takes at its next start. Root can add one, too, as the guide says.
+func TestApproverChecksTheRights(t *testing.T) {
+	for _, user := range []int{4711, 0} {
+		for mode, want := range map[os.FileMode]string{0o666: "others on this computer have too many rights on ", 0o640: ""} {
+			t.Run(fmt.Sprintf("user %d, mode %o", user, mode), func(t *testing.T) {
+				typedByPerson(t)
+				cfg, _, _ := changeable(t)
+				path := filepath.Join(filepath.Dir(cfg), "changes.json")
+				b := newBrowser(t)
+				if failed, text := serverAsks(t, cfg)("ann", "approver_offer", offerOf(app, b), nil); failed {
+					t.Fatal(text)
+				}
+				before, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chmod(path, mode); err != nil {
+					t.Fatal(err)
+				}
+				myUser = func() int { return user } // changeable puts the real one back
+				ended, out := addApprover(cfg, approverCode(app, "ann", b.ID(), b.Public())[:4]+"\n", "add")
+				after, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if want == "" {
+					if ended != 0 || !strings.Contains(out, `Added for "ann"`) || !bytes.Contains(after, []byte(b.ID())) {
+						t.Errorf("not added: %d %s", ended, out)
+					}
+					return
+				}
+				if ended == 0 || !strings.Contains(out, want) || strings.Contains(out, "Code:") {
+					t.Errorf("%d %s", ended, out)
+				}
+				if !bytes.Equal(before, after) {
+					t.Errorf("the file changed: %s", after)
+				}
+			})
+		}
+	}
+}
+
 // A passkey waits for an hour, only so many wait, and what isn't a file of ours doesn't hold up an administrator.
 func TestOffersWait(t *testing.T) {
 	now := time.Now()

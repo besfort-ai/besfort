@@ -10,4 +10,6 @@ import "errors"
 // onlyForAdmins refuses every change: on Windows, the relay only reads.
 func onlyForAdmins(string) error { return errors.New("changes don't work on Windows") }
 
+func checkRights(string) error { return errors.New("changes don't work on Windows") }
+
 func putInPlace(string, string, []byte) error { return errors.New("changes don't work on Windows") }

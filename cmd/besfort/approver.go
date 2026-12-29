@@ -85,6 +85,10 @@ func cmdApprover(ctx context.Context, cfgPath string, args []string, stdin io.Re
 	if err != nil {
 		return err
 	}
+	// The relay checks the same files and folders at its start. Unlike there, root can run this command.
+	if err := checkRights(cfgPath); err != nil {
+		return err
+	}
 	file, settings, err := readChanges(before)
 	if err != nil {
 		return fmt.Errorf("changes.json can't be read, so nothing was added: %w", err)

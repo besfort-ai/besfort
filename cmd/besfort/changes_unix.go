@@ -19,12 +19,17 @@ var (
 	admin  = uint32(0) // beside root
 )
 
-// onlyForAdmins checks that the relay doesn't run as root, that its config and changes.json belong to root,
-// and that others have no rights to change them or the folders above them.
+// onlyForAdmins checks that the relay doesn't run as root, and the rights of its files.
 func onlyForAdmins(cfgPath string) error {
 	if myUser() == 0 {
 		return errors.New("changes only work under the user of the relay's service, not as root. The guide for the service shows how to start a command as this user")
 	}
+	return checkRights(cfgPath)
+}
+
+// checkRights checks that the config and changes.json belong to root, and that others have no rights to change them or the
+// folders above them. Root can call it, too.
+func checkRights(cfgPath string) error {
 	folder, err := filepath.Abs(filepath.Dir(cfgPath))
 	if err != nil {
 		return err
