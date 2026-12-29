@@ -36,6 +36,14 @@ There is no contributor licence agreement.
 
 ## Before a release
 
+The number and the text of a release are in [RELEASE.md](RELEASE.md). The first line is the number, such as `# v0.1.0`.
+Everything below it is the text on the page of the release. Change both in one pull request. The tests check the form.
+With the files of `make release` in `dist`, this shows what publishing them would do, and changes nothing:
+
+```sh
+NUMBER=v0.1.0 GITHUB_REPOSITORY=besfort-ai/relay GITHUB_SHA=$(git rev-parse HEAD) go run ./cmd/publish-release publish -dry-run
+```
+
 Small updates of packages and actions can reach `main` without a person. So before every release,
 somebody reads what changed in them since the last one, and the release text says that it was done:
 

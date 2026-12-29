@@ -1,6 +1,7 @@
 /besfort
 /besfort.exe
 /mock-fortios
+/publish-release
 /compare-fortigate
 /compare-fortigate.exe
 /dist/
