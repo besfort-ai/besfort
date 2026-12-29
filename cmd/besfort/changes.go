@@ -46,7 +46,7 @@ const docs = "https://github.com/besfort-ai/relay/blob/main/docs/"
 
 var errOff = errors.New("changes are off on this relay. The guide says how to turn them on: " + docs + "change-rules.md")
 
-// unreadError is a changes.json that this relay doesn't understand. Then nothing can be changed, and reading goes on.
+// unreadError is a changes.json that this relay doesn't understand, or one that names no second key. Then nothing can be changed, and reading goes on.
 type unreadError string
 
 func (e unreadError) Error() string { return string(e) }
@@ -238,6 +238,7 @@ func loadChanges(ctx context.Context, cfgPath string, cfg *config.Config, log *a
 		}
 		r.Passkeys[p.Person] = append(r.Passkeys[p.Person], key)
 	}
+	var same []string // the FortiGates that have one key for both
 	for _, c := range file.FortiGate {
 		i := slices.IndexFunc(cfg.FortiGate, func(f config.FortiGate) bool { return f.Name == c.Name })
 		if i < 0 {
@@ -255,11 +256,15 @@ func loadChanges(ctx context.Context, cfgPath string, cfg *config.Config, log *a
 		if err != nil {
 			return nil, err
 		}
+		if fortichange.SameKey(reads, key) {
+			same = append(same, fmt.Sprintf("changes.json: %s has the same key for reading and for changes. Changes are off until it has a second one.", c.Name))
+			continue
+		}
 		reader, err := changeReader(f, reads)
 		if err != nil {
 			return nil, err
 		}
-		dev, err := fortichange.New(fortichange.Config{Name: f.Name, URL: f.URL, VDOM: f.VDOM, Token: key, CAFile: f.CAFile, PinSHA256: f.PinSHA256, Known: reader.ObjectNames, Inside: reader.Inside, Ways: waysThrough(reader, server), Objects: true})
+		dev, err := fortichange.New(fortichange.Config{Name: f.Name, URL: f.URL, VDOM: f.VDOM, Read: reads, Change: key, CAFile: f.CAFile, PinSHA256: f.PinSHA256, Known: reader.ObjectNames, Inside: reader.Inside, Ways: waysThrough(reader, server), Objects: true})
 		if err != nil {
 			return nil, err
 		}
@@ -296,6 +301,9 @@ func loadChanges(ctx context.Context, cfgPath string, cfg *config.Config, log *a
 			return nil, err
 		}
 		r.Devices[o.Name] = dev
+	}
+	if len(same) != 0 {
+		return nil, unreadError(strings.Join(same, " "))
 	}
 	r.Finds = func(ctx context.Context, device, rule string) ([]string, error) {
 		if c := readers[device]; c != nil {

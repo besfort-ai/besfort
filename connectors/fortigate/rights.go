@@ -43,9 +43,9 @@ func area(path string) string {
 
 const limitedMark = "q_limited_permission"
 
-// limited reports whether the FortiGate marked an answer, or a part of it, as limited by the
+// Limited reports whether the FortiGate marked an answer, or a part of it, as limited by the
 // rights of the key.
-func limited(body []byte) bool {
+func Limited(body []byte) bool {
 	if !bytes.Contains(body, []byte(limitedMark)) {
 		return false
 	}

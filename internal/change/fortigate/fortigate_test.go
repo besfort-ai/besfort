@@ -67,7 +67,7 @@ func start(t *testing.T) *world {
 	ts.StartTLS()
 	t.Cleanup(ts.Close)
 	sum := sha256.Sum256(ts.Certificate().Raw)
-	dev, err := New(Config{Name: "edge", URL: ts.URL, VDOM: "root", Token: "change-key", PinSHA256: devicetls.FormatPin(sum[:]), Objects: true})
+	dev, err := New(Config{Name: "edge", URL: ts.URL, VDOM: "root", Read: "read-key", Change: "change-key", PinSHA256: devicetls.FormatPin(sum[:]), Objects: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -758,12 +758,13 @@ func TestOnlyThis(t *testing.T) {
 }
 
 func TestConfig(t *testing.T) {
-	good := Config{Name: "edge", URL: "https://192.0.2.1:8443", VDOM: "root", Token: "k"}
+	good := Config{Name: "edge", URL: "https://192.0.2.1:8443", VDOM: "root", Read: "r", Change: "k"}
 	if _, err := New(good); err != nil {
 		t.Error(err)
 	}
 	for name, change := range map[string]func(*Config){
-		"no VDOM": func(c *Config) { c.VDOM = "" }, "no key": func(c *Config) { c.Token = "" }, "no name": func(c *Config) { c.Name = "" },
+		"no VDOM": func(c *Config) { c.VDOM = "" }, "no key for changes": func(c *Config) { c.Change = "" }, "no key for reading": func(c *Config) { c.Read = "" },
+		"the same key twice": func(c *Config) { c.Read = c.Change }, "the same key with a blank": func(c *Config) { c.Read = c.Change + " " }, "no name": func(c *Config) { c.Name = "" },
 		"no TLS": func(c *Config) { c.URL = "http://192.0.2.1" }, "a path": func(c *Config) { c.URL += "/login" }, "a user": func(c *Config) { c.URL = "https://a@192.0.2.1" },
 	} {
 		c := good
@@ -771,6 +772,88 @@ func TestConfig(t *testing.T) {
 		if _, err := New(c); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+// Each way to change something, there and back: what reads has the key for reading, and what changes has the other one.
+func TestEachRequestHasItsKey(t *testing.T) {
+	w := withObjects(t)
+	var mu sync.Mutex
+	asked := map[string]int{}
+	w.fgt.Before = func(r *http.Request) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		asked[r.Method+" "+r.Header.Get("Authorization")]++
+		return true
+	}
+	for _, step := range []change.Step{
+		{Action: change.Edit, Object: change.RuleObject, ID: "7", Values: []change.Value{value("service", "ALL")}},
+		{Action: change.Move, Object: change.RuleObject, ID: "7"},
+		{Action: change.Delete, Object: change.RuleObject, ID: "7"},
+		newRule("5"),
+		of(change.Edit, addressObject, "spare", value("network", "192.0.2.9")),
+	} {
+		s := w.does(w.steps(step))
+		if s.Where != change.Done {
+			t.Fatalf("%s: %s %s", step.Action, s.Where, s.Why)
+		}
+		if s := w.does(w.relay.TakeBack(t.Context(), s.ID, ann)); s.Where != change.Done {
+			t.Fatalf("%s back: %s %s", step.Action, s.Where, s.Why)
+		}
+	}
+	for request, n := range asked {
+		if method, key, _ := strings.Cut(request, " "); (key == "Bearer read-key") != (method == http.MethodGet) || key != "Bearer read-key" && key != "Bearer change-key" {
+			t.Errorf("%d times %s", n, request)
+		}
+	}
+	for _, method := range []string{http.MethodPut, http.MethodPost, http.MethodDelete} {
+		if asked[method+" Bearer change-key"] == 0 {
+			t.Errorf("no %s was sent", method)
+		}
+	}
+}
+
+// When the key for reading may not read everything, the FortiGate leaves something out and marks the answer. Then nothing is
+// prepared from it, and nothing that was approved before is sent.
+func TestOnlyAPartOfTheAnswer(t *testing.T) {
+	const mark = "q_limited_permission"
+	steps := map[string]change.Step{
+		"edit a rule":     {Action: change.Edit, Object: change.RuleObject, ID: "7", Values: []change.Value{value("service", "ALL")}},
+		"move a rule":     {Action: change.Move, Object: change.RuleObject, ID: "7", Next: "5"},
+		"delete a rule":   {Action: change.Delete, Object: change.RuleObject, ID: "7"},
+		"add a rule":      newRule("7"),
+		"edit an address": of(change.Edit, addressObject, "spare", value("network", "192.0.2.9")),
+	}
+	for name, step := range steps {
+		for where, limit := range map[string]func(w *world, v any){
+			"the rule":     func(w *world, v any) { w.fgt.Edit(7, map[string]any{mark: v}) },
+			"another rule": func(w *world, v any) { w.fgt.Edit(6, map[string]any{mark: v}) },
+			"deep inside": func(w *world, v any) {
+				w.fgt.Edit(5, map[string]any{"users": []any{map[string]any{"name": "a", mark: v}}})
+			},
+		} {
+			w := withObjects(t)
+			p, err := w.steps(step)
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			limit(w, true)
+			if _, err := w.steps(step); err == nil || !strings.Contains(err.Error(), "only a part of the values") || !strings.Contains(err.Error(), "read access to Firewall") {
+				t.Errorf("%s, limited in %s: %v", name, where, err)
+			}
+			s, err := w.relay.Approve(t.Context(), p.ID, p.Hash(), "root")
+			if err != nil || s.Where != change.NotDone || !strings.Contains(s.Why, "only a part of the values") {
+				t.Errorf("%s, limited in %s after the preview: %v %s %s", name, where, err, s.Where, s.Why)
+			}
+			if n := len(w.fgt.Changes()); n != 0 {
+				t.Errorf("%s, limited in %s: the device got %d changes", name, where, n)
+			}
+		}
+	}
+	w := withObjects(t)
+	w.fgt.Edit(7, map[string]any{mark: true})
+	if b, err := w.dev.Backup(t.Context(), []change.Step{steps["edit a rule"]}); err == nil {
+		t.Errorf("half a backup: %s", b)
 	}
 }
 

@@ -1,13 +1,14 @@
 // Copyright 2026 The Besfort Relay Authors
 // SPDX-License-Identifier: MIT
 
-// Package fortigate changes the rules of a FortiGate. It has a client of its own, with a key of its own, so
-// that the part of the relay that reads can't write.
+// Package fortigate changes the rules of a FortiGate. It has a client of its own, so that the part of the relay that reads
+// can't write. The key for changes only sends the change, and everything is read with the key for reading.
 package fortigate
 
 import (
 	"bytes"
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	reader "github.com/besfort-ai/relay/connectors/fortigate"
 	"github.com/besfort-ai/relay/internal/change"
 	"github.com/besfort-ai/relay/internal/devicetls"
 )
@@ -28,13 +30,15 @@ const (
 	perAsk    = 15 * time.Second
 )
 
-// Config says how to reach the FortiGate with the key for changes.
+// Config says how to reach the FortiGate.
 type Config struct {
-	Name, URL, VDOM, Token, CAFile, PinSHA256 string
-	// Known are the names of the interfaces, addresses, services or schedules that are there, read with the other key. The
+	Name, URL, VDOM, CAFile, PinSHA256 string
+	// Read is the first key, the one that reads, and Change is another one that only sends the changes.
+	Read, Change string
+	// Known are the names of the interfaces, addresses, services or schedules that are there, read with the first key. The
 	// kind is one of these words, without the s. Without it, a rule only takes a name that a rule has already.
 	Known func(ctx context.Context, kind string) ([]string, error)
-	// Inside is a hash for each of these names of what is behind it, read with the other key. A name that it can't look into
+	// Inside is a hash for each of these names of what is behind it, read with the first key. A name that it can't look into
 	// isn't in the answer.
 	Inside func(ctx context.Context, kind string, names []string) (map[string]string, error)
 	// Ways are how the relay reaches its server, one for each address. Without any, the person is told to look after it.
@@ -45,16 +49,22 @@ type Config struct {
 
 // Client is a FortiGate whose rules may be changed.
 type Client struct {
-	name, vdom, token string
-	base              *url.URL
-	http              *http.Client
-	known             func(ctx context.Context, kind string) ([]string, error)
-	inside            func(ctx context.Context, kind string, names []string) (map[string]string, error)
-	ways              func(ctx context.Context) []Way
-	offersObjects     bool
+	name, vdom    string
+	read, change  string // the keys
+	base          *url.URL
+	http          *http.Client
+	known         func(ctx context.Context, kind string) ([]string, error)
+	inside        func(ctx context.Context, kind string, names []string) (map[string]string, error)
+	ways          func(ctx context.Context) []Way
+	offersObjects bool
 }
 
 var _ change.Device = (*Client)(nil)
+
+// SameKey says whether two keys are one for the FortiGate. Blanks around a key don't reach it.
+func SameKey(a, b string) bool {
+	return subtle.ConstantTimeCompare([]byte(strings.TrimSpace(a)), []byte(strings.TrimSpace(b))) == 1
+}
 
 // New checks the config.
 func New(cfg Config) (*Client, error) {
@@ -62,8 +72,8 @@ func New(cfg Config) (*Client, error) {
 	if err != nil || u.Scheme != "https" || !devicetls.Usable(u) || u.User != nil || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
 		return nil, fmt.Errorf("FortiGate %s: the url must be just https://host[:port]", cfg.Name)
 	}
-	if cfg.Name == "" || cfg.Token == "" {
-		return nil, errors.New("FortiGate: a change needs the name and the key for changes")
+	if cfg.Name == "" || cfg.Read == "" || cfg.Change == "" || SameKey(cfg.Read, cfg.Change) {
+		return nil, errors.New("FortiGate: a change needs the name, the key for reading and another key for changes")
 	}
 	if cfg.VDOM == "" { // nobody knows which rule 5 is meant
 		return nil, fmt.Errorf("FortiGate %s: a change needs its VDOM. Without virtual domains it is root: put \"vdom\": \"root\" next to the name of this FortiGate in the config", cfg.Name)
@@ -72,7 +82,7 @@ func New(cfg Config) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("FortiGate %s: %w", cfg.Name, err)
 	}
-	return &Client{name: cfg.Name, vdom: cfg.VDOM, token: cfg.Token, known: cfg.Known, inside: cfg.Inside, ways: cfg.Ways, offersObjects: cfg.Objects, base: &url.URL{Scheme: "https", Host: u.Host}, http: &http.Client{
+	return &Client{name: cfg.Name, vdom: cfg.VDOM, read: cfg.Read, change: cfg.Change, known: cfg.Known, inside: cfg.Inside, ways: cfg.Ways, offersObjects: cfg.Objects, base: &url.URL{Scheme: "https", Host: u.Host}, http: &http.Client{
 		Timeout: perAsk,
 		// No connection is used twice: on an old one, Go could send a request again by itself.
 		Transport:     only{&http.Transport{DialContext: devicetls.Dial(perAsk), TLSClientConfig: tls, DisableKeepAlives: true}},
@@ -110,7 +120,11 @@ func (c *Client) ask(ctx context.Context, method, object, id string, more url.Va
 	if err != nil {
 		return nil, false, err
 	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
+	key := c.change
+	if method == http.MethodGet {
+		key = c.read
+	}
+	req.Header.Set("Authorization", "Bearer "+key)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -130,6 +144,8 @@ func (c *Client) ask(ctx context.Context, method, object, id string, more url.Va
 		return nil, false, fmt.Errorf("FortiGate %s: %w", c.name, err)
 	case len(answer) > maxAnswer:
 		return nil, false, fmt.Errorf("FortiGate %s: the answer is too large", c.name)
+	case method == http.MethodGet && reader.Limited(answer): // half a list says nothing for sure about a change
+		return nil, false, &reader.RightError{Device: c.name, Path: path}
 	}
 	return answer, false, nil
 }

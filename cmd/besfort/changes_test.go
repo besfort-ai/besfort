@@ -147,6 +147,68 @@ func TestApproveNeedsATerminal(t *testing.T) {
 
 const aPasskey = `{"person":"u1","id":"YlMB442-u8JXDOPprhmKG8I__4bOfxQht36BobDJaBw","public_key":"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEFqBLq9BSk6aoZL8C4cE3twj2UmicLkYlIDtOEG7T_BZy1IG_bcInP58RN9pTg6LhCZml_sAXNgG9CX_rFteFtA"}`
 
+// The same key under two names is no second key. The relay goes on reading, has no tools for changes, and says why.
+func TestTheSameKeyUnderTwoNames(t *testing.T) {
+	typedByPerson(t)
+	cfg, fgt, prepare := changeable(t)
+	p := prepare("new text")
+	c, conn, err := loadDevices(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log, err := audit.Open(c.AuditFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = log.Close() })
+	const why = "changes.json: edge has the same key for reading and for changes. Changes are off until it has a second one."
+	for _, key := range []string{"read-key", "read-key ", "read-key\n"} {
+		t.Setenv("FGT_CHANGE", key)
+		var logged bytes.Buffer
+		all, err := changeTools(t.Context(), cfg, c, log, slog.New(slog.NewJSONHandler(&logged, nil)), conn.all())
+		if err != nil || !reflect.DeepEqual(all, conn.all()) {
+			t.Errorf("%q: not the same connectors as without changes: %v", key, err)
+		}
+		var line struct{ Level, Msg, Error string }
+		if err := json.Unmarshal(logged.Bytes(), &line); err != nil || line.Level != "ERROR" || line.Msg != "changes are off, and the relay only reads" || line.Error != why {
+			t.Errorf("%q: %v %s", key, err, logged.String())
+		}
+		code, out := approve(cfg, "5\n", p.ID)
+		if code != 1 || !strings.Contains(out, why) {
+			t.Errorf("%q: %d %s", key, code, out)
+		}
+		if strings.Contains(logged.String()+out, "read-key") {
+			t.Errorf("the key is shown: %s %s", logged.String(), out)
+		}
+		ask := serverAsks(t, cfg)
+		if failed, text := ask("ann", "list_firewall_rules", `{"device":"edge"}`, nil); failed || !strings.Contains(text, "Office to web") {
+			t.Errorf("%q: reading doesn't go on: %s", key, text)
+		}
+		for _, tool := range []string{"prepare_change", "change_options", "change_status", "change_sign"} {
+			if failed, text := ask("ann", tool, wishFor5, nil); !failed || !strings.Contains(text, "no such tool") {
+				t.Errorf("%q: %s is there: %s", key, tool, text)
+			}
+		}
+	}
+	if len(fgt.Changes()) != 0 || fgt.Rule(5)["comments"] != "old text" {
+		t.Error("something was changed")
+	}
+
+	// Each FortiGate is named, and one mistake doesn't hide that the other has the same name twice.
+	path := filepath.Join(filepath.Dir(cfg), "changes.json")
+	for text, want := range map[string]string{
+		`{"fortigate":[{"name":"edge","credential":"env:FGT_CHANGE"},{"name":"other","credential":"env:FGT_CHANGE"}]}`: why + " " + strings.Replace(why, "edge", "other", 1),
+		`{"fortigate":[{"name":"edge","credential":"env:FGT_CHANGE"},{"name":"other","credential":"env:FGT_READ"}]}`:   "other needs a second key for changes",
+	} {
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if code, out := approve(cfg, ""); code != 1 || !strings.Contains(out, want) {
+			t.Errorf("%s: %d %s", text, code, out)
+		}
+	}
+}
+
 func TestChangesConfig(t *testing.T) {
 	typedByPerson(t)
 	cfg, _, _ := changeable(t)

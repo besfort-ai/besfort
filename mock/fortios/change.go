@@ -17,11 +17,12 @@ import (
 
 const allPolicies = "/api/v2/cmdb/firewall/policy"
 
-// Changeable is a FortiGate with a second key that may change its policies.
+// Changeable is a FortiGate with a second key that may change its policies. The key of Server reads them, and it changes nothing.
+// The second key reads nothing here, so that a test notices when the relay reads with it.
 type Changeable struct {
 	*Server
 	Key string // the key for changes
-	// Before is called ahead of each request with this key. When it returns false, the line breaks there.
+	// Before is called ahead of each request for a rule or one of Objects. When it returns false, the line breaks there.
 	Before func(r *http.Request) bool
 	// After is called when a change is done and not yet answered. When it returns false, nobody gets the answer.
 	After func() bool
@@ -37,7 +38,8 @@ type Changeable struct {
 	Puts  []string // the body of each change that arrived, and for one without a body its method and address
 	// Names are the objects that are there. A rule that names another one is refused. Empty takes everything.
 	Names []string
-	// Objects are addresses, services and groups, by the address of their list and their name.
+	// Objects are addresses, services and groups, by the address of their list and their name. Those of the fixtures are there, too,
+	// but nobody can change them.
 	Objects map[string]map[string]map[string]any
 	// Elsewhere is how often something else than a rule or a group uses an object, such as a VPN, by its name.
 	Elsewhere map[string]int
@@ -183,8 +185,73 @@ func (c *Changeable) usesOf(list, name string) (n int) {
 	return n + c.Elsewhere[name]
 }
 
-// serveObject answers for one of the lists of Objects.
-func (c *Changeable) serveObject(w http.ResponseWriter, r *http.Request, list string, name string) {
+// at says which list of the rules or of Objects a request is about, and which entry of it. Without one, it is about the whole list.
+func at(r *http.Request) (list, id string, one, ok bool) {
+	for _, list := range []string{allPolicies, Addresses, AddressGroups, Services, ServiceGroups} {
+		if r.URL.Path == list {
+			return list, "", false, true
+		}
+		if id, one := strings.CutPrefix(r.URL.EscapedPath(), list+"/"); one {
+			id, _ = url.PathUnescape(id)
+			return list, id, true, true
+		}
+	}
+	return "", "", false, false
+}
+
+// live are the rules or Objects that a request reads, as they are now.
+func (c *Changeable) live(r *http.Request, lab func(path string) json.RawMessage) (json.RawMessage, int) {
+	list, id, one, ok := at(r)
+	if !ok {
+		return nil, 0
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	found := []any{}
+	if list == allPolicies {
+		for _, n := range c.order() {
+			if !one || strconv.Itoa(n) == id {
+				found = append(found, c.Rules[n])
+			}
+		}
+	} else {
+		all := maps.Clone(c.Objects[list])
+		if all == nil {
+			all = map[string]map[string]any{}
+		}
+		var others []map[string]any
+		_ = json.Unmarshal(lab(list), &others)
+		for _, o := range others {
+			if name, _ := o["name"].(string); all[name] == nil {
+				all[name] = fresh(object(list, name, o), nil, c.New[list])
+			}
+		}
+		for _, name := range slices.Sorted(maps.Keys(all)) {
+			if one && name != id {
+				continue
+			}
+			entry := maps.Clone(all[name])
+			if !one && r.URL.Query().Get("with_meta") == "1" {
+				for _, f := range []string{"q_class", "q_global_entry", "q_mkey_type", "q_name", "q_no_edit", "q_no_rename", "q_path", "q_static", "q_type"} {
+					entry[f] = "about the entry"
+				}
+				entry["q_ref"] = c.usesOf(list, name)
+			}
+			found = append(found, entry)
+		}
+	}
+	if one && len(found) == 0 {
+		return nil, http.StatusNotFound
+	}
+	b, err := json.Marshal(found)
+	if err != nil {
+		return nil, http.StatusInternalServerError
+	}
+	return b, http.StatusOK
+}
+
+// changeObject changes one of the lists of Objects.
+func (c *Changeable) changeObject(w http.ResponseWriter, r *http.Request, list string, name string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	all := c.Objects[list]
@@ -193,28 +260,6 @@ func (c *Changeable) serveObject(w http.ResponseWriter, r *http.Request, list st
 		return
 	}
 	answer := map[string]any{"http_method": r.Method, "mkey": name, "vdom": r.URL.Query().Get("vdom"), "version": c.Version, "status": "success", "http_status": 200}
-	send := func() {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(answer)
-	}
-	if r.Method == http.MethodGet {
-		found := []any{}
-		for _, one := range slices.Sorted(maps.Keys(all)) {
-			if name == "" || one == name {
-				entry := maps.Clone(all[one])
-				if name == "" && r.URL.Query().Get("with_meta") == "1" {
-					for _, f := range []string{"q_class", "q_global_entry", "q_mkey_type", "q_name", "q_no_edit", "q_no_rename", "q_path", "q_static", "q_type"} {
-						entry[f] = "about the entry"
-					}
-					entry["q_ref"] = c.usesOf(list, one)
-				}
-				found = append(found, entry)
-			}
-		}
-		answer["results"] = found
-		send()
-		return
-	}
 	b, _ := io.ReadAll(r.Body)
 	var fields map[string]any
 	if len(b) != 0 && json.Unmarshal(b, &fields) != nil {
@@ -269,7 +314,8 @@ func (c *Changeable) serveObject(w http.ResponseWriter, r *http.Request, list st
 	if c.After != nil && !c.After() {
 		panic(http.ErrAbortHandler)
 	}
-	send()
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(answer)
 }
 
 // order is the list as it is now.
@@ -333,49 +379,26 @@ func (c *Changeable) Changes() []string {
 
 // ServeHTTP implements http.Handler.
 func (c *Changeable) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Header.Get("Authorization") == "Bearer "+c.Key {
-		for _, list := range []string{Addresses, AddressGroups, Services, ServiceGroups} {
-			name, one := strings.CutPrefix(r.URL.EscapedPath(), list+"/")
-			if !one && r.URL.Path != list {
-				continue
-			}
-			if c.Before != nil && !c.Before(r) {
-				panic(http.ErrAbortHandler)
-			}
-			if name, _ = url.PathUnescape(name); !one {
-				name = ""
-			}
-			c.serveObject(w, r, list, name)
-			return
-		}
+	list, id, one, ok := at(r)
+	if ok && c.Before != nil && !c.Before(r) {
+		panic(http.ErrAbortHandler)
 	}
-	number, one := strings.CutPrefix(r.URL.Path, allPolicies+"/")
-	if !one && r.URL.Path != allPolicies || r.Header.Get("Authorization") != "Bearer "+c.Key {
-		c.Server.ServeHTTP(w, r)
+	if !ok || r.Method == http.MethodGet || r.Header.Get("Authorization") != "Bearer "+c.Key {
+		c.serve(w, r, c.live)
 		return
 	}
-	if c.Before != nil && !c.Before(r) {
-		panic(http.ErrAbortHandler)
+	if list != allPolicies {
+		c.changeObject(w, r, list, id)
+		return
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	n, _ := strconv.Atoi(number)
+	n, _ := strconv.Atoi(id)
 	if one && c.Rules[n] == nil {
 		writeStatus(w, http.StatusNotFound)
 		return
 	}
 	q := r.URL.Query()
-	if r.Method == http.MethodGet {
-		var found []any
-		for _, k := range c.order() {
-			if !one || k == n {
-				found = append(found, c.Rules[k])
-			}
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"http_method": "GET", "results": found, "vdom": q.Get("vdom"), "version": c.Version, "status": "success", "http_status": 200})
-		return
-	}
 	var fields map[string]any
 	b, _ := io.ReadAll(r.Body)
 	if len(b) != 0 && json.Unmarshal(b, &fields) != nil {
@@ -384,7 +407,7 @@ func (c *Changeable) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if b, _ = json.Marshal(fields); fields == nil {
 		q.Del("vdom")
-		b = []byte(strings.TrimSpace(r.Method + " " + number + " " + q.Encode()))
+		b = []byte(strings.TrimSpace(r.Method + " " + id + " " + q.Encode()))
 	}
 	c.Puts = append(c.Puts, string(b))
 	if c.Refuse != 0 {

@@ -446,7 +446,7 @@ func (c *Client) decode(t *try, path string, status int, body []byte, results an
 	t.settled = true
 	c.version = string(env.Version)
 	c.mu.Unlock()
-	if limited(body) {
+	if Limited(body) {
 		return nil, &RightError{Device: c.name, Path: path}
 	}
 	if results != nil {

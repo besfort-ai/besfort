@@ -174,7 +174,11 @@ func (s *Server) now() time.Time {
 }
 
 // ServeHTTP implements http.Handler.
-func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.serve(w, r, nil) }
+
+// serve answers a request. What live gives for a path takes the place of the fixture, and its status is 0 for a path that it
+// doesn't have. lab are the entries of a fixture.
+func (s *Server) serve(w http.ResponseWriter, r *http.Request, live func(r *http.Request, lab func(path string) json.RawMessage) (results json.RawMessage, status int)) {
 	s.mu.Lock()
 	s.Requests[r.Method]++
 	s.mu.Unlock()
@@ -218,13 +222,28 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	lab := func(path string) json.RawMessage {
+		return complete(path, s.Version, s.results[path], s.LeaveOut[path])
+	}
 	var results any
-	if r.URL.Path == PathPolicyHits && s.hits != nil {
+	var now json.RawMessage
+	status := 0
+	if live != nil {
+		now, status = live(r, lab)
+	}
+	if status != 0 && status != http.StatusOK {
+		s.mu.Unlock()
+		writeStatus(w, status)
+		return
+	}
+	if status == http.StatusOK {
+		results = now
+	} else if r.URL.Path == PathPolicyHits && s.hits != nil {
 		if b, err := json.Marshal(s.hits(s.now())); err == nil {
 			results = complete(r.URL.Path, s.Version, b, s.LeaveOut[r.URL.Path])
 		}
-	} else if raw, ok := s.results[r.URL.Path]; ok {
-		results = complete(r.URL.Path, s.Version, raw, s.LeaveOut[r.URL.Path])
+	} else if _, ok := s.results[r.URL.Path]; ok {
+		results = lab(r.URL.Path)
 	}
 	s.mu.Unlock()
 	if r.URL.Query().Get("action") == "schema" {

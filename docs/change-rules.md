@@ -53,7 +53,18 @@ A rule on a FortiGate takes a security profile that another rule has already, or
 
 ## 1. Make a second key
 
-The first key stays, and the relay goes on reading with it.
+The first key stays, and the relay goes on reading with it. It uses the second key only to send a change that you approved.
+
+**It has to be another key,** not the first one under a second name. When a FortiGate has the same key for both, changes are off on all
+devices, and the relay goes on reading (not in v0.9.2 and older: there, it makes changes with this key). Its log and `besfort approve`
+name the FortiGate:
+
+```text
+changes.json: fw1 has the same key for reading and for changes. Changes are off until it has a second one.
+```
+
+Then make a second key as below, store it under the name that stands in `changes.json`, and restart the relay. The first key should
+[only read](fortigate-setup.md). If it may change something, give its API admin the profile for reading.
 
 - **FortiGate:** an admin profile that may only change policies, and addresses and services (not in v0.8.2 and older), made in the CLI as below, a
   [REST API admin](fortigate-setup.md#2-rest-api-admin) with this profile, and the relay's address as trusted host.
@@ -186,6 +197,8 @@ By hand: `approve --show NUMBER` says what the value was before and where the ba
 | `nobody knows yet how change ... ended` | Wait 6 minutes. The relay looks again, and changes nothing else on this device until it knows |
 | `... changed since the preview` | Nothing was changed. Ask for the change again and read the new text |
 | `another version of the relay prepared this change ...` | The same |
+| `... has the same key for reading and for changes ...` | [Make a second key](#1-make-a-second-key) for this FortiGate |
+| `the FortiGate sent only a part of the values ...` | Nothing was prepared. Give the profile of the first key read access to what the text names, then ask again |
 | `different` | Look at the device: what the change touches is neither as before nor as approved |
 | `this rule could let the relay itself in` | Change this rule on the device. The relay leaves it alone, because it could lock itself out |
 | `after this change, the relay might not reach its Besfort server ...` | Make this change on the device. The relay leaves it alone, because it could cut itself off |
