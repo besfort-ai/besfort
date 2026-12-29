@@ -488,11 +488,11 @@ func TestNotKnownYet(t *testing.T) {
 		ask := serverAsks(t, cfg)
 		p := prepare("new text")
 		fgt.Before = func(r *http.Request) bool { return r.Method != http.MethodPut }
-		if code, out := approve(cfg, "5\n", p.ID); code != 1 || !strings.Contains(out, "not known yet") {
+		if code, out := approve(cfg, "5\n", p.ID); code != 1 || !strings.Contains(out, "not known yet") || !strings.Contains(out, "Look at the device before you try again") {
 			t.Errorf("%s: %d %s", by, code, out)
 		}
 		status := fmt.Sprintf(`{"device":"edge","change":%q}`, p.ID)
-		if failed, text := ask("u1", "change_status", status, nil); failed || !strings.Contains(text, `"state":"started"`) {
+		if failed, text := ask("u1", "change_status", status, nil); failed || !strings.Contains(text, `"state":"started"`) || !strings.Contains(text, "Tell the user to look at the device before anybody tries it again") {
 			t.Errorf("%s: %s", by, text)
 		}
 		clock = clock.Add(3 * time.Minute)
@@ -538,10 +538,58 @@ func TestThePageDoesNotWaitLong(t *testing.T) {
 func TestRefusedByTheDevice(t *testing.T) {
 	typedByPerson(t)
 	cfg, fgt, prepare := changeable(t)
+	ask := serverAsks(t, cfg)
 	p := prepare("new text")
 	fgt.Refuse = http.StatusForbidden
-	if code, out := approve(cfg, "5\n", p.ID); code != 1 || !strings.Contains(out, "not done. The device refused it") {
+	const advice = "read and write access"
+	if code, out := approve(cfg, "5\n", p.ID); code != 1 || !strings.Contains(out, "not done. The device refused it") || !strings.Contains(out, advice) {
 		t.Errorf("%d %s", code, out)
+	}
+	// Whoever looks later reads the advice too.
+	for _, args := range [][]string{{p.ID}, {"--show", p.ID}} {
+		if code, out := approve(cfg, "", args...); code != 0 || !strings.Contains(out, advice) {
+			t.Errorf("%v: %d %s", args, code, out)
+		}
+	}
+	// "u1" asked for this change.
+	for _, args := range []string{"{}", fmt.Sprintf(`{"change":%q}`, p.ID)} {
+		if failed, text := ask("u1", "change_status", args, nil); failed || !strings.Contains(text, advice) {
+			t.Errorf("%s: %s", args, text)
+		}
+	}
+}
+
+// The device refuses the second step and then the taking back of the first. Whoever approved reads at once what to do.
+func TestRefusedHalfway(t *testing.T) {
+	typedByPerson(t)
+	for end, lineBreaks := range map[string]bool{"looks different": false, "not known yet": true} {
+		refusedHalfway(t, end, lineBreaks)
+	}
+}
+
+// refusedHalfway wants this end. lineBreaks means that nobody can look at the device after the taking back.
+func refusedHalfway(t *testing.T, end string, lineBreaks bool) {
+	t.Helper()
+	cfg, fgt, _ := changeable(t)
+	failed, text := serverAsks(t, cfg)("ann", "prepare_change", `{"device":"edge","steps":[
+		{"action":"add","object":"address","name":"Office 2","fields":{"network":["192.0.2.0/28"]}},
+		{"action":"add","object":"address_group","name":"Staff 2","fields":{"members":["Office 2"]}}]}`, nil)
+	var a changeAnswer
+	if err := json.Unmarshal([]byte(text), &a); failed || err != nil || a.State != change.Prepared {
+		t.Fatalf("%v %s", err, text)
+	}
+	writes := 0
+	fgt.Before = func(r *http.Request) bool {
+		if r.Method != http.MethodGet {
+			if writes++; writes > 1 {
+				fgt.Refuse = http.StatusForbidden
+			}
+		}
+		return !lineBreaks || writes < 3 || r.Method != http.MethodGet
+	}
+	code, out := approve(cfg, a.Change[:8]+"\n", a.Change)
+	if code != 1 || !strings.Contains(out, end) || !strings.Contains(out, "read and write access") {
+		t.Errorf("%s: %d %s", end, code, out)
 	}
 }
 

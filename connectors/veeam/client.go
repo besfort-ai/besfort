@@ -457,11 +457,13 @@ func hint(status int, path string) string {
 	case status == http.StatusForbidden:
 		return ": something refuses the request, although everybody may read the clock; look at what is between the relay and the server"
 	case status == http.StatusNotFound && path == copiesPath: // the list came from the same place
-		return ": Veeam doesn't find it; maybe it is gone since the list was read"
+		return ": Veeam doesn't find it; maybe it is gone since the list was read, so ask again"
 	case status == http.StatusNotFound, status >= 300 && status < 400:
 		return ": this is not the address of the REST API; check the port in url, 9419 when nobody changed it. The relay needs " + oldest + " or newer"
 	case status >= 500:
 		return ": the server has a problem of its own; look at Veeam's services there, and try again. After a restart, wait some minutes until Veeam is ready"
+	case status == http.StatusTooManyRequests:
+		return ": the server was asked too often; try again in a few minutes"
 	}
-	return ""
+	return ": the server does not answer this request as expected; check that url is the address and the port of the REST API, 9419 when nobody changed it, and that Veeam is up to date"
 }

@@ -400,7 +400,7 @@ func cmdApprove(ctx context.Context, cfgPath string, args []string, stdin io.Rea
 		return err
 	}
 	if s.Where != change.Prepared {
-		fmt.Fprintf(stdout, "Change %s: %s. %s\n", s.ID, s.Where, s.Why)
+		fmt.Fprintf(stdout, "Change %s: %s. %s\n", s.ID, s.Where, s.Reason())
 		return nil
 	}
 	word, what := s.ID, "the number of the change" // for a new object, one that has only a name, or more than one
@@ -428,11 +428,15 @@ func cmdApprove(ctx context.Context, cfgPath string, args []string, stdin io.Rea
 		}
 		fmt.Fprintf(stdout, "Done. To take it back: besfort approve --back %s\n", s.ID)
 	case change.NotDone:
-		return fmt.Errorf("not done. %s", s.Why)
+		return fmt.Errorf("not done. %s", s.Reason())
 	case change.Different:
-		return errors.New("what this change touches looks different from both before and after. Look at the device")
+		return errors.New(strings.TrimSpace("what this change touches looks different from both before and after. Look at the device. " + s.Reason()))
 	default:
-		return fmt.Errorf("not known yet: the change was sent and the device has not confirmed it. Don't ask for it again. In 6 minutes, besfort approve %s looks at the device", s.ID)
+		why := s.Reason()
+		if why != "" {
+			why += " "
+		}
+		return fmt.Errorf("not known yet: the change was sent and the device has not confirmed it. %sDon't ask for it again. Look at the device before you try again. In 6 minutes, besfort approve %s looks at the device", why, s.ID)
 	}
 	return nil
 }
@@ -443,7 +447,7 @@ func showChange(r *change.Relay, id string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "%s\nState: %s. %s\n", s.Text(), s.Where, s.Why)
+	fmt.Fprintf(stdout, "%s\nState: %s. %s\n", s.Text(), s.Where, s.Reason())
 	if !s.At.IsZero() {
 		fmt.Fprintf(stdout, "Approved by %q at %s\n", s.Approver, s.At.Format(time.RFC3339))
 	}
@@ -909,7 +913,7 @@ func (c changer) list(ctx context.Context, device string, who audit.Party) (any,
 			return
 		}
 		sdk.Asks(ctx, s.Device)
-		one := listed{Change: s.ID, Device: s.Device, State: s.Where, Why: s.Why, Made: at(s.Made), Text: s.Text()}
+		one := listed{Change: s.ID, Device: s.Device, State: s.Where, Why: s.Reason(), Made: at(s.Made), Text: s.Text()}
 		switch {
 		case s.Where == change.Prepared:
 			one.Until = at(s.Until)
@@ -947,7 +951,7 @@ func asker(ctx context.Context) (audit.Party, error) {
 }
 
 func (c changer) answerFor(s change.State) changeAnswer {
-	a := changeAnswer{Change: s.ID, State: s.Where, Why: s.Why, Device: s.Device, Kind: s.Kind, Finding: s.Finding, Gone: s.Gone, InUse: s.InUse, Undone: s.UndoneBy, Made: s.Made.UTC().Format(time.RFC3339), Until: s.Until.UTC().Format(time.RFC3339)}
+	a := changeAnswer{Change: s.ID, State: s.Where, Why: s.Reason(), Device: s.Device, Kind: s.Kind, Finding: s.Finding, Gone: s.Gone, InUse: s.InUse, Undone: s.UndoneBy, Made: s.Made.UTC().Format(time.RFC3339), Until: s.Until.UTC().Format(time.RFC3339)}
 	for i, one := range s.Steps {
 		id := one.ID
 		if i < len(s.Got) {
@@ -966,7 +970,7 @@ func (c changer) answerFor(s change.State) changeAnswer {
 			a.Next = "Nothing is changed yet. It is waiting for the user in Besfort: " + c.relay.App + "/changes/" + s.ID + " Give them this link. They read it there and approve it with their passkey" + on + ". You can't do this for them. Then ask change_status."
 		}
 	case change.Started:
-		a.Next = "It was approved, and nobody knows yet whether the device did it. Don't prepare it again. Ask change_status in 6 minutes."
+		a.Next = "It was approved, and nobody knows yet whether the device did it. Don't prepare it again. Ask change_status in 6 minutes. Tell the user to look at the device before anybody tries it again."
 	case change.Done:
 		a.Next = "The change is done. The relay read it again after the change. To undo it: prepare_change with take_back " + s.ID
 	case change.TakenBack:

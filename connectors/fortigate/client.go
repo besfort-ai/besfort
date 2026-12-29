@@ -212,7 +212,7 @@ func (e *APIError) Error() string {
 	case http.StatusForbidden:
 		hint = ": permission denied; the API admin's profile needs read access to this area, see the table in docs/fortigate-setup.md, and for read_settings the one in docs/any-setting.md"
 	case http.StatusNotFound, http.StatusBadRequest:
-		hint = ": not found on this FortiOS version or VDOM"
+		hint = ": not found on this FortiOS version or VDOM; check vdom in the settings, and on the FortiGate's own page whether it has this function or needs an update"
 	case http.StatusFailedDependency:
 		hint = ": the FortiGate does not know this VDOM; check vdom in the settings"
 	case http.StatusTooManyRequests:
@@ -223,6 +223,8 @@ func (e *APIError) Error() string {
 			hint = ": the FortiGate has a problem of its own; try again in a minute, and check the FortiGate if it happens again"
 		case e.Status >= 300 && e.Status < 400:
 			hint = ": the answer leads to another page; check that the address and the port are those of the FortiGate's admin page"
+		default:
+			hint = ": the FortiGate does not answer this request as expected; check that the address and the port are those of its admin page, and that its FortiOS is up to date"
 		}
 	}
 	return fmt.Sprintf("FortiGate %s: GET %s returned HTTP %d%s", e.Device, e.Path, e.Status, hint)

@@ -227,15 +227,21 @@ func (c *Client) failed(path string, err error) error {
 func hint(status int) string {
 	switch status {
 	case http.StatusUnauthorized:
-		return ": the key was refused; check whether it is still there and has not expired"
+		return ": the key was refused; check whether it is still there and has not expired, or make a new key in UniFi Network"
 	case http.StatusForbidden:
-		return ": the admin who made the key may not see this"
+		return ": the admin who made the key may not see this; make a new key as an admin who may"
 	case http.StatusNotFound:
-		return ": the console doesn't know the address; the relay needs UniFi Network " + oldest + " or newer"
+		return ": the console doesn't know the address; the relay needs UniFi Network " + oldest + " or newer, so update it on the console's own page"
 	case http.StatusTooManyRequests:
 		return ": the console was asked too often; try again in a few minutes"
 	}
-	return ""
+	switch {
+	case status >= 500:
+		return ": the console has a problem of its own; try again in a minute, and check the console if it happens again"
+	case status >= 300 && status < 400:
+		return ": the answer leads to another page; check that url is the address and the port of the console"
+	}
+	return ": the console does not answer this request as expected; check that url is the address of the console, and that UniFi Network is up to date"
 }
 
 // entry is one thing in a list. ID is empty when something is missing that every one of them has.

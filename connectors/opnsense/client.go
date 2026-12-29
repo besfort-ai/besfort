@@ -195,13 +195,21 @@ func (c *Client) failed(path string, err error) error {
 func hint(status int, right string) string {
 	switch status {
 	case http.StatusUnauthorized:
-		return ": the key was refused; check the key and the secret, and whether the user is switched off or has expired"
+		return ": the key was refused; check the key and the secret, and whether the user is switched off or has expired, or make a new API key on the firewall's own page"
 	case http.StatusForbidden: // OPNsense also says this for an address that the group does not allow
 		return ": the user of the key needs the right " + right + "; if the user has that right, look whether Source Networks of its group leaves out the address of the relay"
 	case http.StatusNotFound:
-		return ": this version of OPNsense does not know the address"
+		return ": this version of OPNsense does not know the address; update it under System: Firmware on its own page, and check that url is the address of this firewall"
+	case http.StatusTooManyRequests:
+		return ": the firewall was asked too often; try again in a few minutes"
 	}
-	return ""
+	switch {
+	case status >= 500:
+		return ": the firewall has a problem of its own; try again in a minute, and check the firewall if it happens again"
+	case status >= 300 && status < 400:
+		return ": the answer leads to another page; check that url is the address and the port of the firewall's web page"
+	}
+	return ": the firewall does not answer this request as expected; check that url is the address of this OPNsense, and that it is up to date"
 }
 
 // insteadKey is for lists that take the place of the firewall's own, by their path, to see what would be.

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -268,26 +269,53 @@ func TestDeletedWithAHiddenText(t *testing.T) {
 func TestALaterStepIsRefused(t *testing.T) {
 	r, d, _ := relay(t)
 	was := d.says()
+	no := func(advice string) error { return fmt.Errorf("%w: %w", ErrRefused, &Told{Status: 403, Advice: advice}) }
 	d.do = func(n int, _ Step) (bool, error) {
 		if n == 1 {
-			return false, ErrRefused
+			return false, no("give the key the right")
 		}
 		return true, nil
 	}
 	s := change(t, r, newAddress("partner"), newRule("api", "1"))
+	if kept, err := r.State(s.ID); err != nil || kept.Advice != "Give the key the right." || kept.Reason() != kept.Why+" "+kept.Advice {
+		t.Errorf("%v: %q", err, kept.Reason())
+	}
 	if s.Where != NotDone || !strings.Contains(s.Why, "refused a step") || d.says() != was || d.came != 3 {
 		t.Errorf("%s %s, the device has %q after %d steps", s.Where, s.Why, d.says(), d.came)
 	}
 	// It refuses to take it back, too. Then the end says that a part is there.
 	r, d, _ = relay(t)
 	d.do = func(n int, _ Step) (bool, error) {
-		if n > 0 {
-			return false, ErrRefused
+		switch {
+		case n == 1:
+			return false, no("give the key the right")
+		case n > 1:
+			return false, no("something else")
 		}
 		return true, nil
 	}
-	if s = change(t, r, newAddress("partner"), newRule("api", "1")); s.Where != Different || !strings.HasSuffix(d.says(), "partner") {
+	if s = change(t, r, newAddress("partner"), newRule("api", "1")); s.Advice != "Give the key the right." {
+		t.Errorf("not the advice of the first refusal: %q", s.Advice)
+	}
+	if s.Where != Different || !strings.HasSuffix(d.says(), "partner") {
 		t.Errorf("%s %s %q", s.Where, s.Why, d.says())
+	}
+	// Somebody else changed something when it refuses. The advice is kept all the same.
+	r, d, _ = relay(t)
+	d.do = func(int, Step) (bool, error) {
+		d.rules = d.rules[:2]
+		return false, no("give the key the right")
+	}
+	if s = change(t, r, newRule("api", "1")); s.Where != Different || s.Advice != "Give the key the right." {
+		t.Errorf("%s %q", s.Where, s.Advice)
+	}
+}
+
+// An error of the encrypted connection doesn't ask to send a change again.
+func TestBrokenDoesNotAskToTryAgain(t *testing.T) {
+	err := Broken(&net.OpError{Op: "local error", Err: errors.New("tls: bad record MAC")}, true)
+	if !strings.HasPrefix(err.Error(), Unknown) || strings.Contains(err.Error(), "try again,") {
+		t.Error(err)
 	}
 }
 

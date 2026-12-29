@@ -28,7 +28,7 @@ const (
 var versionRE = regexp.MustCompile(`^([0-9]{1,3})\.([0-9]{1,3})(?:\.[0-9]{1,5}){0,2}$`)
 
 // ErrTooOld means that this version can't answer what the relay asks.
-var ErrTooOld = errors.New("the relay reads UniFi Network from version " + oldest + " on")
+var ErrTooOld = errors.New("the relay reads UniFi Network from version " + oldest + " on; update UniFi Network on the console's own page")
 
 // likeVersion finds the numbers in a version of another form.
 var likeVersion = regexp.MustCompile(`^([0-9]{1,3})\.([0-9]{1,3})(?:[^0-9]|$)`)

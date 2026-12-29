@@ -156,22 +156,66 @@ func (c *Client) send(ctx context.Context, method, path, query, sent string) (ch
 	}
 	key := c.keys[method]
 	req.SetBasicAuth(key.Key, key.Secret)
+	write := method == http.MethodPost
 	res, err := c.http.Do(req)
+	if errors.Is(err, errOther) { // nothing was sent
+		return e, errOther
+	}
 	if err != nil {
-		return e, fmt.Errorf("OPNsense %s: %w", c.name, err)
+		return e, fmt.Errorf("OPNsense %s: %w", c.name, change.Broken(err, write))
 	}
 	defer func() { _ = res.Body.Close() }()
 	b, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer+1))
 	e.Status, e.Answer = res.StatusCode, string(b)
+	said := &change.Told{Status: res.StatusCode, Advice: advice(res.StatusCode, write, path)}
+	refused := res.StatusCode >= 400 && res.StatusCode < 500 || saysNo(e)
 	switch {
+	case write && refused:
+		return e, fmt.Errorf("OPNsense %s: OPNsense refused the change: %w", c.name, said)
+	case write && res.StatusCode != http.StatusOK:
+		return e, fmt.Errorf("OPNsense %s: HTTP %d: %s", c.name, res.StatusCode, change.Unknown)
 	case res.StatusCode != http.StatusOK:
-		return e, fmt.Errorf("OPNsense %s: it answered with HTTP %d", c.name, res.StatusCode)
+		return e, fmt.Errorf("OPNsense %s: %w", c.name, said)
 	case err != nil:
-		return e, fmt.Errorf("OPNsense %s: %w", c.name, err)
+		return e, fmt.Errorf("OPNsense %s: %w", c.name, change.Broken(err, write))
+	case len(b) > maxAnswer && write:
+		return e, fmt.Errorf("OPNsense %s: the answer is too large, so %s", c.name, change.Unknown)
 	case len(b) > maxAnswer:
 		return e, fmt.Errorf("OPNsense %s: the answer is too large", c.name)
 	}
 	return e, nil
+}
+
+// readRights are the rights in OPNsense that the key for reading needs, by the address.
+var readRights = map[string]string{
+	rulesPath:   `"Firewall: Rules", called "Firewall: Rules [new]" before 26.7.11`,
+	aliasesPath: `"Firewall: Aliases"`,
+}
+
+// advice says what a person can do after an answer without success. The relay reads with one key and
+// sends a change with another. Each has its own rights and its own guide: the key for reading must not get a right to edit.
+func advice(status int, write bool, path string) string {
+	key, right := "the key for reading", "the right "+readRights[path]+", see docs/opnsense-setup.md"
+	if write {
+		key, right = "the key for changes", "the right for this, see docs/change-rules.md"
+	}
+	switch {
+	case status == http.StatusUnauthorized:
+		return key + " was refused; check the key and the secret, and whether its user is switched off or has expired, or make a new API key on the firewall's own page"
+	case status == http.StatusForbidden:
+		return "the user of " + key + " needs " + right + "; also look whether Source Networks of its group leaves out the address of the relay"
+	case status == http.StatusNotFound:
+		return "this OPNsense does not know the address; update it under System: Firmware on its own page"
+	case status == http.StatusTooManyRequests:
+		return "the firewall was asked too often; wait a few minutes before anybody tries again"
+	case status < 300 && !write:
+		return "the firewall does not answer this request as expected; check that url is the address of this OPNsense, and that it is up to date"
+	case status >= 300 && status < 400:
+		return "the answer leads to another page; check that url is the address and the port of the firewall's web page"
+	case status >= 400 && status < 500, write:
+		return "the firewall did not take the request; look at the values on its own page, and check that OPNsense is up to date"
+	}
+	return "the firewall has a problem of its own; try again in a minute, and check the firewall if it happens again"
 }
 
 type row = map[string]any
@@ -468,6 +512,9 @@ func (c *Client) Load(ctx context.Context, steps []change.Step) ([]change.Exchan
 	}
 	applied, err := c.ask(ctx, http.MethodPost, path, "")
 	went := []change.Exchange{applied}
+	if told := (*change.Told)(nil); errors.As(err, &told) { // it answered and said no
+		return went, fmt.Errorf("%w: %w", change.ErrNotLoaded, err)
+	}
 	if err != nil {
 		return went, err
 	}

@@ -453,7 +453,7 @@ func TestSites(t *testing.T) {
 
 func TestVersions(t *testing.T) {
 	sim, c, _, _ := start(t, nil)
-	for version, want := range map[string]string{"10.1.68": "", "11.1.65": "", "10.10": "", "9.5.21": "this is version 9.5.21: the relay reads UniFi Network from version 10.1 on", "10.0.162": "this is version 10.0.162", "9.5.21-zebra": "this is version 9.5: the relay reads"} {
+	for version, want := range map[string]string{"10.1.68": "", "11.1.65": "", "10.10": "", "9.5.21": "this is version 9.5.21: the relay reads UniFi Network from version 10.1 on; update UniFi Network on the console's own page", "10.0.162": "this is version 10.0.162", "9.5.21-zebra": "this is version 9.5: the relay reads"} {
 		sim.Answers["info"] = object{"applicationVersion": version}
 		for _, tool := range c.Tools() {
 			_, err := call(t, c, tool.Name, `{}`)

@@ -126,6 +126,9 @@ func (u Use) String() string { return u.Kind + " " + strconv.Quote(u.Name) }
 // ErrRefused is an answer of the device that it did not do it. After every other error nobody knows.
 var ErrRefused = errors.New("the device refused the change")
 
+// ErrNotLoaded is an answer of the device that it does not put into use what it saved before.
+var ErrNotLoaded = errors.New("the device refused to put the saved change into use")
+
 // RefusedError is an ErrRefused that names the fields, in the words of the relay.
 type RefusedError struct{ Fields []string }
 
@@ -273,6 +276,7 @@ type State struct {
 	Preview
 	Where    string    `json:"where"`
 	Why      string    `json:"why,omitempty"`
+	Advice   string    `json:"advice,omitempty"` // what a person can do after the device refused
 	Approver string    `json:"approver,omitempty"`
 	At       time.Time `json:"at,omitzero"` // when it was approved
 	Ended    time.Time `json:"ended,omitzero"`
@@ -947,8 +951,12 @@ func (r *Relay) approve(ctx context.Context, id, hash, approver string) (State, 
 		if named := (*RefusedError)(nil); errors.As(sent, &named) && len(named.Fields) != 0 {
 			why = named.Error()
 		}
+		s.Advice = advise(sent)
 		return r.end(ctx, s, NotDone, why)
 	case err == nil && where == Different:
+		if refused {
+			s.Advice = advise(sent)
+		}
 		return r.end(ctx, s, Different, "")
 	case !d.Reverts() && !half:
 		return s, kept // it can still arrive, and Finish looks again
@@ -963,8 +971,13 @@ func (r *Relay) approve(ctx context.Context, id, hash, approver string) (State, 
 		}
 	}
 	s.Why = "The relay could not see how the change ended and tried once to take it back."
-	if half {
+	switch {
+	case errors.Is(sent, ErrNotLoaded):
+		s.Why = "The device saved the change and refused to put it into use, so the relay tried once to take it back."
+		s.Advice = advise(sent)
+	case half:
 		s.Why = "The device refused a step, so the relay tried once to take back the steps before it."
+		s.Advice = advise(sent) // of the refusal, before what takes the steps back goes out
 	}
 	_, sent = r.send(ctx, d, &s, undo, false)
 	kept = r.save(s)
@@ -973,6 +986,9 @@ func (r *Relay) approve(ctx context.Context, id, hash, approver string) (State, 
 	}
 	return s, kept
 }
+
+// Reason is why the change ended as it did, and what a person can do about it.
+func (s State) Reason() string { return strings.TrimSpace(s.Why + " " + s.Advice) }
 
 // send does the steps one after the other until one goes wrong, and says how many it tried. Only when all are right, the
 // device puts them into use.

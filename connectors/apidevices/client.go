@@ -278,8 +278,10 @@ func (c *Client) ask(ctx context.Context, to *url.URL) (any, error) {
 		return nil, fmt.Errorf("HTTP %d: the device sends to another address, and the relay doesn't follow it", s)
 	case s == http.StatusNotFound:
 		return nil, errors.New("HTTP 404: the device doesn't know this path")
+	case s >= 500:
+		return nil, fmt.Errorf("HTTP %d: the device has a problem of its own; try again later, and look at the device's own page if it happens again", s)
 	case s != http.StatusOK:
-		return nil, fmt.Errorf("HTTP %d", s)
+		return nil, fmt.Errorf("HTTP %d: the device doesn't take this request. Look for another path in the device's own documentation", s)
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer+1))
 	switch {

@@ -116,7 +116,7 @@ func TestShowFound(t *testing.T) {
 		{search.Found{Address: a, State: search.General, What: "Brother", Guide: "snmp-device-setup.md"}, "", "192.0.2.7: General support: Brother\n    It answers over SNMP. Is it a switch? " + docs + "switch-setup.md\n    Another device: " + docs + "snmp-device-setup.md\n"},
 		{search.Found{Address: a, State: search.General, What: "Fortinet", Guide: "snmp-device-setup.md"}, "", "192.0.2.7: General support: Fortinet\n    Is it a FortiGate? " + docs + "fortigate-setup.md\n    It answers over SNMP. Is it a switch? " + docs + "switch-setup.md\n    Another device: " + docs + "snmp-device-setup.md\n"},
 		{search.Found{Address: a, State: search.General, What: "Ubiquiti", Guide: "snmp-device-setup.md"}, "", "192.0.2.7: General support: Ubiquiti\n    Is it a UniFi console? " + docs + "unifi-setup.md\n    It answers over SNMP. Is it a switch? " + docs + "switch-setup.md\n    Another device: " + docs + "snmp-device-setup.md\n"},
-		{search.Found{Address: a, State: search.NotRecognized}, "", "192.0.2.7: Not recognized: unknown maker\n    Look which device this is. If it can speak SNMP, switch that on: " + docs + "snmp-device-setup.md\n"},
+		{search.Found{Address: a, State: search.NotRecognized}, "", "192.0.2.7: Not recognized: unknown maker\n    Look which device this is. If it can speak SNMP, switch that on: " + docs + "snmp-device-setup.md\n    No SNMP, but an API of its own over HTTPS with a key? " + docs + "api-device-setup.md\n    With neither of the two, the relay can't read this device.\n"},
 		{search.Found{Address: a, State: search.Recognized, What: "MikroTik", Guide: "switch-setup.md"}, "sw1", "192.0.2.7: Full support: MikroTik\n    Already in the config: sw1\n"},
 	} {
 		var b strings.Builder

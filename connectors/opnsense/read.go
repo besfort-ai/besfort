@@ -48,7 +48,7 @@ var versionRE = regexp.MustCompile(`^OPNsense (([0-9]{2})\.([0-9]{1,2})(\.[0-9]+
 var likeVersion = regexp.MustCompile(`^OPNsense ([0-9]{2})\.([0-9]{1,2})(?:\.([0-9]{1,3}))?(?:[^0-9]|$)`)
 
 // ErrTooOld means that the relay doesn't know what this version answers.
-var ErrTooOld = errors.New("the relay reads OPNsense from version 26.7 on")
+var ErrTooOld = errors.New("the relay reads OPNsense from version 26.7 on; update the firewall under System: Firmware on its own page")
 
 // version reads the name and the version. The error is ErrTooOld for one that is too old. With one that the
 // relay doesn't know, reading goes on, and a note says so.

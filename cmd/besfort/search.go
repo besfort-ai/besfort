@@ -103,6 +103,7 @@ func showFound(out io.Writer, f search.Found, name string) {
 		fmt.Fprintf(out, "    Already in the config: %s\n", name)
 	case f.State == search.NotRecognized:
 		fmt.Fprintf(out, "    Look which device this is. If it can speak SNMP, switch that on: %ssnmp-device-setup.md\n", docs)
+		fmt.Fprintf(out, "    No SNMP, but an API of its own over HTTPS with a key? %sapi-device-setup.md\n    With neither of the two, the relay can't read this device.\n", docs)
 	case f.State == search.General:
 		// Over SNMP they tell only the maker, and the relay has a reader for one kind of device of theirs.
 		switch f.What {

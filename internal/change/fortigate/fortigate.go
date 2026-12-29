@@ -128,26 +128,65 @@ func (c *Client) ask(ctx context.Context, method, object, id string, more url.Va
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	write := method != http.MethodGet
 	res, err := c.http.Do(req)
+	if errors.Is(err, errOther) { // nothing was sent
+		return nil, false, errOther
+	}
 	if err != nil {
-		return nil, false, fmt.Errorf("FortiGate %s: %w", c.name, err)
+		return nil, false, fmt.Errorf("FortiGate %s: %w", c.name, change.Broken(err, write))
 	}
 	defer func() { _ = res.Body.Close() }()
 	answer, err = io.ReadAll(io.LimitReader(res.Body, maxAnswer+1))
 	e.Status, e.Answer = res.StatusCode, string(answer)
+	said := &change.Told{Status: res.StatusCode, Advice: advice(res.StatusCode, write)}
 	switch {
 	case res.StatusCode >= 400 && res.StatusCode < 500, res.StatusCode == http.StatusInternalServerError && saysNo(answer):
-		return nil, true, fmt.Errorf("FortiGate %s: it answered with HTTP %d", c.name, res.StatusCode)
+		if write {
+			return nil, true, fmt.Errorf("FortiGate %s: the FortiGate refused the change: %w", c.name, said)
+		}
+		return nil, true, fmt.Errorf("FortiGate %s: %w", c.name, said)
+	case res.StatusCode != http.StatusOK && write:
+		return nil, false, fmt.Errorf("FortiGate %s: HTTP %d: %s", c.name, res.StatusCode, change.Unknown)
 	case res.StatusCode != http.StatusOK:
-		return nil, false, fmt.Errorf("FortiGate %s: it answered with HTTP %d", c.name, res.StatusCode)
+		return nil, false, fmt.Errorf("FortiGate %s: %w", c.name, said)
 	case err != nil:
-		return nil, false, fmt.Errorf("FortiGate %s: %w", c.name, err)
+		return nil, false, fmt.Errorf("FortiGate %s: %w", c.name, change.Broken(err, write))
+	case len(answer) > maxAnswer && write:
+		return nil, false, fmt.Errorf("FortiGate %s: the answer is too large, so %s", c.name, change.Unknown)
 	case len(answer) > maxAnswer:
 		return nil, false, fmt.Errorf("FortiGate %s: the answer is too large", c.name)
 	case method == http.MethodGet && reader.Limited(answer): // half a list says nothing for sure about a change
 		return nil, false, &reader.RightError{Device: c.name, Path: path}
 	}
 	return answer, false, nil
+}
+
+// advice says what a person can do after an answer without success.
+func advice(status int, write bool) string {
+	key, access, guide := "the key for reading", "read access", "docs/fortigate-setup.md"
+	if write {
+		key, access, guide = "the key for changes", "read and write access", "docs/change-rules.md"
+	}
+	switch {
+	case status == http.StatusUnauthorized:
+		return key + " was refused; on the FortiGate's own page, check that its API admin is enabled and trusts the address of the relay's computer, or make a new key there and store it in the relay"
+	case status == http.StatusForbidden:
+		return key + " may not do this; on the FortiGate's own page, give the profile of its API admin " + access + " to this area, see " + guide
+	case status == http.StatusNotFound:
+		return "the FortiGate doesn't know this; check on its own page that it is still there, and check vdom in the settings"
+	case status == http.StatusFailedDependency:
+		return "the FortiGate does not know this VDOM; check vdom in the settings"
+	case status == http.StatusTooManyRequests:
+		return "the FortiGate blocks the relay's address for a while; wait a few minutes before anybody tries again"
+	case status < 300 && !write:
+		return "the FortiGate does not answer this request as expected; check that the address and the port are those of its admin page, and that its FortiOS is up to date"
+	case status >= 300 && status < 400:
+		return "the answer leads to another page; check that the address and the port are those of the FortiGate's admin page"
+	case status >= 400 && status < 500, write:
+		return "the FortiGate did not take the request; check the values on its own page, and that its FortiOS is up to date"
+	}
+	return "the FortiGate has a problem of its own; try again in a minute, and check the FortiGate if it happens again"
 }
 
 // saysNo is true for an answer with HTTP 500 in which FortiOS itself says that it did not take the values. An error page of

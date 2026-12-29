@@ -677,3 +677,11 @@ func TestSizeOfOthers(t *testing.T) {
 		t.Errorf("%+v, %v", rows, err)
 	}
 }
+
+func TestMalformedSaysWhatToDo(t *testing.T) {
+	for _, part := range []string{"not valid SNMP", "check that the address and the port", "update", "can't read this device over SNMP"} {
+		if !strings.Contains(errMalformed.Error(), part) {
+			t.Errorf("%q is missing in: %v", part, errMalformed)
+		}
+	}
+}

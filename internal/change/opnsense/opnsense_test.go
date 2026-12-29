@@ -326,6 +326,29 @@ func TestRefusedByTheDevice(t *testing.T) {
 	w.is("1", true)
 }
 
+// The firewall saves the change and then refuses to load it. The person who approved reads that, and what to do about it.
+func TestLoadingIsRefused(t *testing.T) {
+	const guide = "docs/change-rules.md"
+	for _, status := range []int{http.StatusForbidden, http.StatusBadGateway} {
+		w := start(t)
+		p := w.prepare()
+		w.fw.Says = map[string]mock.Reply{"/filter/apply": {Status: status}}
+		s := w.approve(p)
+		if refused := status == http.StatusForbidden; s.Where != change.Started || len(w.fw.Sent()) != 4 ||
+			strings.Contains(s.Why, "refused to put it into use") != refused || strings.Contains(s.Why, "could not see") == refused ||
+			strings.Contains(s.Reason(), "key for changes") != refused || strings.Contains(s.Reason(), guide) != refused {
+			t.Errorf("%d: it is %q after %q: %s", status, s.Where, w.fw.Sent(), s.Reason())
+		}
+		if kept, err := w.relay.State(p.ID); err != nil || kept.Reason() != s.Reason() {
+			t.Errorf("%d: %v, kept: %s", status, err, kept.Reason())
+		}
+		if later := w.later(p.ID, 6*time.Minute); later.Where != change.NotDone || !strings.HasPrefix(later.Reason(), s.Why) || !strings.HasSuffix(later.Reason(), s.Advice) {
+			t.Errorf("%d: later it is %q: %s", status, later.Where, later.Reason())
+		}
+		w.is("1", true)
+	}
+}
+
 // With a 5xx, a script behind the web server can still be at work. So this is no no.
 func TestWebServerGaveUp(t *testing.T) {
 	for _, status := range []int{500, 502, 503, 504} {

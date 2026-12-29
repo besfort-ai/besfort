@@ -21,7 +21,7 @@ const (
 	tagSequence = 0x30
 )
 
-var errMalformed = errors.New("the answer is not valid SNMP")
+var errMalformed = errors.New("the answer is not valid SNMP; check that the address and the port are those of the device's SNMP, and update the device. If it stays so, the relay can't read this device over SNMP")
 
 // OID names one value or one table of a device.
 type OID []uint32
