@@ -34,6 +34,7 @@ func TestClean(t *testing.T) {
 		"\x1b[31mzebra\u202e":                   "[[...]",
 		"4111111111111111":                      "[...]",
 		"straße büro 東京":                        "[...]",
+		"what this change touches looks different from both before and after": "what this change touches looks different from both before and after",
 	} {
 		if got := c.Clean(in); got != want {
 			t.Errorf("%q became %q, want %q", in, got, want)

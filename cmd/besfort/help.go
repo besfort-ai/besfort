@@ -211,7 +211,8 @@ there. It takes the place of the older passkeys of this person, unless you say y
 it with the one on the page. Run it as root, then restart the relay.
 
   --page ADDRESS  the page for approving has another address than the app. The command prints the page to open. Make the
-                  passkey there within an hour, and start the same command again. This passkey counts only at this address
+                  passkey there within an hour, and start the same command again. This passkey counts only at this address.
+                  Only for a Besfort server that has such a page
 
 Examples:
   besfort approver add

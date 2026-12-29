@@ -138,10 +138,10 @@ Linux computer not get the key? Then do it [as in step 1](#1-get-the-new-version
 | Linux and macOS | `tar -xzf FOLDER.tar.gz`, then `sudo install -m 755 FOLDER/besfort /usr/local/bin/besfort-old`. macOS may stop its first start: [step 2 of the start guide](start.md#2-unpack) says what to do |
 | Windows, as Administrator | Tick Unblock in the properties of the zip. Then, in the folder of the download, `Expand-Archive -Force FOLDER.zip -DestinationPath .` and `Copy-Item .\FOLDER\besfort.exe "C:\Program Files\Besfort\besfort-old.exe"` |
 
-**Back to v0.9.2 or older?** It doesn't know `page` and `app_passkeys_until` in `changes.json`, and doesn't start when it finds one of them. So
-before you go back, take out the line `app_passkeys_until` and each passkey that has a `page`, and keep a copy for later. There, a passkey
-only counts on the app, so add one that was made there. Without the last day, the passkeys without a `page` count again. Take out those
-that you don't want.
+**Back to v0.9.2 or older?** It doesn't know `page` and `app_passkeys_until` in `changes.json`, and doesn't start when it finds one of
+them. Most files have neither. If yours has one, take out the line `app_passkeys_until` and each passkey with a `page` before you go
+back, and keep a copy for later. There, a passkey only counts on the app, so add one that was made there. Without the last day, the
+passkeys without a `page` count again. Take out those that you don't want.
 
 **Back to v0.8.2 or older?** It doesn't know the parts `snmp_devices` and `api_devices`, and doesn't start when it finds one of them. So take both
 out of `config.json` before you go back, and keep a copy for later.

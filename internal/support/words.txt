@@ -78,10 +78,12 @@ answered
 answers
 antivirus
 any
+anybody
 anything
 api
 api_devices
 app
+app_passkeys_until
 application
 applications
 applied
@@ -92,6 +94,7 @@ approve
 approved
 approver
 approves
+approving
 apps
 are
 area
@@ -438,6 +441,7 @@ free
 from
 front
 full
+function
 further
 future
 gaps
@@ -764,6 +768,7 @@ parts
 pass
 passes
 passkey
+passkeys
 password
 passwords
 paste
@@ -820,7 +825,6 @@ project_id
 promises
 prompt
 proof
-protects
 protocol
 prove
 proxy
@@ -1128,6 +1132,7 @@ uses
 usual
 usually
 utc
+v2c
 valid
 value
 values

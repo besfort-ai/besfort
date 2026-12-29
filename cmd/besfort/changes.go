@@ -430,7 +430,8 @@ func cmdApprove(ctx context.Context, cfgPath string, args []string, stdin io.Rea
 	case change.NotDone:
 		return fmt.Errorf("not done. %s", s.Reason())
 	case change.Different:
-		return errors.New(strings.TrimSpace("what this change touches looks different from both before and after. Look at the device. " + s.Reason()))
+		why := "what this change touches looks different from both before and after. Look at the device. " + s.Reason()
+		return errors.New(strings.TrimSpace(why))
 	default:
 		why := s.Reason()
 		if why != "" {
