@@ -1,37 +1,66 @@
-# Builds a release on GitHub, from the commit alone.
+# Builds a release on GitHub, from the commit alone, and publishes it.
 #
-# By hand (`gh workflow run release.yml`) it is a trial: the same tests, files and programs under
-# the number v0.0.0. Nothing is signed or published, and the files are deleted at the end. If one
-# system fails, they stay for a day, so that this system alone can run again (`gh run rerun --failed`).
+# It starts when RELEASE.md changes on main. The first line there is the number, the rest is the text of the release. Is that
+# number out already, it ends without doing anything. Otherwise all tests run, the files are made and tried on each system.
+# When all of that is green and the pull request that brought the text was reviewed, it proves with GitHub's attestations where
+# the files come from, sets the tag on this commit, and publishes the release.
 #
-# On a tag like v0.1.0 it also proves with GitHub's attestations where the files come from, and puts
-# them into a DRAFT release. A person reads the draft and publishes it.
+# By hand on main (`gh workflow run release.yml`) it is a trial: the same tests, files and programs under the number v0.0.0.
+# It says what publishing would do, and changes nothing. The files are deleted at the end. If a job fails, they stay for a while,
+# so that this job alone can run again (`gh run rerun --failed`).
 name: release
 
 on:
   workflow_dispatch:
   push:
-    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+    branches: [main]
+    paths: [RELEASE.md]
 
 permissions:
   contents: read
 
+# One at a time, also a trial: both run on main, and the full test run ends an older one of the same branch. Without "max"
+# GitHub cancels a run that waits here when one more comes.
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
+  queue: max
   cancel-in-progress: false
 
-env:
-  # Only a pushed tag gives a number. A trial started on a tag stays v0.0.0 too.
-  NUMBER: ${{ github.event_name == 'push' && github.ref_name || 'v0.0.0' }}
-
 jobs:
+  plan:
+    name: is there something to release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # which branches the environment lets in
+    outputs:
+      number: ${{ steps.ask.outputs.number }}
+      go: ${{ steps.ask.outputs.go }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - id: ask
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: go run ./cmd/publish-release plan
+
   tests:
     name: full test run
+    needs: plan
+    if: needs.plan.outputs.go == 'true'
     uses: ./.github/workflows/full.yml
 
   # What `make check` looks at and the full test run doesn't. The rest of it runs there.
   check:
     name: wording, and tests that leave nothing behind
+    needs: plan
+    if: needs.plan.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -49,6 +78,8 @@ jobs:
 
   parts:
     name: list of the parts
+    needs: plan
+    if: needs.plan.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -70,15 +101,17 @@ jobs:
           name: parts
           path: parts.cdx.json
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
   # What is made here gets published. So only Go, GitHub's own actions and the code of this repository
   # with its fixed libraries run here, no other tool.
   build:
     name: build the files
-    needs: parts
+    needs: [plan, parts]
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      NUMBER: ${{ needs.plan.outputs.number }}
     outputs:
       files: ${{ steps.upload.outputs.artifact-id }}
     steps:
@@ -110,11 +143,11 @@ jobs:
           name: release-files
           path: dist/
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7 # when a job fails, there is time to run it again
 
   try:
     name: try ${{ matrix.file }}
-    needs: build
+    needs: [plan, build]
     strategy:
       fail-fast: false
       matrix:
@@ -127,6 +160,8 @@ jobs:
           - { os: windows-11-arm, file: windows-arm64.zip }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    env:
+      NUMBER: ${{ needs.plan.outputs.number }}
     defaults:
       run:
         shell: bash
@@ -180,64 +215,91 @@ jobs:
         if: matrix.file == 'macos-arm64.tar.gz'
         run: go test -count=1 ./...
 
-  prove:
-    name: prove where the files come from
-    if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [tests, check, build, try]
+  say:
+    name: say what publishing would do
+    if: github.event_name == 'workflow_dispatch'
+    needs: [plan, tests, check, build, try]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
+      actions: read # which branches the environment lets in
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.files }}
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ needs.plan.outputs.number }}
+        run: go run ./cmd/publish-release publish -dry-run
+
+  # What gets out can't be taken back, so its first step looks once more whether the change was reviewed.
+  publish:
+    name: publish
+    if: github.event_name == 'push'
+    needs: [plan, tests, check, build, try]
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 30
+    permissions:
+      contents: write # the tag and the release
+      actions: read # which branches the environment lets in
       id-token: write # who built it, for the attestation
       attestations: write
+      pull-requests: read # who reviewed it
+    env:
+      NUMBER: ${{ needs.plan.outputs.number }}
     steps:
+      # It stands here and not in a script, so that no change of a script can leave it out.
+      - name: The change was reviewed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEWER: besfort-ai-reviewer[bot]
+        run: |
+          set -o pipefail
+          stop() { echo "$1 Nothing was published." >&2; exit 1; }
+          api="repos/$GITHUB_REPOSITORY"
+          pull=$(gh api "$api/commits/$GITHUB_SHA/pulls" --jq '[.[] | select(.merge_commit_sha == env.GITHUB_SHA and .base.ref == "main")][0] | "\(.number // "") \(.head.sha // "")"')
+          read -r number head <<<"$pull" || true
+          [ -n "$number" ] && [ -n "$head" ] || stop "No pull request brought this commit to main."
+          said=$(HEAD_SHA=$head gh api --paginate "$api/pulls/$number/reviews?per_page=100" --jq '.[] | select(.user.login == env.REVIEWER and .commit_id == env.HEAD_SHA and .state != "COMMENTED") | .state' | tail -n 1)
+          [ "$said" = APPROVED ] || stop "$REVIEWER has not approved the last version of pull request $number."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.build.outputs.files }}
           path: dist
-      - name: Every file has a checksum, and the tag has not moved
+      - name: Nothing stops the release, and every file has its checksum
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          (cd dist && sha256sum --check --strict SHA256SUMS)
-          diff <(cd dist && find . -type f ! -name SHA256SUMS | sed 's#^\./##' | sort) <(sed 's/^[0-9a-f]*  //' dist/SHA256SUMS | sort)
-          [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$GITHUB_SHA" ]
-      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        run: go run ./cmd/publish-release ready
+      - name: Prove where the files come from
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-checksums: dist/SHA256SUMS
-
-  draft:
-    name: draft release
-    needs: [build, prove]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write # the draft release
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.build.outputs.files }}
-          path: dist
-      - name: Every file has a checksum, and the tag has not moved
+      - name: Tag and release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          (cd dist && sha256sum --check --strict SHA256SUMS)
-          diff <(cd dist && find . -type f ! -name SHA256SUMS | sed 's#^\./##' | sort) <(sed 's/^[0-9a-f]*  //' dist/SHA256SUMS | sort)
-          [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$GITHUB_SHA" ]
-      - name: Draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" dist/* --verify-tag --draft --title "Besfort relay $TAG" --notes "The text comes before this is published."
+        run: go run ./cmd/publish-release publish
 
   tidy:
     name: delete the files of a trial
     if: github.event_name == 'workflow_dispatch'
-    needs: [build, try]
+    needs: [build, try, say]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

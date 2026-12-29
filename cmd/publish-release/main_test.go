@@ -67,6 +67,7 @@ type github struct {
 	environment string // the answer about the environment, "" when there is none
 	branches    string
 	forbidden   bool   // it may not read the environment
+	workflows   string // the folder with the workflow files on main now, "" when there is none
 	failUpload  string // the upload of this file fails
 	wrongDigest bool
 	changes     []string // every call that changes something, in order
@@ -75,13 +76,12 @@ type github struct {
 }
 
 const (
-	reviewer = `{"type":"User","reviewer":{"id":1}}`
-	reviewed = `{"protection_rules":[{"type":"branch_policy"},{"type":"required_reviewers","reviewers":[` + reviewer + `]}],"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}`
+	mainOnly = `{"protection_rules":[{"type":"branch_policy"}],"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}`
 	onlyMain = `{"total_count":1,"branch_policies":[{"name":"main","type":"branch"}]}`
 )
 
 func newGitHub(t *testing.T) *github {
-	g := &github{t: t, tags: map[string]string{"v1.2.2": other, "v1.1.10": other}, environment: reviewed, branches: onlyMain}
+	g := &github{t: t, tags: map[string]string{"v1.2.2": other, "v1.1.10": other}, environment: mainOnly, branches: onlyMain, workflows: tested}
 	g.releases = []*release{{ID: 1, TagName: "v1.2.2"}}
 	g.Server = httptest.NewServer(g)
 	t.Cleanup(g.Close)
@@ -128,6 +128,16 @@ func (g *github) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		answer(200, g.environment)
 	case call == "GET environments/release/deployment-branch-policies":
 		answer(200, g.branches)
+	case call == "GET contents/.github":
+		sha := g.workflows
+		if r.URL.Query().Get("ref") == tested {
+			sha = tested
+		}
+		folder := []map[string]string{{"name": "dependabot.yml", "type": "file", "sha": other}}
+		if sha != "" {
+			folder = append(folder, map[string]string{"name": "workflows", "type": "dir", "sha": sha})
+		}
+		answer(200, folder)
 	case call == "GET git/matching-refs/tags/v":
 		// Two pages, as with many tags.
 		var names []string
@@ -254,7 +264,7 @@ func TestPlanForAMerge(t *testing.T) {
 	if got := read(t, r.output); got != "number=v1.2.3\ngo=true\n" {
 		t.Errorf("output: %q", got)
 	}
-	// The person who approves sees the number, the commit and the text.
+	// The page of the run shows the number, the commit and the text.
 	if got := read(t, r.summary); !strings.Contains(got, "v1.2.3") || !strings.Contains(got, tested) || !strings.Contains(got, "## New") {
 		t.Errorf("summary: %q", got)
 	}
@@ -355,6 +365,7 @@ func TestPublish(t *testing.T) {
 func TestPublishGoesOnAfterTheTag(t *testing.T) {
 	g := newGitHub(t)
 	g.tags["v1.2.3"] = tested
+	g.workflows = other // then a person set the tag
 	r, _ := start(t, g)
 	if err := r.publish(t.Context(), false); err != nil {
 		t.Fatal(err)
@@ -376,8 +387,6 @@ func TestPublishStopsBeforeAnyChange(t *testing.T) {
 	}{
 		"no environment":          {func(_ *testing.T, g *github, _ *run) { g.environment = "" }, "environment"},
 		"it may not look":         {func(_ *testing.T, g *github, _ *run) { g.forbidden = true }, "403"},
-		"no reviewer rule":        {replace("required_reviewers", "wait_timer"), "reviewer"},
-		"a rule without a person": {replace(reviewer, ""), "reviewer"},
 		"every branch":            {replace(`"custom_branch_policies":true`, `"custom_branch_policies":false`), "branch main"},
 		"one more branch":         {replace(`"branch_policies":[`, `"branch_policies":[{"name":"*","type":"branch"},`), "branch main"},
 		"a tag named main":        {replace(`"name":"main","type":"branch"`, `"name":"main","type":"tag"`), "branch main"},
@@ -389,7 +398,9 @@ func TestPublishStopsBeforeAnyChange(t *testing.T) {
 		"a newer number is taken, after a try that made the tag": {func(_ *testing.T, g *github, _ *run) {
 			g.tags["v1.2.3"], g.tags["v1.10.0"] = tested, other
 		}, "v1.10.0"},
-		"a changed file": {func(t *testing.T, _ *github, r *run) { write(t, filepath.Join(r.files, windowsFile), "x") }, "checksum"},
+		"other workflow files on main": {func(_ *testing.T, g *github, _ *run) { g.workflows = other }, "sets the tag v1.2.3"},
+		"no workflow files to see":     {func(_ *testing.T, g *github, _ *run) { g.workflows = "" }, "workflow files of main"},
+		"a changed file":               {func(t *testing.T, _ *github, r *run) { write(t, filepath.Join(r.files, windowsFile), "x") }, "checksum"},
 		"a file without a checksum": {func(t *testing.T, _ *github, r *run) {
 			write(t, filepath.Join(r.files, "besfort-v1.2.3-more.zip"), "x")
 		}, "besfort-v1.2.3-more.zip"},

@@ -38,6 +38,13 @@ There is no contributor licence agreement.
 
 The number and the text of a release are in [RELEASE.md](RELEASE.md). The first line is the number, such as `# v0.1.0`.
 Everything below it is the text on the page of the release. Change both in one pull request. The tests check the form.
+Once that is on `main`, GitHub runs all tests, makes the files, tries them on each system, sets the tag and publishes the release.
+So the review of this pull request is the last look before it is public. `gh workflow run release.yml` tries all this without
+publishing anything.
+
+Did a workflow file change on `main` while the tests ran? Then the last job stops before it publishes, and says on which commit
+a person has to set the tag. After that, run the job again.
+
 With the files of `make release` in `dist`, this shows what publishing them would do, and changes nothing:
 
 ```sh

@@ -9,8 +9,8 @@
 //	go run ./cmd/publish-release publish          # make the tag and publish
 //	go run ./cmd/publish-release publish -dry-run # only say what publish would do
 //
-// It publishes only for a merge into main, and only when the environment "release" on GitHub has a reviewer and allows no
-// other branch. GitHub runs a job at once when its environment has no reviewer, so this looks for itself.
+// It publishes only for a merge into main, and only when the environment "release" on GitHub allows no other
+// branch. That the change was reviewed is looked at in the workflow file, before this runs.
 package main
 
 import (
@@ -153,7 +153,7 @@ func (r *run) plan(ctx context.Context) error {
 	if err := r.usable(ctx, number); err != nil {
 		return err
 	}
-	if err := r.approved(ctx); err != nil {
+	if err := r.guarded(ctx); err != nil {
 		return err
 	}
 	if err := add(r.summary, fmt.Sprintf("# Besfort relay %s\n\nFrom commit %s. This is the text of the release:\n\n---\n\n%s\n---\n\n", number, r.commit, text)); err != nil {
@@ -234,31 +234,18 @@ func (r *run) named() error {
 	return err
 }
 
-// approved fails unless a person has to approve what runs in the environment, and it runs only from main.
-func (r *run) approved(ctx context.Context) error {
+// guarded fails unless the environment lets only main in. The workflow looks at the review of the change.
+func (r *run) guarded(ctx context.Context) error {
 	var env struct {
-		Rules []struct {
-			Type      string
-			Reviewers []json.RawMessage
-		} `json:"protection_rules"`
 		Branches struct {
 			Custom bool `json:"custom_branch_policies"`
 		} `json:"deployment_branch_policy"`
 	}
 	path := "environments/" + environment
 	if found, err := r.get(ctx, path, &env); err != nil {
-		return fmt.Errorf("can't see whether the environment %q needs an approval: %w", environment, err)
+		return fmt.Errorf("can't see the environment %q: %w", environment, err)
 	} else if !found {
-		return fmt.Errorf("the repository has no environment %q, so nobody would be asked", environment)
-	}
-	reviewers := 0
-	for _, rule := range env.Rules {
-		if rule.Type == "required_reviewers" {
-			reviewers += len(rule.Reviewers)
-		}
-	}
-	if reviewers == 0 {
-		return fmt.Errorf("the environment %q has no required reviewer, so nobody would be asked", environment)
+		return fmt.Errorf("the repository has no environment %q", environment)
 	}
 	var allowed struct {
 		Policies []struct{ Name, Type string } `json:"branch_policies"`
@@ -282,14 +269,47 @@ func (r *run) ready(ctx context.Context) error {
 	if err := r.named(); err != nil {
 		return err
 	}
-	if err := r.approved(ctx); err != nil {
+	if err := r.guarded(ctx); err != nil {
 		return err
 	}
 	if err := r.usable(ctx, r.number); err != nil {
 		return err
 	}
+	if err := r.taggable(ctx); err != nil {
+		return err
+	}
 	_, err := r.checkFiles()
 	return err
+}
+
+// taggable fails when GitHub may refuse the tag to a workflow: its sign-in can't set one on a commit whose workflow files are
+// not those of main. That can happen while the tests run. A tag that a person has set is fine.
+func (r *run) taggable(ctx context.Context) error {
+	there, err := r.tagged(ctx, r.number)
+	if err != nil || there {
+		return err
+	}
+	var trees [2]string
+	for i, at := range []string{r.commit, "main"} {
+		var folder []struct{ Name, Type, SHA string }
+		found, err := r.get(ctx, "contents/.github?ref="+url.QueryEscape(at), &folder)
+		if err != nil {
+			return err
+		}
+		for _, e := range folder {
+			if e.Name == "workflows" && e.Type == "dir" {
+				trees[i] = e.SHA
+			}
+		}
+		if !found || trees[i] == "" {
+			return fmt.Errorf("can't see the workflow files of %s", at)
+		}
+	}
+	if trees[0] != trees[1] {
+		return fmt.Errorf("the workflow files on main have changed since %s, so GitHub may refuse the tag to this job. Somebody who may "+
+			"write to the repository sets the tag %s on exactly this commit. Then run this job again", r.commit, r.number)
+	}
+	return nil
 }
 
 type file struct {
@@ -378,9 +398,9 @@ func (r *run) publish(ctx context.Context, dry bool) error {
 			return err
 		}
 	} else {
-		stops := []error{r.approved(ctx)}
+		stops := []error{r.guarded(ctx)}
 		if r.number != trial { // RELEASE.md never names the number of a run by hand
-			stops = append(stops, r.named(), r.usable(ctx, r.number))
+			stops = append(stops, r.named(), r.usable(ctx, r.number), r.taggable(ctx))
 		}
 		for _, err := range stops {
 			if err != nil {
