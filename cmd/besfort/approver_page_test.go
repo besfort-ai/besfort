@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/besfort-ai/relay/internal/change"
 	"github.com/besfort-ai/relay/internal/change/passkey/browser"
 )
 
@@ -128,7 +129,7 @@ func TestApprovedOnAnotherPage(t *testing.T) {
 	}
 	before := settingsOf(t, cfg)
 	ended, out := addApprover(cfg, "", "add", "--page", "https://Approve.Example.com:443")
-	if ended != 0 || !strings.Contains(out, "Open "+approvePage+"\n") || len(settingsOf(t, cfg).Passkeys) != len(before.Passkeys) {
+	if ended != 0 || !strings.Contains(out, "on the page Changes of the Besfort server, which leads to this address: "+approvePage+"\n") || strings.Contains(out, "Open ") || len(settingsOf(t, cfg).Passkeys) != len(before.Passkeys) {
 		t.Fatalf("%d %s", ended, out)
 	}
 	for _, other := range []string{"https://example.com", approvePage + ":8443", "https://x.approve.example.com"} {
@@ -349,6 +350,190 @@ func TestPageRefused(t *testing.T) {
 		}
 		if failed, out := ask("ann", "list_devices", `{}`, nil); failed || !strings.Contains(out, "edge") {
 			t.Errorf("%s: reading doesn't go on: %s", more, out)
+		}
+	}
+}
+
+// newPages is what approver_page says to this person.
+func newPages(t *testing.T, ask func(who, tool, args string, only []string) (bool, string), who string) (a change.Takes) {
+	t.Helper()
+	failed, text := ask(who, "approver_page", `{}`, nil)
+	if err := json.Unmarshal([]byte(text), &a); failed || err != nil || !strings.Contains(text, `"pages":[`) {
+		t.Fatalf("%v %s", err, text)
+	}
+	return a
+}
+
+// The page gets the ID of each passkey of the person who looks, with the address where it counts, and only while it can sign.
+func TestThePageKnowsThePasskeys(t *testing.T) {
+	cfg, _, _ := changeable(t)
+	now := setClock(t, time.Date(2027, 1, 31, 23, 59, 0, 0, time.UTC))
+	const second = "https://second.example.com"
+	old, b, c, bobs := newBrowser(t), browserOn(t, approvePage), browserOn(t, second), browserOn(t, "https://bob.example.com")
+	keys := entry("ann", "", old) + "," + entry("bob", bobs.Origin, bobs) + "," + entry("ann", approvePage, b) + "," + entry("ann", second, c)
+	settings := fmt.Sprintf(`"app":%q,"app_passkeys_until":"2027-01-31","passkeys":[%s]`, app, keys)
+	writeSettings(t, cfg, settings)
+	ask := serverAsks(t, cfg)
+	_, p := preparedPage(t, ask, "new text")
+	if want := []signer{{app, old.ID()}, {approvePage, b.ID()}, {second, c.ID()}}; !slices.Equal(p.With, want) || !slices.Equal(p.On, []string{app, approvePage, second}) {
+		t.Errorf("on the last day: %+v %q", p.With, p.On)
+	}
+	id := fmt.Sprintf(`{"id":%q}`, p.Change)
+	if failed, text := ask("bob", "change_preview", id, nil); !failed || strings.Contains(text, "approve_with") || strings.Contains(text, b.ID()) {
+		t.Errorf("another person: %s", text)
+	}
+	if failed, text := ask("", "change_preview", id, nil); !failed || strings.Contains(text, "approve_with") {
+		t.Errorf("no person: %s", text)
+	}
+	*now = now.Add(time.Minute)
+	failed, text := ask("ann", "change_preview", id, nil)
+	var after page
+	if err := json.Unmarshal([]byte(text), &after); failed || err != nil {
+		t.Fatalf("%v %s", err, text)
+	}
+	if want := []signer{{approvePage, b.ID()}, {second, c.ID()}}; !slices.Equal(after.With, want) || after.SHA256 != p.SHA256 {
+		t.Errorf("after the last day: %+v", after.With)
+	}
+	failed, text = ask("ann", "change_sign", signArgsOf(t, p, c), nil)
+	if failed || strings.Contains(text, `"approve_with"`) {
+		t.Errorf("a change that is done: %s", text)
+	}
+	failed, text = ask("ann", "change_back", id, nil)
+	if err := json.Unmarshal([]byte(text), &after); failed || err != nil || len(after.With) != 2 {
+		t.Errorf("the way back: %v %s", err, text)
+	}
+	writeSettings(t, cfg, `"only_at_the_relay":true,`+settings)
+	if _, p := preparedPage(t, serverAsks(t, cfg), "another text"); !p.Here || p.With != nil || p.On != nil {
+		t.Errorf("only at the relay: %+v %q", p.With, p.On)
+	}
+}
+
+// The server hears from which pages a new passkey is taken now. An offer from each of them waits, and from no other one.
+func TestWhereANewPasskeyIsMade(t *testing.T) {
+	typedByPerson(t)
+	cfg, _, _ := changeable(t)
+	now := setClock(t, time.Date(2027, 1, 31, 22, 0, 0, 0, time.UTC))
+	const second, other = "https://second.example.com", "https://other.example.com"
+	bobs := browserOn(t, second)
+	keys := entry("bob", second, bobs) + "," + entry("eve", approvePage, browserOn(t, approvePage)) + "," + entry("eve", second, browserOn(t, second)) + "," + entry("eve", "", newBrowser(t))
+	writeSettings(t, cfg, fmt.Sprintf(`"app":%q,"app_passkeys_until":"2027-01-31","passkeys":[%s]`, app, keys))
+	ask := serverAsks(t, cfg)
+	is := func(when string, want ...string) {
+		t.Helper()
+		if got := newPages(t, ask, "ann"); !slices.Equal(got.Pages, want) || got.Any || got.Why != "" {
+			t.Errorf("%s: %+v", when, got)
+		}
+		offer := serverAsks(t, cfg) // one of its own, because a relay lets only so many calls through in a minute
+		for _, address := range []string{app, approvePage, second, other, "https://example.com"} {
+			if failed, text := offer("ann", "approver_offer", offerOf(address, newBrowser(t)), nil); failed == slices.Contains(want, address) {
+				t.Errorf("%s: %s: %s", when, address, text)
+			}
+		}
+	}
+	is("nobody named a page", approvePage, second, app)
+	if ended, out := addApprover(cfg, "", "add", "--page", other); ended != 0 {
+		t.Fatal(out)
+	}
+	is("in the hour", other, approvePage, second, app)
+	if ended, out := addApprover(cfg, "", "add", "--page", second); ended != 0 {
+		t.Fatal(out)
+	}
+	is("a page that is known already", second, approvePage, app)
+	*now = now.Add(time.Hour)
+	is("after the hour", approvePage, second, app)
+	*now = now.Add(time.Hour)
+	is("after the last day", approvePage, second)
+	if ended, out := addApprover(cfg, "", "add", "--page", app); ended != 0 {
+		t.Fatal(out)
+	}
+	is("the app, named after the last day", app, approvePage, second)
+
+	if _, text := ask("ann", "approver_page", `{}`, nil); strings.Contains(text, "bob") || strings.Contains(text, "eve") || strings.Contains(text, bobs.ID()) {
+		t.Errorf("it says who else has a passkey: %s", text)
+	}
+	if failed, text := ask("", "approver_page", `{}`, nil); !failed || strings.Contains(text, second) {
+		t.Errorf("no person: %s", text)
+	}
+}
+
+// After the last day, a relay that knows no other page takes no new passkey. It says why, also to who makes one anyway.
+func TestNoPageForANewPasskey(t *testing.T) {
+	cfg, _, _ := changeable(t)
+	setClock(t, time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC))
+	writeSettings(t, cfg, fmt.Sprintf(`"app":%q,"app_passkeys_until":"2027-01-31","passkeys":[%s]`, app, entry("ann", "", newBrowser(t))))
+	ask := serverAsks(t, cfg)
+	const why = "the last day of the passkeys without a page of their own is over"
+	if got := newPages(t, ask, "ann"); len(got.Pages) != 0 || got.Any || !strings.Contains(got.Why, why) {
+		t.Errorf("%+v", got)
+	}
+	if failed, text := ask("ann", "approver_offer", offerOf(app, newBrowser(t)), nil); !failed || !strings.Contains(text, why) {
+		t.Error(text)
+	}
+}
+
+// Without "app", the first passkey decides which address that is. So the relay takes it from every page, and names none.
+func TestTheFirstPasskeyWithoutAnApp(t *testing.T) {
+	typedByPerson(t)
+	cfg, _, _ := changeable(t)
+	ask := serverAsks(t, cfg)
+	if got := newPages(t, ask, "ann"); len(got.Pages) != 0 || !got.Any || !strings.Contains(got.Why, "the page of the Besfort server") {
+		t.Errorf("%+v", got)
+	}
+	b := newBrowser(t)
+	if failed, text := ask("ann", "approver_offer", offerOf(app, b), nil); failed {
+		t.Fatal(text)
+	}
+	if ended, out := addApprover(cfg, startOf("ann", b), "add"); ended != 0 {
+		t.Fatal(out)
+	}
+	ask = serverAsks(t, cfg)
+	if got := newPages(t, ask, "ann"); !slices.Equal(got.Pages, []string{app}) || got.Any || got.Why != "" {
+		t.Errorf("%+v", got)
+	}
+	if _, p := preparedPage(t, ask, "new text"); !slices.Equal(p.With, []signer{{app, b.ID()}}) {
+		t.Errorf("%+v", p.With)
+	}
+}
+
+// Without changes.json, no passkey is of any use, and the relay has none of these calls.
+func TestNoPageWithoutChanges(t *testing.T) {
+	cfg, _, _ := changeable(t)
+	if err := os.Remove(filepath.Join(filepath.Dir(cfg), "changes.json")); err != nil {
+		t.Fatal(err)
+	}
+	if failed, text := serverAsks(t, cfg)("ann", "approver_page", `{}`, nil); !failed || !strings.Contains(text, "no such tool") {
+		t.Error(text)
+	}
+}
+
+// The side of the server makes the first passkey where approver_page says, and signs with the one that approve_with names.
+func TestOnlyWithWhatTheRelaySays(t *testing.T) {
+	typedByPerson(t)
+	cfg, fgt, _ := changeable(t)
+	old := newBrowser(t)
+	writeSettings(t, cfg, fmt.Sprintf(`"app":%q,"passkeys":[%s]`, app, entry("ann", "", old)))
+	ask := serverAsks(t, cfg)
+	if ended, out := addApprover(cfg, "", "add", "--page", approvePage); ended != 0 {
+		t.Fatal(out)
+	}
+	made := browserOn(t, newPages(t, ask, "ann").Pages[0])
+	if failed, text := ask("ann", "approver_offer", offerOf(made.Origin, made), nil); failed {
+		t.Fatal(text)
+	}
+	if ended, out := addApprover(cfg, startOf("ann", made)+"yes\n", "add", "--page", approvePage); ended != 0 {
+		t.Fatal(out)
+	}
+	ask = serverAsks(t, cfg)
+	has := map[string]*browser.Browser{old.ID(): old, made.ID(): made}
+	for i, comment := range []string{"first text", "second text"} {
+		_, p := preparedPage(t, ask, comment)
+		if len(p.With) != 2 || has[p.With[i].ID] == nil {
+			t.Fatalf("%+v", p.With)
+		}
+		with := *has[p.With[i].ID]
+		with.Origin = p.With[i].Page
+		if failed, text := ask("ann", "change_sign", signArgsOf(t, p, &with), nil); failed || fgt.Rule(5)["comments"] != comment {
+			t.Errorf("%s: %s", with.Origin, text)
 		}
 	}
 }

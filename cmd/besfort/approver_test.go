@@ -319,7 +319,7 @@ func TestAllMyChanges(t *testing.T) {
 func TestPageCallsAreOnlyForPages(t *testing.T) {
 	cfg, _, _ := changeable(t)
 	cs := overStdio(t, cfg)
-	page := []string{"approver_offer", "change_back", "change_decline", "change_preview", "change_sign"}
+	page := []string{"approver_offer", "approver_page", "change_back", "change_decline", "change_preview", "change_sign"}
 	for _, name := range append([]string{"prepare_change"}, page...) {
 		if _, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: name, Arguments: map[string]any{"id": "x"}}); err == nil || !strings.Contains(err.Error(), "unknown tool") {
 			t.Errorf("%s: %v", name, err)

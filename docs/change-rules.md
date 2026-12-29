@@ -136,6 +136,10 @@ When the relay can't understand the file, for example because a comma is missing
 **You have a passkey here already?** The new one takes its place, in the same step. The command asks first, and keeps the old one, too,
 when you type `yes` (not in v0.9.2 and older: there, it always keeps both).
 
+**Leave out `--page`.** `approver add --page ADDRESS` is for a page for approving that has another address than your Besfort server.
+The person makes the passkey on the page "Changes" of the Besfort server, which leads to this address. No published version of the
+server leads there.
+
 ## 4. Ask
 
 - "Log rule 5 on fw1."
@@ -203,7 +207,7 @@ By hand: `approve --show NUMBER` says what the value was before and where the ba
 | `... has the same key for reading and for changes ...` | [Make a second key](#1-make-a-second-key) for this FortiGate |
 | `the FortiGate sent only a part of the values ...` | Nothing was prepared. Give the profile of the first key read access to what the text names, then ask again |
 | `the last day of this passkey is over` | Nothing was changed. Take the line `app_passkeys_until` out of `changes.json` and restart the relay, or approve at the relay's own computer. Without this line, all older passkeys without a `page` count again. Take out those that you don't want |
-| `the last day of the passkeys without a page of their own is over ...` | No passkey was added. Take the line `app_passkeys_until` out of `changes.json`, restart the relay, and start `approver add` again. Without this line, all older passkeys without a `page` count again. Take out those that you don't want |
+| `the last day of the passkeys without a page of their own is over ...` | No passkey was added. Take the line `app_passkeys_until` out of `changes.json`, restart the relay, and start `approver add` again. If no passkey waits then, make a new one first. Without this line, all older passkeys without a `page` count again. Take out those that you don't want |
 | `the passkey was used on a page with another address` | Nothing was changed. Approve on the page "Changes" of the server whose address is `app` in `changes.json`. Most passkeys have no `page` in this file. One that has it counts only at the address in `page`, and not at `app` |
 | `different` | Look at the device: what the change touches is neither as before nor as approved |
 | `this rule could let the relay itself in` | Change this rule on the device. The relay leaves it alone, because it could lock itself out |

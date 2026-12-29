@@ -53,7 +53,10 @@ func (r *Relay) Offer(o Offer) (Offer, error) {
 	if err := o.Check(); err != nil {
 		return o, err
 	}
-	if r.App != "" && !r.takes(o.App) {
+	if t := r.Takes(); !t.Any && !slices.Contains(t.Pages, o.App) {
+		if o.App == r.App {
+			return o, errors.New(whyOver)
+		}
 		return o, errors.New("this relay takes the passkeys of another app")
 	}
 	b, err := json.Marshal(o)
@@ -82,18 +85,55 @@ func (r *Relay) Offer(o Offer) (Offer, error) {
 	})
 }
 
-// takes says whether passkeys from this address can wait here: from the app, from the page of a passkey that the relay knows,
-// and from the page that an administrator named.
-func (r *Relay) takes(address string) bool {
-	if address == r.App || r.Expected != nil && address == r.Expected() {
-		return true
-	}
-	for _, keys := range r.Passkeys {
-		if slices.ContainsFunc(keys, func(k passkey.Key) bool { return k.Page == address }) {
-			return true
+// Takes says from where a new passkey can wait here now.
+type Takes struct {
+	// Pages are the addresses, each one once: first the page that an administrator named, then those of the passkeys that the
+	// relay knows, then the app.
+	Pages []string `json:"pages"`
+	// Any says that every address is fine. The relay knows no app yet, and the first passkey that is added says which it is.
+	Any bool `json:"any_page,omitempty"`
+	// Why there is no address.
+	Why string `json:"why,omitempty"`
+}
+
+const (
+	whyOver = "the last day of the passkeys without a page of their own is over, so an administrator has to name the page for a new one at the relay's own computer"
+	whyAny  = "this relay knows no address yet, so it takes the first passkey from the page of the Besfort server"
+)
+
+// Takes is the only place that decides this. A new passkey for the app would have no page of its own, so the app is none of
+// the addresses after the last day of such passkeys, unless somebody named it.
+func (r *Relay) Takes() Takes {
+	t := Takes{Pages: []string{}, Any: r.App == ""}
+	add := func(address string) {
+		if address != "" && !slices.Contains(t.Pages, address) {
+			t.Pages = append(t.Pages, address)
 		}
 	}
-	return false
+	if r.Expected != nil {
+		add(r.Expected())
+	}
+	var known []string
+	for _, keys := range r.Passkeys {
+		for _, k := range keys {
+			known = append(known, k.Page)
+		}
+	}
+	slices.Sort(known) // the same order each time, and it says nothing about the people
+	for _, address := range known {
+		add(address)
+	}
+	if !r.appOver() {
+		add(r.App)
+	}
+	switch {
+	case len(t.Pages) != 0:
+	case t.Any:
+		t.Why = whyAny
+	default:
+		t.Why = whyOver
+	}
+	return t
 }
 
 // Offers are the passkeys that wait now. It deletes nothing, because an administrator asks for them, too.

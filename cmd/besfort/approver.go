@@ -213,7 +213,7 @@ func (c changesConfig) takes(address, page string) bool {
 	})
 }
 
-// openPage lets the relay that runs take passkeys from this page for an hour, and says where to make one.
+// openPage lets the relay that runs take passkeys from this page for an hour, and says where the person makes one.
 func openPage(path, page string, stdin io.Reader, stdout io.Writer) error {
 	if !atTerminal(stdin) {
 		return errors.New("a page can only be named in a terminal. Nothing was done")
@@ -225,6 +225,6 @@ func openPage(path, page string, stdin io.Reader, stdout io.Writer) error {
 	if err := putInPlace(filepath.Join(filepath.Dir(path), pageFile), path, append(b, '\n')); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "No new passkey from this page waits here yet. The person makes it there within an hour. Open %s\nThen start the same command again.\n", page)
+	fmt.Fprintf(stdout, "No new passkey from this page waits here yet. The person makes it within an hour, on the page Changes of the Besfort server, which leads to this address: %s\nWithout the link from there, the address shows nothing. Then start the same command again.\n", page)
 	return nil
 }

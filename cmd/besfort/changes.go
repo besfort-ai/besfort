@@ -556,7 +556,7 @@ type stepArgs struct {
 	Before string              `json:"right_before,omitempty" jsonschema:"for add and move: the id of the one that comes right after it. Without it, it goes to the end"`
 }
 
-// Unlisted are the five calls of the page on the Besfort server where a person approves a change.
+// Unlisted are the six calls of the pages on the Besfort server where a person approves a change and makes a passkey for it.
 // change_sign checks the signature of the person's passkey before anything begins.
 func (c changer) Unlisted() []*sdk.Tool {
 	sign := sdk.MustTool("change_sign", "Approve a change", "Starts a change that the person signed with their passkey.", sdk.Read, c.sign)
@@ -567,6 +567,7 @@ func (c changer) Unlisted() []*sdk.Tool {
 		sdk.MustTool("change_decline", "End a change that waits", "Ends a change that the person doesn't want. Nothing happens on the device.", sdk.Read, c.decline),
 		sdk.MustTool("change_back", "Take a change back", "Prepares the change that undoes this one, for the page. Nothing happens on the device until the person approves that one.", sdk.Read, c.back),
 		sdk.MustTool("approver_offer", "Offer a passkey", "Keeps the new passkey of the person for an hour, until an administrator adds it at the relay's own computer.", sdk.Read, c.offer),
+		sdk.MustTool("approver_page", "Where to make a passkey", "The addresses of the pages from which approver_offer takes a new passkey now, the best one first.", sdk.Read, c.newPage),
 	}
 }
 
@@ -593,6 +594,14 @@ func (c changer) offer(ctx context.Context, in offerArgs) (any, error) {
 	return offerAnswer{approverCode(o.App, o.For.ID, o.ID, o.Public), o.Until.Format(time.RFC3339)}, nil
 }
 
+// newPage says where the person makes a new passkey. It names addresses only, and nobody who has a passkey there.
+func (c changer) newPage(ctx context.Context, _ struct{}) (any, error) {
+	if who, err := asker(ctx); err != nil || who.ID == "" {
+		return nil, errors.New("nobody says who asks, so the relay names no page")
+	}
+	return c.relay.Takes(), nil
+}
+
 type previewArgs struct {
 	ID string `json:"id" jsonschema:"number of the change"`
 }
@@ -613,8 +622,16 @@ type page struct {
 	Back bool `json:"can_go_back_here"`
 	// On are the addresses where the passkeys of this person count for a change that waits. The person opens one of them to approve.
 	On []string `json:"approve_on,omitempty"`
+	// With are the passkeys behind these addresses, so that the page can ask the browser for the right one.
+	With []signer `json:"approve_with,omitempty"`
 	// Added is what the check that this build adds says about it.
 	Added any `json:"added,omitempty"`
+}
+
+// signer is a passkey of the person who asks, and the only address where it counts.
+type signer struct {
+	Page string `json:"page"`
+	ID   string `json:"id"` // in base64url
 }
 
 // own is a change whose page opens for the person who asks, and that person.
@@ -635,6 +652,9 @@ func (c changer) pageOf(s change.State, who audit.Party) page {
 	p := page{changeAnswer: c.answerFor(s), Text: s.Text(), SHA256: s.Hash(), Here: c.relay.Here(s.Preview), Back: s.Where == change.Done && len(c.relay.Pages(who.ID)) > 0}
 	if s.Where == change.Prepared && !p.Here {
 		p.On = c.relay.Pages(who.ID)
+		for _, k := range c.relay.Counting(who.ID) {
+			p.With = append(p.With, signer{k.Page, k.ID})
+		}
 	}
 	if a := c.relay.Added; a != nil && a.Page != nil {
 		p.Added = a.Page(s)

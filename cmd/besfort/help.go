@@ -210,9 +210,10 @@ Adds the passkey that somebody just made on the page of the Besfort server, so t
 there. It takes the place of the older passkeys of this person, unless you say yes to keep them. With "only_at_the_relay": true in changes.json, a passkey is not enough. The command shows a code, and you compare
 it with the one on the page. Run it as root, then restart the relay.
 
-  --page ADDRESS  the page for approving has another address than the app. The command prints the page to open. Make the
-                  passkey there within an hour, and start the same command again. This passkey counts only at this address.
-                  Only for a Besfort server that has such a page
+  --page ADDRESS  the page for approving has another address than the app. Start the command once. Then the person makes the
+                  passkey within an hour, on the page Changes of the Besfort server, which leads to this address. Without the
+                  link from there, the address shows nothing. Then start the same command again. This passkey counts only at
+                  this address. Only for a Besfort server whose page Changes leads there
 
 Examples:
   besfort approver add

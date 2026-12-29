@@ -67,15 +67,27 @@ func (r *Relay) keys(person string) []passkey.Key {
 	if person == "" || r.App == "" {
 		return nil
 	}
-	over := !r.AppEnds.IsZero() && !r.Now().Before(r.AppEnds)
+	over := r.appOver()
 	return slices.DeleteFunc(slices.Clone(r.Passkeys[person]), func(k passkey.Key) bool { return over && k.Page == "" })
+}
+
+// appOver says whether the last day of the passkeys that name no page is over.
+func (r *Relay) appOver() bool { return !r.AppEnds.IsZero() && !r.Now().Before(r.AppEnds) }
+
+// Counting are the passkeys of this person that count now, each one with the only address where it does.
+func (r *Relay) Counting(person string) []passkey.Key {
+	keys := r.keys(person)
+	for i := range keys {
+		keys[i].Page = cmp.Or(keys[i].Page, r.App)
+	}
+	return keys
 }
 
 // Pages are the addresses where this person can approve now, each one once. Without a passkey that counts, there are none.
 func (r *Relay) Pages(person string) (all []string) {
-	for _, k := range r.keys(person) {
-		if page := cmp.Or(k.Page, r.App); !slices.Contains(all, page) {
-			all = append(all, page)
+	for _, k := range r.Counting(person) {
+		if !slices.Contains(all, k.Page) {
+			all = append(all, k.Page)
 		}
 	}
 	return all

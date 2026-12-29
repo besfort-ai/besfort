@@ -148,3 +148,38 @@ func TestOffersFromAPage(t *testing.T) {
 		t.Error("the parent domain of the named page: taken")
 	}
 }
+
+// What the relay says about new passkeys is what it takes: after the last day no longer from the app, and without an app from everywhere.
+func TestTakesWhatItSays(t *testing.T) {
+	r, _, now := relay(t)
+	b := addKey(t, r, "u9", "")
+	give := func(address string) error {
+		_, err := r.Offer(Offer{App: address, ID: b.ID(), Public: b.Public(), For: audit.Party{ID: "u5", Name: "Eve"}})
+		return err
+	}
+	r.AppEnds = now.Add(time.Second)
+	if got := r.Takes(); !slices.Equal(got.Pages, []string{theApp}) || got.Any || got.Why != "" || give(theApp) != nil {
+		t.Errorf("before the end: %+v", got)
+	}
+	*now = now.Add(time.Second)
+	got := r.Takes()
+	if got.Pages == nil || len(got.Pages) != 0 || got.Any || got.Why == "" {
+		t.Errorf("after the end: %+v", got)
+	}
+	if err := give(theApp); err == nil || err.Error() != got.Why {
+		t.Errorf("after the end: %v", err)
+	}
+	// A key that names the app as its page keeps it open.
+	addKey(t, r, "u8", theApp)
+	if got := r.Takes(); !slices.Equal(got.Pages, []string{theApp}) || give(theApp) != nil {
+		t.Errorf("with a key that names the app: %+v", got)
+	}
+	r.App, r.Passkeys = "", nil
+	if got := r.Takes(); got.Pages == nil || len(got.Pages) != 0 || !got.Any || got.Why == "" || give(theApp) != nil || give(thePage) != nil {
+		t.Errorf("without an app: %+v", got)
+	}
+	r.Expected = func() string { return thePage }
+	if got := r.Takes(); !slices.Equal(got.Pages, []string{thePage}) || !got.Any || got.Why != "" {
+		t.Errorf("without an app, with a named page: %+v", got)
+	}
+}
