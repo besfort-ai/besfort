@@ -6,7 +6,7 @@ What the relay reads, and for which versions it is made. Compare important answe
 
 ## Full support
 
-The relay has questions of its own for each of these, and a review for all but Microsoft Entra ID.
+The relay has questions of its own and a review for each of these.
 
 | Device | Made for | Tested with |
 |---|---|---|

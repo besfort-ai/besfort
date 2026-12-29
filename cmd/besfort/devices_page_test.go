@@ -78,6 +78,9 @@ func TestDevicesPage(t *testing.T) {
 		kinds = append(kinds, k)
 	}
 	want := tried.Page(kinds)
+	if strings.Contains(want, "all but Microsoft Entra ID") {
+		t.Error("the page says that Microsoft Entra ID has no review, and it has one")
+	}
 	if os.Getenv("BESFORT_WRITE_DOCS") == "1" {
 		if err := os.WriteFile(path, []byte(want), 0o644); err != nil {
 			t.Fatal(err)

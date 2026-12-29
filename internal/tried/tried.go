@@ -28,7 +28,7 @@ type Kind struct {
 func Page(kinds []Kind) string {
 	var b strings.Builder
 	b.WriteString("# Devices and versions\n\nWhat the relay reads, and for which versions it is made. Compare important answers with what the device itself shows.\n\n" +
-		"<!-- Made from the code by: make docs -->\n\n## Full support\n\nThe relay has questions of its own for each of these, and a review for all but Microsoft Entra ID.\n\n| Device | Made for | Tested with |\n|---|---|---|\n")
+		"<!-- Made from the code by: make docs -->\n\n## Full support\n\nThe relay has questions of its own and a review for each of these.\n\n| Device | Made for | Tested with |\n|---|---|---|\n")
 	also, general := "", ""
 	for _, k := range kinds {
 		switch line := fmt.Sprintf("- [%s](%s): %s\n", k.Name, k.Guide, k.MadeFor); {

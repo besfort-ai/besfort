@@ -32,7 +32,7 @@ What to do: Put these services behind the VPN, or restrict the source to known a
 ```
 
 That's one of 14 findings on the example firewall in this repo. There are
-[12 checks for a FortiGate](docs/checks.md), and others for an OPNsense, a switch and an Active Directory.
+[12 checks for a FortiGate](docs/checks.md), and others for the other devices with full support.
 An assistant can run the same review and explain it.
 
 ## It doesn't trust your devices either
@@ -118,17 +118,17 @@ The relay reads from these devices, and it changes nothing by default. If you tu
 | OPNsense firewall, from version 26.7 on | rules, port forwards (from 26.7.4 on), aliases, interfaces, gateways and VPNs, and the review | [Guide](docs/opnsense-setup.md) |
 | UniFi console in your own network, from Network 10.1 on | access points, switches and gateways, connected clients, networks and WiFi networks, and the review | [Guide](docs/unifi-setup.md) |
 | Veeam Backup & Replication 13.2 | jobs, their runs in the last days, the newest copy of each machine, how full the storage is, which of your computers have no backup there, whether the backup server answers, and the review | [Guide](docs/veeam-setup.md) |
-| Any other device with SNMP, such as a printer, a storage system or a UPS, **not in v0.8.2 and older** | status, network interfaces, neighbors, how full its disks are, toner and paper, battery | [Guide](docs/snmp-device-setup.md) |
-| Any other device with an API that answers with JSON, **not in v0.8.2 and older** | what the device tells at the paths that the AI names | [Guide](docs/api-device-setup.md) |
+| Any other device with SNMP, such as a printer, a storage system or a UPS | status, network interfaces, neighbors, how full its disks are, toner and paper, battery | [Guide](docs/snmp-device-setup.md) |
+| Any other device with an API that answers with JSON | what the device tells at the paths that the AI names | [Guide](docs/api-device-setup.md) |
 
 The versions of each one are in [devices and versions](docs/devices.md).
 
-Not sure what you have? [Search your network](docs/search.md) (**not in v0.8.2 and older**).
+Not sure what you have? [Search your network](docs/search.md).
 
 Yours is another device? [Tell us which one](https://github.com/besfort-ai/relay/issues), or
 [add it yourself](docs/add-a-device.md).
 
-More to read: [all tools](docs/tools.md), [any setting of a firewall](docs/any-setting.md) (**not in v0.8.2 and older**), [all checks](docs/checks.md), [threat model](docs/threat-model.md),
+More to read: [all tools](docs/tools.md), [any setting of a firewall](docs/any-setting.md), [all checks](docs/checks.md), [threat model](docs/threat-model.md),
 [every connection the relay opens](docs/network.md)
 
 ## Build
