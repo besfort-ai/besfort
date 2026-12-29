@@ -168,13 +168,17 @@ func NewClient(cfg DeviceConfig) (*Client, error) {
 	return c, nil
 }
 
+// overlay is the range that overlay networks such as Tailscale give their devices addresses from. Some internet providers
+// use it inside their own network too, and the address doesn't tell which of the two it is.
+var overlay = netip.MustParsePrefix("100.64.0.0/10")
+
 // ownNetwork looks at the address after the name became one, so a name can't lead to the internet.
 func ownNetwork(_, address string, _ syscall.RawConn) error {
 	to, err := netip.ParseAddrPort(address)
 	if err != nil {
 		return errPublic
 	}
-	if a := to.Addr().Unmap(); !a.IsPrivate() && !a.IsLoopback() && !a.IsLinkLocalUnicast() {
+	if a := to.Addr().Unmap(); !a.IsPrivate() && !a.IsLoopback() && !a.IsLinkLocalUnicast() && !overlay.Contains(a) {
 		return errPublic
 	}
 	return nil

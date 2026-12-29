@@ -43,13 +43,25 @@ Then put the device into the list `api_devices`, with the same name in `credenti
 
 | Setting | What it is for |
 |---|---|
-| `url` | The address of the device, with its port if it isn't 443. No path after it. It must be in your own network: the relay refuses an address on the internet |
+| `url` | The address of the device, with its port if it isn't 443. No path after it. It must be [in your own network](#which-addresses-count): the relay refuses an address on the internet |
 | `credential` | Where the key is stored |
 | `header` | The name of the header that the device wants its key in, for example `X-API-Key`. Without it the key goes out as `Authorization: Bearer` |
 | `user` | For a device that wants a name and a password. The stored key is then the password. Not together with `header` |
 | `pin_sha256` | The fingerprint of the device's certificate. `besfort fingerprint https://192.168.1.60` shows it. Compare it with the one that the device shows |
 | `ca_file` | Your own CA, instead of the fingerprint |
 | `timeout_seconds` | How long the relay waits for an answer. 20 without it |
+
+### Which addresses count
+
+These are in your own network for the relay. When `url` has a name, the address behind the name counts.
+
+- Private addresses, such as `192.168.1.60`, `10.0.0.5` or `fd00::5`. Also the relay's own computer, and addresses that only work
+  on the same cable or WiFi (`169.254.0.0/16` and `fe80::/10`).
+- `100.64.0.0/10`, which is `100.64.0.0` to `100.127.255.255` (not in v0.10.0 and older). Overlay networks such as Tailscale give
+  their devices addresses from this range.
+
+**Some internet providers use `100.64.0.0/10` for their own network, too.** The relay can't tell the two apart. So make sure that the address
+in the config is the one of your device.
 
 ## 3. Check and ask
 
@@ -90,4 +102,4 @@ Set these up with [their own guides](devices.md).
 | `HTTP 403: the key may not read this path` | The key works, but not for this. That can be right |
 | `HTTP 404: the device doesn't know this path` | The AI guessed wrong. Look into the documentation of the device |
 | `the answer isn't JSON` | The path shows a page for people, or the device has no API there |
-| `the address is on the internet` | Only devices in your own network can be read this way |
+| `the address is on the internet` | Only devices in your own network can be read this way. [These addresses count](#which-addresses-count) |

@@ -357,12 +357,12 @@ func TestNoProxy(t *testing.T) {
 }
 
 func TestOwnNetwork(t *testing.T) {
-	for _, own := range []string{"192.168.1.1:443", "10.0.0.1:443", "172.16.0.1:443", "127.0.0.1:1", "[fd00::1]:443", "[fe80::1]:443", "[::ffff:10.0.0.1]:443"} {
+	for _, own := range []string{"192.168.1.1:443", "10.0.0.1:443", "172.16.0.1:443", "127.0.0.1:1", "[fd00::1]:443", "[fe80::1]:443", "[::ffff:10.0.0.1]:443", "100.64.0.1:443", "100.127.255.254:443", "[::ffff:100.64.0.1]:443"} {
 		if err := apidevices.OwnNetwork("tcp", own, nil); err != nil {
 			t.Errorf("%s: %v", own, err)
 		}
 	}
-	for _, other := range []string{"203.0.113.7:443", "[2001:db8::1]:443", "8.8.8.8:443", "[::ffff:8.8.8.8]:443", "0.0.0.0:443", "nothing"} {
+	for _, other := range []string{"203.0.113.7:443", "[2001:db8::1]:443", "8.8.8.8:443", "[::ffff:8.8.8.8]:443", "0.0.0.0:443", "100.63.255.255:443", "100.128.0.1:443", "nothing"} {
 		if err := apidevices.OwnNetwork("tcp", other, nil); err == nil {
 			t.Errorf("%s: goes out", other)
 		}
