@@ -70,15 +70,15 @@ func belongsToRoot(path string, no os.FileMode, dir bool) error {
 	return nil
 }
 
-// putInPlace puts a new content in place of a file, all of it or nothing. Owner, group and rights stay as they are.
-func putInPlace(path string, b []byte) error {
-	info, err := os.Lstat(path)
+// putInPlace puts a new content in place of a file, all of it or nothing. Owner, group and rights are those of the file like.
+func putInPlace(path, like string, b []byte) error {
+	info, err := os.Lstat(like)
 	if err != nil {
 		return err
 	}
 	s, ok := info.Sys().(*syscall.Stat_t)
 	if !ok || !info.Mode().IsRegular() {
-		return fmt.Errorf("%s is no file of its own", path)
+		return fmt.Errorf("%s is no file of its own", like)
 	}
 	f, err := os.CreateTemp(filepath.Dir(path), ".changes-*")
 	if err != nil {

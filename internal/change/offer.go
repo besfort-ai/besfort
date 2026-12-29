@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -16,7 +17,7 @@ import (
 	"github.com/besfort-ai/relay/internal/change/passkey"
 )
 
-// Offer is a passkey that a person made on the page of the Besfort server. It counts for nothing until an administrator adds
+// Offer is a passkey that a person made on the page of the Besfort server. App is the address of that page. It counts for nothing until an administrator adds
 // it at the relay's own computer.
 type Offer struct {
 	App    string      `json:"app"`
@@ -52,7 +53,7 @@ func (r *Relay) Offer(o Offer) (Offer, error) {
 	if err := o.Check(); err != nil {
 		return o, err
 	}
-	if r.App != "" && r.App != o.App {
+	if r.App != "" && !r.takes(o.App) {
 		return o, errors.New("this relay takes the passkeys of another app")
 	}
 	b, err := json.Marshal(o)
@@ -79,6 +80,20 @@ func (r *Relay) Offer(o Offer) (Offer, error) {
 		}
 		return write(dir, filepath.Join(dir, hash([]byte(o.For.ID))+".json"), b)
 	})
+}
+
+// takes says whether passkeys from this address can wait here: from the app, from the page of a passkey that the relay knows,
+// and from the page that an administrator named.
+func (r *Relay) takes(address string) bool {
+	if address == r.App || r.Expected != nil && address == r.Expected() {
+		return true
+	}
+	for _, keys := range r.Passkeys {
+		if slices.ContainsFunc(keys, func(k passkey.Key) bool { return k.Page == address }) {
+			return true
+		}
+	}
+	return false
 }
 
 // Offers are the passkeys that wait now. It deletes nothing, because an administrator asks for them, too.

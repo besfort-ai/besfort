@@ -67,10 +67,13 @@ type changesConfig struct {
 		User       string `json:"user"`
 		Credential string `json:"credential"`
 	} `json:"opnsense,omitempty"`
-	// App is the address of the Besfort server in the browser. Only a passkey that was used there counts.
+	// App is the address of the Besfort server in the browser. There, a person reads a change. A passkey without a page of its
+	// own counts only there.
 	App string `json:"app,omitempty"`
 	// Here says that every change is approved at the relay's own computer, and a passkey is not enough.
 	Here bool `json:"only_at_the_relay,omitempty"`
+	// AppUntil is the last day, in UTC, of the passkeys without a page of their own.
+	AppUntil *string `json:"app_passkeys_until,omitempty"`
 	// Passkeys are the people who can approve there. The file has to belong to root.
 	Passkeys []passkeyConfig `json:"passkeys,omitempty"`
 }
@@ -79,6 +82,20 @@ type passkeyConfig struct {
 	Person    string `json:"person"`
 	ID        string `json:"id"`
 	PublicKey string `json:"public_key"`
+	// Page is the only address where this passkey counts. Without it, that is App.
+	Page *string `json:"page,omitempty"`
+}
+
+// appEnds is when the passkeys without a page of their own stop to count. Zero is never.
+func (c changesConfig) appEnds() (time.Time, error) {
+	if c.AppUntil == nil {
+		return time.Time{}, nil
+	}
+	day, err := time.Parse(time.DateOnly, *c.AppUntil)
+	if err != nil {
+		return day, errors.New("app_passkeys_until has to be a day such as 2027-01-31")
+	}
+	return day.AddDate(0, 0, 1), nil
 }
 
 // readChanges reads changes.json. An unknown part is an error: it could be one that says when a change is not allowed.
@@ -141,7 +158,7 @@ func mistake(text []byte) error {
 }
 
 // settingNames are the names in changes.json that an error can show.
-var settingNames = []string{"fortigate", "opnsense", "name", "user", "credential", "app", "only_at_the_relay", "passkeys", "person", "id", "public_key"}
+var settingNames = []string{"fortigate", "opnsense", "name", "user", "credential", "app", "only_at_the_relay", "app_passkeys_until", "passkeys", "person", "id", "public_key", "page"}
 
 // needs says which setting has a value of the wrong kind, and what it needs.
 func needs(err *jsonv2.SemanticError) string {
@@ -231,10 +248,19 @@ func loadChanges(ctx context.Context, cfgPath string, cfg *config.Config, log *a
 		}
 		r.App, r.Passkeys = file.App, map[string][]passkey.Key{}
 	}
+	if r.AppEnds, err = file.appEnds(); err != nil {
+		return nil, unreadError(fmt.Sprintf("changes.json: %v", err))
+	}
+	r.Expected = func() string { return expectedPage(folder) }
 	for i, p := range file.Passkeys {
 		key, err := passkey.Parse(p.ID, p.PublicKey)
 		if err != nil || p.Person == "" {
 			return nil, fmt.Errorf("changes.json: passkey %d: %w", i+1, cmp.Or(err, errors.New("it names no person")))
+		}
+		if p.Page != nil {
+			if key.Page, err = passkey.Page(*p.Page); err != nil {
+				return nil, unreadError(fmt.Sprintf("changes.json: passkey %d: %v", i+1, err))
+			}
 		}
 		r.Passkeys[p.Person] = append(r.Passkeys[p.Person], key)
 	}
@@ -540,7 +566,7 @@ func (c changer) Unlisted() []*sdk.Tool {
 }
 
 type offerArgs struct {
-	App    string `json:"app" jsonschema:"address of the Besfort server in the browser"`
+	App    string `json:"app" jsonschema:"address of the page in the browser where the passkey was made"`
 	ID     string `json:"id" jsonschema:"ID of the passkey, in base64url"`
 	Public string `json:"public" jsonschema:"public key of the passkey, in base64url"`
 }
@@ -580,6 +606,8 @@ type page struct {
 	Here bool `json:"only_at_the_relay"`
 	// Back says that change_back can prepare the way back, and that the person has a passkey for it.
 	Back bool `json:"can_go_back_here"`
+	// On are the addresses where the passkeys of this person count for a change that waits. The person opens one of them to approve.
+	On []string `json:"approve_on,omitempty"`
 	// Added is what the check that this build adds says about it.
 	Added any `json:"added,omitempty"`
 }
@@ -599,7 +627,10 @@ func (c changer) own(ctx context.Context, id string) (change.State, audit.Party,
 }
 
 func (c changer) pageOf(s change.State, who audit.Party) page {
-	p := page{changeAnswer: c.answerFor(s), Text: s.Text(), SHA256: s.Hash(), Here: c.relay.Here(s.Preview), Back: s.Where == change.Done && c.relay.App != "" && len(c.relay.Passkeys[who.ID]) > 0}
+	p := page{changeAnswer: c.answerFor(s), Text: s.Text(), SHA256: s.Hash(), Here: c.relay.Here(s.Preview), Back: s.Where == change.Done && len(c.relay.Pages(who.ID)) > 0}
+	if s.Where == change.Prepared && !p.Here {
+		p.On = c.relay.Pages(who.ID)
+	}
 	if a := c.relay.Added; a != nil && a.Page != nil {
 		p.Added = a.Page(s)
 	}
@@ -927,8 +958,12 @@ func (c changer) answerFor(s change.State) changeAnswer {
 	switch s.Where {
 	case change.Prepared:
 		a.Next = "Nothing is changed yet. Tell the user that an administrator of the computer of the relay has to read and approve it there, in a terminal: besfort approve " + s.ID + ". You can't do this for them. Then ask change_status."
-		if !c.relay.Here(s.Preview) && c.relay.App != "" && len(c.relay.Passkeys[s.For.ID]) > 0 {
-			a.Next = "Nothing is changed yet. It is waiting for the user in Besfort: " + c.relay.App + "/changes/" + s.ID + " Give them this link. They read it there and approve it with their passkey. You can't do this for them. Then ask change_status."
+		if pages := c.relay.Pages(s.For.ID); !c.relay.Here(s.Preview) && len(pages) > 0 {
+			on := ""
+			if !slices.Contains(pages, c.relay.App) {
+				on = " on " + strings.Join(pages, " or ")
+			}
+			a.Next = "Nothing is changed yet. It is waiting for the user in Besfort: " + c.relay.App + "/changes/" + s.ID + " Give them this link. They read it there and approve it with their passkey" + on + ". You can't do this for them. Then ask change_status."
 		}
 	case change.Started:
 		a.Next = "It was approved, and nobody knows yet whether the device did it. Don't prepare it again. Ask change_status in 6 minutes."

@@ -18,11 +18,13 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strings"
 )
 
 // Key is the public half of a passkey.
 type Key struct {
 	ID     string // of the credential, in base64url
+	Page   string // the only address where it counts. Empty is the address of the app
 	public crypto.PublicKey
 }
 
@@ -42,14 +44,14 @@ func Parse(id, public string) (Key, error) {
 	switch k := key.(type) {
 	case *ecdsa.PublicKey:
 		if k.Curve == elliptic.P256() {
-			return Key{id, k}, nil
+			return Key{ID: id, public: k}, nil
 		}
 	case *rsa.PublicKey:
 		if k.N.BitLen() >= 2048 && k.N.BitLen() <= 4096 && k.E >= 65537 {
-			return Key{id, k}, nil
+			return Key{ID: id, public: k}, nil
 		}
 	case ed25519.PublicKey:
-		return Key{id, k}, nil
+		return Key{ID: id, public: k}, nil
 	}
 	return Key{}, errors.New("the relay doesn't know this kind of passkey")
 }
@@ -71,13 +73,23 @@ func CheckOrigin(origin string) error {
 	return nil
 }
 
+// Page takes the address of a page where a person approves, by the rules of CheckOrigin. It gives it back as a browser writes
+// it: in small letters, and without the port that https has anyway.
+func Page(address string) (string, error) {
+	page := strings.TrimSuffix(strings.ToLower(address), ":443")
+	if CheckOrigin(address) != nil || CheckOrigin(page) != nil || strings.HasSuffix(page, ":") {
+		return "", errors.New("the address of the page has to look like https://approve.example.com")
+	}
+	return page, nil
+}
+
 const (
 	present  = 1 << 0
 	verified = 1 << 2 // with a fingerprint, a face or a PIN
 	attested = 1 << 6 // only when a passkey is made
 )
 
-// Verify says whether this key signed these bytes on a page of this app.
+// Verify says whether this key signed these bytes on a page with this address.
 //
 // It doesn't look at the counter: a passkey that a person has on several devices can send 0 each time. So whoever calls this
 // has to take care that the same bytes are never asked for twice.

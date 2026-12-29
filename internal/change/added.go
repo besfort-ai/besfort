@@ -4,6 +4,7 @@
 package change
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -58,18 +59,40 @@ func (r *Relay) rules(p Preview) []string {
 
 // Shows says whether the page of this change opens for this person.
 func (r *Relay) Shows(p Preview, person string) bool {
-	return person != "" && (person == p.For.ID || len(r.Passkeys[person]) > 0 && r.Added != nil && r.Added.Shows != nil && r.Added.Shows(p, person))
+	return person != "" && (person == p.For.ID || len(r.keys(person)) > 0 && r.Added != nil && r.Added.Shows != nil && r.Added.Shows(p, person))
+}
+
+// keys are the passkeys of this person that count now.
+func (r *Relay) keys(person string) []passkey.Key {
+	if person == "" || r.App == "" {
+		return nil
+	}
+	over := !r.AppEnds.IsZero() && !r.Now().Before(r.AppEnds)
+	return slices.DeleteFunc(slices.Clone(r.Passkeys[person]), func(k passkey.Key) bool { return over && k.Page == "" })
+}
+
+// Pages are the addresses where this person can approve now, each one once. Without a passkey that counts, there are none.
+func (r *Relay) Pages(person string) (all []string) {
+	for _, k := range r.keys(person) {
+		if page := cmp.Or(k.Page, r.App); !slices.Contains(all, page) {
+			all = append(all, page)
+		}
+	}
+	return all
 }
 
 // known checks that this person signed the text of the change with a passkey that the relay knows.
 func (r *Relay) known(s State, person string, signed passkey.Signed) error {
-	keys := r.Passkeys[person]
-	i := slices.IndexFunc(keys, func(k passkey.Key) bool { return k.ID == signed.ID })
-	if person == "" || r.App == "" || i < 0 {
+	keys, this := r.keys(person), func(k passkey.Key) bool { return k.ID == signed.ID }
+	i := slices.IndexFunc(keys, this)
+	if i < 0 && person != "" && r.App != "" && slices.ContainsFunc(r.Passkeys[person], this) {
+		return errors.New("the last day of this passkey is over")
+	}
+	if i < 0 {
 		return errors.New("the relay doesn't know this passkey for the person who asked")
 	}
 	sum := sha256.Sum256([]byte(s.Text()))
-	return keys[i].Verify(r.App, sum[:], signed)
+	return keys[i].Verify(cmp.Or(keys[i].Page, r.App), sum[:], signed)
 }
 
 // Sign starts a change after this person signed the hash of its text with their passkey.

@@ -65,6 +65,7 @@ func TestVerify(t *testing.T) {
 	}{
 		"another page":                {func(b *browser.Browser) { b.Origin = "https://besfort.example.org" }, "another address"},
 		"a page below":                {func(b *browser.Browser) { b.Origin = "https://x.besfort.example.com" }, "another address"},
+		"the parent domain":           {func(b *browser.Browser) { b.Origin = "https://example.com" }, "another address"},
 		"http":                        {func(b *browser.Browser) { b.Origin = "http://besfort.example.com" }, "another address"},
 		"another port":                {func(b *browser.Browser) { b.Origin = app + ":444" }, "another address"},
 		"in a frame":                  {func(b *browser.Browser) { b.More = `,"crossOrigin":true` }, "somebody else"},
@@ -147,6 +148,20 @@ func TestParse(t *testing.T) {
 	for origin, ok := range map[string]bool{app: true, app + ":8443": true, "http://besfort.example.com": false, app + "/": false, app + "/x": false, app + "?x": false, "https://me@besfort.example.com": false, "https://": false, "": false, "besfort.example.com": false, "https://:8443": false} {
 		if err := passkey.CheckOrigin(origin); (err == nil) != ok {
 			t.Errorf("%q: %v", origin, err)
+		}
+	}
+}
+
+// An address is taken as a browser writes it: in small letters, and without the port that https has anyway.
+func TestPage(t *testing.T) {
+	const page = "https://approve.example.com"
+	for address, want := range map[string]string{
+		page: page, "https://Approve.Example.COM": page, page + ":443": page, page + ":8443": page + ":8443", "https://approve.example.com:4430": page + ":4430",
+		"http://approve.example.com": "", page + "/": "", page + "/changes": "", page + "?x": "", "https://me@approve.example.com": "", "https://": "", "": "", "approve.example.com": "", "https://:443": "",
+		page + ":": "", page + ":443:": "", page + "::443": "",
+	} {
+		if got, err := passkey.Page(address); got != want || (err == nil) != (want != "") || err != nil && !strings.Contains(err.Error(), "the address of the page has to look like https") {
+			t.Errorf("%q: %q %v", address, got, err)
 		}
 	}
 }

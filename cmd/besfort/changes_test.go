@@ -147,6 +147,10 @@ func TestApproveNeedsATerminal(t *testing.T) {
 
 const aPasskey = `{"person":"u1","id":"YlMB442-u8JXDOPprhmKG8I__4bOfxQht36BobDJaBw","public_key":"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEFqBLq9BSk6aoZL8C4cE3twj2UmicLkYlIDtOEG7T_BZy1IG_bcInP58RN9pTg6LhCZml_sAXNgG9CX_rFteFtA"}`
 
+func withPage(address string) string {
+	return strings.TrimSuffix(aPasskey, "}") + fmt.Sprintf(`,"page":%q}`, address)
+}
+
 // The same key under two names is no second key. The relay goes on reading, has no tools for changes, and says why.
 func TestTheSameKeyUnderTwoNames(t *testing.T) {
 	typedByPerson(t)
@@ -214,16 +218,24 @@ func TestChangesConfig(t *testing.T) {
 	cfg, _, _ := changeable(t)
 	file := filepath.Join(filepath.Dir(cfg), "changes.json")
 	for text, want := range map[string]string{
-		`{"fortigate":[{"name":"edge","credential":"env:FGT_READ"}]}`:                                                   "needs a second key",
-		`{"fortigate":[{"name":"core","credential":"env:FGT_CHANGE"}]}`:                                                 "no FortiGate in the config",
-		`{"fortigate":[{"name":"edge","credential":"env:FGT_CHANGE","all":true}]}`:                                      "can't be read",
-		`{"fortigate":[{"name":"edge","credential":"env:NOT_THERE"}]}`:                                                  "there is no secret under this name",
-		`{"app":"https://besfort.example.com","passkeys":[` + aPasskey + `]}`:                                           "",
-		`{"app":"http://besfort.example.com","passkeys":[` + aPasskey + `]}`:                                            "has to look like https",
-		`{"passkeys":[` + aPasskey + `]}`:                                                                               "has to look like https",
-		`{"app":"https://besfort.example.com","passkeys":[` + strings.Replace(aPasskey, `"u1"`, `""`, 1) + `]}`:         "passkey 1: it names no person",
-		`{"app":"https://besfort.example.com","passkeys":[` + aPasskey + `,{"person":"u1","id":"x","public_key":"x"}]}`: "passkey 2: this is no ID",
-		`{}`: "",
+		`{"fortigate":[{"name":"edge","credential":"env:FGT_READ"}]}`:                                                                               "needs a second key",
+		`{"fortigate":[{"name":"core","credential":"env:FGT_CHANGE"}]}`:                                                                             "no FortiGate in the config",
+		`{"fortigate":[{"name":"edge","credential":"env:FGT_CHANGE","all":true}]}`:                                                                  "can't be read",
+		`{"fortigate":[{"name":"edge","credential":"env:NOT_THERE"}]}`:                                                                              "there is no secret under this name",
+		`{"app":"https://besfort.example.com","passkeys":[` + aPasskey + `]}`:                                                                       "",
+		`{"app":"http://besfort.example.com","passkeys":[` + aPasskey + `]}`:                                                                        "has to look like https",
+		`{"passkeys":[` + aPasskey + `]}`:                                                                                                           "has to look like https",
+		`{"app":"https://besfort.example.com","passkeys":[` + strings.Replace(aPasskey, `"u1"`, `""`, 1) + `]}`:                                     "passkey 1: it names no person",
+		`{"app":"https://besfort.example.com","passkeys":[` + aPasskey + `,{"person":"u1","id":"x","public_key":"x"}]}`:                             "passkey 2: this is no ID",
+		`{"app":"https://besfort.example.com","app_passkeys_until":"2027-01-31","passkeys":[` + withPage("https://Approve.example.com:8443") + `]}`: "",
+		`{"app":"https://besfort.example.com","passkeys":[` + withPage("http://approve.example.com") + `]}`:                                         "passkey 1: the address of the page has to look like https",
+		`{"app":"https://besfort.example.com","passkeys":[` + withPage("https://approve.example.com/x") + `]}`:                                      "passkey 1: the address of the page has to look like https",
+		`{"passkeys":[` + withPage("https://approve.example.com") + `]}`:                                                                            "the address of the app has to look like https",
+		`{"app_passkeys_until":"2027-02-30"}`:                                                                                                       "app_passkeys_until has to be a day such as",
+		`{"app_passkeys_until":""}`:                                                                                                                 "app_passkeys_until has to be a day such as",
+		`{"app_passkeys_until":20270131}`:                                                                                                           "app_passkeys_until needs a text in quotation marks",
+		`{"passkeys":[{"page":1}]}`:                                                                                                                 "passkeys number 1: page needs a text in quotation marks",
+		`{}`:                                                                                                                                        "",
 	} {
 		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
 			t.Fatal(err)

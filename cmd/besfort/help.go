@@ -204,14 +204,18 @@ Examples:
   besfort approve MZXW6YTBOI2TGNBVGY3TQOJQGE
   besfort approve --back MZXW6YTBOI2TGNBVGY3TQOJQGE
 `,
-	"approver": `besfort approver add
+	"approver": `besfort approver add [--page ADDRESS]
 
 Adds the passkey that somebody just made on the page of the Besfort server, so that this person can approve their own changes
-there. With "only_at_the_relay": true in changes.json, a passkey is not enough. The command shows a code, and you compare
+there. It takes the place of the older passkeys of this person, unless you say yes to keep them. With "only_at_the_relay": true in changes.json, a passkey is not enough. The command shows a code, and you compare
 it with the one on the page. Run it as root, then restart the relay.
 
-Example:
+  --page ADDRESS  the page for approving has another address than the app. The command prints the page to open. Make the
+                  passkey there within an hour, and start the same command again. This passkey counts only at this address
+
+Examples:
   besfort approver add
+  besfort approver add --page https://approve.example.com
 `,
 	"support": `besfort support
 

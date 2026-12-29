@@ -315,9 +315,14 @@ type Relay struct {
 	// Finds are the IDs of the checks that find something in this rule now.
 	Finds func(ctx context.Context, device, rule string) ([]string, error)
 
-	// App is the address of the pages where a person can approve, and Passkeys who can. Both can be empty.
+	// App is the address of the pages where a person reads a change, and Passkeys who can approve. Both can be empty.
+	// A passkey counts on the page that it names, and one that names none counts on the app.
 	App      string
 	Passkeys map[string][]passkey.Key // by the ID of the person
+	// AppEnds is when the passkeys that name no page stop to count. Zero is never.
+	AppEnds time.Time
+	// Expected is one more page whose new passkeys can wait here, as an administrator named it. Empty is none. It can be nil.
+	Expected func() string
 	// Here says that this change is only approved at the relay's own computer. Without it, a passkey is enough for all.
 	Here func(Preview) bool
 	// Added is the check that this build adds, if it has one.

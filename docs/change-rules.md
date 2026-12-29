@@ -133,6 +133,46 @@ When the relay can't understand the file, for example because a comma is missing
 2. On the relay's computer, start `sudo /usr/local/bin/besfort --config /etc/besfort/relay/config.json approver add`. Compare the whole code, then type its first four characters.
 3. Restart the relay: `sudo systemctl restart besfort`.
 
+**You have a passkey here already?** The new one takes its place, in the same step. The command asks first, and keeps the old one, too,
+when you type `yes` (not in v0.9.2 and older: there, it always keeps both).
+
+### When the page for approving has another address
+
+Not in v0.9.2 and older. A passkey can belong to a page with another address than the app, such as `https://approve.example.com`. The
+link that you get in the chat still opens the change in the app. You approve it on the other page.
+
+1. On the relay's computer, start the command with this address. It prints the page to open, and the relay takes new passkeys from there
+   for an hour:
+
+   ```sh
+   sudo /usr/local/bin/besfort --config /etc/besfort/relay/config.json approver add --page https://approve.example.com
+   ```
+
+   It names the page in `approver-page.json` next to `changes.json`. After the hour, this file does nothing, and you can delete it.
+
+2. Open this page and make the passkey there. It shows a code.
+3. Start the same command again. Compare the whole code, then type its first four characters.
+4. Restart the relay.
+
+The first passkey needs `app` in `changes.json`, the address of your Besfort server. It is there when you added a passkey before. If not,
+write it into the file and restart the relay before step 1. For the next person, `approver add` without `--page` is enough.
+
+The command writes the address to the passkey, as `page`:
+
+```json
+{
+  "fortigate": [{"name": "fw1", "credential": "systemd:fw1-change"}],
+  "app": "https://besfort.example.com",
+  "app_passkeys_until": "2027-01-31",
+  "passkeys": [{"person": "ID", "id": "ID", "public_key": "KEY", "page": "https://approve.example.com"}]
+}
+```
+
+- **`page`** is `https://`, the name, and a port if it has one. The passkey counts only at exactly this address: not at the app, not at
+  `example.com`, and not with another port. A passkey without `page` counts only at the address in `app`.
+- **`app_passkeys_until`** is optional. It is the last day, in UTC, of all passkeys without `page`. After it, they approve nothing, and
+  `approver add` adds none without a page.
+
 ## 4. Ask
 
 - "Log rule 5 on fw1."
@@ -199,6 +239,8 @@ By hand: `approve --show NUMBER` says what the value was before and where the ba
 | `another version of the relay prepared this change ...` | The same |
 | `... has the same key for reading and for changes ...` | [Make a second key](#1-make-a-second-key) for this FortiGate |
 | `the FortiGate sent only a part of the values ...` | Nothing was prepared. Give the profile of the first key read access to what the text names, then ask again |
+| `the last day of this passkey is over` | Nothing was changed. [Add a new passkey](#when-the-page-for-approving-has-another-address), or approve at the relay's own computer |
+| `the passkey was used on a page with another address` | Nothing was changed. Approve on the page that stands at your passkey in `changes.json` |
 | `different` | Look at the device: what the change touches is neither as before nor as approved |
 | `this rule could let the relay itself in` | Change this rule on the device. The relay leaves it alone, because it could lock itself out |
 | `after this change, the relay might not reach its Besfort server ...` | Make this change on the device. The relay leaves it alone, because it could cut itself off |
