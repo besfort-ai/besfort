@@ -19,6 +19,7 @@ import (
 )
 
 func TestInterfacesNameTheirZones(t *testing.T) {
+	t.Parallel()
 	type list = []map[string]any
 	zone := func(name string, ports ...string) map[string]any {
 		members := list{}
@@ -121,6 +122,7 @@ func TestInterfacesNameTheirZones(t *testing.T) {
 // The interfaces can be those of the whole device, the zones are from one VDOM. Names count with
 // their capital letters.
 func TestZonesAreFromOneVDOM(t *testing.T) {
+	t.Parallel()
 	type list = []map[string]any
 	const other = "The zones are only from the VDOM that the relay reads."
 	for name, c := range map[string]struct {
@@ -187,6 +189,7 @@ func TestSlowZonesAreAskedOnce(t *testing.T) {
 
 // When the caller stops while the zones are read, the answer doesn't blame the zones.
 func TestStopWhileZonesAreRead(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{fortigate.PathZones, fortigate.PathSDWAN} {
 		m, _, pin := newLab(t) // every test server has the same certificate
 		ctx, stop := context.WithCancel(t.Context())

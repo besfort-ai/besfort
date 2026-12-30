@@ -55,6 +55,7 @@ func TestConnectionError(t *testing.T) {
 
 // Many questions wait for the second try of a refused key. Only one of them makes it.
 func TestOneQuestionTriesTheKeyAgain(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	c := &Client{now: func() time.Time { return now }}
 	_ = c.failed(&try{}, &APIError{Status: http.StatusUnauthorized})
@@ -580,6 +581,7 @@ func TestStopWhileItConnects(t *testing.T) {
 
 // What a late answer changes. Only a good one says something, and not after a newer refusal.
 func TestLateAnswer(t *testing.T) {
+	t.Parallel()
 	good := `{"status":"success","results":{}}`
 	refused, blocked := &APIError{Status: http.StatusUnauthorized}, &APIError{Status: http.StatusTooManyRequests}
 	waits := errors.New("the relay waits")
@@ -613,6 +615,7 @@ func TestLateAnswer(t *testing.T) {
 
 // A crash while a question is sent reaches whoever asked, with its place.
 func TestCrashInAQuestion(t *testing.T) {
+	t.Parallel()
 	c := (&slowFortiGate{right: func() bool { panic("hunter2") }}).client()
 	defer func() {
 		if place := crash.Where(recover()); !strings.HasPrefix(place, "string at fortigate/client_internal_test.go:") {
@@ -698,6 +701,7 @@ func TestCheckOfASlowFortiGate(t *testing.T) {
 
 // The check asks beside the caller, who can't catch a crash there.
 func TestCrashInTheCheck(t *testing.T) {
+	t.Parallel()
 	c := (&slowFortiGate{right: func() bool { panic("hunter2") }}).client()
 	for range 2 {
 		_, err := c.check(t.Context())
@@ -758,6 +762,7 @@ func TestHalfAnAnswerAtTheEndOfTheTime(t *testing.T) {
 
 // Whatever stands in the place of the version, the answer is read.
 func TestOpenWithAnyVersion(t *testing.T) {
+	t.Parallel()
 	for version, want := range map[string]string{`"v7.4.14"`: "v7.4.14", `"zebra"`: "zebra", `8.0`: "", `null`: "", `{"major":8}`: "", `["v8.0.1"]`: "v8.0.1"} {
 		env, err := (&Client{}).open("/x", http.StatusOK, []byte(`{"status":"success","version":`+version+`,"results":[]}`))
 		if err != nil || string(env.Version) != want {
@@ -768,6 +773,7 @@ func TestOpenWithAnyVersion(t *testing.T) {
 
 // A backup of a special build is read, too, and nothing is taken for granted that depends on the version.
 func TestHeadOfABackup(t *testing.T) {
+	t.Parallel()
 	const more = ":opmode=0:vdom=0:user=admin\n"
 	for head, want := range map[string]string{
 		"FGT60F-7.4.14-FW-build2829-251201": "7.4.14 2829", "FGT-VM_1-7.4.14-FW-build2829-251201": "7.4.14 2829", "FGT60F-8.0.0-BETA1-FW-build0021-270101": "8.0.0 0021",

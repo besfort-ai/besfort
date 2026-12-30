@@ -13,6 +13,7 @@ import (
 )
 
 func TestSupportOf(t *testing.T) {
+	t.Parallel()
 	const (
 		regular   = "By Fortinet's list, FortiOS 7.4 gets regular fixes until 2027-05-11 and is supported until 2028-11-11."
 		necessary = "By Fortinet's list, regular fixes for FortiOS 7.4 ended on 2027-05-11. Until 2028-11-11 it gets only the most necessary ones."
@@ -56,6 +57,7 @@ func TestSupportOf(t *testing.T) {
 
 // The table has what Fortinet's list says. These lines are typed from the list, not from the code.
 func TestSupportTable(t *testing.T) {
+	t.Parallel()
 	want := map[string][2]string{
 		"8.0": {"2029-04-21", "2030-10-21"},
 		"7.6": {"2028-07-25", "2030-01-25"},
@@ -73,6 +75,7 @@ func TestSupportTable(t *testing.T) {
 
 // The status answer has the dates, by the clock of the relay, and the link arrives whole.
 func TestStatusSaysHowLongTheVersionIsSupported(t *testing.T) {
+	t.Parallel()
 	conn, m := lab(t, time.Now())
 	d, err := conn.Device("")
 	if err != nil {

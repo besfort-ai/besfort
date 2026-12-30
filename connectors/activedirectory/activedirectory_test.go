@@ -236,6 +236,7 @@ func TestDomain(t *testing.T) {
 
 // The gate lets nothing through that could change something or read a password.
 func TestGate(t *testing.T) {
+	t.Parallel()
 	number := ber.NewInteger(ber.ClassUniversal, ber.TypePrimitive, ber.TagInteger, 1, "")
 	operation := func(tag ber.Tag) *ber.Packet {
 		return ber.Encode(ber.ClassApplication, ber.TypeConstructed, tag, nil, "")
@@ -306,6 +307,7 @@ func TestGate(t *testing.T) {
 
 // The gate really is on the connection, whatever the code above it tries.
 func TestNothingElseLeavesTheRelay(t *testing.T) {
+	t.Parallel()
 	l := newLab(t, 3)
 	c := l.client(l.pin, password)
 	for name, do := range map[string]func(*ldap.Conn) error{
@@ -328,6 +330,7 @@ func TestNothingElseLeavesTheRelay(t *testing.T) {
 }
 
 func TestNoPartOfAnAnswerIsUsed(t *testing.T) {
+	t.Parallel()
 	l := newLab(t, 3)
 	c := l.client(l.pin, password)
 	c.Limit(100)
@@ -579,6 +582,7 @@ func TestACanceledSignIn(t *testing.T) {
 
 // Answers that no domain controller gives are refused, before anything decodes them.
 func TestStrangeAnswers(t *testing.T) {
+	t.Parallel()
 	part := func(kind byte, inside ...[]byte) []byte {
 		b := slices.Concat(inside...)
 		return slices.Concat([]byte{kind, 0x84, byte(len(b) >> 24), byte(len(b) >> 16), byte(len(b) >> 8), byte(len(b))}, b)
@@ -738,6 +742,7 @@ func TestLargeObjects(t *testing.T) {
 }
 
 func TestWhichDomain(t *testing.T) {
+	t.Parallel()
 	l := newLab(t, 3)
 	two, err := activedirectory.New(l.client(l.pin, password), must(activedirectory.NewClient(activedirectory.DeviceConfig{Name: "lab", URL: l.url, User: directory.User, Password: password, PinSHA256: l.pin})))
 	if err != nil {
@@ -759,6 +764,7 @@ func TestWhichDomain(t *testing.T) {
 
 // The list of devices shows an address only when it is a right one.
 func TestAddressInTheList(t *testing.T) {
+	t.Parallel()
 	for url, want := range map[string]string{
 		"ldaps://dc1.example": "dc1.example:636", "ldaps://dc1.example:3269/": "dc1.example:3269", "ldaps://[2001:db8::1]": "[2001:db8::1]:636",
 		"ldaps://besfort:hunter22@dc1.example": "", "ldaps://besfort:4815/x@dc1.example": "", "ldaps://besfort:4815?x@dc1.example": "", "ldaps://besfort:4815#x@dc1.example": "",
@@ -785,6 +791,7 @@ func TestAddressInTheList(t *testing.T) {
 
 // Before a domain controller has its certificate, it ends each connection at once.
 func TestNoCertificateYet(t *testing.T) {
+	t.Parallel()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -810,6 +817,7 @@ func TestNoCertificateYet(t *testing.T) {
 
 // A functional level that the relay doesn't know, or none, keeps nobody from reading.
 func TestUnknownLevel(t *testing.T) {
+	t.Parallel()
 	for _, level := range []string{"99", "zebra", ""} {
 		l := newLab(t, 0)
 		l.dir.Set("", "domainFunctionality", level)

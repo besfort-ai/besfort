@@ -11,6 +11,7 @@ import (
 
 // The hash of an object is another one as soon as something in it is, down to the last member, and stays the same otherwise.
 func TestInside(t *testing.T) {
+	t.Parallel()
 	type object = map[string]any
 	named := func(names ...string) (all []any) {
 		for _, n := range names {

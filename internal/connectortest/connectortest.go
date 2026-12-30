@@ -15,9 +15,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -125,9 +127,16 @@ var checks = []struct {
 	{CheckReadOnly, (*suite).checkReadOnly}, // last, it looks at the requests of all checks
 }
 
+// gcPercent lets the test process collect garbage less often. The checks call each tool thousands of times and
+// make much short-lived data, and the collector takes a good part of their time.
+const gcPercent = 400
+
 // Run runs every check as a subtest. Call it from a test in the connector's own folder.
 func Run(t *testing.T, h Harness) {
 	t.Helper()
+	if os.Getenv("GOGC") == "" { // whoever sets it knows better
+		debug.SetGCPercent(gcPercent)
+	}
 	wd, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
@@ -332,13 +341,19 @@ type labOptions struct {
 
 // lab is a fresh device, connector, relay server and AI client.
 type lab struct {
-	suite  *suite
-	device *device
-	conn   sdk.Connector
-	tools  map[string]*sdk.Tool
-	client *mcp.ClientSession
-	log    *memoryLog // nil when labOptions.audit is set
+	suite   *suite
+	device  *device
+	conn    sdk.Connector
+	tools   map[string]*sdk.Tool
+	server  *mcp.Server
+	clients [behind + 1]*mcp.ClientSession // connected when they are needed
+	next    int                            // the client of the next call
+	working atomic.Pointer[func()]         // what to do when the connector has answered the call it works on
+	log     *memoryLog                     // nil when labOptions.audit is set
 }
+
+// behind is how many answers of the connector the relay may still check while the connector gets its next call.
+const behind = 3
 
 func (s *suite) newLab(o labOptions) (*lab, error) {
 	sim, err := s.h.Simulate(credential)
@@ -368,28 +383,42 @@ func (s *suite) newLab(o labOptions) (*lab, error) {
 	if o.callsPerMinute == 0 {
 		o.callsPerMinute = 1_000_000
 	}
-	srv, err := mcpserver.New(mcpserver.Options{Version: "test", Audit: o.audit, CallsPerMinute: o.callsPerMinute}, l.conn)
+	l.server, err = mcpserver.New(mcpserver.Options{Version: "test", Audit: o.audit, CallsPerMinute: o.callsPerMinute}, l.watched())
 	if err != nil {
 		l.close()
 		return nil, fmt.Errorf("the relay refuses the connector: %w", err)
 	}
-	st, ct := mcp.NewInMemoryTransports()
-	ctx := context.Background()
-	if _, err := srv.Connect(ctx, st, nil); err != nil {
-		l.close()
-		return nil, err
-	}
-	l.client, err = mcp.NewClient(&mcp.Implementation{Name: "connectortest", Version: "1"}, nil).Connect(ctx, ct, nil)
-	if err != nil {
+	if _, err = l.client(0); err != nil {
 		l.close()
 		return nil, err
 	}
 	return l, nil
 }
 
+// client is an AI client with a name of its own.
+func (l *lab) client(n int) (*mcp.ClientSession, error) {
+	if l.clients[n] != nil {
+		return l.clients[n], nil
+	}
+	ctx := context.Background()
+	st, ct := mcp.NewInMemoryTransports()
+	if _, err := l.server.Connect(ctx, st, nil); err != nil {
+		return nil, err
+	}
+	c, err := mcp.NewClient(&mcp.Implementation{Name: clientName(n), Version: "1"}, nil).Connect(ctx, ct, nil)
+	if err == nil {
+		l.clients[n] = c
+	}
+	return c, err
+}
+
+func clientName(n int) string { return "connectortest" + strings.Repeat("+", n) }
+
 func (l *lab) close() {
-	if l.client != nil {
-		_ = l.client.Close()
+	for _, client := range l.clients {
+		if client != nil {
+			_ = client.Close()
+		}
 	}
 	l.device.close()
 	l.suite.remember(l.device.seen())
@@ -410,11 +439,99 @@ type result struct {
 
 // call calls a tool the way an AI client does.
 func (l *lab) call(c *call) result {
+	res, _ := l.begin(c)()
+	return res
+}
+
+// begin starts a call and returns as soon as the connector has given its answer. The relay may still check the answer
+// then, and meanwhile the connector can get its next call. So a connector works on one call after the other, whatever
+// the relay still does. end waits for the relay and returns what came out and the audit lines of this call. At most
+// behind calls may be without their end when the next one begins, and they end in the order in which they began.
+func (l *lab) begin(c *call) (end func() (result, string)) {
+	n := l.next
+	l.next = (n + 1) % len(l.clients)
+	client, err := l.client(n)
+	if err != nil {
+		return func() (result, string) { return result{text: err.Error(), failed: true}, "" }
+	}
+	answered := make(chan struct{})
+	done := sync.OnceFunc(func() { close(answered) })
+	l.working.Store(&done)
+	l.device.setTool(c.tool)
+	var res result
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		res = callTool(client, c)
+	}()
+	select {
+	case <-answered:
+	case <-ended: // the relay refused the call, so the connector didn't get it
+	}
+	l.device.setTool("")
+	return func() (result, string) {
+		<-ended
+		if l.log == nil {
+			return res, ""
+		}
+		return res, l.log.take(clientName(n))
+	}
+}
+
+// watched is the connector for the relay. It says when a tool has given its answer.
+func (l *lab) watched() sdk.Connector {
+	w := watched{Connector: l.conn}
+	for _, t := range l.conn.Tools() {
+		w.tools = append(w.tools, watch(t, func() func() {
+			if done := l.working.Load(); done != nil {
+				return *done
+			}
+			return func() {}
+		}))
+	}
+	if d, ok := l.conn.(sdk.DeviceLister); ok {
+		return watchedDevices{w, d}
+	}
+	return w
+}
+
+type watched struct {
+	sdk.Connector
+	tools []*sdk.Tool
+}
+
+func (w watched) Tools() []*sdk.Tool { return w.tools }
+
+type watchedDevices struct {
+	watched
+	lister sdk.DeviceLister
+}
+
+func (w watchedDevices) Devices() []sdk.Device { return w.lister.Devices() }
+
+// watch is the same tool, and calls what working returns when it has given its answer. A tool that can't be built stays as
+// it is, and the relay says what is wrong with it.
+func watch(t *sdk.Tool, working func() func()) *sdk.Tool {
+	w, err := sdk.NewTool(t.Name, t.Title, t.Description, t.Access, func(ctx context.Context, args map[string]json.RawMessage) (any, error) {
+		defer working()()
+		raw, err := json.Marshal(args)
+		if err != nil {
+			return nil, err
+		}
+		return t.Call(ctx, raw)
+	})
+	if err != nil {
+		return t
+	}
+	w.InputSchema.AdditionalProperties.Not = nil // takes every argument, because the tool behind it looks at them
+	w.InputSchema, w.WritesDown = t.InputSchema, t.WritesDown
+	return w
+}
+
+func callTool(client *mcp.ClientSession, c *call) result {
 	ctx, cancel := context.WithTimeout(context.Background(), normalTimeout+grace)
 	defer cancel()
-	l.device.setTool(c.tool)
-	defer l.device.setTool("")
-	res, err := l.client.CallTool(ctx, &mcp.CallToolParams{Name: c.tool, Arguments: json.RawMessage(c.args)})
+	res, err := client.CallTool(ctx, &mcp.CallToolParams{Name: c.tool, Arguments: json.RawMessage(c.args)})
 	if err != nil {
 		return result{text: err.Error(), failed: true}
 	}
@@ -435,10 +552,10 @@ func (l *lab) call(c *call) result {
 	return result{text: b.String(), failed: res.IsError}
 }
 
-// memoryLog keeps the lines the audit file would hold.
+// memoryLog keeps the lines the audit file would hold, for each client.
 type memoryLog struct {
 	mu    sync.Mutex
-	lines []byte
+	lines map[string]string
 }
 
 func (m *memoryLog) Append(e audit.Event) (audit.Event, error) {
@@ -448,16 +565,20 @@ func (m *memoryLog) Append(e audit.Event) (audit.Event, error) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.lines = append(append(m.lines, b...), '\n')
+	if m.lines == nil {
+		m.lines = map[string]string{}
+	}
+	name, _, _ := strings.Cut(e.Client, " ") // without the version
+	m.lines[name] += string(b) + "\n"
 	return e, nil
 }
 
-// take returns the lines since the last take.
-func (m *memoryLog) take() string {
+// take returns the lines of a client since the last take.
+func (m *memoryLog) take(client string) string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	s := string(m.lines)
-	m.lines = nil
+	s := m.lines[client]
+	delete(m.lines, client)
 	return s
 }
 

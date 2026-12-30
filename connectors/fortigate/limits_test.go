@@ -18,6 +18,7 @@ import (
 // Two policies let everything through. The first one has one more field, the second one stands
 // behind it. What the first one says decides which findings are right.
 func TestLimitedPolicy(t *testing.T) {
+	t.Parallel()
 	const noSource = `"srcaddr":[],`
 	for _, x := range []struct {
 		name, first, second string // more fields of the two
@@ -126,6 +127,7 @@ func TestLimitedPolicy(t *testing.T) {
 
 // A policy that another one hides is no question any more, and a check can have two reasons.
 func TestReasonsNotToJudge(t *testing.T) {
+	t.Parallel()
 	open := fortigate.Policy{Enabled: true, Action: "accept", From: []string{"port2"}, To: []string{"port1"}, Sources: []string{"all"}, Destinations: []string{"all"}, Services: []string{"ALL"}}
 	limited, last := open, open
 	limited.ID, limited.OtherLimits, open.ID, last.ID, last.Action = 1, []string{"vlan-filter: 1-5"}, 2, 3, "deny"
@@ -163,6 +165,7 @@ func TestReasonsNotToJudge(t *testing.T) {
 // Nobody knows what a new field does. The policy may apply to less, so it is no finding. The
 // field's value is not shown, because it could be a secret.
 func TestUnknownPolicyField(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		field   string
 		value   any
@@ -197,6 +200,7 @@ func TestUnknownPolicyField(t *testing.T) {
 // These fields limit nothing: those that a FortiGate 7.4.14 always sends with a value, and those
 // that people often set. The policy with all of them is judged as if they weren't there.
 func TestFieldsThatLimitNothing(t *testing.T) {
+	t.Parallel()
 	conn, m := lab(t, time.Now())
 	const open = `"policyid":1,"q_origin_key":1,"name":"Open","status":"enable","action":"accept","srcintf":[{"name":"port2"}],"dstintf":[{"name":"port3"}],"srcaddr":[{"name":"all"}],"dstaddr":[{"name":"all"}],"service":[{"name":"ALL"}],"schedule":"always","logtraffic":"all"`
 	//nolint:misspell // one name has the British spelling, and it is FortiOS's own
@@ -238,6 +242,7 @@ func answer(t *testing.T, conn *fortigate.Connector, tool string) string {
 // A policy for every service but one that nobody knows is one question, not two. An unknown
 // service that leads nowhere is none.
 func TestUnknownServiceOfAnUnclearPolicy(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		more   string
 		named  bool // with its service
@@ -267,6 +272,7 @@ func TestUnknownServiceOfAnUnclearPolicy(t *testing.T) {
 // The finding about an open service names only where everybody gets for sure. What may be open too
 // counts as not judged.
 func TestWhereAPolicyLeads(t *testing.T) {
+	t.Parallel()
 	const (
 		over6 = `"srcaddr6":[{"name":"all"}],"dstaddr6":[{"name":"srv6"}]`
 		mail  = `"srcaddr":[{"name":"all"}],"dstaddr":[],"internet-service":"enable","internet-service-name":[{"name":"Mail"}],`

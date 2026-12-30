@@ -33,6 +33,7 @@ type Server struct {
 	secret  string
 	token   string
 	tokens  []string
+	ended   int // how many of the tokens a restart has ended
 	signIns int
 	others  []string
 
@@ -51,6 +52,8 @@ type Server struct {
 	Swapped map[string]bool
 	// Lasts is how many seconds a token is good for.
 	Lasts int
+	// Several keeps the older tokens good when somebody signs in again, for several relays at the same time.
+	Several bool
 }
 
 // New builds a server that lets in the application with this secret.
@@ -194,7 +197,7 @@ func (s *Server) Tokens() []string { s.mu.Lock(); defer s.mu.Unlock(); return sl
 func (s *Server) Token() string { s.mu.Lock(); defer s.mu.Unlock(); return s.token }
 
 // Restart ends all tokens.
-func (s *Server) Restart() { s.mu.Lock(); defer s.mu.Unlock(); s.token = "" }
+func (s *Server) Restart() { s.mu.Lock(); defer s.mu.Unlock(); s.token, s.ended = "", len(s.tokens) }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
@@ -232,7 +235,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		refuse(http.StatusForbidden, "AccessDenied")
 		return
 	}
-	if s.token == "" || r.Header.Get("Authorization") != "Bearer "+s.token {
+	good := s.tokens[s.ended:]
+	if !s.Several {
+		good = good[max(0, len(good)-1):]
+	}
+	if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); !ok || !slices.Contains(good, token) {
 		refuse(http.StatusUnauthorized, "AccessDenied")
 		return
 	}

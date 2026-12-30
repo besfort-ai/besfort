@@ -11,6 +11,7 @@ import (
 )
 
 func TestTooMany(t *testing.T) {
+	t.Parallel()
 	results := func(s string) string { return `{"status":"success","results":[` + s + `]}` }
 	for name, x := range map[string]struct {
 		body string

@@ -16,6 +16,7 @@ import (
 // A policy can be for everything but a group, and nobody knows whether the group is everything. Then the
 // policy may let nothing through in IPv4 or in IPv6, and an earlier one that covers the rest may hide it.
 func TestHiddenOrNotForAGroupNobodyKnows(t *testing.T) {
+	t.Parallel()
 	const covered4, covered6 = `"srcaddr":[{"name":"all"}],"dstaddr":[{"name":"all"}]`, `"srcaddr6":[{"name":"all"}],"dstaddr6":[{"name":"all"}]`
 	not := func(side, field string) string {
 		other := map[string]string{"src": "dst", "dst": "src"}[side]

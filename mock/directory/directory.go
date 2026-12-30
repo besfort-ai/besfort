@@ -43,6 +43,7 @@ type Answer struct {
 
 type object struct {
 	dn         string
+	lower      string              // dn in small letters
 	attributes map[string][]string // by their name in small letters
 }
 
@@ -76,7 +77,7 @@ func (s *Server) Requests() []string {
 func (s *Server) Set(dn, attribute string, values ...string) {
 	o := s.byDN[strings.ToLower(dn)]
 	if o == nil {
-		o = &object{dn, map[string][]string{"distinguishedname": {dn}}}
+		o = &object{dn, strings.ToLower(dn), map[string][]string{"distinguishedname": {dn}}}
 		s.objects = append(s.objects, o)
 		s.byDN[strings.ToLower(dn)] = o
 	}
@@ -118,7 +119,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) search(w http.ResponseWriter, q url.Values) {
-	filter, err := ldap.CompileFilter(q.Get("filter"))
+	packet, err := ldap.CompileFilter(q.Get("filter"))
 	from, wrong := strconv.Atoi("0" + q.Get("cookie"))
 	base := strings.ToLower(q.Get("base"))
 	if err != nil || wrong != nil {
@@ -129,12 +130,14 @@ func (s *Server) search(w http.ResponseWriter, q url.Values) {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
+	matches := matching(packet)
 	size, _ := strconv.Atoi(q.Get("size"))
+	one, below := q.Get("scope") == "0", ","+base
 	a := Answer{Entries: []Entry{}, Cookie: ""}
 	found := 0
 	for _, o := range s.objects {
-		dn := strings.ToLower(o.dn)
-		if dn != base && (q.Get("scope") == "0" || dn == "" || !strings.HasSuffix(dn, ","+base)) || !matches(filter, o) {
+		dn := o.lower
+		if dn != base && (one || dn == "" || !strings.HasSuffix(dn, below)) || !matches(o) {
 			continue
 		}
 		found++
@@ -179,39 +182,62 @@ func (o *object) show(names []string) map[string]any {
 	return out
 }
 
-// matches evaluates a compiled LDAP filter.
-func matches(f *ber.Packet, o *object) bool {
-	is := func(p *ber.Packet) bool { return matches(p, o) }
+// matching gives the function that says whether an object fits a compiled LDAP filter. It reads the filter once, not for
+// each object.
+func matching(f *ber.Packet) func(*object) bool {
 	part := func(i int) string { return strings.ToLower(f.Children[i].Data.String()) }
+	all := func() (parts []func(*object) bool) {
+		for _, p := range f.Children {
+			parts = append(parts, matching(p))
+		}
+		return parts
+	}
 	switch f.Tag {
 	case ldap.FilterAnd:
-		return !slices.ContainsFunc(f.Children, func(p *ber.Packet) bool { return !is(p) })
+		parts := all()
+		return func(o *object) bool {
+			return !slices.ContainsFunc(parts, func(is func(*object) bool) bool { return !is(o) })
+		}
 	case ldap.FilterOr:
-		return slices.ContainsFunc(f.Children, is)
+		parts := all()
+		return func(o *object) bool {
+			return slices.ContainsFunc(parts, func(is func(*object) bool) bool { return is(o) })
+		}
 	case ldap.FilterNot:
-		return !is(f.Children[0])
+		is := matching(f.Children[0])
+		return func(o *object) bool { return !is(o) }
 	case ldap.FilterPresent:
-		return len(o.attributes[strings.ToLower(f.Data.String())]) > 0
+		name := strings.ToLower(f.Data.String())
+		return func(o *object) bool { return len(o.attributes[name]) > 0 }
 	case ldap.FilterEqualityMatch:
-		want := part(1)
-		if part(0) == "objectsid" {
+		name, want := part(0), part(1)
+		if name == "objectsid" {
 			want = strings.ToLower(base64.StdEncoding.EncodeToString(f.Children[1].Data.Bytes()))
 		}
-		return slices.ContainsFunc(o.attributes[part(0)], func(v string) bool { return strings.ToLower(v) == want })
+		return func(o *object) bool {
+			return slices.ContainsFunc(o.attributes[name], func(v string) bool { return strings.ToLower(v) == want })
+		}
 	case ldap.FilterSubstrings:
-		return slices.ContainsFunc(o.attributes[part(0)], func(v string) bool {
-			v = strings.ToLower(v)
-			for _, p := range f.Children[1].Children {
-				i := strings.Index(v, strings.ToLower(p.Data.String()))
-				if i < 0 || p.Tag == ldap.FilterSubstringsInitial && i > 0 {
-					return false
+		name, pieces := part(0), f.Children[1].Children
+		texts := make([]string, len(pieces))
+		for i, p := range pieces {
+			texts[i] = strings.ToLower(p.Data.String())
+		}
+		return func(o *object) bool {
+			return slices.ContainsFunc(o.attributes[name], func(v string) bool {
+				v = strings.ToLower(v)
+				for n, text := range texts {
+					i := strings.Index(v, text)
+					if i < 0 || pieces[n].Tag == ldap.FilterSubstringsInitial && i > 0 {
+						return false
+					}
+					v = v[i+pieces[n].Data.Len():]
 				}
-				v = v[i+p.Data.Len():]
-			}
-			return true
-		})
+				return true
+			})
+		}
 	}
-	return false
+	return func(*object) bool { return false }
 }
 
 // SID returns the identifier of an account of this domain, or of a built-in group below 1000.

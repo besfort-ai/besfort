@@ -43,6 +43,7 @@ func explain(t *testing.T, conn *fortigate.Connector, tunnel string) (*fortigate
 }
 
 func TestExplainTunnel(t *testing.T) {
+	t.Parallel()
 	p1 := func(more object) object {
 		o := object{"name": "vpn", "type": "static", "interface": "wan", "ike-version": "1", "mode": "aggressive", "authmethod": "psk", "remote-gw": "192.0.2.50", "remotegw-ddns": "", "ip-version": "4", "aggregate-member": "disable", "proposal": "aes256-sha256 aes128-sha1", "dhgrp": "14 5", "psksecret": "made-up-key-of-the-tunnel"}
 		for k, v := range more {
@@ -172,6 +173,7 @@ func TestExplainTunnel(t *testing.T) {
 
 // The key of a tunnel stands in the same settings, so each question has to name the fields it wants.
 func TestTunnelQuestionsNameTheirFields(t *testing.T) {
+	t.Parallel()
 	m, err := fortios.New(token)
 	if err != nil {
 		t.Fatal(err)
@@ -220,6 +222,7 @@ func TestTunnelQuestionsNameTheirFields(t *testing.T) {
 }
 
 func TestExplainTunnelNeedsItsName(t *testing.T) {
+	t.Parallel()
 	conn, _ := lab(t, time.Now())
 	for tunnel, want := range map[string]string{"": "tunnel is needed", "To_Branch": "there is no IPsec tunnel with this name"} {
 		if r, err := explain(t, conn, tunnel); err == nil || !strings.Contains(err.Error(), want) {
@@ -230,6 +233,7 @@ func TestExplainTunnelNeedsItsName(t *testing.T) {
 
 // A FortiGate that sends all fields, whatever the relay asks for, still doesn't get the key into the answer.
 func TestTunnelKeyWithoutFormat(t *testing.T) {
+	t.Parallel()
 	m, err := fortios.New(token)
 	if err != nil {
 		t.Fatal(err)
@@ -253,6 +257,7 @@ func TestTunnelKeyWithoutFormat(t *testing.T) {
 
 // The steps arrive with any number of networks, and those that are down come first.
 func TestTunnelWithManyNetworks(t *testing.T) {
+	t.Parallel()
 	conn, m := lab(t, time.Now())
 	var second, pairs []object
 	for i := range 2500 {
@@ -276,6 +281,7 @@ func TestTunnelWithManyNetworks(t *testing.T) {
 
 // Somebody asks with the name as list_vpn_tunnels shows it.
 func TestExplainTunnelWithAHiddenName(t *testing.T) {
+	t.Parallel()
 	tools, _ := peopledTools(t, true)
 	res := tools.RunLink(t.Context(), link.Call{Tool: "list_vpn_tunnels", Args: json.RawMessage(`{}`)})
 	var list struct {
@@ -294,6 +300,7 @@ func TestExplainTunnelWithAHiddenName(t *testing.T) {
 }
 
 func TestExplainTunnelNamesTheRight(t *testing.T) {
+	t.Parallel()
 	conn, m := lab(t, time.Now())
 	if err := m.SetResults(fortigate.PathVPNPhase1, []object{{"name": "to_branch", "proposal": object{"q_limited_permission": true}}}); err != nil {
 		t.Fatal(err)

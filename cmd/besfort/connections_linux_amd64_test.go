@@ -22,6 +22,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -257,11 +258,14 @@ func addOPNsense(t *testing.T, cfg string) string {
 	return srv.Listener.Addr().String()
 }
 
-// addVeeam adds a simulated backup server to the config, and gives its address.
-func addVeeam(t *testing.T, cfg string) string {
+// addVeeam adds a simulated backup server to the config, and gives its address. several is for more than one relay at the
+// same time. Otherwise a new sign-in ends the token of the one before.
+func addVeeam(t *testing.T, cfg string, several bool) string {
 	t.Helper()
 	const secret = "right-7Hs2kW9c"
-	srv := httptest.NewTLSServer(veeam.New(secret))
+	sim := veeam.New(secret)
+	sim.Several = several
+	srv := httptest.NewTLSServer(sim)
 	t.Cleanup(srv.Close)
 	t.Setenv("BESFORT_VEEAM", secret)
 	pin := sha256.Sum256(srv.Certificate().Raw)
@@ -327,7 +331,7 @@ func TestNoOtherConnection(t *testing.T) {
 	for _, d := range slices.Concat(cfg.Switches, cfg.SNMPDevices) {
 		devices = append(devices, "connect "+d.Address)
 	}
-	devices = append(devices, "connect "+hall, "connect "+addOPNsense(t, s.cfg), "connect "+addVeeam(t, s.cfg), "connect "+addUniFi(t, s.cfg), "connect "+addEntra(t, s.cfg, s.keys))
+	devices = append(devices, "connect "+hall, "connect "+addOPNsense(t, s.cfg), "connect "+addVeeam(t, s.cfg, true), "connect "+addUniFi(t, s.cfg), "connect "+addEntra(t, s.cfg, s.keys))
 	slices.Sort(devices)
 	backup := filepath.Join(t.TempDir(), "backup.conf")
 	if err := os.WriteFile(backup, []byte("#config-version=FGT60F-7.4.14-FW-build2829-260101:opmode=0:vdom=0:user=admin\nconfig system global\n    set hostname \"fw\"\nend\nconfig system interface\nend\nconfig firewall policy\nend\n"), 0o600); err != nil {
@@ -368,17 +372,24 @@ func TestNoOtherConnection(t *testing.T) {
 		try(c)
 	}
 
-	// An AI client on the same computer, with every tool and every device.
-	cmd, found := watched(t, "--config", s.cfg, "mcp")
-	client, err := mcp.NewClient(&mcp.Implementation{Name: "network-test", Version: "1"}, nil).Connect(t.Context(), &mcp.CommandTransport{Command: cmd}, nil)
-	if err != nil {
-		t.Fatal(err)
+	// AI clients on the same computer, with every tool and every device. Each has a relay of its own and takes a part of
+	// the tools, because one relay takes only 600 calls a minute.
+	const relays = 5
+	var clients []*mcp.ClientSession
+	var founds []func() []string
+	for range relays {
+		cmd, found := watched(t, "--config", s.cfg, "mcp")
+		client, err := mcp.NewClient(&mcp.Implementation{Name: "network-test", Version: "1"}, nil).Connect(t.Context(), &mcp.CommandTransport{Command: cmd}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		clients, founds = append(clients, client), append(founds, found)
 	}
-	tools, err := client.ListTools(t.Context(), nil)
+	tools, err := clients[0].ListTools(t.Context(), nil)
 	if err != nil || len(tools.Tools) < 5 {
 		t.Fatalf("tools: %v, %v", tools, err)
 	}
-	for _, tool := range tools.Tools {
+	callAll := func(client *mcp.ClientSession, tool *mcp.Tool) {
 		answered := false
 		for _, device := range []string{"lab", "sw1", "sw2", "nas-1", "office", "edge", "backup", "home", "hall-1", "cloud"} {
 			args := map[string]any{"device": device}
@@ -427,15 +438,29 @@ func TestNoOtherConnection(t *testing.T) {
 			t.Errorf("%s: no device answered, so nobody knows where it connects", tool.Name)
 		}
 	}
-	_ = client.Close()
-	if got := found(); !slices.Equal(got, devices) {
+	var calls sync.WaitGroup
+	for i, client := range clients {
+		calls.Go(func() {
+			for n := i; n < len(tools.Tools); n += relays {
+				callAll(client, tools.Tools[n])
+			}
+			_ = client.Close()
+		})
+	}
+	calls.Wait()
+	var got []string
+	for _, found := range founds {
+		got = append(got, found()...)
+	}
+	slices.Sort(got)
+	if got = slices.Compact(got); !slices.Equal(got, devices) {
 		t.Errorf("besfort mcp: %q, want %q", got, devices)
 	}
 
 	// Connected to a server.
 	server := "connect " + hostOf(t, s.url)
 	try(command{[]string{"--config", s.cfg, "connect", "--ca-file", s.ca, s.url, "good-code"}, []string{server}, 0})
-	cmd, found = watched(t, "--config", s.cfg, "run")
+	cmd, found := watched(t, "--config", s.cfg, "run")
 	cmd.Env = append(cmd.Env, "BESFORT_TEST_KEYS="+s.keys)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -473,7 +498,7 @@ func TestReviewAllKinds(t *testing.T) {
 	cfg := labConfig(t)
 	addDomain(t, cfg)
 	addOPNsense(t, cfg)
-	addVeeam(t, cfg)
+	addVeeam(t, cfg, false)
 	addUniFi(t, cfg)
 	addEntra(t, cfg, t.TempDir())
 	out, errOut, code := runCLI(t, "--config", cfg, "review", "--all")

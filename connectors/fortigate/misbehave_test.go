@@ -139,6 +139,7 @@ func TestDevicesThatMisbehave(t *testing.T) {
 
 // Another computer can get the address of a FortiGate later. The key doesn't go there.
 func TestAnotherComputerAtTheAddress(t *testing.T) {
+	t.Parallel()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)

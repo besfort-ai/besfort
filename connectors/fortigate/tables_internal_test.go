@@ -10,6 +10,7 @@ import (
 )
 
 func TestEachNameInTheListCanBeRead(t *testing.T) {
+	t.Parallel()
 	for _, name := range tables {
 		if !kindRE.MatchString(name) || !pathRE.MatchString(cmdb+name) {
 			t.Errorf("the relay lists %s, and refuses to read it", name)
@@ -22,6 +23,7 @@ func TestEachNameInTheListCanBeRead(t *testing.T) {
 
 // The lists don't look at small and capital letters.
 func TestLettersInNames(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"system.snmp/community", "system.snmp/Community", "SYSTEM.SNMP/COMMUNITY"} {
 		if f := (fields{"name": {Type: "string"}}).of(kind, "", false)[0]; !f.Hidden() {
 			t.Errorf("%s: the name is shown", kind)
@@ -35,6 +37,7 @@ func TestLettersInNames(t *testing.T) {
 }
 
 func TestFieldsWithPeople(t *testing.T) {
+	t.Parallel()
 	for name, want := range map[string]bool{
 		"comments": true, "username": true, "user-name": true, "user": true, "user-group": true, "authusr": true, "usrgrp": true, "mailto1": true, "reply-to": true, "email-address": true, "client-user": true,
 		"name": false, "comment": false, "server": false, "emailfilter-profile": false, "user-agent": false, "login-timeout": false, "device": false,
@@ -55,6 +58,7 @@ func TestFieldsWithPeople(t *testing.T) {
 
 // These fields can hold a password or a key, and their names don't say it.
 func TestSecretsByTheirPlace(t *testing.T) {
+	t.Parallel()
 	for _, place := range []string{"system.snmp/community name", "switch-controller/snmp-community name", "system.automation/action uri", "system/automation-action uri",
 		"system/sdn-connector user-id", "system/external-resource uri", "system/external-resource resource", "user/fortitoken activation-code"} {
 		kind, name, _ := strings.Cut(place, " ")

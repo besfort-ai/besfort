@@ -130,6 +130,7 @@ func reviewBackup(t *testing.T, text string) (*fortigate.Report, error) {
 // A backup gives the same findings as the device with the same settings. Only what depends on hit
 // counters is missing, and the report says so.
 func TestBackupLikeTheDevice(t *testing.T) {
+	t.Parallel()
 	conn, _ := lab(t, time.Now())
 	d, _ := conn.Device("")
 	live, err := conn.Review(t.Context(), d)
@@ -181,6 +182,7 @@ func TestBackupWithEveryDefault(t *testing.T) {
 
 // What a policy doesn't say has FortiOS's default. What the relay doesn't know is named without its value.
 func TestBackupPolicies(t *testing.T) {
+	t.Parallel()
 	const ifaces = "config system interface\n    edit \"wan1\"\n        set role wan\n    next\n    edit \"lan\"\n        set role lan\n    next\nend\n"
 	const sdwan = "config system sdwan\n    config zone\n        edit \"virtual-wan-link\"\n        next\n        edit \"lines\"\n        next\n    end\n" +
 		"    config members\n        edit 1\n            set interface \"wan1\"\n            set zone \"lines\"\n        next\n    end\nend\n"
@@ -252,6 +254,7 @@ func TestBackupPolicies(t *testing.T) {
 // The names of internet services count in each of their lists, so that two different ones are not
 // taken for the same.
 func TestBackupInternetServices(t *testing.T) {
+	t.Parallel()
 	for _, list := range []string{"internet-service", "internet-service-src", "internet-service6", "internet-service6-src"} {
 		for _, end := range []string{"-name", "-group", "-custom", "-custom-group", "-fortiguard"} {
 			for second, want := range map[string]bool{"Tor": false, "Botnet": true} { // the same name twice may be the same
@@ -280,6 +283,7 @@ func TestBackupInternetServices(t *testing.T) {
 // A backup holds only what differs from FortiOS's defaults. Written out in full, with empty values as
 // two quotes, it means the same. Each line that is missing here has a default that a finding depends on.
 func TestBackupDefaults(t *testing.T) {
+	t.Parallel()
 	const file = rulesOn + `config system interface
 edit "wan1"
 set role wan
@@ -423,6 +427,7 @@ unset match-vip`
 // A service of FortiOS 7.6 and later can have UDP-Lite in its protocol, and no ports for it. In a
 // backup that means that there are none, and not that the file left something out.
 func TestBackupWithoutUDPLitePorts(t *testing.T) {
+	t.Parallel()
 	for _, ports := range []string{"", "unset udplite-portrange\n", "set udplite-portrange 99\n"} {
 		rep, err := reviewBackup(t, strings.Replace(backupHead, "7.4.14", "7.6.8", 1)+`config system interface
 edit "wan1"
@@ -464,6 +469,7 @@ end
 // The firewall's own management can be open on the first address, over IPv6 or on a second address.
 // A FortiGate and its backup say the same.
 func TestAdminAccessOnEveryAddress(t *testing.T) {
+	t.Parallel()
 	const second = `"secondary-IP":"enable","secondaryip":[{"id":1,"ip":"192.0.2.2 255.255.255.0","allowaccess":"ping"},{"id":2,"ip":"192.0.2.3 255.255.255.0","allowaccess":"ssh http"},{"id":3,"ip":"192.0.2.4 255.255.255.0","allowaccess":"ssh"}]`
 	const secondInFile = "set secondary-IP enable\nconfig secondaryip\nedit 1\nset ip 192.0.2.2 255.255.255.0\nset allowaccess ping\nnext\nedit 2\nset ip 192.0.2.3 255.255.255.0\nset allowaccess ssh http\nnext\nedit 3\nset ip 192.0.2.4 255.255.255.0\nset allowaccess ssh\nnext\nend\n"
 	for name, c := range map[string]struct {
@@ -538,6 +544,7 @@ func TestAdminAccessOnEveryAddress(t *testing.T) {
 
 // Whatever a name holds, the report has the same lines, and none of them comes from the name.
 func TestNamesDoNotChangeTheReport(t *testing.T) {
+	t.Parallel()
 	// Each name stands in a finding, in a reason for "not checked", or in the notes.
 	report := func(name string) (*fortigate.Report, []string) {
 		conn, m := lab(t, time.Now())
@@ -607,6 +614,7 @@ func (c *ended) Err() error { c.asked++; return context.Canceled }
 
 // Somebody can end the review of a large file. It stops at the next policy and not only at the end.
 func TestBackupReviewStops(t *testing.T) {
+	t.Parallel()
 	c, err := fortigate.ReadBackup("backup", strings.NewReader(labBackup(t)))
 	if err != nil {
 		t.Fatal(err)
@@ -626,6 +634,7 @@ func TestBackupReviewStops(t *testing.T) {
 
 // The end of a schedule counts when the file has it in UTC. Otherwise the report says so.
 func TestBackupSchedule(t *testing.T) {
+	t.Parallel()
 	const group = "config firewall schedule group\nedit \"weeks\"\nset member \"once\"\nnext\nend\n"
 	for end, want := range map[string]string{
 		"set end 18:00 2020/01/10\nset end-utc 1578679200\n": "Policy 1 has run out | Policy 2 has run out",
@@ -723,6 +732,7 @@ func TestBackupRefused(t *testing.T) {
 // FortiOS writes a few settings with capital letters. The first two are from an interface with a
 // second address, the others are made up.
 func TestBackupCapitalLetters(t *testing.T) {
+	t.Parallel()
 	policy := "edit 1\nset srcintf \"lan\"\nset dstintf \"wan1\"\nset action accept\nset srcaddr \"all\"\nset dstaddr \"all\"\nset schedule \"always\"\nset service \"ALL\"\nset logtraffic all\nMORE\nnext\n"
 	file := func(more string) string {
 		return backupHead + "config system interface\nedit \"wan1\"\nset role wan\nset ip 192.0.2.1 255.255.255.0\nset secondary-IP enable\nconfig secondaryip\nedit 1\nset ip 192.0.2.2 255.255.255.0\nnext\nend\nnext\nedit \"lan\"\nset role lan\nnext\nend\n" +
@@ -753,6 +763,7 @@ func numbered(format string, n int) string {
 
 // A file just at the limits that the guide names is read, whatever counts for the answers of a device.
 func TestBackupAtTheLimits(t *testing.T) {
+	t.Parallel()
 	c, err := fortigate.ReadBackup("backup", strings.NewReader(backupHead+"config system interface\n"+numbered("edit \"port%d\"\nnext\n", 20_000)+"end\n"+
 		"config firewall address\n"+numbered("edit \"a%d\"\nset subnet 10.0.0.1 255.255.255.255\nnext\n", 49_999)+"edit \"net0\"\nnext\nend\n"+
 		"config firewall addrgrp\n"+numbered("edit \"g%d\"\nset member"+strings.Repeat(` "a"`, 5_000)+"\nnext\n", 100)+"end\n"+

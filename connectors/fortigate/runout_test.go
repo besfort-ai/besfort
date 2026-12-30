@@ -16,6 +16,7 @@ import (
 )
 
 func TestWhatRunsOutInside(t *testing.T) {
+	t.Parallel()
 	const secret = "right-7Hs2kW9c+4mPz"
 	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
 	in := func(days int) int64 { return now.AddDate(0, 0, days).Unix() }

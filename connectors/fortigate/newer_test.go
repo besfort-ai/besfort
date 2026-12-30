@@ -16,6 +16,7 @@ import (
 // The simulated new fields of 7.6 and 8.0 don't change what the review finds, and those that say
 // something are read. This is the simulation, no FortiGate of these versions.
 func TestNewerFortiOS(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	review := func(version string) (*fortigate.Report, string) {
 		conn, m := lab(t, now)

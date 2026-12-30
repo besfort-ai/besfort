@@ -18,6 +18,7 @@ import (
 )
 
 func TestEveryAnswerSaysWhatToDo(t *testing.T) {
+	t.Parallel()
 	status, broken := 0, false
 	ts := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		if broken {

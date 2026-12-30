@@ -114,6 +114,7 @@ func names(all ...string) (out []map[string]string) {
 }
 
 func TestWhichRuleDecides(t *testing.T) {
+	t.Parallel()
 	const print = `"source_ip":"10.0.10.5","destination_ip":"10.0.40.11","port":9100`
 	service := func(name string) string { return `"service":[{"name":"` + name + `"}]` }
 	const deny = `"action":"deny"`
@@ -178,6 +179,7 @@ func TestWhichRuleDecides(t *testing.T) {
 
 // What the relay can't work out, somebody has to say. No question reaches the FortiGate with a wrong address.
 func TestWhichRuleDecidesWithoutEnough(t *testing.T) {
+	t.Parallel()
 	conn, m := branch(t, ``)
 	for args, want := range map[string]string{
 		`"source_ip":"10.0.10.5","destination_ip":"198.51.100.7","port":443`:                        "to_interface is needed: the address is in no network",
@@ -211,6 +213,7 @@ func TestWhichRuleDecidesWithoutEnough(t *testing.T) {
 
 // Which virtual IPs can lead the traffic on, and what the relay could not read.
 func TestWhichRuleDecidesWithVirtualIPs(t *testing.T) {
+	t.Parallel()
 	const web, wide = `"port":443`, `"srcintf":[{"name":"any"}],"dstintf":[{"name":"any"}]`
 	inside := `"source_ip":"198.51.100.7","from_interface":"wan","destination_ip":"10.0.40.12",` + web
 	for what, c := range map[string]struct{ vip, args, want string }{
@@ -252,6 +255,7 @@ func TestWhichRuleDecidesWithVirtualIPs(t *testing.T) {
 
 // ALL is a part of FortiOS, but somebody can change it. So without the list nobody knows what it holds.
 func TestWhichRuleDecidesWithoutTheServices(t *testing.T) {
+	t.Parallel()
 	conn, m := branch(t, ``)
 	m.Hidden[fortigate.PathServices] = true
 	if d, err := decide(t, conn, `{"source_ip":"10.0.10.5","destination_ip":"10.0.40.11","port":9100}`); err != nil || d.String() != "not known, first 1?service" || !strings.Contains(d.Note, "could not read the services") {
@@ -261,6 +265,7 @@ func TestWhichRuleDecidesWithoutTheServices(t *testing.T) {
 
 // Where the rules alone don't say what happens, the answer is "not known", and the note says why.
 func TestWhichRuleDecidesWhereOtherRulesDecide(t *testing.T) {
+	t.Parallel()
 	const (
 		print   = `"source_ip":"10.0.10.5","destination_ip":"10.0.40.11","port":9100`
 		sales   = `{"name":"sales","ip":"10.0.10.1 255.255.255.0","type":"physical"`
@@ -359,6 +364,7 @@ func TestWhichRuleDecidesWhereOtherRulesDecide(t *testing.T) {
 
 // Of those that nearly fit, five are enough.
 func TestWhichRuleDecidesWithManyNear(t *testing.T) {
+	t.Parallel()
 	var all []string
 	for range 9 {
 		all = append(all, `"srcaddr":[{"name":"Printer"}]`)
@@ -371,6 +377,7 @@ func TestWhichRuleDecidesWithManyNear(t *testing.T) {
 
 // Many rules in doubt don't fill the answer.
 func TestWhichRuleDecidesWithManyInDoubt(t *testing.T) {
+	t.Parallel()
 	var all []string
 	for range 30 {
 		all = append(all, `"users":[{"name":"anna"}]`)
@@ -445,6 +452,7 @@ func TestWhichRuleDecidesAtRandom(t *testing.T) {
 
 // Without a VDOM in the settings, the route has to be about the same one as the zones.
 func TestRouteOfAnotherVDOM(t *testing.T) {
+	t.Parallel()
 	m, ts, pin := newLab(t)
 	c, err := fortigate.NewClient(fortigate.DeviceConfig{Name: "lab", URL: ts.URL, Token: token, PinSHA256: pin})
 	if err != nil {
@@ -467,6 +475,7 @@ func TestRouteOfAnotherVDOM(t *testing.T) {
 // Without to_interface, the FortiGate says where its route leads: one request, only when no single interface has the
 // address in its network, and never a guess.
 func TestAsksForTheRoute(t *testing.T) {
+	t.Parallel()
 	const args = `"source_ip":"10.0.10.5","destination_ip":"198.51.100.7","port":443`
 	conn, m := branch(t, `"dstintf":[{"name":"wan"}]`)
 	route := func(answer string) {

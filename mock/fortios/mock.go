@@ -83,6 +83,7 @@ type Server struct {
 	LeaveOut map[string][]string
 
 	mu      sync.Mutex
+	last    map[string]whole // by their path, see whole
 	results map[string]json.RawMessage
 	hits    func(now time.Time) []map[string]any
 	// Routes are the destinations of the questions for a route, for tests.
@@ -223,7 +224,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, live func(r *http
 		}
 	}
 	lab := func(path string) json.RawMessage {
-		return complete(path, s.Version, s.results[path], s.LeaveOut[path])
+		return s.whole(path, s.results[path])
 	}
 	var results any
 	var now json.RawMessage

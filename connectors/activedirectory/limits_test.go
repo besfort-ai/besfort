@@ -20,6 +20,7 @@ import (
 
 // The relay reads only so many members that no search finds, over all groups of a call.
 func TestMembersThatNoSearchFinds(t *testing.T) {
+	t.Parallel()
 	l := newLab(t, 3)
 	unseen := func(from, to int) (all []string) {
 		for i := from; i < to; i++ {
@@ -48,6 +49,7 @@ func TestMembersThatNoSearchFinds(t *testing.T) {
 
 // The review reads which groups are in others, and counts that over all groups.
 func TestManyGroupsInGroups(t *testing.T) {
+	t.Parallel()
 	l := newLab(t, 3)
 	names := func(c *activedirectory.Client) (string, error) {
 		r, err := call[activedirectory.ReviewPage](l, must(activedirectory.New(c)), "review_directory", `{"limit":200}`)
@@ -66,6 +68,7 @@ func TestManyGroupsInGroups(t *testing.T) {
 
 // A value longer than Active Directory lets it be is refused.
 func TestLongValues(t *testing.T) {
+	t.Parallel()
 	user := directory.UserDN(0)
 	for attribute, most := range map[string]int{
 		"sAMAccountName": activedirectory.MaxName, "cn": activedirectory.MaxName, "displayName": activedirectory.MaxName,
@@ -95,6 +98,7 @@ func TestLongValues(t *testing.T) {
 
 // The names of the groups in between stand with each member, so all of them together have a limit.
 func TestLongWayToAMember(t *testing.T) {
+	t.Parallel()
 	for groups, want := range map[int]error{activedirectory.MaxPath / 1000: nil, activedirectory.MaxPath/1000 + 1: activedirectory.ErrIncomplete} {
 		l := newLab(t, 3)
 		dn := func(i int) string { return directory.GroupDN(fmt.Sprintf("Level %d", i)) }
@@ -133,6 +137,7 @@ func TestRoomForLongTexts(t *testing.T) {
 
 // A call that reads much waits until the relay has room, and a small one doesn't.
 func TestRoomForManyObjects(t *testing.T) {
+	t.Parallel()
 	for people, want := range map[int]bool{3: false, activedirectory.ManyObjects + 100: true} {
 		l := newLab(t, people)
 		asked := false

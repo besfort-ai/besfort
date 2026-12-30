@@ -9,6 +9,7 @@ import (
 )
 
 func TestObjectNames(t *testing.T) {
+	t.Parallel()
 	_, ts, pin := newLab(t)
 	c := newClient(t, ts.URL, pin, token)
 	for kind, some := range map[string][]string{

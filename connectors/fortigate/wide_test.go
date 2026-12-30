@@ -40,6 +40,7 @@ func wide(rep *fortigate.Report) (out []fortigate.Finding) {
 
 // Policies for certain sources come together, for each way out.
 func TestWidePoliciesForCertainSources(t *testing.T) {
+	t.Parallel()
 	rep := fortigate.Review(wideOffice(8, func(i int, p *fortigate.Policy) {
 		p.Name = fmt.Sprintf("Out %d", i+1)
 		switch i {
@@ -83,6 +84,7 @@ func TestWidePoliciesForCertainSources(t *testing.T) {
 
 // Interfaces and services stand in the sentence with a blank between them.
 func TestUnprotectedNamesItsLists(t *testing.T) {
+	t.Parallel()
 	in := wideOffice(2, func(i int, p *fortigate.Policy) {
 		p.From, p.To, p.Sources, p.Destinations = []string{"wan1", "wan2"}, []string{"dmz"}, []string{"all"}, []string{"web4"}
 		p.Services, p.SecurityProfiles = [][]string{{"HTTPS", "RDP"}, {"HTTPS", "HTTP"}}[i], nil
@@ -98,6 +100,7 @@ func TestUnprotectedNamesItsLists(t *testing.T) {
 
 // The title names three interfaces, and what the finding is about names all.
 func TestWidePolicyToManyInterfaces(t *testing.T) {
+	t.Parallel()
 	in := wideOffice(1, func(_ int, p *fortigate.Policy) { p.To = []string{"wan1", "wan2", "wan3", "wan4", "wan5"} })
 	got := wide(fortigate.Review(in))
 	if len(got) != 1 || got[0].Object != "policies to wan1,wan2,wan3,wan4,wan5" || !strings.HasSuffix(got[0].Title, " through wan1, wan2, wan3 and 2 more") {
@@ -107,6 +110,7 @@ func TestWidePolicyToManyInterfaces(t *testing.T) {
 
 // "any" is no name of an interface.
 func TestWidePolicyToAnyInterface(t *testing.T) {
+	t.Parallel()
 	got := wide(fortigate.Review(wideOffice(1, func(_ int, p *fortigate.Policy) { p.To = []string{"any"} })))
 	if len(got) != 1 || !strings.HasSuffix(got[0].Title, " to the internet through any interface") {
 		t.Errorf("%+v", got)
@@ -115,6 +119,7 @@ func TestWidePolicyToAnyInterface(t *testing.T) {
 
 // The finding names five policies, and has the numbers of all. The printed report has them too.
 func TestManyWidePolicies(t *testing.T) {
+	t.Parallel()
 	rep := fortigate.Review(wideOffice(40, func(i int, p *fortigate.Policy) {
 		if i == 1 || i == 30 {
 			p.ID, p.NotSent = 0, []string{"policyid"}
@@ -135,6 +140,7 @@ func TestManyWidePolicies(t *testing.T) {
 
 // Which policies count, and which nobody can judge.
 func TestWhichPoliciesAreWide(t *testing.T) {
+	t.Parallel()
 	unread := []fortigate.Interface{{Name: "lan", Role: "lan"}, {Name: "wan1", Role: "wan"}, {Name: "port9", NotSent: []string{"role"}}}
 	for name, x := range map[string]struct {
 		change func(p *fortigate.Policy)
@@ -194,6 +200,7 @@ func TestWhichPoliciesAreWide(t *testing.T) {
 
 // Without the services, only the name ALL says that every port is open. The report names both checks then.
 func TestWidePoliciesWithoutTheServices(t *testing.T) {
+	t.Parallel()
 	for name, x := range map[string]struct {
 		change func(p *fortigate.Policy)
 		want   string
@@ -243,6 +250,7 @@ func TestWidePoliciesWithoutTheServices(t *testing.T) {
 // A list that is turned around: everybody but one is a source like others. But nobody can tell
 // what everything but one destination leaves open.
 func TestWidePoliciesWithNegatedLists(t *testing.T) {
+	t.Parallel()
 	for _, x := range []struct{ field, list, name, want string }{
 		{"srcaddr-negate", "srcaddr", "PC", "FGT-002 policies to wan1"},
 		{"srcaddr-negate", "srcaddr", "Most", "unsure"}, // perhaps everybody is kept out
@@ -283,6 +291,7 @@ func named(name string) []any { return []any{map[string]any{"name": name}} }
 
 // The combined finding also says what limits a policy in time, for those that it names.
 func TestWidePoliciesKeepTheirNotes(t *testing.T) {
+	t.Parallel()
 	got := wide(fortigate.Review(wideOffice(7, func(i int, p *fortigate.Policy) {
 		if i == 1 || i == 5 {
 			p.Schedule = "Office hours"
@@ -295,6 +304,7 @@ func TestWidePoliciesKeepTheirNotes(t *testing.T) {
 
 // Services of any name that open every port together count like ALL.
 func TestServicesForEveryPort(t *testing.T) {
+	t.Parallel()
 	zero, tcp, udp := int64(0), int64(6), int64(17)
 	services := []fortigate.Service{
 		{Name: "Both", Protocol: "TCP/UDP/SCTP", TCP: "1-65535", UDP: "1-65535"},
@@ -362,6 +372,7 @@ func TestServicesForEveryPort(t *testing.T) {
 // When several things are missing, a check has the reason of each. The one that explains why there
 // is no finding must not be missing.
 func TestWidePolicyWithSeveralRefused(t *testing.T) {
+	t.Parallel()
 	in := wideOffice(3, func(i int, p *fortigate.Policy) {
 		switch i {
 		case 1:
@@ -385,6 +396,7 @@ func TestWidePolicyWithSeveralRefused(t *testing.T) {
 // Without the role WAN, a member of the SD-WAN without a role can lead anywhere. One with the role
 // LAN or DMZ is your own, for what goes out and for what comes in.
 func TestWidePolicyBetweenSDWANMembers(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		wan1, port5 string
 		want        int

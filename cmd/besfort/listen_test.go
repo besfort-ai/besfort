@@ -99,6 +99,7 @@ func TestListenForManyClients(t *testing.T) {
 	var said guarded
 	ended := make(chan error, 1)
 	cfg := labConfig(t)
+	edit(t, cfg, `{"fortigate"`, `{"calls_per_minute":600,"fortigate"`) // or most calls below wait for their turn
 	go func() { ended <- cmdMCP(ctx, cfg, path, &said) }()
 	waitFor(t, path, &said)
 	var clients []*mcp.ClientSession

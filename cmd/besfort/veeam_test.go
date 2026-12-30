@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -155,6 +156,7 @@ func TestVeeamOnly(t *testing.T) {
 // The time limit of the config counts.
 func TestVeeamTimeLimit(t *testing.T) {
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body) // only then the server notices that the relay hangs up
 		select {
 		case <-r.Context().Done():
 		case <-time.After(15 * time.Second):

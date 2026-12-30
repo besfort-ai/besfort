@@ -15,6 +15,7 @@ import (
 )
 
 func TestCovers(t *testing.T) {
+	t.Parallel()
 	base := Policy{Enabled: true, Action: "accept", From: []string{"port2"}, To: []string{"port1"},
 		Sources: []string{"all"}, Destinations: []string{"all"}, Services: []string{"ALL"}, Schedule: "always"}
 	narrow := Policy{Enabled: true, Action: "accept", From: []string{"port2"}, To: []string{"port1"},
@@ -171,6 +172,7 @@ func TestReadable(t *testing.T) {
 }
 
 func TestIPMaskToPrefix(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"192.168.1.99 255.255.255.0": "192.168.1.99/24",
 		"10.0.0.0 255.0.0.0":         "10.0.0.0/8",
@@ -196,6 +198,7 @@ func FuzzIPMaskToPrefix(f *testing.F) {
 
 // An interface without an address has 0.0.0.0/0, and only that one is left out.
 func TestInterfaceAddress(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"0.0.0.0 0.0.0.0": "", "10.0.0.0 0.0.0.0": "10.0.0.0/0", "100.0.0.0 0.0.0.0": "100.0.0.0/0", "192.0.2.1 255.255.255.0": "192.0.2.1/24", "": "",
 	} {
@@ -207,6 +210,7 @@ func TestInterfaceAddress(t *testing.T) {
 
 // Two actions that the relay doesn't know can do different things, although a sentence names them alike.
 func TestTwoUnknownActionsAreNotTheSame(t *testing.T) {
+	t.Parallel()
 	for second, want := range map[string]Severity{"redirect": High, "learn": Medium} {
 		in := ReviewInput{Now: time.Now(), Policies: []Policy{
 			{ID: 1, Enabled: true, Action: "learn", From: []string{"lan"}, To: []string{"dmz"}, Sources: []string{"all"}, Destinations: []string{"all"}, Services: []string{"ALL"}, Schedule: "always"},
@@ -226,6 +230,7 @@ func TestTwoUnknownActionsAreNotTheSame(t *testing.T) {
 // Only a text from an answer stands for another name. A real one stays what it is, also when the device has none
 // like it: the answer about one that only looks the same would be about another object.
 func TestAsShown(t *testing.T) {
+	t.Parallel()
 	h := &guard.Hide{StandIns: guard.NewStandIns("abc")}
 	names := slices.Values([]string{"LAN", "out-198.51.100.7"})
 	shown := h.Text("out-198.51.100.7")
@@ -238,6 +243,7 @@ func TestAsShown(t *testing.T) {
 
 // The first of many is not in the tenth, whatever it stands for, and a text is hidden as the device writes it.
 func TestSearchForAStandIn(t *testing.T) {
+	t.Parallel()
 	h := &guard.Hide{StandIns: guard.NewStandIns("abc")}
 	for _, kind := range []string{"user", "mail", "public", "hidden"} {
 		s, err := newSearch(kind+"-abc-1", h)
@@ -252,6 +258,7 @@ func TestSearchForAStandIn(t *testing.T) {
 }
 
 func TestFewerNumbers(t *testing.T) {
+	t.Parallel()
 	list := func(n int) string {
 		all := make([]string, n)
 		for i := range all {
@@ -274,6 +281,7 @@ func TestFewerNumbers(t *testing.T) {
 
 // Each virtual domain has rules of its own. The review names those that it didn't read, as far as the interfaces show them.
 func TestOtherVDOMs(t *testing.T) {
+	t.Parallel()
 	seen := []Interface{{Name: "port1", VDOM: "root"}, {Name: "port5", VDOM: "shop"}, {Name: "port6", VDOM: "guests"}, {Name: "port7", VDOM: "shop"}, {Name: "port8"}, {Name: "ha", VDOM: "vsys_ha"}}
 	root := &SystemStatus{VDOM: "root"}
 	for name, x := range map[string]struct {

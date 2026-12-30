@@ -16,6 +16,7 @@ import (
 )
 
 func TestHardwareAddress(t *testing.T) {
+	t.Parallel()
 	type list = []map[string]any
 	later, before := time.Now().Add(time.Hour).Unix(), time.Now().Add(-time.Hour).Unix()
 	arp := func(ip, mac string) map[string]any {
@@ -133,6 +134,7 @@ func hardware(t *testing.T, conn *fortigate.Connector, ask string) (short, note,
 
 // An answer never has the whole list, also when all computers have the same name.
 func TestHardwareAddressOfMany(t *testing.T) {
+	t.Parallel()
 	conn, m := lab(t, time.Now())
 	var leases []map[string]any
 	for i := range 50 {
@@ -205,6 +207,7 @@ func TestHardwareAddressOfMany(t *testing.T) {
 }
 
 func TestHardwareAddressAsksForOne(t *testing.T) {
+	t.Parallel()
 	conn, m := lab(t, time.Now())
 	for args, want := range map[string]string{
 		`{}`: "pass either", `{"ip_address":"192.0.2.47","computer_name":"PC-7"}`: "pass either", `{"computer_name":" . "}`: "pass either",
@@ -224,6 +227,7 @@ func TestHardwareAddressAsksForOne(t *testing.T) {
 
 // One of the two lists is enough for an address, but a name is only in the leases.
 func TestHardwareAddressWithoutAList(t *testing.T) {
+	t.Parallel()
 	call := func(ask string, hidden ...string) (*fortigate.HardwareAnswer, error) {
 		conn, m := lab(t, time.Now())
 		for _, path := range hidden {

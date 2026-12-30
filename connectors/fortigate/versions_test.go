@@ -17,6 +17,7 @@ import (
 )
 
 func TestVersionNote(t *testing.T) {
+	t.Parallel()
 	for version, want := range map[string]string{
 		"v7.4.14":    "",
 		"v7.4.8":     "This relay is made for FortiOS 7.4 and tested on 7.4.14. This FortiGate has 7.4.8.",
@@ -46,6 +47,7 @@ func TestVersionNote(t *testing.T) {
 
 // Every answer about another version says so, and none about the one that the relay was tested on.
 func TestOtherVersionIsNamed(t *testing.T) {
+	t.Parallel()
 	conn, m := lab(t, time.Now())
 	d, _ := conn.Device("")
 	for version, noted := range map[string]bool{"v7.6.3": true, "": true, "v8.0.1-zebra": true, "zebra": true, "v7.4.14": false} {
@@ -371,6 +373,7 @@ func TestMissingField(t *testing.T) {
 // A policy whose one-time schedule or end date is over matches nothing: it opens nothing and hides
 // nothing, and the review says that it has run out. An end that is not clear is never guessed.
 func TestPolicyThatHasRunOut(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	past, future := now.Add(-time.Hour), now.Add(48*time.Hour)
 	day := func(d time.Time) string { return d.UTC().Format("2 Jan 2006 15:04 UTC") }
@@ -471,6 +474,7 @@ func TestPolicyThatHasRunOut(t *testing.T) {
 
 // Without the schedules and the hit counters, the report gives both reasons, and only what is certain about a policy.
 func TestNoSchedulesAndNoHits(t *testing.T) {
+	t.Parallel()
 	conn, m := lab(t, time.Now())
 	var policies []json.RawMessage
 	for i, more := range []string{`"action":"accept","schedule":"work"`, `"action":"deny","schedule":"work"`,
@@ -511,6 +515,7 @@ func TestNoSchedulesAndNoHits(t *testing.T) {
 // A policy that applies at some hours only is still a finding, and what it opens, logs or inspects
 // and how it is used comes with the schedule.
 func TestScheduleIsNamed(t *testing.T) {
+	t.Parallel()
 	list := func(name string) []map[string]string { return []map[string]string{{"name": name}} }
 	for _, schedule := range []string{"office-hours", "always"} {
 		conn, m := lab(t, time.Now())
@@ -544,6 +549,7 @@ func TestScheduleIsNamed(t *testing.T) {
 // Up to FortiOS 7.2.0, the switch for "everything but these addresses" is one for IPv4 and IPv6. From
 // 7.2.1 on each has its own. A FortiGate and its backup say the same.
 func TestOneSwitchForBothVersionsOfIP(t *testing.T) {
+	t.Parallel()
 	const (
 		one  = "one switch"
 		both = "a switch each"

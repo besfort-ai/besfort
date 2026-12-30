@@ -15,6 +15,7 @@ import (
 )
 
 func TestNATRules(t *testing.T) {
+	t.Parallel()
 	conn, _ := lab(t, time.Now())
 	got := answer(t, conn, "list_nat_rules")
 	for _, want := range []string{
@@ -62,6 +63,7 @@ const (
 )
 
 func TestOneForward(t *testing.T) {
+	t.Parallel()
 	const start = `{"kind":"forward","name":"x","type":"static-nat","enabled":true,"interfaces":["any"],"outside":["203.0.113.10"]`
 	const start6 = `{"kind":"forward","name":"x","type":"static-nat","outside":["2001:db8::10"]`
 	const port = `"portforward":"enable","extport":"443","mappedport":"8443"`
@@ -136,6 +138,7 @@ func TestOneForward(t *testing.T) {
 }
 
 func TestOneGroupOrPool(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct{ path, entry, want string }{
 		"a group":           {fortigate.PathVIPGroups, `{"name":"g","interface":"any","member":[{"name":"x"}],"comments":"for the shop"}`, `{"kind":"group","name":"g","interfaces":["any"],"members":["x"],"comment":"for the shop"}`},
 		"a group, no names": {fortigate.PathVIPGroups, `{"name":"g","member":[{}]}`, `{"kind":"group","name":"g","not_sent":["member","interface"]}`},
@@ -150,6 +153,7 @@ func TestOneGroupOrPool(t *testing.T) {
 
 // Every kind of forward, group and pool without each of its fields: the answer stays the same, or it names the field.
 func TestMissingNATFieldIsNamed(t *testing.T) {
+	t.Parallel()
 	const port, balancer = `"portforward":"enable","extport":"443","mappedport":"8443"`, `"extport":"80","realservers":[{"type":"ip","ip":"10.0.0.5","port":80,"status":"active"}]`
 	for path, x := range map[string]struct {
 		base    string
@@ -225,6 +229,7 @@ func oneNATRule(t *testing.T, name, path, entry, want string) {
 
 // Without the right to read one of the lists there is an error, and never a list that looks whole.
 func TestNATRulesUnread(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{fortigate.PathVIPs, fortigate.PathVIPGroups, fortigate.PathIPPools, fortigate.PathVIPs6, fortigate.PathVIPGroups6, fortigate.PathIPPools6} {
 		conn, m := lab(t, time.Now())
 		m.Hidden = map[string]bool{path: true}

@@ -158,6 +158,7 @@ func TestOpenToInternetAfterAnotherPolicy(t *testing.T) {
 
 // A usual firewall blocks some countries first, and the rest of the list stays as useful as before.
 func TestOpenToInternetAfterCountries(t *testing.T) {
+	t.Parallel()
 	list, note := openAfter(t, nil, deny+`,"srcaddr":[{"name":"Countries"}],"srcintf":[{"name":"any"}],"dstintf":[{"name":"any"}],"dstaddr":[{"name":"all"}],"service":[{"name":"ALL"}]`,
 		`"service":[{"name":"RDP"}]`, `"dstaddr":[{"name":"VIP"}]`, `"dstaddr":[{"name":"Servers"}]`)
 	want := []string{"Server|192.0.2.10|||RDP|policy 2", "VIP|||" + virtual + "|HTTPS|policy 3", "Servers||Server,Other||HTTPS"}
@@ -180,6 +181,7 @@ func TestOpenToInternetAfterCountries(t *testing.T) {
 
 // A service can be only for certain destinations, also in a policy for all of them.
 func TestOpenToInternetOnlyThere(t *testing.T) {
+	t.Parallel()
 	const all, only = `"dstaddr":[{"name":"all"}],`, "the service is only for this destination"
 	for name, x := range map[string]struct{ policy, want string }{
 		"an address":              {all + `"service":[{"name":"Only there"}]`, "|192.0.2.10||" + only + "|Only there (RDP)"},
@@ -200,6 +202,7 @@ func TestOpenToInternetOnlyThere(t *testing.T) {
 
 // The answer never says that there is nothing while FGT-003 names a policy.
 func TestOpenToInternetNeverNothing(t *testing.T) {
+	t.Parallel()
 	const desk, says = `"service":[{"name":"RDP"}]`, "FGT-003 also names a policy"
 	for name, x := range map[string]struct {
 		policies []string
@@ -225,6 +228,7 @@ func TestOpenToInternetNeverNothing(t *testing.T) {
 
 // A policy can lead to a second line as well. When more is open there than the list shows, the policy counts as not sure.
 func TestOpenToInternetBehindASecondLine(t *testing.T) {
+	t.Parallel()
 	const (
 		desk, two   = deny + `,"service":[{"name":"RDP"}]`, `"dstintf":[{"name":"dmz"},{"name":"wan2"}],"service":[{"name":"HTTPS"},{"name":"RDP"}]`
 		server, all = "Server|192.0.2.10|||HTTPS", "everything behind dmz, wan2|||"
@@ -257,6 +261,7 @@ func TestOpenToInternetBehindASecondLine(t *testing.T) {
 
 // What a finding names, but earlier policies block, is only worth a sentence when the list is empty.
 func TestOpenToInternetBlockedAndOpen(t *testing.T) {
+	t.Parallel()
 	const desk = `"service":[{"name":"RDP"}]`
 	if list, note := openAfter(t, nil, deny+","+desk, desk, ""); len(list) != 1 || strings.Contains(note, "FGT-003 also names a policy") {
 		t.Errorf("%q, %s", list, note)
@@ -265,6 +270,7 @@ func TestOpenToInternetBlockedAndOpen(t *testing.T) {
 
 // Two groups with the same name, for IPv4 and for IPv6, are not the same.
 func TestOpenToInternetInBothVersions(t *testing.T) {
+	t.Parallel()
 	const both = `"srcaddr6":[{"name":"all"}],"dstaddr":[{"name":"Servers"}],"dstaddr6":[{"name":"Servers"}]`
 	list, _ := openAfter(t, nil, both)
 	if want := "Servers||Server,Other||HTTPS;Servers||Server6||HTTPS"; strings.Join(list, ";") != want {
@@ -280,6 +286,7 @@ func TestOpenToInternetInBothVersions(t *testing.T) {
 
 // The names of an entry say what they stand for, and how many there are.
 func TestOpenToInternetNames(t *testing.T) {
+	t.Parallel()
 	var names, objects []string
 	for i := range 12 {
 		names = append(names, fmt.Sprint("S", i))
@@ -304,6 +311,7 @@ func TestOpenToInternetNames(t *testing.T) {
 
 // Long names and many of them leave room for the findings. What has no room is counted.
 func TestOpenToInternetLeavesRoom(t *testing.T) {
+	t.Parallel()
 	for _, long := range []int{79, 990} {
 		var names, services, all []string
 		for i := range 11 {

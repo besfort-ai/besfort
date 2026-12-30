@@ -64,6 +64,7 @@ var objectsDay = time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
 
 // Every finding of the made-up firewall says what it is about, and only when a server asks.
 func TestObjectsOnlyWhenAsked(t *testing.T) {
+	t.Parallel()
 	conn, m := lab(t, objectsDay)
 	if err := m.SetResults(fortigate.PathAdminRules, json.RawMessage(`{"status":"disable"}`)); err != nil {
 		t.Fatal(err)
@@ -100,6 +101,7 @@ func TestObjectsOnlyWhenAsked(t *testing.T) {
 // same settings, all of these findings are open again after an update. So a new wording or a new name for a field must
 // not change them. Is a change right all the same, because a check looks at more now? Then the notes of the release have to say so.
 func TestFingerprintsStayTheSame(t *testing.T) {
+	t.Parallel()
 	conn, m := lab(t, objectsDay)
 	list, by := table(t, "firewall_policy.json", "policyid")
 	id := 100
@@ -324,6 +326,7 @@ func TestObjectsFollowTheChange(t *testing.T) {
 // Another rule or its objects change nothing, also when they are the reason why the relay reads the
 // address objects or the schedules at all.
 func TestObjectsStandAlone(t *testing.T) {
+	t.Parallel()
 	conn, m := lab(t, objectsDay)
 	list, by := table(t, "firewall_policy.json", "policyid")
 	if err := m.SetResults(fortigate.PathPolicies, []any{by["2"]}); err != nil {
@@ -354,6 +357,7 @@ func TestObjectsStandAlone(t *testing.T) {
 
 // Without something that the check looked at, a finding has no objects, so nobody can accept it.
 func TestObjectsWithoutAPart(t *testing.T) {
+	t.Parallel()
 	usual := func(string) bool { return false }
 	starts := func(ids ...string) func(string) bool {
 		return func(object string) bool {
@@ -396,6 +400,7 @@ func TestObjectsWithoutAPart(t *testing.T) {
 
 // The finding about several policies has an entry for each, so that a new one is seen.
 func TestObjectsOfSeveralPolicies(t *testing.T) {
+	t.Parallel()
 	of := func(in fortigate.ReviewInput) map[string]string {
 		t.Helper()
 		got := wide(fortigate.Review(in))
@@ -617,6 +622,7 @@ func TestObjectsBehindTheNames(t *testing.T) {
 
 // Of a group of schedules each one counts, also one that starts or ends before the others.
 func TestObjectsOfAGroupOfSchedules(t *testing.T) {
+	t.Parallel()
 	conn, m := lab(t, objectsDay)
 	list, by := table(t, "firewall_policy.json", "policyid")
 	by["5"]["schedule"] = "seasons"
@@ -651,6 +657,7 @@ func TestObjectsOfAGroupOfSchedules(t *testing.T) {
 
 // An address object can have a name that looks like an address. What it stands for counts, not its name.
 func TestObjectsWithTheNameOfAnAddress(t *testing.T) {
+	t.Parallel()
 	conn, m := lab(t, objectsDay)
 	list, by := table(t, "firewall_policy.json", "policyid")
 	vips, vip := table(t, "firewall_vip.json", "name")
@@ -685,6 +692,7 @@ func TestObjectsWithTheNameOfAnAddress(t *testing.T) {
 // The text of FGT-004 says when a policy ends and that its objects hold every address. When that
 // changes, the finding opens again.
 func TestObjectsOfAPolicyWithoutLogs(t *testing.T) {
+	t.Parallel()
 	conn, m := lab(t, objectsDay)
 	list, by := table(t, "firewall_policy.json", "policyid")
 	addresses, address := table(t, "firewall_address.json", "name")
@@ -721,6 +729,7 @@ func TestObjectsOfAPolicyWithoutLogs(t *testing.T) {
 // The relay's check of every answer takes some names for the name of a secret, and would put the
 // same words in place of each fingerprint. Then there is none.
 func TestObjectsWithTheNameOfASecret(t *testing.T) {
+	t.Parallel()
 	conn, m := lab(t, objectsDay)
 	list, by := table(t, "system_interface.json", "name")
 	for name, there := range map[string]bool{"port1": true, "wan1": true, "Uplink 1": true, "pass-through": false, "wan-key": false, "token": false, "secret": false} {

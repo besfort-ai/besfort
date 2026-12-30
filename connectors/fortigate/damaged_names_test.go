@@ -64,6 +64,7 @@ func TestDamagedValues(t *testing.T) {
 
 // FortiOS puts each name in quotes, in one line. Only numbers and empty values have none. Each field with a name has a case.
 func TestNamesWithoutQuotes(t *testing.T) {
+	t.Parallel()
 	for text, fine := range map[string]bool{
 		"config system interface\nedit \"port1\"\nnext\nend\n":                                         true,
 		"config system interface\nedit port1\nnext\nend\n":                                             false,

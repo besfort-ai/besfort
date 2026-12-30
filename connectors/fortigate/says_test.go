@@ -39,6 +39,7 @@ func certain(note string) (all []string) {
 // Each reason why the result is not known, with each thing that the rules can say. When the result is not known, no
 // sentence says that the traffic is blocked or allowed.
 func TestWhatTheDecisionSays(t *testing.T) {
+	t.Parallel()
 	const (
 		print    = `"source_ip":"10.0.10.5","destination_ip":"10.0.40.11","port":9100`
 		deny     = `"action":"deny"`
@@ -151,6 +152,7 @@ func TestWhatTheDecisionSays(t *testing.T) {
 // A server behind a virtual IP: from the internet to the address outside. The answer isn't known, but it names the rule
 // that lets such traffic in, and the address inside.
 func TestDecisionNamesTheRuleOfAVirtualIP(t *testing.T) {
+	t.Parallel()
 	const (
 		ask    = `{"source_ip":"8.8.8.8","destination_ip":"203.0.113.11","port":443,"from_interface":"wan"}`
 		vip    = `"name":"Customer files","type":"static-nat","extip":"203.0.113.11","extintf":"wan","mappedip":[{"range":"10.0.40.12"}],"status":"enable","nat44":"enable","nat46":"disable","extaddr":[],"service":[],"src-filter":[],"srcintf-filter":[],"portmapping-type":"1-to-1"`
@@ -259,6 +261,7 @@ func TestDecisionNamesTheRuleOfAVirtualIP(t *testing.T) {
 // Very many rules for two virtual IPs with the same address, and for one with very many servers: the first ones are named,
 // the others are counted.
 func TestDecisionWithVeryManyRulesForAVirtualIP(t *testing.T) {
+	t.Parallel()
 	virtual := func(name, more string) string {
 		return `{"name":"` + name + `","type":"static-nat","extip":"203.0.113.11","extintf":"wan","mappedip":[{"range":"10.0.40.12"}],"status":"enable","nat44":"enable","nat46":"disable","extaddr":[],"service":[],"src-filter":[],"srcintf-filter":[],"portforward":"disable"` + more + `}`
 	}
@@ -305,6 +308,7 @@ func TestDecisionWithVeryManyRulesForAVirtualIP(t *testing.T) {
 
 // For IPv6 the names in the IPv6 destinations of a rule count, not those for IPv4.
 func TestDecisionNamesTheRuleOfAVirtualIPForIPv6(t *testing.T) {
+	t.Parallel()
 	six := `"srcintf":[{"name":"wan"}],"srcaddr6":[{"name":"all"}],`
 	conn, m := branch(t, six+`"dstaddr":[{"name":"Shop"}],"dstaddr6":[{"name":"all"}]`, six+`"dstaddr":[],"dstaddr6":[{"name":"Shop"}]`)
 	if err := m.SetResults(fortigate.PathVIPs6, raw(`{"name":"Shop","type":"static-nat","extip":"2001:db8::11","mappedip":"2001:db8:1::12","nat66":"enable","nat64":"disable","portforward":"disable","src-filter":[]}`)); err != nil {
@@ -319,6 +323,7 @@ func TestDecisionNamesTheRuleOfAVirtualIPForIPv6(t *testing.T) {
 
 // A finding about an open server says which address the server has, as far as the review read it.
 func TestServerFindingNamesTheAddress(t *testing.T) {
+	t.Parallel()
 	const virtual = ": no address object, most likely a virtual IP. The address inside is on the FortiGate under Virtual IPs, and in list_nat_rules."
 	six := `"srcaddr6":[{"name":"all"}],"dstaddr6":[{"name":"Server"}]`
 	for what, c := range map[string]struct{ more, want string }{
@@ -387,6 +392,7 @@ func serverDetail(t *testing.T, conn *fortigate.Connector) string {
 
 // With the setting that hides them, a public address in the finding has a stand-in, and one of your own network stays.
 func TestServerFindingHidesAPublicAddress(t *testing.T) {
+	t.Parallel()
 	for _, hide := range []bool{true, false} {
 		_, m := serverLab(t, `"dstaddr":[{"name":"Outside"},{"name":"Inside"}]`)
 		if err := m.SetResults(fortigate.PathAddresses, raw(`{"name":"Outside","type":"ipmask","subnet":"198.51.100.7 255.255.255.255"}`, `{"name":"Inside","type":"ipmask","subnet":"10.0.0.1 255.255.255.255"}`)); err != nil {

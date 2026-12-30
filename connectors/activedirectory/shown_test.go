@@ -18,6 +18,7 @@ import (
 
 // Two domains that differ only in texts that the relay hides give the same answers, whatever somebody looks for.
 func TestAnswersComeFromWhatIsShown(t *testing.T) {
+	t.Parallel()
 	words := []string{"Ahorn password=Quelle77xQ", "zeder password=Moor42yW"} // one before the other names, one behind them
 	texts := []string{"password", "word=q", "word=m", "quelle77xq", "Moor42yW", "ahor", "zede", "a", "z", "7", "2", words[0], words[1]}
 	club, users := directory.GroupDN("Rowing Club"), []string{}
@@ -84,6 +85,7 @@ func TestAnswersComeFromWhatIsShown(t *testing.T) {
 
 // An object with a hidden text is still there, and what is shown of it can be found.
 func TestFindsWhatIsShown(t *testing.T) {
+	t.Parallel()
 	l := newLab(t, 30)
 	user, group := directory.UserDN(1), directory.GroupDN("Rowing Club")
 	all := must(call[accounts](l, l.conn, "list_directory_users", `{}`)).Total
@@ -127,6 +129,7 @@ func TestFindsWhatIsShown(t *testing.T) {
 // A name counts only when the domain controller sent it and the relay shows it. Otherwise only what is shown of the
 // object decides.
 func TestANameCountsAsItWasSent(t *testing.T) {
+	t.Parallel()
 	const hidden = "password=Anna77xQ oo"
 	user, group, computer := directory.UserDN(1), "CN=Anna,OU=Boats,"+directory.Base, "CN=PC01,CN=Computers,"+directory.Base
 	aGroup := map[string]string{"objectClass": "group", "objectCategory": "group", "groupType": "2"}
@@ -183,6 +186,7 @@ func TestANameCountsAsItWasSent(t *testing.T) {
 
 // An object with something that can't be read is an error only in an answer that it belongs to.
 func TestAnUnreadableObject(t *testing.T) {
+	t.Parallel()
 	const hidden = "password=Ahorn77xQ"
 	for name, c := range map[string]struct {
 		dn, attribute, broken string
@@ -226,6 +230,7 @@ func TestAnUnreadableObject(t *testing.T) {
 
 // The relay looks at the place of an object at most once, however many have the same name.
 func TestSortsManyWithTheSameName(t *testing.T) {
+	t.Parallel()
 	all, looks := make([]string, 1000), 0
 	for i := range all {
 		all[i] = fmt.Sprintf("CN=Twin,OU=%d", (i*7)%1000+1000)
@@ -238,6 +243,7 @@ func TestSortsManyWithTheSameName(t *testing.T) {
 
 // The domain controller decides what fits, as long as nothing is hidden.
 func TestWhoDecidesWhatFits(t *testing.T) {
+	t.Parallel()
 	const hidden = "password=Ahorn77xQ"
 	for name, c := range map[string]struct {
 		same  bool // the whole text, not a part of it

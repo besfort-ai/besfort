@@ -18,6 +18,7 @@ import (
 // host, address, port, user, password and fingerprint of a test domain; without it the test is
 // skipped. It prints numbers only, never a name or a text from the domain.
 func TestRealDomain(t *testing.T) {
+	t.Parallel()
 	file := os.Getenv("BESFORT_AD_FILE")
 	if file == "" {
 		t.Skip("BESFORT_AD_FILE is not set")

@@ -50,6 +50,7 @@ func compared(t *testing.T, before, after string) (string, error) {
 }
 
 func TestCompare(t *testing.T) {
+	t.Parallel()
 	const noDifference = "The relay found no difference in the settings."
 	user := func(name, password string) string {
 		return "config user local\n    edit \"" + name + "\"\n        set passwd " + password + "\n    next\nend\n"
@@ -165,6 +166,7 @@ func TestCompare(t *testing.T) {
 }
 
 func TestCompareRefuses(t *testing.T) {
+	t.Parallel()
 	good := aFile(aRule(1, "web", ""), "")
 	for name, c := range map[string]struct{ file, want string }{
 		"another kind of file":            {"hello\n", "it doesn't begin like a backup"},
@@ -208,6 +210,7 @@ func TestCompareRefuses(t *testing.T) {
 
 // Whatever is damaged in a file, no password comes out.
 func TestCompareShowsNoSecret(t *testing.T) {
+	t.Parallel()
 	const stored = "Zq8vK2mXw4Lr7TnB9cYd"
 	file := aFile(aRule(1, "web", "        set comments \"for the web\"\n        config inner\n            edit 1\n                set key ENC "+stored+"a\n            next\n        end\n")+aRule(2, "mail", ""),
 		"config system admin\n    edit \"anna\"\n        set accprofile \"super_admin\"\n        set vdom \"root\"\n        set password ENC "+stored+"b\n    next\n    edit \"bob\"\n        set password ENC "+stored+"c\n    next\nend\n"+
@@ -294,6 +297,7 @@ func TestCompareShowsNoSecret(t *testing.T) {
 
 // Only one file holds a password, and the other one has something else there. Nobody may read "no difference" then.
 func TestCompareAPasswordThatIsGone(t *testing.T) {
+	t.Parallel()
 	with := func(line string) string {
 		return aFile(aRule(1, "web", ""), "config system admin\n    edit \"anna\"\n"+line+"    next\nend\n")
 	}
@@ -311,6 +315,7 @@ func TestCompareAPasswordThatIsGone(t *testing.T) {
 // Where a setting holds an address, a number or a word of FortiOS, nothing else is shown, also in quotes. After a lost piece,
 // it can be the rest of a password.
 func TestCompareShowsOnlyWhatFits(t *testing.T) {
+	t.Parallel()
 	const rest = "mk8vwxq7tnb2"
 	for part, fields := range map[string][]string{
 		"system admin":               {"trusthost1", "ip6-trusthost3", "two-factor", "wildcard"},
@@ -378,6 +383,7 @@ func TestCompareShowsOnlyWhatFits(t *testing.T) {
 
 // Ordinary values are shown.
 func TestCompareShowsOrdinaryValues(t *testing.T) {
+	t.Parallel()
 	for part, lines := range map[string][]string{
 		"system interface":           {"type emac-vlan", "vlanid 4094", "mtu 9000", "role lan", "mode dhcp", "distance 5"},
 		"firewall address":           {"type dynamic", "sub-type ems-tag", "country \"CH\""},
@@ -424,6 +430,7 @@ func TestCompareStopsInALongLine(t *testing.T) {
 
 // A large firewall is compared in a moment, also when the order of all rules is another one.
 func TestCompareManyRules(t *testing.T) {
+	t.Parallel()
 	var forth, back []string
 	for i := range 5_000 {
 		r := aRule(i+1, fmt.Sprintf("rule %d", i+1), "")

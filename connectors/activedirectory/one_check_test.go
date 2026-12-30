@@ -13,6 +13,7 @@ import (
 
 // Somebody can ask for one kind of finding.
 func TestReviewOneCheck(t *testing.T) {
+	t.Parallel()
 	l := newReview(t, 40)
 	whole, total, gaps := review(t, l), 0, 0
 	for _, c := range activedirectory.Checks.Checks {

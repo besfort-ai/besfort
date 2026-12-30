@@ -76,6 +76,7 @@ func change(t *testing.T, v reflect.Value) {
 
 // Each field of a policy counts for the checks that look at it, and for no other one.
 func TestEveryFieldOfAPolicy(t *testing.T) {
+	t.Parallel()
 	traffic := func(more ...string) []string { return slices.Concat(lookedAt, more) }
 	for id, fields := range map[string][]string{
 		"FGT-001": traffic(), "FGT-003": traffic(), "FGT-006": traffic(append(profileParts, "SSLInspection", "Logging", "NAT")...), "FGT-007": traffic(), "FGT-008": traffic(),
@@ -138,6 +139,7 @@ func TestEveryFieldOfAPolicy(t *testing.T) {
 // The same for what is behind the names, for a check that looks at the traffic. The earlier policy
 // has the names here, so it also tests what a finding about a hidden policy keeps of that one.
 func TestEverythingBehindTheNamesOfAPolicy(t *testing.T) {
+	t.Parallel()
 	for name, x := range map[string]struct {
 		change func(in *ReviewInput)
 		gone   bool // there is no fingerprint any more
@@ -267,6 +269,7 @@ func TestEverythingBehindTheNamesOfAPolicy(t *testing.T) {
 }
 
 func TestFieldsOfAnInterface(t *testing.T) {
+	t.Parallel()
 	f := Finding{Interface: "wan1"}
 	f.ID = "FGT-010"
 	before := markOf(oneOfEach(), f)
@@ -307,6 +310,7 @@ func TestFieldsOfAnInterface(t *testing.T) {
 
 // When the call is over, nobody works out what the names stand for.
 func TestNoObjectsAfterTheEndOfTheCall(t *testing.T) {
+	t.Parallel()
 	for over, want := range map[bool]int{false: 1, true: 0} {
 		ctx, stop := context.WithCancel(t.Context())
 		if over {
@@ -322,6 +326,7 @@ func TestNoObjectsAfterTheEndOfTheCall(t *testing.T) {
 
 // A server behind a virtual IP for IPv6 has no kind, and that is fine.
 func TestServerWithoutItsKind(t *testing.T) {
+	t.Parallel()
 	var e entry[vip]
 	if err := json.Unmarshal([]byte(`{"type":"server-load-balance","realservers":[{"ip":"x"}]}`), &e); err != nil || forward(e, true).odd || !forward(e, false).odd {
 		t.Error("nobody knows where it leads:", err)
@@ -330,6 +335,7 @@ func TestServerWithoutItsKind(t *testing.T) {
 
 // Without its "not" switch, a tag can mean everybody but those who have it. Only newer versions have the switch.
 func TestATagWithoutItsSwitch(t *testing.T) {
+	t.Parallel()
 	for _, x := range []struct {
 		version string
 		negate  any

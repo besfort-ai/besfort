@@ -190,6 +190,7 @@ func (c *endsAfter) Err() error {
 // The review looks whether the call is over at each policy, and also while it compares one policy
 // with many earlier ones.
 func TestTheEndOfACallStopsTheComparison(t *testing.T) {
+	t.Parallel()
 	in := ReviewInput{Policies: make([]Policy, 2000)}
 	for i := range in.Policies {
 		name := []string{strconv.Itoa(i)}

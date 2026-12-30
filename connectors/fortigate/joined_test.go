@@ -132,6 +132,7 @@ end
 // Every line of a backup with a setting or the name of a part loses its end once and goes on with the next one. FortiOS writes no such
 // line, so there is no report, and nobody sees a value in the wrong place.
 func TestBackupWithTwoLinesInOne(t *testing.T) {
+	t.Parallel()
 	rep, err := reviewBackup(t, backupHead+oneOfEach)
 	if err != nil {
 		t.Fatal(err)

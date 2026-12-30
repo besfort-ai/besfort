@@ -122,6 +122,7 @@ func TestReviewOneCheck(t *testing.T) {
 
 // Policy 3 opens RDP and has no protection either, but FGT-011 leaves it to FGT-003. An answer about FGT-011 alone says so.
 func TestOneCheckNamesThoseThatComeFirst(t *testing.T) {
+	t.Parallel()
 	conn, _ := lab(t, time.Now())
 	ask := func(args string) *fortigate.ReviewPage {
 		t.Helper()
@@ -160,6 +161,7 @@ func TestOneCheckNamesThoseThatComeFirst(t *testing.T) {
 
 // The answer for a check that doesn't exist needs nothing from the FortiGate, and a review asks it 11 times.
 func TestUnknownCheckAsksNothing(t *testing.T) {
+	t.Parallel()
 	m, _, _ := newLab(t)
 	var asked atomic.Int64
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { asked.Add(1); m.ServeHTTP(w, r) }))

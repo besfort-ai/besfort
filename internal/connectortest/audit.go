@@ -100,9 +100,7 @@ func (s *suite) checkAudit() {
 			busy.call(s.calls[0])
 		}
 		before := busy.device.count()
-		busy.log.take()
-		res := busy.call(c)
-		line := busy.log.take()
+		res, line := busy.begin(c)()
 		var e audit.Event
 		_ = json.Unmarshal([]byte(line), &e)
 		if n := strings.Count(line, "\n"); !res.failed || n != 1 || e.Decision != audit.Denied {

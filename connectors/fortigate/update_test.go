@@ -21,6 +21,7 @@ import (
 // An update of FortiOS takes a field away, gives it another name or sends another kind of value. The review then never
 // loses a finding without a word.
 func TestReviewAfterAnUpdate(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
 	m, _, _ := newLab(t)
 	m.Now = func() time.Time { return now }

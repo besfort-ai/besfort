@@ -16,6 +16,7 @@ import (
 
 // The answer to what would be comes from the lists that the caller names, and only the others from the FortiGate.
 func TestWouldAllow(t *testing.T) {
+	t.Parallel()
 	conn, _ := branch(t, `"dstaddr":[{"name":"Printer"}],"service":[{"name":"Web"}],"srcaddr":[{"name":"PC"}]`)
 	c, err := conn.Device("")
 	if err != nil {
@@ -85,6 +86,7 @@ func TestWouldAllow(t *testing.T) {
 
 // The answer comes from the list that the caller gives, and not from the rules on the device.
 func TestWouldAllowByTheOrder(t *testing.T) {
+	t.Parallel()
 	conn, _ := branch(t, `"dstaddr":[{"name":"Printer"}],"srcaddr":[{"name":"PC"}]`)
 	c, err := conn.Device("")
 	if err != nil {

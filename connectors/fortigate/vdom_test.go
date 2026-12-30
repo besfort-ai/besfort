@@ -17,6 +17,7 @@ import (
 
 // The key belongs to the VDOM shop: the rules come from there, and the status names root. The review doesn't say that it left out shop.
 func TestReviewOfAnotherVDOM(t *testing.T) {
+	t.Parallel()
 	m, err := fortios.New("k")
 	if err != nil {
 		t.Fatal(err)

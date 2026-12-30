@@ -111,6 +111,7 @@ func peopledTools(t *testing.T, hide bool) (*mcpserver.Tools, []*sdk.Tool) {
 // Whatever a tool says about a FortiGate with this setting, no user, no comment, no e-mail address
 // and no public address is in it.
 func TestNobodyLeavesTheRelay(t *testing.T) {
+	t.Parallel()
 	real := regexp.MustCompile(`(?i)planted|198.51.100|203\.0\.113\.|192\.0\.2\.|2001:db8`)
 	const aim = `{"source_ip":"192.168.10.41","destination_ip":"172.16.10.20","port":443}`
 	found := map[bool]map[string]bool{false: {}, true: {}}
@@ -153,6 +154,7 @@ func TestNobodyLeavesTheRelay(t *testing.T) {
 
 // Somebody asks for a computer by the name that an answer showed, and by one from before a restart.
 func TestHardwareAddressOfAHiddenName(t *testing.T) {
+	t.Parallel()
 	tools, _ := peopledTools(t, true)
 	ask := func(field, value string) (a fortigate.HardwareAnswer) {
 		args, err := json.Marshal(map[string]string{field: value})
@@ -188,6 +190,7 @@ func TestHardwareAddressOfAHiddenName(t *testing.T) {
 
 // A question can have the text that stands for an address. When two names look the same in the answers, nobody guesses.
 func TestHardwareAddressByWhatAnAnswerShows(t *testing.T) {
+	t.Parallel()
 	m, ts, pin := newLab(t)
 	cl, err := fortigate.NewClient(fortigate.DeviceConfig{Name: "lab", URL: ts.URL, Token: token, PinSHA256: pin, Hide: true})
 	if err != nil {

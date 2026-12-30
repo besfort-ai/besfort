@@ -16,6 +16,7 @@ import (
 
 // The review asks about an interface that looks like a line to the internet, but has another role.
 func TestInterfaceThatLooksLikeALine(t *testing.T) {
+	t.Parallel()
 	const ordinary = "FGT-002 FGT-003 FGT-005 FGT-010 FGT-011"
 	const public = `"ip":"203.0.113.5 255.255.255.248"`
 	for name, x := range map[string]struct {
@@ -96,6 +97,7 @@ func asksAbout(t *testing.T, conn *fortigate.Connector, name string) (ids, reaso
 
 // When no interface has the role WAN, the question says which one may need it.
 func TestInterfaceThatLooksLikeTheOnlyLine(t *testing.T) {
+	t.Parallel()
 	conn, m := lab(t, time.Now())
 	var ports []json.RawMessage
 	for _, p := range []string{"port1", "port2", "port3", "port4", "port5", "port6"} {

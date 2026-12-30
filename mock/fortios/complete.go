@@ -71,6 +71,28 @@ func reaches(v, first string) bool {
 	return ok && slices.Compare(is[:], want[:]) >= 0
 }
 
+// whole is what complete made of an answer.
+type whole struct {
+	version  string
+	raw      json.RawMessage
+	leaveOut []string
+	answer   json.RawMessage
+}
+
+// whole is complete, but it keeps the last answer of each path, because most requests ask for the same thing again.
+// The caller holds mu.
+func (s *Server) whole(path string, raw json.RawMessage) json.RawMessage {
+	last, ok := s.last[path]
+	if !ok || last.version != s.Version || !bytes.Equal(last.raw, raw) || !slices.Equal(last.leaveOut, s.LeaveOut[path]) {
+		last = whole{s.Version, bytes.Clone(raw), slices.Clone(s.LeaveOut[path]), complete(path, s.Version, raw, s.LeaveOut[path])}
+		if s.last == nil {
+			s.last = map[string]whole{}
+		}
+		s.last[path] = last
+	}
+	return last.answer
+}
+
 // complete adds what is missing in the entries, and then leaves out the fields of leaveOut.
 // Anything that is no list of objects stays as it is.
 func complete(path string, version string, raw json.RawMessage, leaveOut []string) json.RawMessage {

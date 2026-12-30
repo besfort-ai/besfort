@@ -99,6 +99,7 @@ func inShort(o *fortigate.ObjectUses) string {
 }
 
 func TestWhereAnObjectIsUsed(t *testing.T) {
+	t.Parallel()
 	d, _ := usesLab(t)
 	for name, want := range map[string]string{
 		"PC-Anna":        "1 source, 2 source > Sales > Office off, 2 destination > Sales off, 3 destination > Sales > Office > Not Anna, 3 destination > Not Anna not, 7 source > Sales > Office > Not Anna > Floor, 7 source > Not Anna > Floor not, 8 address for RTP > Sales > Office, in Sales, not in Not Anna, Turned external address > Sales > Office > Not Anna, Turned external address > Not Anna not, By name external address > Sales > Office",
@@ -160,6 +161,7 @@ func TestWhereAnObjectIsUsed(t *testing.T) {
 
 // What nobody knows is said, and an object that may be there is not called missing.
 func TestWhereAnObjectIsUsedWithGaps(t *testing.T) {
+	t.Parallel()
 	for what, c := range map[string]struct {
 		change func(m *fortios.Server) error
 		name   string
@@ -288,6 +290,7 @@ func TestWhereAnObjectIsUsedWithGaps(t *testing.T) {
 
 // What the FortiGate left out of a rule is named, and a rule without its number can still be found.
 func TestWhereAnObjectIsUsedInAnIncompleteRule(t *testing.T) {
+	t.Parallel()
 	d, m := usesLab(t)
 	if err := m.SetResults(fortigate.PathPolicies, raw(`{"policyid":1,"srcaddr":[{"name":"PC-Ben"}],"dstaddr":[],"service":[]}`, `{"policyid":null,"name":null,"status":null,"action":null,"srcaddr-negate":null,"dstaddr-negate":null,"srcaddr":[{"name":"PC-Anna"}],"dstaddr":[],"service":[]}`)); err != nil {
 		t.Fatal(err)
@@ -306,6 +309,7 @@ func TestWhereAnObjectIsUsedInAnIncompleteRule(t *testing.T) {
 
 // Whether a tag is meant or everything but it is said to be missing only by a FortiGate that has the switch.
 func TestUsesOfATagWithoutItsSwitch(t *testing.T) {
+	t.Parallel()
 	for version, want := range map[string]string{"v7.4.14": "", "v7.6.0": "", "v7.6.1": "ztna-ems-tag-negate", "v8.0.0": "ztna-ems-tag-negate", "v8.0.1": "ztna-ems-tag-negate ztna-ems-tag6-negate"} {
 		for sent, want := range map[string]string{`,"ztna-ems-tag-negate":null,"ztna-ems-tag6-negate":null`: want, `,"ztna-ems-tag-negate":"disable","ztna-ems-tag6-negate":"disable"`: ""} {
 			d, m := usesLab(t)
@@ -327,6 +331,7 @@ func TestUsesOfATagWithoutItsSwitch(t *testing.T) {
 
 // A space at the end counts when a rule, a group or a virtual IP has it in the name.
 func TestUsesOfANameWithASpace(t *testing.T) {
+	t.Parallel()
 	d, m := usesLab(t)
 	if err := errors.Join(m.SetResults(fortigate.PathAddrGroups, raw(`{"name":"G","exclude":"disable","member":[{"name":"In group "}]}`)),
 		m.SetResults(fortigate.PathVIPs, raw(`{"name":"V","type":"fqdn","extaddr":[],"service":[],"mapped-addr":"In VIP "}`)),
@@ -410,6 +415,7 @@ func TestUsesThroughManyGroups(t *testing.T) {
 
 // Many rules come in pages, and of many groups the answer names the first and how many there are.
 func TestWhereAnObjectIsUsedOften(t *testing.T) {
+	t.Parallel()
 	d, m := usesLab(t)
 	var rules, groups []string
 	for i := range 130 {
@@ -444,6 +450,7 @@ func TestWhereAnObjectIsUsedOften(t *testing.T) {
 
 // A name that the relay hides gets the same answer whether it is there or not.
 func TestUsesOfAHiddenName(t *testing.T) {
+	t.Parallel()
 	d, m := usesLab(t)
 	const hidden = "password=Winter2026-Office"
 	var said []string

@@ -52,6 +52,7 @@ func contains(got, want any, path string) string {
 
 // The answer from before the checks had IDs is still in the answer, field by field.
 func TestReviewKeepsItsOldFields(t *testing.T) {
+	t.Parallel()
 	conn, m := lab(t, time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC))
 	// The review finds more in these policies today, so they get what they lack.
 	fixture, err := os.ReadFile("../../mock/fortios/fixtures/7.4/firewall_policy.json")
@@ -87,6 +88,7 @@ func TestReviewKeepsItsOldFields(t *testing.T) {
 
 // One policy or interface triggers each check, and one that is close to it does not.
 func TestEveryCheck(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
 	const in, out = "lan", "wan1"
 	fine := fortigate.Policy{ID: 7, Name: "web", Enabled: true, Action: "accept", From: []string{in}, To: []string{out}, Sources: []string{"office"},
@@ -275,6 +277,7 @@ func TestReviewPageStaysSmallAndSafe(t *testing.T) {
 // The counters go up only when a new connection matches, so a policy with an open session is in use. And some
 // versions of FortiOS don't count what comes in through a VPN policy of the old kind.
 func TestUseThatTheCountersMiss(t *testing.T) {
+	t.Parallel()
 	const (
 		unsaid  = "The FortiGate did not say whether a session is still open."
 		notSure = "whether policy 7 with the action IPsec is still used"
@@ -350,6 +353,7 @@ func TestUseThatTheCountersMiss(t *testing.T) {
 // The checks of what a policy lets through look only at the action accept. The report names the policies that do something
 // else with their traffic.
 func TestPoliciesWithAnotherAction(t *testing.T) {
+	t.Parallel()
 	of := []string{"FGT-001", "FGT-002", "FGT-003", "FGT-004", "FGT-005", "FGT-011"}
 	policy := func(id int, action string) fortigate.Policy {
 		return fortigate.Policy{ID: id, Enabled: true, Action: action, From: []string{"lan"}, To: []string{"wan1"}, Sources: []string{"all"}, Destinations: []string{"all"}, Services: []string{"ALL"}, Schedule: "always", Logging: "disable"}
@@ -383,6 +387,7 @@ func TestPoliciesWithAnotherAction(t *testing.T) {
 
 // Bytes without a hit are traffic of a session that is older than the counters. The policy is in use, or was not long ago.
 func TestTrafficWithoutAHit(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		hits, bytes, sessions int64
 		want                  string
@@ -415,6 +420,7 @@ func TestTrafficWithoutAHit(t *testing.T) {
 
 // From 7.4.5 on the counters see what comes in through a VPN policy, so there bytes without a hit mean the same as elsewhere.
 func TestVPNTrafficWithoutAHit(t *testing.T) {
+	t.Parallel()
 	none, bytes := int64(0), int64(900)
 	rep := fortigate.Review(fortigate.ReviewInput{Status: &fortigate.SystemStatus{Firmware: "v7.4.5"},
 		Policies: []fortigate.Policy{{ID: 7, Enabled: true, Action: "ipsec", From: []string{"lan"}, To: []string{"wan"},

@@ -53,34 +53,26 @@ func (s *suite) lab(o labOptions) *lab {
 	return l
 }
 
-// reach calls a tool while the device spoils its answers for one address, and
-// returns the result and the audit line. A connector may remember an answer or
-// that it signed in. Then a new one is tried, so that the spoiled answer arrives.
-func (s *suite) reach(l *lab, c *call, address string, spoil answerFunc) (*lab, result, string, bool) {
+// reach begins a call of a tool while the device spoils its answers for one address, and
+// returns its end. A connector may remember an answer or that it signed in. Then a new one is
+// tried, so that the spoiled answer arrives. What is left to do for the call before and its lab goes to later.
+func (s *suite) reach(l *lab, c *call, address string, spoil answerFunc, later func(func())) (*lab, func() (result, string), bool) {
 	for range 2 {
-		l.log.take()
 		l.device.spoil(address, spoil)
-		res := l.call(c)
+		end := l.begin(c)
 		if l.device.reached() {
-			return l, res, l.log.take(), true
+			return l, end, true
 		}
 		fresh := s.lab(labOptions{})
 		if fresh == nil {
-			return l, result{}, "", false
+			later(func() { end() })
+			return l, nil, false
 		}
-		l.close()
+		old := l
+		later(func() { end(); old.close() })
 		l = fresh
 	}
-	return l, result{}, "", false
-}
-
-// try is reach, and a call that doesn't read the address is a problem.
-func (s *suite) try(l *lab, c *call, address string, spoil answerFunc) (*lab, result, string) {
-	l, res, line, ok := s.reach(l, c, address, spoil)
-	if !ok {
-		s.failf(c.tool, "does not always read %s, so nothing could be planted there", address)
-	}
-	return l, res, line
+	return l, nil, false
 }
 
 // checkSecrets: secrets in the device's answers and the connector's own
@@ -98,9 +90,8 @@ func (s *suite) checkSecrets() {
 		for _, device := range d.Devices() { // an AI client and the server get to see it
 			s.look("list_devices", "", result{text: fmt.Sprintf("%+v", device)}, "")
 		}
-		l.log.take()
-		res := l.call(&call{tool: "list_devices", args: `{}`})
-		s.look("list_devices", "", res, l.log.take())
+		res, line := l.begin(&call{tool: "list_devices", args: `{}`})()
+		s.look("list_devices", "", res, line)
 		s.checkDevices(l) // closes it
 	} else {
 		l.close()
@@ -121,10 +112,20 @@ func (s *suite) checkSecrets() {
 			if l == nil {
 				return
 			}
+			var open []func() // what is left to do for the last calls, in the order of the calls
+			later := func(do func()) {
+				if open = append(open, do); len(open) > behind {
+					open[0]()
+					open = open[1:]
+				}
+			}
 			for n, p := range plants {
 				if n%lanes == i {
-					l = lane[i].plant(l, p)
+					l = lane[i].plant(l, p, later)
 				}
+			}
+			for _, do := range open {
+				do()
 			}
 			l.close()
 		})
@@ -188,21 +189,30 @@ func plantsFor(c *call) []plant {
 	return plants
 }
 
-// plant calls the tool with one plant and looks for it in what comes out. It returns the lab for the next one.
-func (s *suite) plant(l *lab, p plant) *lab {
+// plant calls the tool with one plant and looks for it in what comes out, as soon as that is there. It returns the lab
+// for the next one.
+func (s *suite) plant(l *lab, p plant, later func(func())) *lab {
+	var end func() (result, string)
 	if p.spoil == nil {
 		l.device.setAnswer(nil)
-		l.log.take()
-		res := l.call(p.call)
-		s.look(p.call.tool, "a secret of an earlier answer", res, l.log.take())
-		return l
+		end, p.what = l.begin(p.call), "a secret of an earlier answer"
+	} else {
+		var ok bool
+		if l, end, ok = s.reach(l, p.call, p.address, p.spoil, later); !ok {
+			later(func() {
+				s.failf(p.call.tool, "does not always read %s, so nothing could be planted there", p.address)
+			})
+			return l
+		}
 	}
-	l, res, line := s.try(l, p.call, p.address, p.spoil)
-	if !p.number {
-		s.look(p.call.tool, p.what, res, line)
-	} else if res.failed && holds(res.text+line, longNumber[:20]) {
-		s.failf(p.call.tool, "an error quotes the number in the device's field %s", p.what)
-	}
+	later(func() {
+		res, line := end()
+		if !p.number {
+			s.look(p.call.tool, p.what, res, line)
+		} else if res.failed && holds(res.text+line, longNumber[:20]) {
+			s.failf(p.call.tool, "an error quotes the number in the device's field %s", p.what)
+		}
+	})
 	return l
 }
 
@@ -257,9 +267,10 @@ func (s *suite) checkLarge() {
 				if says[address] {
 					continue
 				}
-				var res result
+				var end func() (result, string)
 				var reached bool // checkSecrets reports it when not
-				if l, res, _, reached = s.reach(l, c, address, spoil); reached {
+				if l, end, reached = s.reach(l, c, address, spoil, func(do func()) { do() }); reached {
+					res, _ := end()
 					says[address], tool[address] = strings.Contains(res.text, devicejson.TheMost), c.tool
 				}
 			}

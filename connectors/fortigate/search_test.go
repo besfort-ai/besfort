@@ -88,6 +88,7 @@ func searchLab(t *testing.T, addresses ...string) (*fortigate.Connector, *fortio
 }
 
 func TestSearchForObjects(t *testing.T) {
+	t.Parallel()
 	conn, _ := searchLab(t)
 	for search, want := range map[string]string{
 		"marco":               "PC-0077",
@@ -133,6 +134,7 @@ func TestSearchForObjects(t *testing.T) {
 
 // A range of one address is this address too.
 func TestSearchForARangeOfOne(t *testing.T) {
+	t.Parallel()
 	conn, _ := searchLab(t, `{"name":"Net","type":"ipmask","subnet":"10.9.9.0 255.255.255.0"}`, `{"name":"One","type":"iprange","start-ip":"10.9.9.9","end-ip":"10.9.9.9"}`)
 	if f, err := objects(t, conn, "10.9.9.9", ""); err != nil || f.String() != "One Net all Shop?" {
 		t.Errorf("%q, %v", f, err)
@@ -141,6 +143,7 @@ func TestSearchForARangeOfOne(t *testing.T) {
 
 // Of some objects the relay shows no value. An answer to a text says so, also when it has other hits.
 func TestSearchForAValueNotShown(t *testing.T) {
+	t.Parallel()
 	conn, _ := searchLab(t, `{"name":"Laptop","type":"mac","macaddr":[{"macaddr":"00:11:22:33:44:55"}]}`, `{"name":"Own net","type":"interface-subnet","subnet":"10.20.30.1 255.255.255.0"}`)
 	for search, want := range map[string]string{"00:11:22": "", "10.20.30": "", "marco": "PC-0077", "laptop": "Laptop", "10.20.30.5": "all Own net? Laptop? Shop?"} {
 		f, err := objects(t, conn, search, "")
@@ -152,6 +155,7 @@ func TestSearchForAValueNotShown(t *testing.T) {
 
 // Without the right for the firewall the FortiGate sends empty lists. That is not "no hit".
 func TestSearchWithoutTheRight(t *testing.T) {
+	t.Parallel()
 	conn, m := searchLab(t)
 	for _, groups := range [][]json.RawMessage{raw(), raw(`{"name":"Sales","member":[],"comment":""}`)} {
 		if err := errors.Join(m.SetResults(fortigate.PathAddresses, raw()), m.SetResults(fortigate.PathAddrGroups, groups)); err != nil {
@@ -167,6 +171,7 @@ func TestSearchWithoutTheRight(t *testing.T) {
 
 // An object of which something is missing stays.
 func TestSearchWithoutAField(t *testing.T) {
+	t.Parallel()
 	conn, m := searchLab(t, `{"type":"ipmask","subnet":"10.0.0.1 255.255.255.255"}`, `{"name":"Half","type":"ipmask"}`)
 	for search, want := range map[string]string{"marco": "PC-0077 ? Half?", "half": "Half ?", "10.0.0.1": " all Half? Shop?"} {
 		if f, err := objects(t, conn, search, ""); err != nil || f.String() != want || strings.Contains(f.Note, "left something out") != (search != "10.0.0.1") {
@@ -186,6 +191,7 @@ func TestSearchWithoutAField(t *testing.T) {
 }
 
 func TestSearchForRules(t *testing.T) {
+	t.Parallel()
 	conn, m := office(t)
 	if err := m.SetResults(fortigate.PathPolicies, whole([]string{"comments"},
 		`{"policyid":1,"name":"Printing","srcintf":[{"name":"lan"}],"dstintf":[{"name":"dmz"}],"srcaddr":[{"name":"Outer"}],"dstaddr":[{"name":"Web"}],"service":[{"name":"Print-Raw"}],"schedule":"always","status":"enable","action":"accept"}`,
@@ -225,6 +231,7 @@ func TestSearchForRules(t *testing.T) {
 
 // A rule is found by each text that it has.
 func TestSearchInEveryFieldOfARule(t *testing.T) {
+	t.Parallel()
 	conn, m := office(t)
 	rule := func(id int, x string) string {
 		n := func(s string) string { return `[{"name":"` + x + s + `"}]` }
@@ -246,6 +253,7 @@ func TestSearchInEveryFieldOfARule(t *testing.T) {
 }
 
 func TestWrongSearch(t *testing.T) {
+	t.Parallel()
 	conn, m := office(t)
 	clear(m.Requests)
 	for _, x := range []struct{ tool, args, want string }{

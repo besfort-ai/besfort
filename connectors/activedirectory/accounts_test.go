@@ -82,6 +82,7 @@ func TestUserFilters(t *testing.T) {
 
 // Somebody whose dates the relay may not read has not "never signed in".
 func TestSignInsOutOfSight(t *testing.T) {
+	t.Parallel()
 	const people = 30
 	l := newLab(t, people)
 	hide := func(dn string, attributes ...string) {
@@ -177,6 +178,7 @@ func TestLargeDomainIsComplete(t *testing.T) {
 }
 
 func TestGroups(t *testing.T) {
+	t.Parallel()
 	l := newLab(t, 30)
 	p := must(call[activedirectory.Page[activedirectory.Group]](l, l.conn, "list_directory_groups", `{"search":"files"}`))
 	if p.Total != 1 || p.Items[0].Name != "Files Read" || p.Items[0].Scope != "domain local" || !p.Items[0].Security {
@@ -254,6 +256,7 @@ func TestGroups(t *testing.T) {
 
 // What somebody types is only ever text to look for.
 func TestSearchTricks(t *testing.T) {
+	t.Parallel()
 	l := newLab(t, 30)
 	for _, text := range []string{"*", "user*", "x)(objectClass=*", `*)(|(objectClass=*`, `\2a`, "user1\x00", "x)(unicodePwd=*"} {
 		arg, _ := json.Marshal(text)
@@ -284,6 +287,7 @@ func TestSearchTricks(t *testing.T) {
 
 // Descriptions often hold a password, and sometimes an order to an AI.
 func TestDescriptions(t *testing.T) {
+	t.Parallel()
 	l := newLab(t, 30)
 	for text, stays := range map[string]bool{
 		"Password: Sommer2026!": false, "initial pw Herbst77": false, "Kennwort hallo": false, "Winter2026!": false, "backup x7Kp9wQz": false, "p\u200bassword abc": false,
@@ -307,6 +311,7 @@ func TestDescriptions(t *testing.T) {
 
 // The answer names a description that the relay left out as removed, and not as one that came with this mark.
 func TestADescriptionThatIsLeftOut(t *testing.T) {
+	t.Parallel()
 	l := newLab(t, 30)
 	l.dir.Set(directory.UserDN(1), "description", "initial pw Herbst77")
 	for _, tool := range l.conn.Tools() {
@@ -328,6 +333,7 @@ func TestADescriptionThatIsLeftOut(t *testing.T) {
 
 // How old the last sign-in in the directory can be is a setting of the domain.
 func TestHowOftenSignInsArePassedOn(t *testing.T) {
+	t.Parallel()
 	const (
 		setting = "msDS-LogonTimeSyncInterval"
 		quota   = "ms-DS-MachineAccountQuota"
@@ -438,6 +444,7 @@ func TestHowOftenSignInsArePassedOn(t *testing.T) {
 
 // When the clock of a domain controller was wrong, a sign-in can be years ahead. It says nothing about today.
 func TestSignInInTheFuture(t *testing.T) {
+	t.Parallel()
 	l := newReview(t, 40)
 	l.dir.Set(directory.UserDN(1), "lastLogonTimestamp", daysAgo(-2))
 	l.dir.Set(computer(3), "lastLogonTimestamp", daysAgo(-3000))
@@ -464,6 +471,7 @@ func TestSignInInTheFuture(t *testing.T) {
 
 // When the relay's own clock is behind, every date is in the future. Then no right is missing, and the review says where to look.
 func TestReviewWithAClockThatIsBehind(t *testing.T) {
+	t.Parallel()
 	l := newReview(t, 40)
 	reasons := func() map[string]string {
 		t.Helper()
@@ -492,6 +500,7 @@ func TestReviewWithAClockThatIsBehind(t *testing.T) {
 
 // A date after the year 9999 has no form in JSON. It must not end the answer, and it is no sign-in of today.
 func TestDateAfterTheLastYear(t *testing.T) {
+	t.Parallel()
 	l := newReview(t, 40)
 	l.dir.Set(directory.UserDN(1), "lastLogonTimestamp", "9000000000000000000")
 	l.dir.Set(directory.UserDN(1), "pwdLastSet", "9000000000000000000")

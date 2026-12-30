@@ -18,6 +18,7 @@ import (
 type admins = activedirectory.Page[activedirectory.Privileged]
 
 func TestPrivileged(t *testing.T) {
+	t.Parallel()
 	l := newLab(t, 30)
 	got := map[string]string{}
 	p := must(call[admins](l, l.conn, "list_privileged_accounts", `{}`))
@@ -59,6 +60,7 @@ func TestPrivileged(t *testing.T) {
 
 // Each admin group of Windows counts, by its number and whatever its name is.
 func TestEveryAdminGroup(t *testing.T) {
+	t.Parallel()
 	numbers := map[uint32]string{512: "Domain Admins", 518: "Schema Admins", 519: "Enterprise Admins", 520: "Group Policy Creator Owners", 526: "Key Admins", 527: "Enterprise Key Admins",
 		544: "Administrators", 548: "Account Operators", 549: "Server Operators", 550: "Print Operators", 551: "Backup Operators"}
 	l := newLab(t, 30)
@@ -101,6 +103,7 @@ func TestEveryAdminGroup(t *testing.T) {
 
 // Hidden members of the most important groups don't go by without a word.
 func TestAdminsOutOfSight(t *testing.T) {
+	t.Parallel()
 	for _, q := range []struct {
 		hide []string
 		want string
@@ -124,6 +127,7 @@ func TestAdminsOutOfSight(t *testing.T) {
 // The answer says what the relay's account may not see about them, and what is not in the list.
 // One of the six is from another domain.
 func TestPrivilegedWithoutDates(t *testing.T) {
+	t.Parallel()
 	const people = 30
 	l := newLab(t, people)
 	for i := range people {

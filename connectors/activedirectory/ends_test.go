@@ -36,6 +36,7 @@ func (h handed) Accept() (net.Conn, error) {
 // Several domain controllers can answer at one address, each with its own certificate. An answer names the one that gave it,
 // also with calls side by side.
 func TestCertificateOfTheControllerThatAnswers(t *testing.T) {
+	t.Parallel()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

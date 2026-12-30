@@ -98,6 +98,7 @@ func office(t *testing.T) (*fortigate.Connector, *fortios.Server) {
 
 // Each filter keeps what fits, says what nobody can tell, and leaves out only what doesn't fit for sure.
 func TestRuleFilters(t *testing.T) {
+	t.Parallel()
 	conn, _ := office(t)
 	for args, want := range map[string]string{
 		`"source_ip":"10.0.0.5"`:                                             "1 2 3 5?source_ip 6?source_ip 8 9?source_ip",
@@ -140,6 +141,7 @@ func TestRuleFilters(t *testing.T) {
 }
 
 func TestWrongRuleFilters(t *testing.T) {
+	t.Parallel()
 	conn, m := office(t)
 	for args, want := range map[string]string{
 		`"source_ip":"10.0.0.0/24"`:                             "source_ip must be one IP address",
@@ -170,6 +172,7 @@ func TestWrongRuleFilters(t *testing.T) {
 
 // What nobody could read leaves no rule out.
 func TestRuleFiltersWithoutARight(t *testing.T) {
+	t.Parallel()
 	for path, x := range map[string]struct{ args, want, note string }{
 		fortigate.PathAddresses:  {`"source_ip":"10.0.0.99"`, "1?source_ip 2?source_ip 3?source_ip 4?source_ip 5?source_ip 6?source_ip 8?source_ip 9?source_ip", "could not read the address objects, so"},
 		fortigate.PathAddrGroups: {`"source_ip":"10.0.0.99"`, "1?source_ip 2?source_ip 3?source_ip 4?source_ip 5?source_ip 6?source_ip 8?source_ip 9?source_ip", "read the address objects, so"},
@@ -204,6 +207,7 @@ func TestRuleFiltersWithoutARight(t *testing.T) {
 
 // What only a part of the answers leaves open.
 func TestRuleFiltersInDoubt(t *testing.T) {
+	t.Parallel()
 	const everyFrom = "1?from_interface 2?from_interface 3 4?from_interface 5?from_interface 6?from_interface 7?from_interface 8?from_interface 9?from_interface"
 	for name, x := range map[string]struct {
 		change     func(m *fortios.Server) error
@@ -393,6 +397,7 @@ func TestRuleFiltersInDoubt(t *testing.T) {
 
 // The note says what the answer can't: an AI takes a missing rule for blocked traffic.
 func TestRuleFilterNote(t *testing.T) {
+	t.Parallel()
 	const (
 		first  = "The FortiGate takes the first enabled rule, from the top, that fits the traffic in everything. Not compared here: "
 		rest   = "service, users, schedule, expires, other_limits."
@@ -539,6 +544,7 @@ func TestRuleFiltersAtRandom(t *testing.T) {
 
 // Without a VDOM in the settings, the answer about the zones says which one the rules are from.
 func TestRuleFiltersWithoutAVDOM(t *testing.T) {
+	t.Parallel()
 	m, ts, pin := newLab(t)
 	c, err := fortigate.NewClient(fortigate.DeviceConfig{Name: "lab", URL: ts.URL, Token: token, PinSHA256: pin})
 	if err != nil {

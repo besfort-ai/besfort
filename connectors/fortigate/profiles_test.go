@@ -17,6 +17,7 @@ import (
 // "Security events" and security profiles do something only together with what they need: a
 // profile that finds events, and one that opens encrypted traffic.
 func TestLogsAndProfiles(t *testing.T) {
+	t.Parallel()
 	const av, deep = `"utm-status":"enable","av-profile":"x"`, `"ssl-ssh-profile":"deep-inspection"`
 	type policy struct {
 		name, fields       string
@@ -101,6 +102,7 @@ func TestLogsAndProfiles(t *testing.T) {
 
 // With many policies the sentence holds only their numbers, and nothing of the names is left behind.
 func TestManyPoliciesNotChecked(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		fields string
 		gaps   int

@@ -219,6 +219,7 @@ func servers(t *testing.T, conn *fortigate.Connector) (found bool, gaps string) 
 
 // Without the services, FortiOS's own still count by their names.
 func TestServerWithoutTheServices(t *testing.T) {
+	t.Parallel()
 	for service, want := range map[string]string{"HTTPS": "found", "SMTP": "found", "PING": "", "IKE": "", "NONE": "", "GRE": "gap", "Own": "gap", "ALL": ""} { // FGT-001 or FGT-003 names ALL
 		conn, m := serverLab(t, `"service":[{"name":"`+service+`"}]`)
 		m.Hidden[fortigate.PathServices] = true
@@ -241,6 +242,7 @@ func TestServerWithoutTheServices(t *testing.T) {
 
 // Every reason that is true stands there, in any mix of what can't be read.
 func TestServerWithSeveralRefused(t *testing.T) {
+	t.Parallel()
 	parts := []struct{ path, says string }{{fortigate.PathInterfaces, "may not read the interfaces"}, {fortigate.PathAddresses, "address objects for IPv4 could not be read"}, {fortigate.PathZones, "zones outside SD-WAN could not be read"}, {fortigate.PathSDWAN, "SD-WAN zones could not be read"}}
 	for mix := range 1 << len(parts) {
 		conn, m := serverLab(t, ``)
@@ -282,6 +284,7 @@ func TestServerWithSeveralRefused(t *testing.T) {
 // A field of the lists or the limits that is left out is the only reason in the report. How open the policy is
 // follows from it.
 func TestServerWithAFieldLeftOut(t *testing.T) {
+	t.Parallel()
 	for _, field := range []string{"srcaddr", "dstaddr", "groups"} {
 		conn, m := serverLab(t, "")
 		m.LeaveOut = map[string][]string{fortigate.PathPolicies: {field}}
@@ -293,6 +296,7 @@ func TestServerWithAFieldLeftOut(t *testing.T) {
 
 // A finding says first what an address object holds, and then when the policy applies.
 func TestServerWithTwoRemarks(t *testing.T) {
+	t.Parallel()
 	conn, _ := serverLab(t, `"srcaddr":[{"name":"World"}],"schedule":"office"`)
 	d, _ := conn.Device("")
 	rep, err := conn.Review(t.Context(), d)

@@ -21,6 +21,7 @@ import (
 
 // A device can have a name that sounds like a secret. What the relay says about it stays readable.
 func TestNameLikeASecret(t *testing.T) {
+	t.Parallel()
 	off := httptest.NewTLSServer(nil)
 	off.Close()
 	for _, name := range []string{"fw-secret", "fw-brennerpass", "fw-pw", "fw_password", "vault-secrets", "token-server", "site-token"} {
@@ -48,6 +49,7 @@ func TestNameLikeASecret(t *testing.T) {
 }
 
 func TestDevicesThatAnswerAndNot(t *testing.T) {
+	t.Parallel()
 	m, err := fortios.New("tok")
 	if err != nil {
 		t.Fatal(err)
@@ -105,6 +107,7 @@ func TestDevicesThatAnswerAndNot(t *testing.T) {
 // With several devices, a tool asks the one that is named, and none when the name is missing or
 // unknown. A guess could show the settings of the wrong firewall.
 func TestNoToolGuessesTheDevice(t *testing.T) {
+	t.Parallel()
 	var clients []*fortigate.Client
 	mocks := map[string]*fortios.Server{}
 	for _, name := range []string{"office", "branch"} {

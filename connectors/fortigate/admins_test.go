@@ -156,6 +156,7 @@ end
 `
 
 func TestAdminsOfABackup(t *testing.T) {
+	t.Parallel()
 	rep, err := reviewBackup(t, adminBackup(manyAdmins))
 	if err != nil {
 		t.Fatal(err)
@@ -225,6 +226,7 @@ func TestAdminsOfABackup(t *testing.T) {
 // Every field that Fortinet's command reference has for an account, each with a value of its own. The
 // report changes only for those it is about, and shows none of the others.
 func TestEveryFieldOfAnAdmin(t *testing.T) {
+	t.Parallel()
 	report := func(line string) string {
 		t.Helper()
 		if !strings.Contains(line, " accprofile ") { // no account has a setting twice
@@ -265,6 +267,7 @@ func TestEveryFieldOfAnAdmin(t *testing.T) {
 }
 
 func TestBackupWithoutAdmins(t *testing.T) {
+	t.Parallel()
 	for name, x := range map[string]struct{ accounts, note string }{
 		"none":                {"", "The backup says nothing about the admins"},
 		"an empty part":       {"config system admin\nend\n", "The backup says nothing about the admins"},
@@ -295,6 +298,7 @@ func TestBackupWithoutAdmins(t *testing.T) {
 
 // Broken or endless accounts end the reading as everywhere else, and the error shows nothing of them.
 func TestBackupWithOddAdmins(t *testing.T) {
+	t.Parallel()
 	many := func(n int, entry string) string {
 		var b strings.Builder
 		for i := range n {
@@ -323,6 +327,7 @@ func TestBackupWithOddAdmins(t *testing.T) {
 }
 
 func TestSingleSignOnOfABackup(t *testing.T) {
+	t.Parallel()
 	const local, sso = "config system admin\n    edit \"a\"\n    next\nend\n", "config system sso-admin\n    edit \"a\"\n    next\nend\n"
 	saml := func(lines string) string { return "config system saml\n" + lines + "end\n" }
 	for name, x := range map[string]struct {

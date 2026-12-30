@@ -41,6 +41,7 @@ func settingsLab(t *testing.T, hide bool) (*fortios.Server, *fortigate.Connector
 }
 
 func TestReadSettings(t *testing.T) {
+	t.Parallel()
 	m, conn := settingsLab(t, false)
 	for name, c := range map[string]struct {
 		args      string
@@ -81,6 +82,7 @@ func TestReadSettings(t *testing.T) {
 }
 
 func TestSettingsThatAreNotRead(t *testing.T) {
+	t.Parallel()
 	m, conn := settingsLab(t, false)
 	m.Hidden["/api/v2/cmdb/user/local"] = true
 	for args, want := range map[string]string{
@@ -106,6 +108,7 @@ func TestSettingsThatAreNotRead(t *testing.T) {
 
 // With hide, a table with accounts isn't read, because nobody can say which of its fields hold a person.
 func TestSettingsWithPeople(t *testing.T) {
+	t.Parallel()
 	_, conn := settingsLab(t, true)
 	for kind, stays := range map[string]bool{"user/local": true, "system/admin": true, "vpn.ssl/settings": true, "system/saml": true, "system.snmp/user": true, "switch-controller/snmp-user": true, "system/ntp": false} {
 		_, err := askSettings(t, conn, "read_settings", `{"kind":"`+kind+`"}`)
@@ -116,6 +119,7 @@ func TestSettingsWithPeople(t *testing.T) {
 }
 
 func TestListSettings(t *testing.T) {
+	t.Parallel()
 	_, conn := settingsLab(t, false)
 	out, err := askSettings(t, conn, "list_settings", `{"search":"DHCP server"}`)
 	if err != nil || !strings.Contains(out, `"kinds":["system.dhcp/server","system.dhcp6/server"]`) || !strings.Contains(out, "can have others") {

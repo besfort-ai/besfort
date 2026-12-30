@@ -149,6 +149,7 @@ func TestAddressObjectsThatHoldEverything(t *testing.T) {
 // Before 7.4 a FortiGate has no groups for IPv6 that leave members out, so it doesn't send the field for
 // them. For IPv4 the setting exists since 6.2.
 func TestGroupsWithoutTheFieldExclude(t *testing.T) {
+	t.Parallel()
 	for _, x := range []struct {
 		version    string
 		six, known bool
@@ -196,6 +197,7 @@ func TestGroupsWithoutTheFieldExclude(t *testing.T) {
 
 // A policy whose sources may be everything may hide each later one with the same or fewer services.
 func TestUnclearSourcesMayHideLaterPolicies(t *testing.T) {
+	t.Parallel()
 	policy := func(id int, source string) string {
 		return fmt.Sprintf(`{"policyid":%d,"status":"enable","action":"accept","srcintf":[{"name":"port1"}],"dstintf":[{"name":"port2"}],"srcaddr":[{"name":%q}],"dstaddr":[{"name":"server"}],"service":[{"name":"RDP"}],"schedule":"always","logtraffic":"all"}`, id, source)
 	}
@@ -224,6 +226,7 @@ func TestUnclearSourcesMayHideLaterPolicies(t *testing.T) {
 
 // Such an object counts in every place where "all" does, on the device and in a backup file.
 func TestEverythingUnderAnotherName(t *testing.T) {
+	t.Parallel()
 	const everywhere = `"srcaddr":[{"name":"net0"}],"dstaddr":[{"name":"net0"}],"service":[{"name":"ALL"}]`
 	object := []string{`{"name":"net0","type":"ipmask","subnet":"0.0.0.0 0.0.0.0"}`, `{"name":"low","type":"ipmask","subnet":"0.0.0.0 128.0.0.0"}`, `{"name":"FABRIC_DEVICE","type":"ipmask","subnet":"0.0.0.0 0.0.0.0"}`}
 	for name, x := range map[string]struct {
@@ -305,6 +308,7 @@ func TestEverythingUnderAnotherName(t *testing.T) {
 
 // The objects for IPv4 and those for IPv6 are two lists. Without one of them, the review still uses the other.
 func TestOneListOfAddressesIsMissing(t *testing.T) {
+	t.Parallel()
 	const (
 		to   = `"status":"enable","action":"accept","srcintf":[{"name":"port1"}],"dstintf":[{"name":"port2"}],"service":[{"name":"ALL"}],"schedule":"always","logtraffic":"all"`
 		four = `{"policyid":1,"name":"four",` + to + `,"srcaddr":[{"name":"net0"}],"dstaddr":[{"name":"net0"}]}`
@@ -359,6 +363,7 @@ func TestOneListOfAddressesIsMissing(t *testing.T) {
 // break off right before the schedules, it doesn't judge a policy that has one. Without a name for IPv4, that list isn't
 // asked for, so the services come right before the one for IPv6.
 func TestBothListsOfAddressesBreakOff(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
 	const policy = `{"policyid":1,"name":"one","status":"enable","action":"accept","srcintf":[{"name":"port1"}],"dstintf":[{"name":"port2"}],"srcaddr":[{"name":"all"}],"srcaddr6":[{"name":"all"}],"dstaddr":[{"name":"a0"}],%s"service":[{"name":"RDP"}],"schedule":"Migration","logtraffic":"all"}`
 	for name, x := range map[string]struct {
@@ -423,6 +428,7 @@ func TestBothListsOfAddressesBreakOff(t *testing.T) {
 
 // With the list for IPv4 there, the one for IPv6 comes right after it. So what breaks off later doesn't take a finding away.
 func TestOpenInIPv6WhenLaterListsBreakOff(t *testing.T) {
+	t.Parallel()
 	m, ts, pin := newLab(t)
 	const open = `"status":"enable","action":"accept","srcintf":[{"name":"port2"}],"dstintf":[{"name":"port3"}],"service":[{"name":"ALL"}],"logtraffic":"all"`
 	if err := errors.Join(m.SetResults(fortigate.PathAddresses6, raw(`{"name":"net0","type":"ipprefix","ip6":"::/0"}`)), m.SetResults(fortigate.PathPolicies, raw(
@@ -470,6 +476,7 @@ func addressesUnread(t *testing.T, rep *fortigate.Report, which, reason string) 
 
 // A file without address objects, or with more than the relay reads, still gets a review.
 func TestBackupWithoutAddresses(t *testing.T) {
+	t.Parallel()
 	const policy = "config system interface\nedit \"wan\"\nset role wan\nnext\nend\nconfig firewall policy\nedit 1\nset srcaddr \"net0\"\nset dstaddr \"server\"\nnext\nedit 2\nnext\nend\n"
 	const net0 = "config firewall address\nedit \"net0\"\nnext\nend\n"
 	names := strings.Repeat(` "a"`, 5_001)
@@ -505,6 +512,7 @@ func TestBackupWithoutAddresses(t *testing.T) {
 // What the review says about names whose addresses are decided somewhere else, and about lists that
 // a policy is not for.
 func TestSourcesDecidedElsewhere(t *testing.T) {
+	t.Parallel()
 	objects := []string{`{"name":"tag","type":"dynamic"}`, `{"name":"net0","type":"ipmask","subnet":"0.0.0.0 0.0.0.0"}`}
 	groups := []string{`{"name":"g","member":[{"name":"tag"}]}`, `{"name":"many","member":` + refList([]string{"c1", "c2", "c3", "c4", "c5", "c6"}) + `}`}
 	for name, kind := range map[string]string{"c1": "geography", "c2": "geography", "c3": "geography", "c4": "geography", "c5": "geography", "c6": "geography", "CH": "geography",
@@ -559,6 +567,7 @@ func TestSourcesDecidedElsewhere(t *testing.T) {
 
 // A policy for "everything but" some addresses is open, unless these may be all there are.
 func TestEverythingBut(t *testing.T) {
+	t.Parallel()
 	low, high := `{"name":"low","type":"ipmask","subnet":"0.0.0.0 128.0.0.0"}`, `{"name":"high","type":"ipmask","subnet":"128.0.0.0 128.0.0.0"}`
 	group := func(more string, members ...string) string {
 		return `{"name":"g","member":` + refList(members) + more + `}`
@@ -597,6 +606,7 @@ func TestEverythingBut(t *testing.T) {
 // When nobody could read the address objects, what a policy keeps out can be all there is. So it is no
 // finding, and the report names the policy.
 func TestEverythingButWhatNobodyCouldRead(t *testing.T) {
+	t.Parallel()
 	// A source that isn't left out needs no word for each policy: the report says it once for all.
 	conn, m := lab(t, time.Now())
 	m.Hidden[fortigate.PathAddresses] = true
@@ -641,6 +651,7 @@ func TestEverythingButWhatNobodyCouldRead(t *testing.T) {
 // The same for sources. FortiOS's own "none" holds one address that nobody has, and the relay needs
 // no reading for it: everything but that is open.
 func TestEverythingButOnePart(t *testing.T) {
+	t.Parallel()
 	in, out := `"srcintf":[{"name":"port1"}],"dstintf":[{"name":"port2"}],"service":[{"name":"RDP"}]`, `"srcintf":[{"name":"port2"}],"dstintf":[{"name":"port1"}],"service":[{"name":"ALL"}]`
 	for name, x := range map[string]struct {
 		policy, id string
@@ -720,6 +731,7 @@ func TestLongChainsOfGroups(t *testing.T) {
 
 // With too much in the groups the review still says what it knows, and that it didn't look at all.
 func TestTooMuchInGroups(t *testing.T) {
+	t.Parallel()
 	conn, m := lab(t, time.Now())
 	groups := raw(`{"name":"first","member":[{"name":"half"},{"name":"net0"}]}`, `{"name":"second","member":[{"name":"half"},{"name":"net0"}]}`)
 	objects := raw(`{"name":"net0","type":"ipmask","subnet":"0.0.0.0 0.0.0.0"}`, `{"name":"half","type":"ipmask","subnet":"0.0.0.0 128.0.0.0"}`)

@@ -63,6 +63,7 @@ func newClient(t *testing.T, url, pin, tok string) *fortigate.Client {
 }
 
 func TestReadsLab(t *testing.T) {
+	t.Parallel()
 	_, ts, pin := newLab(t)
 	c := newClient(t, ts.URL, pin, token)
 	ctx := context.Background()
@@ -142,6 +143,7 @@ func TestReadsLab(t *testing.T) {
 }
 
 func TestOnlyGET(t *testing.T) {
+	t.Parallel()
 	m, ts, pin := newLab(t)
 	c := newClient(t, ts.URL, pin, token)
 	// The transport must refuse anything but GET even if code tried.
@@ -164,6 +166,7 @@ func TestOnlyGET(t *testing.T) {
 }
 
 func TestPinMismatch(t *testing.T) {
+	t.Parallel()
 	_, ts, _ := newLab(t)
 	c := newClient(t, ts.URL, strings.Repeat("00", 32), token)
 	_, err := c.SystemStatus(context.Background())
@@ -173,6 +176,7 @@ func TestPinMismatch(t *testing.T) {
 }
 
 func TestNoPinNoCA(t *testing.T) {
+	t.Parallel()
 	_, ts, _ := newLab(t)
 	c := newClient(t, ts.URL, "", token)
 	if _, err := c.SystemStatus(context.Background()); err == nil {
@@ -181,6 +185,7 @@ func TestNoPinNoCA(t *testing.T) {
 }
 
 func TestBadToken(t *testing.T) {
+	t.Parallel()
 	_, ts, pin := newLab(t)
 	c := newClient(t, ts.URL, pin, "wrong")
 	_, err := c.SystemStatus(context.Background())
@@ -280,6 +285,7 @@ func TestRefusedKeyIsNotAskedAgain(t *testing.T) {
 // When one of them says that the address is blocked, the key stays the reason, and there is none.
 // FortiOS can also say this inside an answer 200.
 func TestTwoQuestionsWithARefusedKey(t *testing.T) {
+	t.Parallel()
 	for status, want := range map[int]struct {
 		later string
 		asked int32
@@ -324,6 +330,7 @@ func TestTwoQuestionsWithARefusedKey(t *testing.T) {
 // Text of the device must not get past the relay's output check: not in
 // pieces, and not quoted in an error.
 func TestOddDeviceText(t *testing.T) {
+	t.Parallel()
 	m, ts, pin := newLab(t)
 	c := newClient(t, ts.URL, pin, token)
 	for in, want := range map[string][]string{
@@ -353,6 +360,7 @@ func TestOddDeviceText(t *testing.T) {
 
 // Go quotes a broken HTTP answer in its error, sometimes only a part of it.
 func TestBrokenHTTP(t *testing.T) {
+	t.Parallel()
 	for _, answer := range []string{
 		"hunter2 hunter2 hunter2\r\n\r\n",
 		"HTTP/1.1 hunter2 OK\r\n\r\n",
@@ -452,6 +460,7 @@ func TestAClientCertificateIsWanted(t *testing.T) {
 
 // A refused certificate gets an error that helps the admin and quotes nothing of it.
 func TestRefusedCertificate(t *testing.T) {
+	t.Parallel()
 	const planted = "planted-name"
 	later, here := time.Now().Add(time.Hour), []net.IP{{127, 0, 0, 1}}
 	for _, c := range []struct {
@@ -509,6 +518,7 @@ func TestRefusedCertificate(t *testing.T) {
 
 // FortiOS sends some numbers as text. Text that is no number is an error, not a wrong number.
 func TestNumbersAsText(t *testing.T) {
+	t.Parallel()
 	for value, want := range map[string]int64{
 		`7`: 7, `"7"`: 7, `7.0`: 7, `1e3`: 1000, `""`: 0, `null`: 0, `9007199254740993`: 9007199254740993, `9223372036854775807`: 9223372036854775807,
 		`"NaN"`: -1, `"Inf"`: -1, `"-infinity"`: -1, `9223372036854775808`: -1, `"1e300"`: -1, `"seven"`: -1,
@@ -533,6 +543,7 @@ func TestNumbersAsText(t *testing.T) {
 
 // JSON has no time after the year 9999, so such a time is an error of its own.
 func TestTimeOutOfRange(t *testing.T) {
+	t.Parallel()
 	for _, field := range []string{"first_used", "last_used"} {
 		for value, ok := range map[int64]bool{253402300799: true, 253402300800: false} {
 			conn, m := lab(t, time.Now())
@@ -550,6 +561,7 @@ func TestTimeOutOfRange(t *testing.T) {
 
 // A counter can have hits and say no time of the last one. Then the review can't tell whether the policy is old.
 func TestHitsWithoutATime(t *testing.T) {
+	t.Parallel()
 	conn, m := lab(t, time.Now())
 	var hits []map[string]int64
 	for id := range int64(9) {
@@ -578,6 +590,7 @@ func TestHitsWithoutATime(t *testing.T) {
 
 // An answer with unexpected JSON is named, not quoted.
 func TestUnexpectedJSON(t *testing.T) {
+	t.Parallel()
 	const number = "98765432109876543210987"
 	for body, want := range map[string]string{
 		`{"build":` + number + `}`:                                `field "build": expected a whole number`,
@@ -607,6 +620,7 @@ func TestUnexpectedJSON(t *testing.T) {
 
 // Whatever goes wrong, the person learns what to look at.
 func TestErrorsSayWhatToDo(t *testing.T) {
+	t.Parallel()
 	_, ts, pin := newLab(t)
 	fails := func(name string, c *fortigate.Client, want ...string) {
 		t.Helper()
@@ -659,6 +673,7 @@ func TestErrorsSayWhatToDo(t *testing.T) {
 }
 
 func TestBadConfig(t *testing.T) {
+	t.Parallel()
 	cases := []fortigate.DeviceConfig{
 		{Name: "a", URL: "http://192.168.1.1", Token: "x"},
 		{Name: "a", URL: "https://user:pw@192.168.1.1", Token: "x"},
@@ -676,6 +691,7 @@ func TestBadConfig(t *testing.T) {
 
 // The error says how the address has to look.
 func TestBadAddress(t *testing.T) {
+	t.Parallel()
 	for _, address := range []string{
 		"https://admin:hunter2@192.168.1.1", "https://admin:hunter2/x@192.168.1.1", "https://admin:hunter2%@192.168.1.1", "https://admin:hunter2 @192.168.1.1",
 		"https://admin:hunter2\n@192.168.1.1", "https://hunter2#x@192.168.1.1", "https://hunter2/x@192.168.1.1", "https://hunter2?x@192.168.1.1", "hunter2://192.168.1.1", ":hunter2@192.168.1.1",
@@ -700,6 +716,7 @@ func lab(t *testing.T, now time.Time) (*fortigate.Connector, *fortios.Server) {
 }
 
 func TestReviewLab(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
 	conn, _ := lab(t, now)
 	d, _ := conn.Device("")
@@ -763,6 +780,7 @@ func rank(s fortigate.Severity) int {
 }
 
 func TestReviewWithoutMonitorAccess(t *testing.T) {
+	t.Parallel()
 	conn, m := lab(t, time.Now())
 	m.Hidden[fortigate.PathPolicyHits] = true
 	d, _ := conn.Device("")
@@ -996,6 +1014,7 @@ func TestMissingHitCounters(t *testing.T) {
 
 // The tool leaves out a counter the FortiGate did not send. It does not say 0.
 func TestHitCountersOfTheTool(t *testing.T) {
+	t.Parallel()
 	conn, m := lab(t, time.Now())
 	if err := m.SetResults(fortigate.PathPolicyHits, json.RawMessage(`[{"policyid":1,"hit_count":0},{"policyid":2},{"policyid":3,"hit_count":""},{"policyid":4,"hit_count":"5"}]`)); err != nil {
 		t.Fatal(err)
@@ -1019,6 +1038,7 @@ func TestHitCountersOfTheTool(t *testing.T) {
 // list is whole when it has as many entries as the FortiGate says it has. Many answers
 // say nothing about it.
 func TestLimitReached(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		path, says string
 		whole      bool
@@ -1054,6 +1074,7 @@ func TestLimitReached(t *testing.T) {
 
 // The error says what to check when the FortiGate doesn't know a VDOM or an address.
 func TestUnknownVDOMOrPath(t *testing.T) {
+	t.Parallel()
 	m, ts, pin := newLab(t)
 	other, err := fortigate.NewClient(fortigate.DeviceConfig{Name: "lab", URL: ts.URL, VDOM: "branch", Token: token, PinSHA256: pin})
 	if err != nil {
@@ -1070,6 +1091,7 @@ func TestUnknownVDOMOrPath(t *testing.T) {
 
 // A FortiGate that ignores the VDOM in the request must not pass for the right one.
 func TestAnswerForAnotherVDOM(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		answer string
 		right  bool
@@ -1107,6 +1129,7 @@ func TestAnswerForAnotherVDOM(t *testing.T) {
 
 // With a profile group the policy's own profile for encrypted traffic doesn't count.
 func TestProfileGroup(t *testing.T) {
+	t.Parallel()
 	conn, m := lab(t, time.Now())
 	if err := m.SetResults(fortigate.PathPolicies, json.RawMessage(`[{"policyid":1,"utm-status":"enable","profile-type":"group","profile-group":"office","ssl-ssh-profile":"no-inspection","av-profile":"old"}]`)); err != nil {
 		t.Fatal(err)
@@ -1120,6 +1143,7 @@ func TestProfileGroup(t *testing.T) {
 // A review without any policy says so. When the interfaces and counters are missing too, each
 // check is still listed once.
 func TestReviewWithoutPolicies(t *testing.T) {
+	t.Parallel()
 	conn, m := lab(t, time.Now())
 	if err := m.SetResults(fortigate.PathPolicies, []string{}); err != nil {
 		t.Fatal(err)
@@ -1145,6 +1169,7 @@ func TestReviewWithoutPolicies(t *testing.T) {
 // A review that doesn't know which interfaces face the internet finds less. It says what is
 // missing and what to do.
 func TestReviewWithoutInternetInterfaces(t *testing.T) {
+	t.Parallel()
 	missing := []string{"admin access from the internet", "services open to the internet", "internet traffic that is not inspected", "rated too high"}
 	for name, c := range map[string]struct {
 		interfaces []map[string]any
@@ -1180,6 +1205,7 @@ func TestReviewWithoutInternetInterfaces(t *testing.T) {
 
 // A policy can name a zone in place of the interface to the internet, also one of SD-WAN.
 func TestReviewLooksIntoZones(t *testing.T) {
+	t.Parallel()
 	policy := func(from, to string) []map[string]any {
 		one := func(name string) []map[string]string { return []map[string]string{{"name": name}} }
 		return []map[string]any{{"policyid": 1, "name": "x", "status": "enable", "action": "accept", "srcintf": one(from), "dstintf": one(to), "srcaddr": one("all"),
@@ -1232,6 +1258,7 @@ func TestReviewLooksIntoZones(t *testing.T) {
 // The advice fits the reason: a right helps nobody whose address is blocked. The zones and those of
 // SD-WAN can fail for two reasons, and then the review names both.
 func TestReviewSaysWhyItCouldNotRead(t *testing.T) {
+	t.Parallel()
 	const right, blocked, own, network = "the API admin's profile needs read access", "blocks the relay's address", "has a problem of its own", "may read Network"
 	const zones, sdwan, hits = fortigate.PathZones, fortigate.PathSDWAN, fortigate.PathPolicyHits
 	type counts map[string]int
@@ -1288,6 +1315,7 @@ func TestReviewSaysWhyItCouldNotRead(t *testing.T) {
 // A key that may not read Network gets wrong values with status 200. None of them is passed on,
 // and the review names what it could not check.
 func TestMissingRight(t *testing.T) {
+	t.Parallel()
 	conn, m := lab(t, time.Now())
 	d, _ := conn.Device("")
 	gaps := func() (ids, text string) {
@@ -1343,6 +1371,7 @@ func TestMissingRight(t *testing.T) {
 }
 
 func TestEveryToolRuns(t *testing.T) {
+	t.Parallel()
 	conn, _ := lab(t, time.Now())
 	for _, tool := range conn.Tools() {
 		if tool.Access.String() != "read" {

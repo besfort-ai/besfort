@@ -14,6 +14,7 @@ import (
 )
 
 func TestComputers(t *testing.T) {
+	t.Parallel()
 	l := newLab(t, 3)
 	for args, want := range map[string]int{`{}`: 25, `{"old_system":true}`: 5, `{"search":"windows server"}`: 6, `{"inactive_days":90}`: 4, `{"inactive_days":85}`: 5} {
 		if p := must(call[accounts](l, l.conn, "list_directory_computers", args)); p.Total != want {
@@ -118,6 +119,7 @@ func TestComputers(t *testing.T) {
 
 // Without the right to read the state and the dates of a computer, nobody calls it unused.
 func TestComputersOutOfSight(t *testing.T) {
+	t.Parallel()
 	l := newLab(t, 3)
 	for _, attribute := range []string{"lastLogon", "lastLogonTimestamp", "userAccountControl"} {
 		l.dir.Set("CN=PC01,CN=Computers,"+directory.Base, attribute)

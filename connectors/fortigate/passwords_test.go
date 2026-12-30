@@ -39,6 +39,7 @@ const (
 )
 
 func TestPasswordRules(t *testing.T) {
+	t.Parallel()
 	for policy, want := range map[string]struct{ title, gap string }{
 		`{"status":"enable","apply-to":"admin-password"}`:                      {},
 		`{"status":"enable","apply-to":"admin-password ipsec-preshared-key"}`:  {},
@@ -86,6 +87,7 @@ func reviewed(t *testing.T, conn *fortigate.Connector) *fortigate.Report {
 
 // Without the right, the rest of the review goes on. A FortiGate without policies has admins too.
 func TestPasswordRulesAlone(t *testing.T) {
+	t.Parallel()
 	conn, m := lab(t, time.Now())
 	m.Hidden[fortigate.PathAdminRules] = true
 	rep := reviewed(t, conn)
@@ -122,6 +124,7 @@ func TestPasswordRulesAlone(t *testing.T) {
 
 // A backup leaves out what is at its default, and that is another one since 7.6.5.
 func TestPasswordRulesInABackup(t *testing.T) {
+	t.Parallel()
 	const rest = "config system interface\nedit \"wan1\"\nset role wan\nnext\nend\nconfig firewall policy\nedit 1\nnext\nend\n"
 	const one = "#global_vdom=0:vd_name=root\n"
 	policy := func(lines string) string { return "config system password-policy\n" + lines + "end\n" }

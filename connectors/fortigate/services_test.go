@@ -223,6 +223,7 @@ func TestLimitedBesideOpenServices(t *testing.T) {
 
 // A group is not one of FortiOS's own services, whatever it is called.
 func TestGroupWithTheNameOfAService(t *testing.T) {
+	t.Parallel()
 	for ports, found := range map[string]bool{"443": false, "3389": true} {
 		conn, m := lab(t, time.Now())
 		if err := errors.Join(
@@ -245,6 +246,7 @@ func TestGroupWithTheNameOfAService(t *testing.T) {
 
 // A service opens its ports to the internet whatever it is called, and also inside a group.
 func TestOwnServicesOpenToTheInternet(t *testing.T) {
+	t.Parallel()
 	const services = `[
 		{"name":"Remote","protocol":"TCP/UDP/SCTP","tcp-portrange":"3389","udp-portrange":"","sctp-portrange":""},
 		{"name":"Range","protocol":"TCP/UDP/SCTP","tcp-portrange":"8000 3300-3400:1024-65535","udp-portrange":"","sctp-portrange":""},
@@ -347,6 +349,7 @@ func TestOwnServicesOpenToTheInternet(t *testing.T) {
 
 // With many policies the sentence holds only their numbers.
 func TestManyPoliciesWithUnknownServices(t *testing.T) {
+	t.Parallel()
 	for n, want := range map[int]string{2: "policies 1 (In1) with Gone, Lost, 2 (In2) with Gone, Lost", 6: "policies 1, 2, 3, 4, 5, 6"} {
 		conn, m := lab(t, time.Now())
 		var policies []json.RawMessage
