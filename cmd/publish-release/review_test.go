@@ -1,6 +1,7 @@
 package main
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -50,6 +51,15 @@ func TestOnlyAReviewedChangeIsPublished(t *testing.T) {
 		approved = `{"user":{"login":"besfort-ai-reviewer[bot]"},"commit_id":"abc","state":"APPROVED"}`
 	)
 	change := func(in, old, with string) string { return strings.Replace(in, old, with, 1) }
+	// What GitHub answers here instead of one parent and no change of the base.
+	other := map[string]map[string]string{
+		"a changed base":           {"events": `[{"event":"labeled"},{"event":"base_ref_changed"}]`},
+		"a base changed by itself": {"events": `[{"event":"automatic_base_change_succeeded"},{"event":"merged"}]`},
+		"an event of another kind": {"events": `[{"event":"renamed"},{"event":"merged"}]`},
+		"two parents":              {"commit": `{"parents":[{"sha":"b0"},{"sha":"abc"}]}`},
+		"no answer: events":        {"events": "[]CUT"},
+		"no answer: commit":        {"commit": `{"parents":[{"sha":"b0"}]}CUT`},
+	}
 	for what, c := range map[string]struct {
 		pulls, reviews, want string
 		fine                 bool
@@ -66,20 +76,30 @@ func TestOnlyAReviewedChangeIsPublished(t *testing.T) {
 		"a yes that was withdrawn": {pull, change(approved, "APPROVED", "DISMISSED"), "has not approved", false},
 		"no answer: pull requests": {pull + "CUT", approved, "", false},
 		"no answer: reviews":       {pull, approved + "CUT", "", false},
+		"a changed base":           {pull, approved, "base of pull request 7 was changed", false},
+		"a base changed by itself": {pull, approved, "base of pull request 7 was changed", false},
+		"an event of another kind": {pull, approved, "", true},
+		"two parents":              {pull, approved, "exactly one parent", false},
+		"no answer: events":        {pull, approved, "", false},
+		"no answer: commit":        {pull, approved, "", false},
 	} {
 		dir := t.TempDir()
-		for name, text := range map[string]string{"pulls": c.pulls, "reviews": "[" + strings.ReplaceAll(c.reviews, "}{", "},{") + "]", "gh": `#!/usr/bin/env bash
+		files := map[string]string{"commit": `{"parents":[{"sha":"b0"}]}`, "events": `[{"event":"merged"}]`, "pulls": c.pulls, "reviews": "[" + strings.ReplaceAll(c.reviews, "}{", "},{") + "]", "gh": `#!/usr/bin/env bash
 here=$(dirname "$0")
 shift
-[ "$1" = --paginate ] && shift
+[ "$1" = --paginate ] && shift && all=yes
 case "$1" in
   repos/a/b/commits/c0/pulls) answer=pulls ;;
   "repos/a/b/pulls/7/reviews?per_page=100") answer=reviews ;;
+  repos/a/b/commits/c0) answer=commit ;;
+  "repos/a/b/issues/7/events?per_page=100") answer=events; [ "$all" ] || exit 9 ;;
   *) echo "unexpected: $1" >&2; exit 9 ;;
 esac
 sed s/CUT// "$here/$answer" | jq -r "$3"
 ! grep -q CUT "$here/$answer"
-`} {
+`}
+		maps.Copy(files, other[what])
+		for name, text := range files {
 			if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o700); err != nil {
 				t.Fatal(err)
 			}

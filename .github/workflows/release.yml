@@ -255,6 +255,7 @@ jobs:
       id-token: write # who built it, for the attestation
       attestations: write
       pull-requests: read # who reviewed it
+      issues: read # whether its base was changed
     env:
       NUMBER: ${{ needs.plan.outputs.number }}
     steps:
@@ -267,11 +268,16 @@ jobs:
           set -o pipefail
           stop() { echo "$1 Nothing was published." >&2; exit 1; }
           api="repos/$GITHUB_REPOSITORY"
+          parents=$(gh api "$api/commits/$GITHUB_SHA" --jq '.parents | length')
+          [ "$parents" = 1 ] || stop "This commit does not have exactly one parent."
           pull=$(gh api "$api/commits/$GITHUB_SHA/pulls" --jq '[.[] | select(.merge_commit_sha == env.GITHUB_SHA and .base.ref == "main")][0] | "\(.number // "") \(.head.sha // "")"')
           read -r number head <<<"$pull" || true
           [ -n "$number" ] && [ -n "$head" ] || stop "No pull request brought this commit to main."
           said=$(HEAD_SHA=$head gh api --paginate "$api/pulls/$number/reviews?per_page=100" --jq '.[] | select(.user.login == env.REVIEWER and .commit_id == env.HEAD_SHA and .state != "COMMENTED") | .state' | tail -n 1)
           [ "$said" = APPROVED ] || stop "$REVIEWER has not approved the last version of pull request $number."
+          # An approval stays when the base of the pull request is changed.
+          changed=$(gh api --paginate "$api/issues/$number/events?per_page=100" --jq '.[] | select(.event == "base_ref_changed" or .event == "automatic_base_change_succeeded") | .event')
+          [ -z "$changed" ] || stop "The base of pull request $number was changed."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
