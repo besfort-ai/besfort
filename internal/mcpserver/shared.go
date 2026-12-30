@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 
+	"github.com/besfort-ai/relay/internal/nextcall"
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
 
@@ -29,6 +30,11 @@ type tool struct {
 type offer struct {
 	from sdk.DeviceLister
 	tool *sdk.Tool
+}
+
+func (o offer) worksFor(device string) bool {
+	c, some := o.from.(Chooser)
+	return !some || c.WorksFor(o.tool.Name, device)
 }
 
 // deviceArg is the argument that names the device, in the tools of every connector.
@@ -185,8 +191,8 @@ func (t *tool) Call(ctx context.Context, args json.RawMessage) (any, error) {
 // pick never guesses: without a name there has to be only one device the tool works for.
 func (t *tool) pick(args json.RawMessage) (*sdk.Tool, error) {
 	first := t.offers[0]
-	if first.from == nil || first.tool.InputSchema.Properties[deviceArg] == nil || len(t.all) < 2 {
-		return first.tool, nil // one connector, which knows its devices itself
+	if first.from == nil || first.tool.InputSchema.Properties[deviceArg] == nil {
+		return first.tool, nil
 	}
 	var given map[string]json.RawMessage
 	var name string
@@ -196,31 +202,49 @@ func (t *tool) pick(args json.RawMessage) (*sdk.Tool, error) {
 	if raw, ok := given[deviceArg]; ok && json.Unmarshal(raw, &name) != nil {
 		return first.tool, nil
 	}
-	var fits []string
+	var fits, names []string // the devices it works for, with their kind and without
 	var only *sdk.Tool
 	for _, o := range t.offers {
 		for _, d := range o.from.Devices() {
 			if d.Name == name {
 				return o.tool, nil
 			}
-			fits, only = append(fits, d.Name+" ("+d.Type+")"), o.tool
+			if o.worksFor(d.Name) {
+				fits, names, only = append(fits, d.Name+" ("+d.Type+")"), append(names, d.Name), o.tool
+			}
 		}
 	}
-	worksFor := strings.Join(fits, ", ")
+	worksFor := nextcall.Few(fits)
+	helps := func(name, format string, args ...any) error {
+		return &nextcall.Error{Why: fmt.Sprintf(format, args...), Call: t.example(name)}
+	}
 	switch {
 	case len(fits) == 0:
 		return nil, fmt.Errorf("no device is configured that %s works for", t.Name)
-	case name == "" && len(fits) == 1:
+	case name == "" && len(fits) == 1 && !slices.Contains(only.InputSchema.Required, deviceArg):
 		return only, nil
+	case name == "" && len(fits) == 1:
+		return nil, helps(names[0], "device is needed; %s works for: %s", t.Name, worksFor)
 	case name == "":
-		return nil, fmt.Errorf("several devices are configured; pass device, one of: %s", worksFor)
+		return nil, helps(names[0], "several devices are configured; pass device, one of: %s", worksFor)
 	}
 	for _, c := range t.all {
 		for _, d := range c.Devices() {
 			if d.Name == name {
-				return nil, fmt.Errorf("%s does not work for %s (%s). It works for: %s", t.Name, d.Name, d.Type, worksFor)
+				return nil, helps("", "%s does not work for %s (%s). It works for: %s", t.Name, d.Name, d.Type, worksFor)
 			}
 		}
 	}
-	return nil, fmt.Errorf("unknown device %q; %s works for: %s", name, t.Name, worksFor)
+	return nil, helps("", "unknown device %s; %s works for: %s", nextcall.Quote(name), t.Name, worksFor)
+}
+
+// example is a call that works for somebody who named no device, or a wrong one. Only a tool that lists or reviews something can
+// take any device, here the one with this name. For everything else, and without a name, it is the list of the devices.
+func (t *tool) example(device string) string {
+	name, _, _ := strings.Cut(t.Name, "_")
+	needsMore := slices.ContainsFunc(t.InputSchema.Required, func(arg string) bool { return arg != deviceArg })
+	if device == "" || needsMore || !slices.Contains([]string{"get", "list", "review"}, name) {
+		return nextcall.Call("list_devices", nil)
+	}
+	return nextcall.Call(t.Name, map[string]any{deviceArg: device})
 }

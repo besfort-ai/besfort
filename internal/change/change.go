@@ -90,6 +90,8 @@ type Device interface {
 	Table() Table
 	// List reads all objects of a kind, in their order.
 	List(ctx context.Context, object string) ([]Thing, error)
+	// RuleNames are the names of all firewall rules on the device, also of those that List leaves out.
+	RuleNames(ctx context.Context) ([]RuleName, error)
 	Read(ctx context.Context, object, id string) (Thing, error)
 	// Place turns the place that somebody asked for into the ID of the object that comes right after it. An error means
 	// that the device can't put it there. all is the list as it is now.
@@ -111,6 +113,12 @@ type Device interface {
 	Reverts() bool
 	// Slow is how long after a change Waits can still be about the time before it.
 	Slow() time.Duration
+}
+
+// RuleName is the name of a firewall rule and the number or ID that it has on the device.
+type RuleName struct {
+	ID, Name string
+	Fixed    bool // the relay can't change this rule
 }
 
 // Use is something that a change relies on without touching it.

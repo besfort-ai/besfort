@@ -14,6 +14,7 @@ import (
 
 	"github.com/besfort-ai/relay/internal/checks"
 	"github.com/besfort-ai/relay/internal/guard"
+	"github.com/besfort-ai/relay/internal/nextcall"
 	"github.com/besfort-ai/relay/internal/rules"
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
@@ -25,7 +26,7 @@ type TrafficArgs struct {
 	DestinationIP string `json:"destination_ip" jsonschema:"The IP address that it goes to. Both must be IPv4, or both IPv6."`
 	Port          int    `json:"port" jsonschema:"The port that it goes to, such as 443."`
 	Protocol      string `json:"protocol,omitempty" jsonschema:"tcp or udp. Default tcp."`
-	From          string `json:"from_interface,omitempty" jsonschema:"The interface or zone on which it comes in. Leave out when source_ip is in the network of an interface."`
+	From          string `json:"from_interface,omitempty" jsonschema:"The interface or zone on which it comes in. Leave out when source_ip is in the network of an interface, and for an address from the internet: the relay then takes the interface of the firewall's own route back to it."`
 	To            string `json:"to_interface,omitempty" jsonschema:"The interface or zone on which it goes out. Leave out when destination_ip is in the network of an interface, and for every other IPv4 address behind a FortiGate: the relay then asks it for its route. Otherwise name the interface that leads there, also for the internet. For an address behind a VPN of an OPNsense, take the tunnel if list_interfaces shows one, else IPsec, OpenVPN or WireGuard."`
 }
 
@@ -47,6 +48,7 @@ type Decision struct {
 	Near       []nearRule `json:"nearly,omitempty"`
 	Checked    int        `json:"rules_checked"`
 	Note       string     `json:"decision_note"`
+	guessed    bool       // From is only where the firewall's own route back to the source leads
 }
 
 // nearRule is another rule that somebody should know about, and why.
@@ -141,7 +143,7 @@ func (c *Client) Decide(ctx context.Context, a TrafficArgs) (*Decision, error) {
 	if err != nil {
 		notes = append(notes, "The relay could not read the aliases, so more rules than usual can be unsure.")
 	}
-	t := &traffic{translator: newTranslator(networks, aliases), known: map[string]rules.Answer{}, holds: map[string]held{}, gateways: func() map[string]Gateway { return c.gatewaysNow(ctx) }}
+	t := &traffic{device: c.name, translator: newTranslator(networks, aliases), known: map[string]rules.Answer{}, holds: map[string]held{}, gateways: func() map[string]Gateway { return c.gatewaysNow(ctx) }}
 	for i := range networks { // one that nobody assigned has an address too, such as that of a VPN
 		n := &networks[i]
 		for _, own := range n.prefixes() {
@@ -157,11 +159,21 @@ func (c *Client) Decide(ctx context.Context, a TrafficArgs) (*Decision, error) {
 	if err != nil {
 		return nil, &sdk.ArgError{Err: err}
 	}
-	if a.From == "" {
+	switch {
+	case t.byRoute:
+		notes = append(notes, "from_interface was not given, and no interface has source_ip in its network. So the relay took the interface of the firewall's own route back to source_ip. Traffic can come in on another interface than that, for example out of a VPN: if you know of one, ask again with the right one.")
+		if t.byDefault {
+			family := "IPv4"
+			if p.from.Is6() {
+				family = "IPv6"
+			}
+			notes = append(notes, "This is the default route, and the relay can't see whether that one is for "+family+".")
+		}
+	case a.From == "":
 		notes = append(notes, "from_interface was not given, so the relay took the interface that has source_ip in its network. If a route leads another way, ask again with the right one.")
 	}
 	notes = append(notes, p.at.asked("from_interface", a.From)...)
-	d := &Decision{Device: c.name, VersionNote: st.VersionNote, From: p.at.Name}
+	d := &Decision{Device: c.name, VersionNote: st.VersionNote, From: p.at.Name, guessed: t.byRoute}
 	if t.owns(p.from) {
 		doubts = append(doubts, "source_ip is an address of the firewall itself. The rules for traffic that comes in don't look at what it sends itself.")
 	}
@@ -258,9 +270,13 @@ func (c *Client) Decide(ctx context.Context, a TrafficArgs) (*Decision, error) {
 	if len(t.empty) > 0 {
 		notes = append(notes, "Empty right now, so nobody is in it: "+strings.Join(checks.Names(t.empty), ", ")+". OPNsense or another program fills such a list, for example with a computer after failed sign-ins, and then the answer can be another one.")
 	}
+	unseen := "routes"
+	if t.byRoute {
+		unseen = "other routes, policy routes"
+	}
 	d.Note = checks.Sentence(ctx, strings.Join(slices.Concat([]string{decides}, doubts, notes, []string{
 		"This is what the saved rules say, not what OPNsense did. A change that nobody has applied yet counts here already, and a connection from before a change can go on. " +
-			"The relay does not see routes, one-to-one NAT, or what Suricata and other programs on the firewall stop.",
+			"The relay does not see " + unseen + ", one-to-one NAT, or what Suricata and other programs on the firewall stop.",
 	}), " "))
 	return d, ctx.Err()
 }
@@ -268,12 +284,15 @@ func (c *Client) Decide(ctx context.Context, a TrafficArgs) (*Decision, error) {
 // traffic answers questions about one packet. It takes the names in a rule apart as the review does.
 type traffic struct {
 	*translator
-	gateways func() map[string]Gateway // read only when a rule has one
-	states   map[string]Gateway
-	self     []netip.Addr            // every address of the firewall
-	loose    []netip.Prefix          // the networks of interfaces that nobody assigned, so no rule names them
-	known    map[string]rules.Answer // by the name of an alias and an address: a large one is looked through once
-	holds    map[string]held         // what port forwards lead to, by the name of the alias
+	device    string
+	byRoute   bool                      // nobody named the interface of the source, and the firewall's own route back says which it is
+	byDefault bool                      // and that is the default route, which OPNsense calls the same for IPv4 and IPv6
+	gateways  func() map[string]Gateway // read only when a rule has one
+	states    map[string]Gateway
+	self      []netip.Addr            // every address of the firewall
+	loose     []netip.Prefix          // the networks of interfaces that nobody assigned, so no rule names them
+	known     map[string]rules.Answer // by the name of an alias and an address: a large one is looked through once
+	holds     map[string]held         // what port forwards lead to, by the name of the alias
 	// Lists of other programs without an address now, that can get one at any time: those of the rule in question, and those
 	// that could change the answer.
 	seen, empty []string
@@ -930,14 +949,12 @@ func (n *Network) asked(field, name string) []string {
 // interfaceFor is the interface that somebody named, or the one in whose network the address is.
 func (t *traffic) interfaceFor(ctx context.Context, field, name string, ip netip.Addr) (*Network, error) {
 	var found []*Network
-	var names []string
 	smallest := -1
 	for i := range t.networks {
 		n := &t.networks[i]
-		// One with a hidden name can't be asked for: the answer would tell whether a guess is right.
-		if _, hidden := guard.Text(ctx, n.Name); hidden == "" {
-			names = append(names, n.Name)
-			if name != "" && (strings.EqualFold(n.Name, name) || strings.EqualFold(n.ID, name)) && n.vpn == nil {
+		if name != "" && (strings.EqualFold(n.Name, name) || strings.EqualFold(n.ID, name)) && n.vpn == nil {
+			// One with a hidden name can't be asked for: the answer would tell whether a guess is right.
+			if _, hidden := guard.Text(ctx, n.Name); hidden == "" {
 				return n, nil
 			}
 		}
@@ -956,19 +973,90 @@ func (t *traffic) interfaceFor(ctx context.Context, field, name string, ip netip
 			}
 		}
 	}
-	there := "there are: " + strings.Join(names, ", ")
 	switch {
 	case name != "":
 		if kind := vpnNamed(name); kind != nil {
 			return kind.all(), nil
 		}
-		return nil, fmt.Errorf("%s: no interface has this name; %s; %s", field, forVPN, there)
+		return nil, t.askFor(ctx, field+": no interface has this name; "+forVPN, nil)
 	case slices.ContainsFunc(t.loose, func(p netip.Prefix) bool { return p.Contains(ip) && p.Bits() >= smallest }):
-		return nil, fmt.Errorf("%s: the address is in the network of an interface that nobody assigned in OPNsense, such as that of a VPN, and the relay can't say which rules count there; %s", field, forVPN)
+		return nil, t.askFor(ctx, field+": the address is in the network of an interface that nobody assigned in OPNsense, such as that of a VPN, and the relay can't say which rules count there; "+forVPN, nil)
 	case len(found) == 1:
 		return found[0], nil
 	case len(found) > 1:
-		return nil, fmt.Errorf("%s is needed: the address is in the network of more than one interface; %s", field, there)
+		return nil, t.askFor(ctx, field+" is needed: the address is in the network of more than one interface. Name the right one; "+forVPN, found)
 	}
-	return nil, fmt.Errorf("%s is needed: the address is in no network of an interface, and the relay does not read the routes; for the internet, take the one with default_route in list_interfaces; %s; %s", field, forVPN, there)
+	if field == "from_interface" {
+		back, why := t.wayBack(ip)
+		if t.byRoute = len(back) == 1 && !back[0].NotAssigned && back[0].vpn == nil; t.byRoute {
+			return back[0], nil
+		}
+		return nil, t.askFor(ctx, "from_interface is needed: "+why+". Name the interface on which it comes in; "+forVPN, back)
+	}
+	return nil, t.askFor(ctx, field+" is needed: the address is in no network of an interface. For the internet, take the one with the default route; "+forVPN, nil)
+}
+
+// wayBack are the interfaces of the firewall's own route back to an address: those with the smallest network in the routing table
+// that has it. The default route only counts for a public address, because a private one can also be behind a VPN without a route.
+// why is for when it isn't exactly one.
+func (t *traffic) wayBack(ip netip.Addr) (back []*Network, why string) {
+	smallest := -1
+	for i := range t.networks {
+		n := &t.networks[i]
+		if n.Enabled != nil && !bool(*n.Enabled) || n.Status == "down" {
+			if slices.ContainsFunc(n.prefixes(), func(p netip.Prefix) bool { return p.Contains(ip) }) {
+				return nil, "the address is in no network of an interface that is on"
+			}
+			continue
+		}
+		for _, route := range n.routes {
+			p, err := netip.ParsePrefix(route)
+			if one, err2 := netip.ParseAddr(route); err2 == nil {
+				p, err = netip.PrefixFrom(one, one.BitLen()), nil
+			}
+			bits := p.Bits()
+			switch {
+			case route == "default" && guard.HasPublicAddress(ip.String()):
+				bits = 0
+			case route == "default" || err != nil && strings.Contains(route, ":"): // such as fe80::%igb0/64, which leads to no other network
+				continue
+			case err != nil:
+				return nil, "the firewall has a route that the relay can't read"
+			case !p.Contains(ip):
+				continue
+			}
+			if bits > smallest {
+				back, smallest = nil, bits
+			}
+			if bits == smallest && !slices.Contains(back, n) {
+				back = append(back, n)
+			}
+		}
+	}
+	switch {
+	case len(back) == 0:
+		return nil, "the address is in no network of an interface, and no route back to it says more"
+	case len(back) > 1:
+		return back, "more than one interface has a route back to the address"
+	}
+	t.byDefault = smallest == 0 && slices.Contains(back[0].routes, "default")
+	return back, "the route back leads to an interface that no rule names"
+}
+
+// askFor says why somebody has to name another interface, and lists those that can be meant. Without any, that is all of them.
+func (t *traffic) askFor(ctx context.Context, why string, can []*Network) error {
+	var list []string
+	for i := range t.networks {
+		n := &t.networks[i]
+		// One with a hidden name can't be asked for.
+		if _, hidden := guard.Text(ctx, n.Name); hidden != "" || n.NotAssigned || len(can) != 0 && !slices.Contains(can, n) {
+			continue
+		}
+		says := nextcall.Quote(n.Name)
+		if n.DefaultWay {
+			says += " (default route)"
+		}
+		list = append(list, says)
+	}
+	return &nextcall.Error{Why: why, Call: nextcall.Call("list_interfaces", map[string]any{"device": t.device}), OnDevice: list}
 }

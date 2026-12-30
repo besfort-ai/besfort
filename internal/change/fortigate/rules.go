@@ -430,6 +430,16 @@ func (c *Client) List(ctx context.Context, object string) ([]change.Thing, error
 	return all, nil
 }
 
+// RuleNames are the names of all rules. The relay can change each of them.
+func (c *Client) RuleNames(ctx context.Context) ([]change.RuleName, error) {
+	rules, err := c.List(ctx, change.RuleObject)
+	all := make([]change.RuleName, len(rules))
+	for i, r := range rules {
+		all[i] = change.RuleName{ID: r.ID, Name: r.Name}
+	}
+	return all, err
+}
+
 // Do sends one step.
 func (c *Client) Do(ctx context.Context, s change.Step) (string, []change.Exchange, error) {
 	refuse := func(err error) (string, []change.Exchange, error) {

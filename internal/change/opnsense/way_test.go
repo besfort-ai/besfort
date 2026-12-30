@@ -22,11 +22,13 @@ const (
 )
 
 // knowsWays is a relay behind the LAN of the firewall that asks the reader about its two ways.
-func (w *world) knowsWays() *world {
+func (w *world) knowsWays() *world { return w.knowsWaysFrom(relayHere) }
+
+func (w *world) knowsWaysFrom(here string) *world {
 	w.dev.ways = func(context.Context) (all []Way) {
 		for _, to := range []string{"192.0.2.1", serverThere} {
-			all = append(all, Way{netip.MustParseAddr(relayHere), netip.MustParseAddr(to), 443, func(ctx context.Context, list, aliases []map[string]any) rules.Answer {
-				a, err := w.reads.WouldAllow(ctx, reader.TrafficArgs{SourceIP: relayHere, DestinationIP: to, Port: 443}, list, aliases)
+			all = append(all, Way{netip.MustParseAddr(here), netip.MustParseAddr(to), 443, func(ctx context.Context, list, aliases []map[string]any) rules.Answer {
+				a, err := w.reads.WouldAllow(ctx, reader.TrafficArgs{SourceIP: here, DestinationIP: to, Port: 443}, list, aliases)
 				if err != nil {
 					w.t.Error(err)
 				}
@@ -89,6 +91,39 @@ func TestTheRelayKeepsItsWays(t *testing.T) {
 			if want == fine && err != nil || want != fine && (err == nil || !strings.Contains(err.Error(), want)) {
 				t.Errorf("%s, %s: %v, want %q\n%s", name, with, err, want, p.Text())
 			}
+		}
+	}
+}
+
+// A relay behind another router is in no network of an interface. The route back to it is only a guess about where it comes in, so
+// nobody can tell its ways, and the rules for its own ports stay closed.
+func TestTheRelayBehindARouter(t *testing.T) {
+	const here = "10.77.0.5"
+	w := start(t).knowsWaysFrom(here)
+	for _, one := range w.fw.Answers["interfaces/overview/interfaces_info"].([]any) {
+		if row := one.(map[string]any); row["identifier"] == "lan" {
+			row["routes"] = []any{"192.0.2.0/24", "10.77.0.0/16"}
+		}
+	}
+	w.fw.Edit(rule(30), map[string]any{"source_net": "any"}) // lets the relay out, if it comes in there
+	now, err := w.dev.list(t.Context(), rulesPath, allFields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	aliases, err := w.dev.aliasList(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for from, want := range map[string]rules.Answer{"": rules.CantTell, "LAN": rules.Yes} {
+		if got, err := w.reads.WouldAllow(t.Context(), reader.TrafficArgs{SourceIP: here, DestinationIP: serverThere, Port: 443, From: from, To: "WAN"}, now, aliases); err != nil || got != want {
+			t.Errorf("from %q: %v %v, want %v", from, got, err, want)
+		}
+	}
+	for port, want := range map[string]string{"443": "let the relay itself in", "8443": ""} {
+		s := made("Web", "")
+		s.Values[len(s.Values)-1] = one("port", port)
+		if _, err := w.steps(s); want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
+			t.Errorf("port %s: %v, want %q", port, err, want)
 		}
 	}
 }

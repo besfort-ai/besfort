@@ -12,7 +12,7 @@ Which question goes to which device, and which versions it is made for: [devices
 | `list_interfaces` | `cmdb/system/interface`, `zone`, `sdwan` | Topology, roles, the zones an interface is in, admin access per interface, also over IPv6 and on second addresses |
 | `list_firewall_rules` | `cmdb/firewall/policy` | The rule base, in evaluation order, whether a rule looks into encrypted traffic, and everything that limits when a rule applies. With filters: which rules are for traffic from or to this address or interface |
 | `get_firewall_rule_hits` | `monitor/firewall/policy` | Which rules are used, and when last |
-| `find_deciding_rule` | the policies, interfaces, zones, addresses, services and virtual IPs of the other tools here, `cmdb/system/settings`, and `monitor/router/lookup` when nobody named the way out | Which rule decides about traffic from this address to that one, to this port? |
+| `find_deciding_rule` | the policies, interfaces, zones, addresses, services and virtual IPs of the other tools here, `cmdb/system/settings`, and `monitor/router/lookup` when nobody named the way in or out | Which rule decides about traffic from this address to that one, to this port? |
 | `list_address_objects` | `cmdb/firewall/address`, `addrgrp` | What the names in rules mean, and which members a group leaves out again. With `search`: which object is this computer or this IP address |
 | `list_service_objects` | `cmdb/firewall.service/custom`, `group` | Which ports, IP protocol or ICMP type a service allows, and whether it is only for certain destinations or applications |
 | `list_nat_rules` | `cmdb/firewall/vip`, `vipgrp`, `ippool`, and the same for IPv6: `vip6`, `vipgrp6`, `ippool6` | Where traffic from outside is forwarded to, by address and port, and which outside addresses computers inside can get. Central NAT is not in it |
@@ -48,7 +48,9 @@ that sends the traffic into a VPN. In all other cases, the result is `not known`
   more than one interface has the address in its network.
 - A policy route, a rule of the SD-WAN or a second route that is as good can lead another way than that answer. When it leads into one zone
   of SD-WAN and another one has members too, the result is `not known`.
-- For the way in, somebody has to name the interface for an address from the internet or behind a VPN.
+- For the way in, the relay asks the FortiGate in the same way for its route back to the source, such as an address from the internet, and
+  says so (not in v0.11.0 and older: there, somebody has to name the interface). When that isn't exactly one interface, the relay lists those
+  that can be meant, each with its role. It never goes by the role alone, because that is only a label.
 - It doesn't see central NAT and DoS rules. A security profile can still stop what a rule allows.
 - It says `not known` where other rules can decide: for traffic to or from the FortiGate itself, within one interface or zone, for multicast and broadcast, when a rule
   hands web traffic to the web proxy, and when the FortiGate works with rules by application (NGFW mode).
@@ -356,8 +358,10 @@ same. In all other cases, it is `not known`.
 - OPNsense 27.1 has rules with the action `match`, which neither let through nor block. So such a rule never decides, and `decision_note` names it when it
   fits. With "quick", OPNsense looks at no rule below it, and the answer counts that. A rule with an action that the relay doesn't know is in `may_come_first`.
 - It takes one IP address on each side, a port, and TCP or UDP. ICMP, such as ping, is not in it.
-- An interface that nobody names is the one with the address in its own network. The relay doesn't read routes, so for the internet
-  or a network behind a VPN somebody has to name the interface. A VPN often has none that somebody assigned. Then the names are
+- An interface that nobody names is the one with the address in its own network. For another source,
+  the relay takes the interface with the firewall's own route back to it, and says so (not in v0.11.0 and older). The default route counts
+  only for an address from the internet, and `decision_note` says that the relay can't see whether it is for IPv4 or IPv6. When that isn't exactly one interface, for the way out to the internet, and for a network behind a
+  VPN, somebody has to name the interface. A VPN often has none that somebody assigned. Then the names are
   `IPsec`, `OpenVPN` and `WireGuard`, and each stands for all connections of that kind, as in the rules of OPNsense.
 - For an IPsec connection with an interface of its own, the answer is `not known` when a rule for `IPsec` or for that interface can
   fit. By itself OPNsense looks only at the ones for `IPsec` there, but a setting that the relay doesn't see can turn that around.
@@ -552,7 +556,7 @@ Only there when an administrator [turned it on](change-rules.md).
 | Tool | Reads | Answers |
 |---|---|---|
 | `change_options` | nothing | What can be changed on this device: the actions, and each field with what it takes |
-| `prepare_change` | the rules, the aliases of an OPNsense, and the addresses and services of a FortiGate (not in v0.8.2 and older) | Prepares one change, or undoes one that is done, and gives back its text and its number. It can also end one that waits (not in v0.8.2 and older). It changes nothing |
+| `prepare_change` | the rules, the aliases of an OPNsense, and the addresses and services of a FortiGate (not in v0.8.2 and older) | Prepares one change, or undoes one that is done, and gives back its text and its number. It can also end one that waits (not in v0.8.2 and older). In place of the number of a rule it takes the name, when only one rule on the device has it, also counting those that the relay can't change, and one word where a list is expected (not in v0.11.0 and older). The text to approve always has the number. It changes nothing |
 | `change_status` | the relay's own files | What became of this change? Without a number: which of my changes wait, and what became of the others in the last 7 days (not in v0.8.2 and older) |
 
 ## Safety rules in the code

@@ -8,9 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/besfort-ai/relay/internal/guard"
+	"github.com/besfort-ai/relay/internal/nextcall"
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
 
@@ -32,13 +32,17 @@ func (o only) narrow(t *tool, args json.RawMessage) (json.RawMessage, error) {
 	if o == nil || t.own {
 		return args, nil
 	}
-	var fits, others []string
+	var fits, works, others []string // the devices whose calls reach the tool, those it works for, and all
 	for _, offer := range t.offers {
 		arg := offer.tool.InputSchema.Properties[deviceArg]
 		if offer.from == nil || arg == nil || arg.Type != "string" {
 			return nil, fmt.Errorf("%s does not say which device it reads, so an AI client that may read only some of the devices can't use it", t.Name)
 		}
-		fits = append(fits, o.of(offer.from)...)
+		for _, device := range o.of(offer.from) {
+			if fits = append(fits, device); offer.worksFor(device) {
+				works = append(works, device)
+			}
+		}
 	}
 	for _, c := range t.all {
 		others = append(others, o.of(c)...)
@@ -50,23 +54,29 @@ func (o only) narrow(t *tool, args json.RawMessage) (json.RawMessage, error) {
 	if raw, ok := given[deviceArg]; ok && json.Unmarshal(raw, &name) != nil {
 		return nil, fmt.Errorf("the argument %q is not a text", deviceArg)
 	}
+	worksFor := nextcall.Few(works)
+	helps := func(name, format string, args ...any) error {
+		return &nextcall.Error{Why: fmt.Sprintf(format, args...), Call: t.example(name)}
+	}
 	switch {
 	case name != "" && slices.Contains(fits, name):
 		return args, nil
-	case len(fits) == 0:
-		return nil, fmt.Errorf("this AI client may read no device that %s works for", t.Name)
 	case name == "" && len(fits) == 1:
 		if given == nil { // the arguments were null
 			given = map[string]json.RawMessage{}
 		}
 		given[deviceArg], _ = json.Marshal(fits[0])
 		return json.Marshal(given)
+	case len(works) == 0:
+		return nil, fmt.Errorf("this AI client may read no device that %s works for", t.Name)
+	case name == "" && len(works) == 1:
+		return nil, helps(works[0], "device is needed; %s works for: %s", t.Name, worksFor)
 	case name == "":
-		return nil, fmt.Errorf("several devices are possible; pass device, one of: %s", strings.Join(fits, ", "))
+		return nil, helps(works[0], "several devices are possible; pass device, one of: %s", worksFor)
 	case slices.Contains(others, name):
-		return nil, fmt.Errorf("%s does not work for %s. It works for: %s", t.Name, name, strings.Join(fits, ", "))
+		return nil, helps("", "%s does not work for %s. It works for: %s", t.Name, name, worksFor)
 	}
-	return nil, fmt.Errorf("this AI client may read no device %q; %s works for: %s", name, t.Name, strings.Join(fits, ", "))
+	return nil, helps("", "this AI client may read no device %s; %s works for: %s", nextcall.Quote(name), t.Name, worksFor)
 }
 
 // of returns the names of the connector's devices that are in the list.

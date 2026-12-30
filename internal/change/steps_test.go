@@ -72,6 +72,13 @@ func (d *device) List(_ context.Context, object string) ([]Thing, error) {
 	return all, nil
 }
 
+func (d *device) RuleNames(context.Context) (all []RuleName, _ error) {
+	for _, r := range d.rules {
+		all = append(all, RuleName{ID: r.ID, Name: r.Name})
+	}
+	return all, nil
+}
+
 func (d *device) Read(ctx context.Context, object, id string) (Thing, error) {
 	all, _ := d.List(ctx, object)
 	if i := slices.IndexFunc(all, func(t Thing) bool { return t.ID == id }); i >= 0 {

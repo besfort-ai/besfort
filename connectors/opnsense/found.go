@@ -132,7 +132,8 @@ func (c *Connector) Ports(ctx context.Context, device, port string, list []map[s
 }
 
 // WouldAllow says whether the firewall would let some traffic through if its rules and aliases were these: yes, no, or
-// what nobody can tell. They are in its own words, and the rules in their order.
+// what nobody can tell. They are in its own words, and the rules in their order. A change that could take the relay its own way depends
+// on this answer, so where the route back leads is not enough to know the way in.
 func (c *Connector) WouldAllow(ctx context.Context, a TrafficArgs, list, aliases []map[string]any) (rules.Answer, error) {
 	cl, err := c.client(ctx, a.Device)
 	if err != nil {
@@ -148,6 +149,8 @@ func (c *Connector) WouldAllow(ctx context.Context, a TrafficArgs, list, aliases
 	switch {
 	case err != nil:
 		return rules.CantTell, err
+	case d.guessed:
+		return rules.CantTell, nil
 	case d.Result == "pass":
 		return rules.Yes, nil
 	case d.Result == "block" || d.Result == "reject":

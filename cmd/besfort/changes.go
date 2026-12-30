@@ -21,6 +21,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,7 +38,9 @@ import (
 	opnchange "github.com/besfort-ai/relay/internal/change/opnsense"
 	"github.com/besfort-ai/relay/internal/change/passkey"
 	"github.com/besfort-ai/relay/internal/config"
+	"github.com/besfort-ai/relay/internal/guard"
 	"github.com/besfort-ai/relay/internal/mcpserver"
+	"github.com/besfort-ai/relay/internal/nextcall"
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
 
@@ -548,12 +551,12 @@ type prepareArgs struct {
 }
 
 type stepArgs struct {
-	Action string              `json:"action" jsonschema:"add, edit, delete or move"`
-	Object string              `json:"object" jsonschema:"what it is about, from change_options"`
-	ID     string              `json:"id,omitempty" jsonschema:"the one to edit, delete or move. For a firewall rule: on a FortiGate its number (policy ID), on an OPNsense its id from list_firewall_rules"`
-	Name   string              `json:"name,omitempty" jsonschema:"only for add: the name of the new one"`
-	Fields map[string][]string `json:"fields,omitempty" jsonschema:"for add and edit: each field from change_options with its whole new value. Leave out what stays"`
-	Before string              `json:"right_before,omitempty" jsonschema:"for add and move: the id of the one that comes right after it. Without it, it goes to the end"`
+	Action string               `json:"action" jsonschema:"add, edit, delete or move"`
+	Object string               `json:"object" jsonschema:"what it is about, from change_options"`
+	ID     string               `json:"id,omitempty" jsonschema:"the one to edit, delete or move. For a firewall rule: on a FortiGate its number (policy ID), on an OPNsense its id from list_firewall_rules, or its whole name when only one rule has it"`
+	Name   string               `json:"name,omitempty" jsonschema:"only for add: the name of the new one"`
+	Fields map[string]sdk.Words `json:"fields,omitempty" jsonschema:"for add and edit: each field from change_options with its whole new value. Leave out what stays"`
+	Before string               `json:"right_before,omitempty" jsonschema:"for add and move: the id of the one that comes right after it. Without it, it goes to the end"`
 }
 
 // Unlisted are the six calls of the pages on the Besfort server where a person approves a change and makes a passkey for it.
@@ -756,6 +759,11 @@ func (c changer) more() []*sdk.Tool {
 	}
 }
 
+// WorksFor implements mcpserver.Chooser: changes are possible only on the devices in changes.json.
+func (c changer) WorksFor(tool, device string) bool {
+	return tool != "prepare_change" && tool != "change_options" || c.relay.Devices[device] != nil
+}
+
 // Across implements mcpserver.Across: a person asks for all their changes, whatever device they are about.
 func (c changer) Across() []*sdk.Tool {
 	return []*sdk.Tool{sdk.MustTool("change_status", "What became of the changes", "Without a number: the changes that the user asked for, also in other chats. First those that wait for their approval, then what became of the others in the last 7 days. "+
@@ -802,14 +810,18 @@ func (c changer) options(ctx context.Context, in optionsArgs) (any, error) {
 func (c changer) device(ctx context.Context, name string) (change.Device, error) {
 	d := c.relay.Devices[name]
 	if d == nil {
-		return nil, errors.New("no change is allowed on this device")
+		return nil, &nextcall.Error{
+			Why:  "no change is allowed on this device. An administrator of the relay's computer can allow it in changes.json. How: " + docs + "change-rules.md",
+			Call: nextcall.Call("list_devices", nil),
+		}
 	}
 	sdk.Asks(ctx, name)
 	return d, ctx.Err()
 }
 
 func (c changer) prepare(ctx context.Context, in prepareArgs) (any, error) {
-	if _, err := c.device(ctx, in.Device); err != nil {
+	d, err := c.device(ctx, in.Device)
+	if err != nil {
 		return nil, err
 	}
 	who, err := asker(ctx)
@@ -819,7 +831,7 @@ func (c changer) prepare(ctx context.Context, in prepareArgs) (any, error) {
 	if in.Skip != "" {
 		return c.skip(in, who)
 	}
-	p, err := c.wish(ctx, in, who)
+	p, err := c.wish(ctx, d, in, who)
 	if err != nil {
 		return nil, err
 	}
@@ -844,7 +856,74 @@ func (c changer) skip(in prepareArgs, who audit.Party) (any, error) {
 	return c.answerFor(s), nil
 }
 
-func (c changer) wish(ctx context.Context, in prepareArgs, who audit.Party) (change.Preview, error) {
+// aNumber is what a device gives a rule: a number, or an ID as on an OPNsense, where the one of a rule in the old form or of its own
+// has no dashes. It is never taken for a name. Otherwise a change for rule 7, which is gone, would be one for the rule with the name 7.
+var aNumber = regexp.MustCompile(`^([0-9]+|[0-9A-Fa-f]{32}|[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})$`)
+
+// numberOf is the number or ID of the only rule with this name. From here on, the change has nothing but this number, so the
+// person who approves reads which rule it is, and how that one is now.
+func (c changer) numberOf(ctx context.Context, d change.Device, name string) (string, error) {
+	refuse := func(why string, found ...string) (string, error) {
+		return "", &nextcall.Error{Why: why, Call: nextcall.Call("list_firewall_rules", map[string]any{"device": d.Name()}), OnDevice: found}
+	}
+	if c.relay.Hides == nil || c.relay.Hides(d.Name()) { // the answer would say whether a guess is right
+		return refuse("id takes only the number of a rule here, because a setting keeps names of this device in the relay")
+	}
+	all, err := d.RuleNames(ctx)
+	if err != nil {
+		return "", err
+	}
+	if clean, hidden := guard.Text(ctx, name); hidden != "" || clean != name {
+		all = nil // the same for a name that the relay doesn't show
+	}
+	var named []change.RuleName
+	var found []string
+	for _, rule := range all {
+		if rule.Name != name {
+			continue
+		}
+		says := guard.Cut(rule.ID, 40) + " " + nextcall.Quote(rule.Name)
+		if rule.Fixed { // it counts too: the person can mean just this one
+			says += " (only on the device)"
+		}
+		named, found = append(named, rule), append(found, says)
+	}
+	switch {
+	case len(named) == 0:
+		return refuse("no rule has this name here. id takes the number or ID from list_firewall_rules")
+	case len(named) > 1:
+		return refuse(fmt.Sprintf("%d rules have this name, so name the right one by its number or ID in id", len(named)), found...)
+	case named[0].Fixed:
+		return refuse("the relay can't change the rule with this name. That only works on the device", found...)
+	}
+	return named[0].ID, nil
+}
+
+// known refuses a step with a word that the device's table doesn't have, and says which ones it has.
+func known(device string, table change.Table, one stepArgs) error {
+	refuse := func(format string, args ...any) error {
+		return &nextcall.Error{Why: fmt.Sprintf(format, args...), Call: nextcall.Call("change_options", map[string]any{"device": device})}
+	}
+	o, ok := table[one.Object]
+	if !ok {
+		return refuse("object has to be one of these: %s", strings.Join(slices.Sorted(maps.Keys(table)), ", "))
+	}
+	if !slices.Contains(o.Actions, one.Action) {
+		return refuse("the action for this object has to be one of these: %s", strings.Join(o.Actions, ", "))
+	}
+	for _, name := range slices.Sorted(maps.Keys(one.Fields)) {
+		f, ok := o.Fields[name]
+		if !ok {
+			return refuse("fields has a field that a %s doesn't have. change_options names those that are there", one.Object)
+		}
+		if v := one.Fields[name]; f.Is == change.Choice && len(v) == 1 && !slices.Contains(f.Of, v[0]) {
+			return refuse("%s takes one of these words: %s", name, strings.Join(f.Of, ", "))
+		}
+	}
+	return nil
+}
+
+func (c changer) wish(ctx context.Context, d change.Device, in prepareArgs, who audit.Party) (change.Preview, error) {
 	if in.TakeBack != "" {
 		if len(in.Steps) != 0 || in.Finding != "" || in.Instead != "" {
 			return change.Preview{}, errors.New("to undo a change, name only the device and the change")
@@ -857,12 +936,21 @@ func (c changer) wish(ctx context.Context, in prepareArgs, who audit.Party) (cha
 	}
 	w := change.Wish{Device: in.Device, Finding: in.Finding, Instead: in.Instead, For: who}
 	for _, one := range in.Steps {
+		if err := known(in.Device, d.Table(), one); err != nil {
+			return change.Preview{}, err
+		}
 		s := change.Step{Action: one.Action, Object: one.Object, ID: one.ID, Name: one.Name, Next: one.Before}
 		if one.Name != "" && one.Action != change.Add {
 			return change.Preview{}, errors.New("only a new object takes its name there. For another name, change the field name")
 		}
 		if one.Before != "" && one.Action != change.Add && one.Action != change.Move {
 			return change.Preview{}, errors.New("only a new object and a move have a place")
+		}
+		if s.Object == change.RuleObject && s.Action != change.Add && s.ID != "" && !aNumber.MatchString(s.ID) {
+			var err error
+			if s.ID, err = c.numberOf(ctx, d, s.ID); err != nil {
+				return change.Preview{}, err
+			}
 		}
 		for _, field := range slices.Sorted(maps.Keys(one.Fields)) {
 			s.Values = append(s.Values, change.Value{Field: field, After: one.Fields[field]})

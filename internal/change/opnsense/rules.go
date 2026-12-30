@@ -109,6 +109,24 @@ func (c *Client) List(ctx context.Context, object string) ([]change.Thing, error
 	return all, nil
 }
 
+// RuleNames are the names of all rules, also of those in the old form and of OPNsense's own ones.
+func (c *Client) RuleNames(ctx context.Context) ([]change.RuleName, error) {
+	rows, err := c.list(ctx, rulesPath, allFields)
+	if err != nil {
+		return nil, err
+	}
+	all := make([]change.RuleName, len(rows))
+	for i, r := range rows {
+		id, _ := r["uuid"].(string) // ours needs one
+		name, ok := r["description"].(string)
+		if !ok {
+			return nil, fmt.Errorf("OPNsense %s: a rule came without its description", c.name)
+		}
+		all[i] = change.RuleName{ID: id, Name: name, Fixed: !ours(r)}
+	}
+	return all, nil
+}
+
 // thing has the words of the relay for what OPNsense writes.
 func (c *Client) thing(r row) (change.Thing, error) {
 	name, ok := r["description"].(string)

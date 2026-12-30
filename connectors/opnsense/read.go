@@ -191,6 +191,7 @@ type Network struct {
 	vpn         *vpnKind // it stands for every connection of this kind
 	members     []string // the devices in a bridge
 	inBridge    bool     // it is one of them
+	routes      []string // the networks behind it in the routing table of the firewall, and default
 	links       [2]text  // how it gets its address, for IPv4 and IPv6
 }
 
@@ -258,7 +259,7 @@ func (c *Client) networks(ctx context.Context) ([]Network, error) {
 		n := Network{
 			Name: r.Description, ID: r.Identifier, Device: r.Device, Enabled: r.Enabled, Status: r.Status,
 			Address: string(r.Address), Address6: string(r.Address6), VLAN: r.VLAN, Gateways: r.Gateways,
-			DefaultWay: slices.Contains(r.Routes, "default"), NotAssigned: r.Identifier == "",
+			DefaultWay: slices.Contains(r.Routes, "default"), NotAssigned: r.Identifier == "", routes: r.Routes,
 			outside: !own(r.Link) || !own(r.Link6), links: [2]text{r.Link, r.Link6},
 			members: r.Members,
 		}

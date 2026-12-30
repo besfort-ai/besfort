@@ -9,12 +9,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/netip"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/besfort-ai/relay/internal/guard"
+	"github.com/besfort-ai/relay/internal/nextcall"
 	"github.com/besfort-ai/relay/internal/rules"
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
@@ -26,7 +28,7 @@ type TrafficArgs struct {
 	DestinationIP string `json:"destination_ip" jsonschema:"The IP address that it goes to. Both must be IPv4, or both IPv6."`
 	Port          int    `json:"port" jsonschema:"The port that it goes to, such as 443."`
 	Protocol      string `json:"protocol,omitempty" jsonschema:"tcp or udp. Default tcp."`
-	From          string `json:"from_interface,omitempty" jsonschema:"The interface or zone on which it comes in. Leave out when source_ip is in the network of an interface."`
+	From          string `json:"from_interface,omitempty" jsonschema:"The interface or zone on which it comes in. Leave out when source_ip is in the network of an interface, and for an address from the internet: the relay then takes the interface of the firewall's own route back to it."`
 	To            string `json:"to_interface,omitempty" jsonschema:"The interface or zone on which it goes out. Leave out when destination_ip is in the network of an interface, and for every other IPv4 address behind a FortiGate: the relay then asks it for its route. Otherwise name the interface that leads there, also for the internet. For an address behind a VPN of an OPNsense, take the tunnel if list_interfaces shows one, else IPsec, OpenVPN or WireGuard."`
 }
 
@@ -50,6 +52,7 @@ type Decision struct {
 	MoreVirtual int           `json:"more_virtual_ip_rules,omitempty"`
 	Checked     int           `json:"rules_checked"`
 	can         []int         // the numbers of all rules that can be the one that decides
+	guessed     bool          // From is only where the FortiGate's own route back to the source leads
 	Note        string        `json:"decision_note"`
 }
 
@@ -133,7 +136,8 @@ func holdsLess(ctx context.Context, path string, all map[string]any) bool {
 // WouldAllow says whether the rules of the FortiGate would let some traffic through if it had these objects: yes, no, or what nobody can
 // tell. They are by the path that they come from, in the words of FortiOS and in their order, as version sends them. The rules
 // have to be among them. What isn't there is read from the FortiGate. knows says which fields of the objects the relay knows. With yes come the numbers of the rules that can be the
-// one that lets it through.
+// one that lets it through. A change that could take the relay its own way depends on this answer, so where the route back leads is not
+// enough to know the way in.
 func (c *Client) WouldAllow(ctx context.Context, a TrafficArgs, with map[string][]map[string]any, version string, knows func(path, field string) bool) (answer rules.Answer, by []int, err error) {
 	b, err := json.Marshal(with[PathPolicies])
 	if err != nil {
@@ -154,6 +158,8 @@ func (c *Client) WouldAllow(ctx context.Context, a TrafficArgs, with map[string]
 	switch {
 	case err != nil:
 		return rules.CantTell, nil, err
+	case d.guessed:
+		return rules.CantTell, nil, nil
 	case d.Result == actionName("accept"):
 		return rules.Yes, d.can, nil
 	case d.Result == actionName("deny"):
@@ -182,7 +188,7 @@ func (c *Client) decide(ctx context.Context, a TrafficArgs, all []Policy) (*Deci
 	}
 	d := &Decision{Device: c.name, From: net.named(h, a.From), To: net.named(h, a.To)}
 	var assumed []string
-	asked := false // the FortiGate for its route
+	asked := false // the FortiGate for its route to destination_ip
 	for _, x := range []struct {
 		field, address string
 		ip             netip.Addr
@@ -205,6 +211,14 @@ func (c *Client) decide(ctx context.Context, a TrafficArgs, all []Policy) (*Deci
 				doubts = append(doubts, "The route leads to a member of a zone of SD-WAN, and another such zone has members too. A rule of the SD-WAN can choose one of those. Name the interface or the zone in to_interface to see what the rules say about it.")
 			}
 			asked = true
+			continue
+		}
+		if err != nil && x.field == "from_interface" {
+			if *x.name, err = c.wayBack(ctx, x.ip, net, err); err != nil {
+				return nil, err
+			}
+			assumed = append(assumed, "from_interface was not given, and no interface has source_ip in its network. So the relay asked the FortiGate for its route back to source_ip, and from_interface is where that one leads now. Traffic can come in on another interface than that, for example with a policy route: if you know of one, ask again with the right interface.")
+			d.guessed = true
 			continue
 		}
 		if err != nil {
@@ -290,8 +304,11 @@ func (c *Client) decide(ctx context.Context, a TrafficArgs, all []Policy) (*Deci
 		first = []string{"Not known: the relay can't say what happens to this traffic."}
 	}
 	unseen := "routes, policy routes"
-	if asked {
+	switch {
+	case asked:
 		unseen = "policy routes"
+	case d.guessed:
+		unseen = "other routes, policy routes"
 	}
 	d.Note = strings.Join(slices.Concat(first, assumed, []string{d.says(len(doubts) > 0)}, doubts, notes, []string{
 		"This is what the rules say, not what the FortiGate did. The relay does not see " + unseen + ", central NAT or DoS rules, and a security profile can still stop what a rule allows. It takes the schedule always as FortiOS brings it along.",
@@ -571,7 +588,20 @@ var errBehindNone = errors.New("the address is in no network of an interface")
 
 // behind is the interface in whose network an address is. With several, the smallest network counts, as in the routes.
 func (n network) behind(ip netip.Addr) (string, error) {
-	var names []string
+	names := n.around(ip)
+	switch {
+	case ip.Is6():
+		return "", errors.New("the relay does not read the IPv6 networks of the interfaces")
+	case len(names) == 0:
+		return "", errBehindNone
+	case len(names) > 1:
+		return "", errors.New("the address is in the network of more than one interface")
+	}
+	return names[0], nil
+}
+
+// around are the interfaces with the smallest network that has this address.
+func (n network) around(ip netip.Addr) (names []string) {
 	smallest := -1
 	for name, i := range n.ports {
 		if name == "" || n.elsewhere(name) || i.Status == "down" {
@@ -589,15 +619,53 @@ func (n network) behind(ip netip.Addr) (string, error) {
 			}
 		}
 	}
-	switch {
-	case ip.Is6():
-		return "", errors.New("the relay does not read the IPv6 networks of the interfaces")
-	case len(names) == 0:
-		return "", errBehindNone
-	case len(names) > 1:
-		return "", errors.New("the address is in the network of more than one interface")
+	return names
+}
+
+// wayBack is the interface of the FortiGate's own route back to an address that is in no network of a single interface. why says
+// what is in the way. When the route doesn't name exactly one interface, the error lists those that can be meant, with their role.
+// The relay never goes by the role: that is only a label.
+func (c *Client) wayBack(ctx context.Context, ip netip.Addr, n network, why error) (string, error) {
+	can := n.around(ip)
+	if errors.Is(why, errBehindNone) && hasRoute(ip) {
+		var name string
+		name, why = c.route(ctx, ip, n)
+		switch {
+		case ctx.Err() != nil:
+			return "", ctx.Err()
+		case why == nil && !n.otherZone(name):
+			return name, nil
+		case why == nil:
+			why = errors.New("the route back leads into SD-WAN, and more than one zone of it has members")
+			for _, members := range n.sdwan {
+				can = append(can, members...)
+			}
+		case errors.Is(why, errRouteAnswer): // what is behind it can quote the FortiGate
+			why = errRouteAnswer
+		}
 	}
-	return names[0], nil
+	if len(can) == 0 {
+		can = slices.Collect(maps.Keys(n.ports))
+	}
+	slices.Sort(can)
+	var list []string
+	for _, name := range slices.Compact(can) {
+		i, there := n.ports[name]
+		if !there || name == "" || n.elsewhere(name) || i.Status == "down" {
+			continue
+		}
+		role := "no role"
+		if i.Role != "" {
+			role = "role " + guard.Cut(i.Role, 20)
+		}
+		// Hidden before it is cut: what is left of an address after a cut doesn't look like one any more.
+		list = append(list, nextcall.Quote(c.shown(ctx).Text(name))+" ("+role+")")
+	}
+	return "", &sdk.ArgError{Err: &nextcall.Error{
+		Why:      fmt.Sprintf("from_interface is needed: %v. Name the interface or zone on which it comes in", why),
+		Call:     nextcall.Call("list_interfaces", map[string]any{"device": c.name}),
+		OnDevice: list,
+	}}
 }
 
 // hasRoute reports whether an address is one that a routing table can lead to.
@@ -625,6 +693,8 @@ func routeHas(network string, ip netip.Addr) bool {
 	return network == "" || err == nil && p.Contains(ip)
 }
 
+var errRouteAnswer = errors.New("the FortiGate gave no answer about its route that the relay can use")
+
 // route asks the FortiGate for the interface that its routing table takes for ip. It only calculates, and sends nothing
 // there. The error says why there is no answer to go on with.
 func (c *Client) route(ctx context.Context, ip netip.Addr, net network) (string, error) {
@@ -639,7 +709,7 @@ func (c *Client) route(ctx context.Context, ip netip.Addr, net network) (string,
 	case noRight(err):
 		return "", errors.New("the key may not ask the FortiGate for its route")
 	case err != nil:
-		return "", fmt.Errorf("the FortiGate gave no answer about its route that the relay can use: %w", err)
+		return "", fmt.Errorf("%w: %w", errRouteAnswer, err)
 	case r.Success != nil && !*r.Success, r.Interface == "":
 		return "", errors.New("the FortiGate names no route to it")
 	case !routeHas(r.Network, ip), net.vdom != "" && env.VDOM != "" && env.VDOM != net.vdom:

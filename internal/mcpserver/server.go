@@ -229,6 +229,13 @@ type Unlisted interface{ Unlisted() []*sdk.Tool }
 // the same tool, one of them is enough. Such a tool asks MayRead for each device and leaves out the others.
 type Across interface{ Across() []*sdk.Tool }
 
+// Chooser is a connector with tools that work only for some of its devices, such as those where changes are allowed. When a call
+// names no device, or one that there isn't, the relay offers only these. A call for another one still reaches the tool, which knows
+// the reason.
+type Chooser interface {
+	WorksFor(tool, device string) bool
+}
+
 // New builds an MCP server for the connectors.
 func New(opts Options, connectors ...sdk.Connector) (*mcp.Server, error) {
 	ts, err := NewTools(opts, connectors...)

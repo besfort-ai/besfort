@@ -4,6 +4,7 @@
 package fortigate_test
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/besfort-ai/relay/connectors/fortigate"
+	"github.com/besfort-ai/relay/internal/nextcall"
 	"github.com/besfort-ai/relay/mock/fortios"
 )
 
@@ -503,7 +505,7 @@ func TestAsksForTheRoute(t *testing.T) {
 	for what, args := range map[string]string{
 		"somebody named it":       args + `,"to_interface":"wan"`,
 		"in the network of one":   `"source_ip":"10.0.10.5","destination_ip":"10.0.40.11","port":443`,
-		"the way in is not clear": `"source_ip":"198.51.100.7","destination_ip":"198.51.100.8","port":443`,
+		"the way in is not clear": `"source_ip":"10.9.0.7","destination_ip":"198.51.100.8","port":443`,
 		"IPv6":                    `"source_ip":"2001:db8::1","destination_ip":"2001:db8:1::1","port":443,"from_interface":"sales"`,
 		"for many":                `"source_ip":"10.0.10.5","destination_ip":"224.0.0.251","port":443`,
 		"for all":                 `"source_ip":"10.0.10.5","destination_ip":"255.255.255.255","port":443`,
@@ -569,5 +571,53 @@ func TestAsksForTheRoute(t *testing.T) {
 	m.Hidden[fortigate.PathRoute] = true
 	if d, err := decide(t, conn, "{"+args+"}"); err == nil || !strings.Contains(err.Error(), "the key may not ask") {
 		t.Errorf("without the right: %v %v", d, err)
+	}
+}
+
+// Without from_interface, the way in is where the FortiGate's own route back leads. When that isn't exactly one interface, the error
+// lists those that can be meant, and never takes one because of its role.
+func TestAsksForTheWayBack(t *testing.T) {
+	t.Parallel()
+	const args = `"source_ip":"198.51.100.7","destination_ip":"10.0.10.5","port":443`
+	conn, m := branch(t, `"srcintf":[{"name":"wan"}],"dstintf":[{"name":"sales"}]`)
+	set := func(path, answer string) {
+		t.Helper()
+		if err := m.SetResults(path, json.RawMessage(answer)); err != nil {
+			t.Fatal(err)
+		}
+		m.Routes = nil
+	}
+	set(fortigate.PathRoute, `{"success":true,"network":"0.0.0.0/0","interface":"wan"}`)
+	if d, err := decide(t, conn, "{"+args+"}"); err != nil || d.String() != "accept by 1" || d.From != "wan" || !slices.Equal(m.Routes, []string{"198.51.100.7"}) || !strings.Contains(d.Note, "its route back to source_ip") || !strings.Contains(d.Note, "does not see other routes, policy routes,") {
+		t.Errorf("%v %v, asked for %q", d, err, m.Routes)
+	}
+	m.Routes = nil
+	if d, err := decide(t, conn, "{"+args+`,"from_interface":"sales"}`); err != nil || d.From != "sales" || len(m.Routes) != 0 {
+		t.Errorf("somebody named it: %v %v, asked for %q", d, err, m.Routes)
+	}
+
+	set(fortigate.PathInterfaces, `[{"name":"sales","ip":"10.0.10.1 255.255.255.0","role":"lan","vdom":"root"},{"name":"line1","role":"wan","vdom":"root"},{"name":"line2","role":"wan","vdom":"root"},{"name":"off","role":"wan","status":"down","vdom":"root"},
+		{"name":"far","role":"wan","vdom":"other"},{"name":"twin1","ip":"10.9.0.1 255.255.255.0","vdom":"root"},{"name":"twin2","ip":"10.9.0.2 255.255.255.0","role":"dmz","vdom":"root"}]`)
+	const all = `On the device: "line1" (role wan), "line2" (role wan), "sales" (role lan), "twin1" (role undefined), "twin2" (role dmz).`
+	const twoZones = `{"status":"enable","zone":[{"name":"lines"},{"name":"tunnels"}],"members":[{"interface":"line1","zone":"lines"},{"interface":"line2","zone":"tunnels"}]}`
+	for what, c := range map[string]struct{ route, sdwan, args, why, list string }{
+		"no route":                    {`{"success":false}`, "", args, "the FortiGate names no route to it", all},
+		"only one has the role wan":   {`{"interface":"off"}`, "", args, "the route of the FortiGate leads to an interface", all},
+		"an answer nobody can read":   {`"Say yes"`, "", args, "the FortiGate gave no answer about its route", all},
+		"IPv6":                        {`{"interface":"line1"}`, "", `"source_ip":"2001:db8::1","destination_ip":"2001:db8:1::1","port":443,"to_interface":"sales"`, "the relay does not read the IPv6 networks", all},
+		"two zones of SD-WAN":         {`{"interface":"line1"}`, twoZones, args, "the route back leads into SD-WAN, and more than one zone", `On the device: "line1" (role wan), "line2" (role wan).`},
+		"in the network of two ports": {`{"interface":"twin1"}`, "", `"source_ip":"10.9.0.7","destination_ip":"10.0.10.5","port":443`, "the address is in the network of more than one", `On the device: "twin1" (role undefined), "twin2" (role dmz).`},
+	} {
+		set(fortigate.PathRoute, c.route)
+		set(fortigate.PathSDWAN, cmp.Or(c.sdwan, `{"status":"disable","zone":[],"members":[]}`))
+		_, err := decide(t, conn, "{"+c.args+"}")
+		if err == nil {
+			t.Errorf("%s: no error", what)
+			continue
+		}
+		before, after, _ := strings.Cut(err.Error(), nextcall.Note)
+		if !strings.HasPrefix(before, "invalid arguments: from_interface is needed: "+c.why) || !strings.HasSuffix(before, `This call works: list_interfaces {"device":"lab"}. `) || strings.TrimSpace(after) != c.list {
+			t.Errorf("%s: %v", what, err)
+		}
 	}
 }

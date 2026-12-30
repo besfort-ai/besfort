@@ -117,3 +117,31 @@ func TestWouldAllowByTheOrder(t *testing.T) {
 		}
 	}
 }
+
+// Where the route back leads is only a guess about the way in. It is enough for an answer that says so, and not for this one.
+func TestWouldAllowNeverGuessesTheWayIn(t *testing.T) {
+	t.Parallel()
+	conn, m := branch(t, `"srcintf":[{"name":"wan"}],"dstintf":[{"name":"sales"}]`)
+	c, err := conn.Device("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SetResults(fortigate.PathRoute, json.RawMessage(`{"success":true,"network":"0.0.0.0/0","interface":"wan"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := decide(t, conn, `{"source_ip":"198.51.100.7","destination_ip":"10.0.10.5","port":443}`); err != nil || d.String() != "accept by 1" {
+		t.Fatalf("%+v %v", d, err)
+	}
+	var list []map[string]any
+	b, _ := json.Marshal([]map[string]any{fortios.Policy(map[string]any{"policyid": 1, "name": "x", "status": "enable", "action": "accept", "srcintf": names("wan"), "dstintf": names("sales"), "srcaddr": names("all"), "dstaddr": names("all"), "service": names("ALL"), "schedule": "always",
+		"srcaddr-negate": "disable", "dstaddr-negate": "disable", "service-negate": "disable", "internet-service": "disable", "internet-service-src": "disable"})})
+	if err := json.Unmarshal(b, &list); err != nil {
+		t.Fatal(err)
+	}
+	for from, want := range map[string]answers.Answer{"": answers.CantTell, "wan": answers.Yes} {
+		ask := fortigate.TrafficArgs{SourceIP: "198.51.100.7", DestinationIP: "10.0.10.5", Port: 443, From: from}
+		if got, by, err := c.WouldAllow(t.Context(), ask, map[string][]map[string]any{fortigate.PathPolicies: list}, "v7.4.14", nil); err != nil || got != want || got != answers.Yes && by != nil {
+			t.Errorf("from %q: %v by %v, %v, want %v", from, got, by, err, want)
+		}
+	}
+}

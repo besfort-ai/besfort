@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"regexp"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -76,7 +77,9 @@ func NewTool[In any](name, title, description string, access Access, run func(ct
 	if access != Read && access != Write {
 		return nil, fmt.Errorf("sdk: tool %q has no access level", name)
 	}
-	schema, err := jsonschema.For[In](nil)
+	schema, err := jsonschema.For[In](&jsonschema.ForOptions{TypeSchemas: map[reflect.Type]*jsonschema.Schema{
+		reflect.TypeFor[Words](): {Types: []string{"null", "string", "array"}, Items: &jsonschema.Schema{Type: "string"}},
+	}})
 	if err != nil {
 		return nil, fmt.Errorf("sdk: tool %q: %w", name, err)
 	}
@@ -134,6 +137,19 @@ func (t *Tool) Call(ctx context.Context, args json.RawMessage) (any, error) {
 		return nil, errors.New("sdk: tool was not built with NewTool")
 	}
 	return t.run(ctx, args)
+}
+
+// Words is an argument with a list of texts. One text without the brackets counts as a list of one.
+type Words []string
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (w *Words) UnmarshalJSON(b []byte) error {
+	var one *string
+	if json.Unmarshal(b, &one) == nil && one != nil {
+		*w = Words{*one}
+		return nil
+	}
+	return json.Unmarshal(b, (*[]string)(w))
 }
 
 // ArgError reports arguments that do not match the tool's schema.
