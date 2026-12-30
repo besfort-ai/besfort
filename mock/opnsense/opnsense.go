@@ -7,6 +7,7 @@ package opnsense
 
 import (
 	"encoding/json"
+	"io"
 	"maps"
 	"net/http"
 	"strings"
@@ -26,8 +27,12 @@ type Server struct {
 	secret  string
 	Answers map[string]any // by address below /api/. A test may change them.
 	Refused map[string]int // status instead of an answer, as when a right is missing
-	Exact   bool           // send the answers as they are, also when a field is missing that every OPNsense sends
-	Changes atomic.Int64   // requests that would have changed something
+	// SourceRules are the Source NAT rules that somebody made, and SourceMode is how the firewall makes such rules. It lists the ones
+	// that somebody made only when the mode is hybrid or advanced. Without a mode it is automatic, as on a new firewall.
+	SourceRules []map[string]any
+	SourceMode  string
+	Exact       bool         // send the answers as they are, also when a field is missing that every OPNsense sends
+	Changes     atomic.Int64 // requests that would have changed something
 }
 
 // New makes a firewall with this many rules more than the usual ones.
@@ -60,9 +65,19 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	answer, found := s.Answers[path]
+	if path == sourceAt && !found {
+		answer, found = s.sourceRules(), true
+	}
 	switch {
 	case s.Refused[path] != 0:
 		say(s.Refused[path], "Forbidden")
+	case path == exportAt:
+		w.Header().Set("Content-Type", "text/csv; charset=UTF-8")
+		if text, ok := answer.(string); ok {
+			_, _ = io.WriteString(w, text)
+			return
+		}
+		s.export(w)
 	case !found:
 		say(http.StatusNotFound, "Endpoint not found")
 	default:

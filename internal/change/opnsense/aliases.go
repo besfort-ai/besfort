@@ -38,7 +38,7 @@ var aliasTable = change.Object{
 	Blind: []string{change.Add, change.Delete}, // OPNsense shows how many entries it has loaded, not which ones
 	Effects: map[string]string{
 		change.Add:    "No traffic changes until a rule uses it",
-		change.Delete: "No rule and no other alias uses it, so no traffic changes",
+		change.Delete: "No rule, no other alias and no Source NAT rule uses it, so no traffic changes. When other address translation uses it, OPNsense refuses to delete it",
 		change.Return: "It comes back as it was. No traffic changes until a rule uses it",
 	},
 	Fields: map[string]change.Field{
@@ -391,10 +391,19 @@ func names(r row, alias string) bool {
 	})
 }
 
-// usedBy names what uses an alias, one step up. What uses it in address translation, OPNsense knows itself and then refuses.
+// overloads says whether a rule puts the addresses with too many connections into this alias. OPNsense has the ID of the alias there,
+// and its name only for the page. It doesn't look at this field itself before it deletes an alias.
+// https://github.com/opnsense/core/blob/26.7.11/src/opnsense/mvc/app/models/OPNsense/Firewall/Filter.xml
+func (n lists) overloads(r row, alias string) bool {
+	into := []string{text(r, "overload"), text(r, "%overload")}
+	i := aliasAt(n.aliases, alias)
+	return slices.Contains(into, alias) || i >= 0 && text(n.aliases[i], "uuid") != "" && slices.Contains(into, text(n.aliases[i], "uuid"))
+}
+
+// usedBy names the rules and aliases that use an alias, one step up. For address translation, see notTranslated.
 func (n lists) usedBy(alias string) (all []string) {
 	for _, r := range n.rules {
-		if names(r, alias) {
+		if names(r, alias) || n.overloads(r, alias) {
 			all = append(all, "rule "+fmt.Sprint(r["uuid"]))
 		}
 	}
@@ -404,8 +413,8 @@ func (n lists) usedBy(alias string) (all []string) {
 	return all
 }
 
-// rulesWith are the rules that use an alias, also through others.
-func (n lists) rulesWith(alias string) (all []row) {
+// up are an alias and all aliases that it is in, also through others.
+func (n lists) up(alias string) []string {
 	up := []string{alias}
 	for i := 0; i < len(up); i++ {
 		for _, r := range n.aliases {
@@ -414,6 +423,12 @@ func (n lists) rulesWith(alias string) (all []row) {
 			}
 		}
 	}
+	return up
+}
+
+// rulesWith are the rules that use an alias, also through others.
+func (n lists) rulesWith(alias string) (all []row) {
+	up := n.up(alias)
 	for _, r := range n.rules {
 		if slices.ContainsFunc(up, func(name string) bool { return names(r, name) }) {
 			all = append(all, r)
@@ -551,9 +566,29 @@ func isAlias(ctx context.Context, body []byte) bool {
 	return (sent["alias"]["name"] == nil) == (sent["alias"]["type"] == nil) && (sent["alias"]["type"] == nil || slices.Contains(kinds, *sent["alias"]["type"]))
 }
 
+// unused refuses to delete an alias when something uses it, or when nobody can tell. Somebody can have used it since the preview, or
+// since the relay made it.
+func (c *Client) unused(ctx context.Context, aliases []row, alias string) error {
+	rules, err := c.list(ctx, rulesPath, allFields)
+	if err != nil {
+		return err
+	}
+	n := lists{rules, aliases}
+	if by := n.usedBy(alias); len(by) != 0 {
+		return &change.InUseError{Object: aliasObject, ID: alias, By: by}
+	}
+	return c.notTranslated(ctx, n, alias)
+}
+
 // doAlias saves one step about an alias. saves sends one request and compares the answer.
 func (c *Client) doAlias(ctx context.Context, s change.Step, saves func(ctx context.Context, path, body, field, want string) error) (string, error) {
 	all, err := c.aliasList(ctx)
+	if err == nil && s.Action == change.Delete {
+		err = c.unused(ctx, all, s.ID)
+	}
+	if err != nil && s.Action == change.Delete {
+		return "", &change.KeptError{Err: err}
+	}
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", change.ErrRefused, err)
 	}
@@ -577,7 +612,11 @@ func (c *Client) doAlias(ctx context.Context, s change.Step, saves func(ctx cont
 		return refuse(errOther)
 	}
 	if s.Action == change.Delete {
-		return name, saves(ctx, delAlias+id, nothing, "result", "deleted")
+		err := saves(ctx, delAlias+id, nothing, "result", "deleted")
+		if errors.Is(err, errInUse) {
+			err = &change.KeptError{Err: fmt.Errorf("OPNsense refused to delete the alias %s, because %w", name, errInUse)}
+		}
+		return name, err
 	}
 	_, sent, err := aliasRow(s, now)
 	if err != nil {
@@ -595,6 +634,10 @@ func (c *Client) doAlias(ctx context.Context, s change.Step, saves func(ctx cont
 	}
 	return name, saves(context.WithValue(ctx, unlikeKey{}, unlike{more: more}), setAlias+id, string(body), "result", "saved")
 }
+
+// errInUse is what it means when OPNsense gives a reason why it didn't delete an alias. The reason itself is in the language of the user.
+// https://github.com/opnsense/core/blob/26.7.11/src/opnsense/mvc/app/controllers/OPNsense/Firewall/Api/AliasController.php (delItemAction)
+var errInUse = errors.New("something still uses it")
 
 // saysNo says whether OPNsense answered a request about an alias with a reason, and so did not do it: this is how it does that
 // for one that is still in use.

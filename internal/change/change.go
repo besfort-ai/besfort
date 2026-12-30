@@ -139,6 +139,18 @@ func (e *RefusedError) Error() string {
 // Is says that this is an ErrRefused.
 func (e *RefusedError) Is(other error) bool { return other == ErrRefused }
 
+// KeptError is an ErrRefused to delete an object that has to stay. Either the relay did not ask the device, because something uses the
+// object or because nobody can tell, or the device refused because something uses it. This changes no traffic. So when the relay
+// takes a change back by itself, the other steps still go out.
+type KeptError struct{ Err error }
+
+func (e *KeptError) Error() string { return e.Err.Error() }
+
+func (e *KeptError) Unwrap() error { return e.Err }
+
+// Is says that this is an ErrRefused.
+func (e *KeptError) Is(other error) bool { return other == ErrRefused }
+
 // InUseError says that an object can't be deleted, and what still uses it.
 type InUseError struct {
 	Object, ID string
@@ -951,6 +963,9 @@ func (r *Relay) approve(ctx context.Context, id, hash, approver string) (State, 
 		if named := (*RefusedError)(nil); errors.As(sent, &named) && len(named.Fields) != 0 {
 			why = named.Error()
 		}
+		if kept := (*KeptError)(nil); errors.As(sent, &kept) {
+			why = "It can't be done now."
+		}
 		s.Advice = advise(sent)
 		return r.end(ctx, s, NotDone, why)
 	case err == nil && where == Different:
@@ -991,7 +1006,8 @@ func (r *Relay) approve(ctx context.Context, id, hash, approver string) (State, 
 func (s State) Reason() string { return strings.TrimSpace(s.Why + " " + s.Advice) }
 
 // send does the steps one after the other until one goes wrong, and says how many it tried. Only when all are right, the
-// device puts them into use.
+// device puts them into use. When the relay takes a change back by itself, first is false. Then an object that has to stay holds
+// nothing else back, and the advice says why it stays.
 func (r *Relay) send(ctx context.Context, d Device, s *State, steps []Step, first bool) (tried int, err error) {
 	defer func() { s.Sent = r.Now().UTC() }()
 	if first {
@@ -1002,6 +1018,10 @@ func (r *Relay) send(ctx context.Context, d Device, s *State, steps []Step, firs
 		s.Exchanges = append(s.Exchanges, clean(ctx, went)...)
 		if first {
 			s.Got[i].ID = cmp.Or(id, st.ID)
+		}
+		if kept := (*KeptError)(nil); !first && errors.As(err, &kept) {
+			s.Advice = strings.TrimSpace(s.Advice + " " + advise(err))
+			continue
 		}
 		if err != nil {
 			return i + 1, err

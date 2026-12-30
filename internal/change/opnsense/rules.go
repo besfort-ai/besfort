@@ -429,6 +429,9 @@ func (c *Client) Do(ctx context.Context, s change.Step) (string, []change.Exchan
 		e, err := c.send(ctx, http.MethodPost, path, "", body)
 		e.Sent = change.NotKept(e.Sent, unlikeIn(ctx).more)
 		went = append(went, e)
+		if saysNo(e) && strings.HasPrefix(path, delAlias) {
+			return errInUse
+		}
 		if e.Status >= 400 && e.Status < 500 || saysNo(e) { // with 5xx, a script behind the web server can still be saving it
 			return fmt.Errorf("%w: %w", change.ErrRefused, err)
 		}

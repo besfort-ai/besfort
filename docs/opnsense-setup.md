@@ -25,6 +25,7 @@ the line with `Set-Alias` from step 2 in each new window, also in one that you o
    | Firewall: Rules. Before 26.7.11: **Firewall: Rules [new]** | rules and their counters |
    | Firewall: NAT: Destination NAT | port forwards |
    | Firewall: Aliases | lists of addresses and ports |
+   | Firewall: NAT: Source NAT | not in v0.11.0 and older: only to delete an alias, when [changes](change-rules.md) are on. Leave it out when they are off |
    | Status: IPsec, Status: OpenVPN, VPN: WireGuard: Status | VPN. Leave out what you don't use |
 
    Put the address of the relay's computer into **Source Networks** of the group, with `/32` at the end. The
@@ -118,8 +119,8 @@ What the assistant reads goes to the company that runs its AI model, unless the 
 ## Good to know
 
 - **A port forward that is set to "Pass" lets traffic in without a rule,** so the list of rules doesn't show it.
-  Ask for the port forwards too. The relay doesn't read one-to-one NAT, the translation of traffic that goes out,
-  and ports that programs open over UPnP.
+  Ask for the port forwards too. The lists and answers leave out one-to-one NAT, the translation of traffic that goes out,
+  and ports that programs open over UPnP. The relay only looks at Source NAT before it deletes an alias.
 - **Some rules in the old form are missing.** OPNsense doesn't send those that are switched off, and it can
   leave out one whose schedule was not active when the rules were last loaded. Every answer with rules says so.
 - **Rules in the new form are the saved ones,** also with a change that nobody has applied yet. From 26.7.9 on,

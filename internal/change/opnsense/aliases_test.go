@@ -193,8 +193,8 @@ func TestAliasNotes(t *testing.T) {
 func TestAliasInUseElsewhere(t *testing.T) {
 	w := withAliases(t).knowsWays()
 	w.fw.Translates = []string{"Nobody"}
-	if s := w.does(alias(change.Delete, "Nobody")); s.Where != change.NotDone || w.fw.Alias("Nobody") == nil {
-		t.Errorf("%s %s", s.Where, s.Why)
+	if s := w.does(alias(change.Delete, "Nobody")); s.Where != change.NotDone || w.fw.Alias("Nobody") == nil || !strings.Contains(s.Reason(), "OPNsense refused to delete the alias Nobody, because something still uses it") {
+		t.Errorf("%s %s", s.Where, s.Reason())
 	}
 	w.fw.Translates, w.fw.Invalid = nil, "content"
 	if s := w.does(alias(change.Edit, "Nobody", one("content", "192.0.2.78"))); s.Where != change.NotDone || !strings.Contains(s.Why, "content") {

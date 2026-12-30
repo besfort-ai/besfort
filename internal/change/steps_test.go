@@ -300,6 +300,23 @@ func TestALaterStepIsRefused(t *testing.T) {
 	if s.Where != Different || !strings.HasSuffix(d.says(), "partner") {
 		t.Errorf("%s %s %q", s.Where, s.Why, d.says())
 	}
+	// What has to stay holds nothing else back, and the end says why it stays.
+	r, d, _ = relay(t)
+	was = d.says()
+	d.do = func(n int, s Step) (bool, error) {
+		switch {
+		case n == 2:
+			return false, no("give the key the right")
+		case s.Action == Delete && s.Object != RuleObject:
+			return false, &KeptError{&InUseError{Object: s.Object, ID: s.ID, By: []string{"something new"}}}
+		}
+		return true, nil
+	}
+	loads := d.load
+	if s = change(t, r, newAddress("partner"), newAddress("other"), newRule("api", "1")); s.Where != Different || d.came != 5 || d.load != loads+1 || d.says() == was ||
+		!strings.HasPrefix(s.Advice, "Give the key the right. Something that was to be deleted stays: ") || strings.Count(s.Advice, "still in use: something new.") != 2 {
+		t.Errorf("%s %q after %d steps, loaded %d times: %q", s.Where, s.Reason(), d.came, d.load-loads, d.says())
+	}
 	// Somebody else changed something when it refuses. The advice is kept all the same.
 	r, d, _ = relay(t)
 	d.do = func(int, Step) (bool, error) {

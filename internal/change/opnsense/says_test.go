@@ -92,6 +92,8 @@ func TestWhatToDo(t *testing.T) {
 	status = http.StatusForbidden
 	_, rules := c.list(t.Context(), rulesPath, allFields)
 	_, aliases := c.aliasList(t.Context())
+	_, source := c.list(t.Context(), sourcePath, "")
+	_, export := c.export(t.Context())
 	_, write := c.ask(t.Context(), http.MethodPost, applyPath, "")
 	const reading, changing = "docs/opnsense-setup.md", "docs/change-rules.md"
 	for _, q := range []struct {
@@ -100,6 +102,8 @@ func TestWhatToDo(t *testing.T) {
 	}{
 		{rules, "key for reading", `"Firewall: Rules"`, reading, changing},
 		{aliases, "key for reading", `"Firewall: Aliases"`, reading, changing},
+		{source, "key for reading", natRight, reading, changing},
+		{export, "key for reading", natRight, reading, changing},
 		{write, "key for changes", "needs the right", changing, reading},
 	} {
 		if q.err == nil {

@@ -114,7 +114,7 @@ var errOther = errors.New("OPNsense: this request is not one of the changes that
 
 func (o only) RoundTrip(r *http.Request) (*http.Response, error) {
 	at := r.URL.Path + "?" + r.URL.RawQuery
-	reads := r.Method == http.MethodGet && r.Body == nil && (at == rulesPath+"?"+allFields || at == aliasesPath+"?")
+	reads := r.Method == http.MethodGet && r.Body == nil && (at == rulesPath+"?"+allFields || at == aliasesPath+"?" || at == sourcePath+"?" || at == exportPath+"?")
 	if !reads && (r.Method != http.MethodPost || r.Body == nil || r.URL.RawQuery != "") || r.URL.RawPath != "" || r.URL.Opaque != "" {
 		return nil, errOther
 	}
@@ -190,6 +190,8 @@ func (c *Client) send(ctx context.Context, method, path, query, sent string) (ch
 var readRights = map[string]string{
 	rulesPath:   `"Firewall: Rules", called "Firewall: Rules [new]" before 26.7.11`,
 	aliasesPath: `"Firewall: Aliases"`,
+	sourcePath:  `"Firewall: NAT: Source NAT"`,
+	exportPath:  `"Firewall: NAT: Source NAT"`,
 }
 
 // advice says what a person can do after an answer without success. The relay reads with one key and
@@ -359,6 +361,11 @@ func (c *Client) Check(ctx context.Context, steps []change.Step, mine []string) 
 		if s.Object == aliasObject {
 			if err := now.fitsAlias(ctx, s, has); err != nil {
 				return nil, err
+			}
+			if s.Action == change.Delete {
+				if err := c.notTranslated(ctx, now, s.ID); err != nil {
+					return nil, err
+				}
 			}
 			more, err := now.unknownInAlias(ctx, s, has)
 			if err != nil {

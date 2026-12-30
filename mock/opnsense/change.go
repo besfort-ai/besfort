@@ -96,7 +96,7 @@ func (c *Changeable) uses(alias string) bool {
 			return slices.Contains(strings.Split(fmt.Sprint(r.(object)[k]), ","), alias)
 		})
 	})
-	return in || slices.Contains(c.Translates, alias) || slices.ContainsFunc(c.Answers[aliasesAt].(list), func(r any) bool {
+	return in || c.sourceUses(alias) || slices.Contains(c.Translates, alias) || slices.ContainsFunc(c.Answers[aliasesAt].(list), func(r any) bool {
 		return slices.Contains(strings.Split(fmt.Sprint(r.(object)["content"]), "\n"), alias)
 	})
 }
