@@ -232,7 +232,7 @@ func (c *Connector) Tools() []*sdk.Tool {
 				})
 			}),
 		sdk.MustTool("find_deciding_rule", "Which rule decides?",
-			forOPNsense+"Says which firewall rule decides about certain traffic: from one IP address to another, to one port. Use it for questions such as whether somebody can reach a server or a printer, and why not. "+
+			forOPNsense+"Says which firewall rule decides about certain traffic: from one IP address to another, to one port, or ping with protocol icmp and no port. Use it for questions such as whether somebody can reach a server or a printer, and why not. "+
 				"result is what the rules do with the traffic: pass, block, reject (blocked, and the sender is told) or not known. rule is the one that decides. may_come_first are rules that decide before it if they fit: unsure names what nobody can tell from here. "+
 				"port_forward is there when one gives the traffic another destination before the rules look at it. "+
 				"nearly are rules that fit in all but one thing, or that would fit if they came first. That is often what somebody looks for. Pass on what decision_note says. For the name of a computer, ask for its IP address. "+

@@ -20,8 +20,8 @@ type TrafficArgs struct {
 	Device        string `json:"device,omitempty" jsonschema:"Name of the device, as list_devices gives it. Leave out when there is only one."`
 	SourceIP      string `json:"source_ip" jsonschema:"The IP address that begins the connection."`
 	DestinationIP string `json:"destination_ip" jsonschema:"The IP address that it goes to. Both must be IPv4, or both IPv6."`
-	Port          int    `json:"port" jsonschema:"The port that it goes to, such as 443."`
-	Protocol      string `json:"protocol,omitempty" jsonschema:"tcp or udp. Default tcp."`
+	Port          int    `json:"port" jsonschema:"The port that it goes to, such as 443. Needed for tcp and udp. Leave it out for icmp."`
+	Protocol      string `json:"protocol,omitempty" jsonschema:"tcp or udp. Default tcp. A FortiGate and an OPNsense also take icmp, for ping (an ICMP echo request)."`
 }
 
 // Decision is what the security groups say about some traffic.

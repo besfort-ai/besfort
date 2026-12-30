@@ -62,7 +62,7 @@ func TestAliasInSourceNATThroughAnother(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, want := range map[string][]string{"Printers": {natRule}, "Inside_all": {natRule}, "Nobody": nil} {
-		if by := (lists{nil, all}).translatedBy(used, name); !slices.Equal(by, want) {
+		if by := (lists{aliases: all}).translatedBy(used, name); !slices.Equal(by, want) {
 			t.Errorf("%s: %q", name, by)
 		}
 	}

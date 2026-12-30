@@ -26,8 +26,8 @@ type TrafficArgs struct {
 	Device        string `json:"device,omitempty" jsonschema:"Name of the device, as list_devices gives it. Leave out when there is only one."`
 	SourceIP      string `json:"source_ip" jsonschema:"The IP address that begins the connection."`
 	DestinationIP string `json:"destination_ip" jsonschema:"The IP address that it goes to. Both must be IPv4, or both IPv6."`
-	Port          int    `json:"port" jsonschema:"The port that it goes to, such as 443."`
-	Protocol      string `json:"protocol,omitempty" jsonschema:"tcp or udp. Default tcp."`
+	Port          int    `json:"port,omitempty" jsonschema:"The port that it goes to, such as 443. Needed for tcp and udp. Leave it out for icmp."`
+	Protocol      string `json:"protocol,omitempty" jsonschema:"tcp or udp. Default tcp. A FortiGate and an OPNsense also take icmp, for ping (an ICMP echo request)."`
 	From          string `json:"from_interface,omitempty" jsonschema:"The interface or zone on which it comes in. Leave out when source_ip is in the network of an interface, and for an address from the internet: the relay then takes the interface of the firewall's own route back to it."`
 	To            string `json:"to_interface,omitempty" jsonschema:"The interface or zone on which it goes out. Leave out when destination_ip is in the network of an interface, and for every other IPv4 address behind a FortiGate: the relay then asks it for its route. Otherwise name the interface that leads there, also for the internet. For an address behind a VPN of an OPNsense, take the tunnel if list_interfaces shows one, else IPsec, OpenVPN or WireGuard."`
 }
@@ -83,6 +83,10 @@ const (
 	shownInside = 10
 )
 
+const ping = "icmp" // an echo request
+
+func (a TrafficArgs) protocol() string { return cmp.Or(strings.ToLower(a.Protocol), "tcp") }
+
 func (a TrafficArgs) check(h *guard.Hide) (from, to netip.Addr, err error) {
 	from, err1 := oneAddress("source_ip", a.SourceIP, h)
 	to, err2 := oneAddress("destination_ip", a.DestinationIP, h)
@@ -93,10 +97,12 @@ func (a TrafficArgs) check(h *guard.Hide) (from, to netip.Addr, err error) {
 		err = errors.New("source_ip and destination_ip are both needed")
 	case from.Is4() != to.Is4():
 		err = errors.New("source_ip and destination_ip must both be IPv4 or both be IPv6")
-	case a.Port < 1 || a.Port > 65535:
+	case !slices.Contains([]string{"tcp", "udp", ping}, a.protocol()):
+		err = errors.New("protocol must be tcp or udp, or icmp for ping")
+	case a.protocol() == ping && a.Port != 0:
+		err = errors.New("ping has no port, so leave out port with the protocol icmp")
+	case a.protocol() != ping && (a.Port < 1 || a.Port > 65535):
 		err = errors.New("port must be a number from 1 to 65535")
-	case !slices.Contains([]string{"", "tcp", "udp"}, strings.ToLower(a.Protocol)):
-		err = errors.New("protocol must be tcp or udp")
 	default:
 		return from, to, nil
 	}
@@ -237,7 +243,7 @@ func (c *Client) decide(ctx context.Context, a TrafficArgs, all []Policy) (*Deci
 	if err != nil {
 		notes = append(notes, "The relay could not read the services, so more rules than usual can be unsure.")
 	}
-	ask = append(ask, opens(services, a, err == nil))
+	ask = append(ask, opens(services, a, to.Is6(), err == nil))
 
 	var settings struct {
 		Mode string `json:"ngfw-mode"`
@@ -282,7 +288,7 @@ func (c *Client) decide(ctx context.Context, a TrafficArgs, all []Policy) (*Deci
 		doubts = append(doubts, "Both sides are the same interface or zone. Such traffic can pass without a rule.")
 	}
 	ask = append(ask, conditions(time.Now())...)
-	doubts = append(doubts, c.walk(d, all, ask, !strings.EqualFold(a.Protocol, "udp"))...)
+	doubts = append(doubts, c.walk(d, all, ask, a.protocol() == "tcp")...)
 	if len(doubts) > 0 {
 		d.Result = notKnown
 	}
@@ -302,6 +308,9 @@ func (c *Client) decide(ctx context.Context, a TrafficArgs, all []Policy) (*Deci
 	var first []string
 	if d.Result == notKnown {
 		first = []string{"Not known: the relay can't say what happens to this traffic."}
+	}
+	if a.protocol() == ping {
+		notes = append(notes, "This is about ping, an ICMP echo request. Whether the other end answers is not in the rules.")
 	}
 	unseen := "routes, policy routes"
 	switch {
@@ -486,8 +495,8 @@ func conditions(now time.Time) []question {
 // asked are the fields that the other questions look at.
 var asked = append(slices.Clone(policyLists), append(slices.Clone(matchFields), "schedule", "srcaddr6-negate", "dstaddr6-negate", "internet-service6", "internet-service6-src")...)
 
-// opens asks whether the services of a rule have the port. read is false when some could not be read.
-func opens(list []Service, a TrafficArgs, read bool) question {
+// opens asks whether the services of a rule have the port, or ping. six is for IPv6. read is false when some could not be read.
+func opens(list []Service, a TrafficArgs, six, read bool) question {
 	services := map[string]Service{}
 	if read {
 		services["ALL"] = Service{Name: "ALL", Protocol: "IP", Number: new(int64)} // FortiOS has it itself
@@ -495,7 +504,6 @@ func opens(list []Service, a TrafficArgs, read bool) question {
 	for _, s := range list {
 		services[s.Name] = s
 	}
-	udp := strings.EqualFold(a.Protocol, "udp")
 	found := map[string]answer{} // many rules name the same service
 	return question{"service", func(p *Policy) answer {
 		if len(p.Services) == 0 || len(p.InternetServices) > 0 || len(p.to6) > 0 || p.missing([]string{"service", "service-negate", "internet-service"}) {
@@ -505,7 +513,7 @@ func opens(list []Service, a TrafficArgs, read bool) question {
 		for _, name := range p.Services {
 			one, ok := found[name]
 			if !ok {
-				one = carriesPort(services, name, udp, a.Port, map[string]bool{})
+				one = carries(services, name, a, six, map[string]bool{})
 				found[name] = one
 			}
 			result = max(result, one)
@@ -517,8 +525,8 @@ func opens(list []Service, a TrafficArgs, read bool) question {
 	}}
 }
 
-// carriesPort says whether a service has the port, also through the groups in it. seen are those it already looked at.
-func carriesPort(services map[string]Service, name string, udp bool, port int, seen map[string]bool) answer {
+// carries says whether a service has the port, or ping, also through the groups in it. seen are those it already looked at.
+func carries(services map[string]Service, name string, a TrafficArgs, six bool, seen map[string]bool) answer {
 	if seen[name] {
 		return no
 	}
@@ -528,23 +536,37 @@ func carriesPort(services map[string]Service, name string, udp bool, port int, s
 	case !there, s.ByApp:
 		return cantTell
 	}
-	result := no
+	result, protocol, port := no, a.protocol(), a.Port
 	if len(s.NotSent) > 0 {
 		result = cantTell
+	}
+	number, echo, icmp := map[string]int64{"tcp": 6, "udp": 17, ping: 1}[protocol], int64(8), "ICMP"
+	if six {
+		echo, icmp = 128, "ICMP6"
+		if protocol == ping {
+			number = 58
+		}
 	}
 	switch {
 	case s.Kind == "group":
 		for _, m := range s.Members {
-			result = max(result, carriesPort(services, m, udp, port, seen))
+			result = max(result, carries(services, m, a, six, seen))
 		}
 	case s.Protocol == "IP" && s.Number != nil:
-		if n := *s.Number; n == 0 || n == 6 && !udp || n == 17 && udp {
+		if n := *s.Number; n == 0 || n == number {
 			result = yes
 		}
 	case strings.HasPrefix(s.Protocol, "ICMP"):
+		switch {
+		case protocol != ping, s.Protocol != icmp, s.ICMPType != nil && *s.ICMPType != echo, s.ICMPCode != nil && *s.ICMPCode != 0:
+			return no
+		case len(s.NotSent) == 0: // without a type, it is for all of them
+			result = yes
+		}
+	case strings.HasPrefix(s.Protocol, "TCP") && protocol == ping:
 		return no
 	case strings.HasPrefix(s.Protocol, "TCP"):
-		for _, part := range strings.Fields(map[bool]string{false: s.TCP, true: s.UDP}[udp]) {
+		for _, part := range strings.Fields(map[string]string{"tcp": s.TCP, "udp": s.UDP}[protocol]) {
 			from, to, ok := ports(part)
 			_, source, limited := strings.Cut(part, ":")
 			switch {
@@ -823,8 +845,7 @@ func (c *Client) outside(ctx context.Context, n network, from string, ip netip.A
 // rule with the address and the port inside, and with the interface that leads there.
 func (d *Decision) through(v NATRule, n network, forwards []NATRule, all []Policy, ask []question, a TrafficArgs, to netip.Addr, services []Service) {
 	from, last, forwarded := ports(v.OutsidePorts)
-	other := map[bool]string{true: "tcp", false: "udp"}[strings.EqualFold(a.Protocol, "udp")]
-	if forwarded && (a.Port < from || last < a.Port) || slices.Contains([]string{"icmp", "sctp", other}, v.Protocol) {
+	if forwarded && (a.Port < from || last < a.Port || a.protocol() == ping) || v.Protocol != a.protocol() && slices.Contains([]string{"tcp", "udp", "sctp", "icmp"}, v.Protocol) {
 		return // it is for other traffic
 	}
 	sure := len(v.NotSent) == 0 // whether the port inside is known
@@ -849,7 +870,7 @@ func (d *Decision) through(v NATRule, n network, forwards []NATRule, all []Polic
 	if !sure {
 		services = nil // then nobody can tell whether a rule has the port
 	}
-	service := opens(services, a, services != nil)
+	service := opens(services, a, to.Is6(), services != nil)
 	var found []virtualRule
 	for i := range all {
 		p := &all[i]

@@ -350,12 +350,16 @@ func (c *Client) Check(ctx context.Context, steps []change.Step, mine []string) 
 			return nil, ctx.Err()
 		}
 	}
-	told, err := keepsWay(ctx, ways, lists{all, aliases}, steps)
+	interfaces, err := c.unusedInterfaces(ctx, all, steps)
+	if err != nil {
+		return nil, err
+	}
+	now := lists{all, aliases, interfaces} // before each step
+	told, err := keepsWay(ctx, ways, now, steps)
 	if err != nil {
 		return nil, err
 	}
 	not, notes := c.closed(told), has.notes()
-	now := lists{all, aliases} // before each step
 	for _, s := range steps {
 		old := now
 		if s.Object == aliasObject {
@@ -376,7 +380,7 @@ func (c *Client) Check(ctx context.Context, steps []change.Step, mine []string) 
 				return nil, err
 			}
 			if s.Action == change.Edit {
-				if err := c.aliasKeepsWay(ctx, old, old.aliases[aliasAt(old.aliases, s.ID)], now.aliases[aliasAt(now.aliases, s.ID)], ways); err != nil {
+				if err := c.aliasKeepsWay(ctx, old, old.aliases[aliasAt(old.aliases, s.ID)], now.aliases[aliasAt(now.aliases, s.ID)], ways, told); err != nil {
 					return nil, err
 				}
 			}
@@ -401,8 +405,13 @@ func (c *Client) Check(ctx context.Context, steps []change.Step, mine []string) 
 			if after, err = written(s, before, fieldsOf(all)); err != nil {
 				return nil, err
 			}
-			if err := namesOf(all, now.aliases).check(s, after); err != nil {
+			if err := namesOf(all, now.aliases, interfaces).check(s, after); err != nil {
 				return nil, err
+			}
+			for _, note := range now.noteInterface(s) {
+				if !slices.Contains(notes, note) {
+					notes = append(notes, note)
+				}
 			}
 		}
 		is := after
@@ -493,9 +502,17 @@ func (c *Client) Backup(ctx context.Context, steps []change.Step) ([]byte, error
 	}
 	all := map[string]any{"device": c.name, rulesPath: rules}
 	if hasAlias(steps) {
-		if all[aliasesPath], err = c.aliasList(ctx); err != nil {
+		aliases, err := c.aliasList(ctx)
+		if err != nil {
 			return nil, err
 		}
+		for _, r := range aliases {
+			if from, ok := r[fetchedFrom]; ok { // under the name that OPNsense has for it
+				r["content"] = from
+				delete(r, fetchedFrom)
+			}
+		}
+		all[aliasesPath] = aliases
 	}
 	return json.Marshal(all)
 }

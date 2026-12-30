@@ -52,7 +52,7 @@ var table = change.Table{
 		Fields: map[string]change.Field{
 			"name":                 {Name: "description", Is: change.Words},
 			"action":               {Name: "action", Is: change.Choice, Of: []string{"pass", "block", "reject"}, Also: []string{"%action"}, Needed: true, Effect: traffic},
-			"interface":            {Name: "interface", Is: change.Names, Of: []string{"interface"}, Also: []string{"%interface"}, Needed: true, New: true},
+			"interface":            {Name: "interface", Is: change.Names, Of: []string{"interface"}, Also: []string{"%interface"}, Needed: true, New: true, Note: "the id that list_interfaces has, such as lan or opt1"},
 			"direction":            {Name: "direction", Is: change.Choice, Of: []string{"in", "out", "any"}, Also: []string{"%direction"}, Effect: traffic},
 			"ip_version":           {Name: "ipprotocol", Is: change.Choice, Of: []string{"IPv4", "IPv6", "both"}, Also: []string{"%ipprotocol"}, Effect: traffic},
 			"protocol":             {Name: "protocol", Is: change.Choice, Of: []string{"any", "TCP", "UDP", "TCP/UDP", "ICMP"}, Also: []string{"%protocol"}, Needed: true, Effect: traffic},
@@ -286,7 +286,8 @@ func written(s change.Step, now row, has []string) (row, error) {
 // known are the names that a rule can use.
 type known struct{ interfaces, networks, ports []string }
 
-func namesOf(rules, aliases []row) (k known) {
+func namesOf(rules, aliases []row, interfaces []string) (k known) {
+	k.interfaces = slices.Clone(interfaces)
 	for _, r := range rules {
 		if r["legacy"] == true {
 			continue // these have the names that people see
@@ -330,6 +331,13 @@ func (k known) check(s change.Step, r row) error {
 				ok = one == "any" || a == nil && !strings.Contains(one, "%") || n == nil && p == p.Masked() || slices.Contains(k.networks, one)
 			case "port":
 				ok = one == "" || change.IsPorts(one) || slices.Contains(k.ports, one)
+			}
+			if !ok && v.Field == "interface" {
+				which := "interface for the new interface"
+				if isInterface.MatchString(one) { // others can hold anything
+					which = "interface " + one
+				}
+				return errors.New("the relay found no " + which + " on this device. It takes the id that list_interfaces has, such as lan or opt1, or a name that a rule for a group of interfaces has already")
 			}
 			if !ok {
 				return fmt.Errorf("the relay found no %s for the new %s on this device. It takes a name that a rule or an alias has already, an address or a number", strings.Join(table[s.Object].Fields[v.Field].Of, " or "), v.Field)
@@ -546,6 +554,9 @@ func (c *Client) Do(ctx context.Context, s change.Step) (string, []change.Exchan
 				return id, went, err
 			}
 			why := errGroup
+			if i >= 0 && is(all[i].Fields, "prio_group", gone) {
+				why = errors.New("the interface of the new rule is not there any more")
+			}
 			if i >= 0 && is(all[i].Fields, "prio_group", group) {
 				why = errors.New("the device did not save the new rule as it was sent")
 			}

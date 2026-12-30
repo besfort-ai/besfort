@@ -179,6 +179,70 @@ func TestWhichRuleDecides(t *testing.T) {
 	}
 }
 
+// Ping has no port. A service for it can be for one type of ICMP only, and IPv6 has a protocol of its own.
+func TestWhichRuleDecidesAboutPing(t *testing.T) {
+	t.Parallel()
+	const (
+		four    = `"source_ip":"10.0.10.5","destination_ip":"10.0.40.11","protocol":"icmp"`
+		six     = `"source_ip":"2001:db8:1::5","destination_ip":"2001:db8:2::5","protocol":"ICMP","from_interface":"sales","to_interface":"print"`
+		outside = `"source_ip":"198.51.100.7","destination_ip":"203.0.113.9","protocol":"icmp","from_interface":"wan"`
+		all6    = `,"srcaddr6":[{"name":"all"}],"dstaddr6":[{"name":"all"}]`
+	)
+	service := func(name string) string { return `"service":[{"name":"` + name + `"}]` }
+	for what, c := range map[string]struct {
+		rules      []string
+		args, want string
+	}{
+		"every service":             {[]string{``}, four, "accept by 1"},
+		"every type":                {[]string{service("PING")}, four, "accept by 1"},
+		"the web":                   {[]string{service("Web")}, four, "deny, nearly 1 service"},
+		"every TCP port":            {[]string{service("TCP")}, four, "deny, nearly 1 service"},
+		"all but the web":           {[]string{service("Web") + `,"service-negate":"enable"`}, four, "accept by 1"},
+		"an echo request":           {[]string{service("Echo")}, four, "accept by 1"},
+		"with its code":             {[]string{service("Echo code")}, four, "accept by 1"},
+		"only the answer":           {[]string{service("Answer")}, four, "deny, nearly 1 service"},
+		"the protocol ICMP":         {[]string{service("One")}, four, "accept by 1"},
+		"no word about the type":    {[]string{service("Not said")}, four, "not known, first 1?service"},
+		"to one address":            {[]string{service("Echo there")}, four, "not known, first 1?service"},
+		"in a group":                {[]string{service("Tests")}, four, "accept by 1"},
+		"the one for IPv6":          {[]string{service("Echo 6")}, four, "deny, nearly 1 service"},
+		"for the web proxy":         {[]string{service("Proxy")}, four, "not known, first 1?service"},
+		"IPv6":                      {[]string{service("Echo 6") + all6}, six, "accept by 1"},
+		"IPv6, the protocol":        {[]string{service("Fifty-eight") + all6}, six, "accept by 1"},
+		"IPv6, the one for IPv4":    {[]string{service("Echo") + all6}, six, "deny, nearly 1 service"},
+		"the FortiGate itself":      {[]string{`"dstintf":[{"name":"wan"}]`}, `"source_ip":"10.0.10.5","destination_ip":"203.0.113.2","protocol":"icmp"`, "not known by 1"},
+		"outside of a virtual IP":   {[]string{`"srcintf":[{"name":"wan"}],"dstaddr":[{"name":"Desk"}]`}, outside, "not known"},
+		"a virtual IP for one port": {[]string{`"srcintf":[{"name":"wan"}],"dstaddr":[{"name":"Desk"}]`}, outside, "not known"},
+	} {
+		conn, m := branch(t, c.rules...)
+		if err := errors.Join(m.SetResults(fortigate.PathServices, raw(`{"name":"ALL","protocol":"IP","protocol-number":0}`, `{"name":"Web","protocol":"TCP/UDP/SCTP","tcp-portrange":"80 443"}`, `{"name":"TCP","protocol":"IP","protocol-number":6}`,
+			`{"name":"PING","protocol":"ICMP","icmptype":""}`, `{"name":"Echo","protocol":"ICMP","icmptype":8,"icmpcode":""}`, `{"name":"Echo code","protocol":"ICMP","icmptype":8,"icmpcode":0}`, `{"name":"Answer","protocol":"ICMP","icmptype":0,"icmpcode":""}`,
+			`{"name":"One","protocol":"IP","protocol-number":1}`, `{"name":"Fifty-eight","protocol":"IP","protocol-number":58}`, `{"name":"Not said","protocol":"ICMP","icmptype":null}`,
+			`{"name":"Echo there","protocol":"ICMP","icmptype":8,"icmpcode":"","iprange":"10.0.40.11"}`, `{"name":"Echo 6","protocol":"ICMP6","icmptype":128,"icmpcode":""}`, `{"name":"Proxy","protocol":"ALL"}`)),
+			m.SetResults(fortigate.PathServiceGroups, raw(`{"name":"Tests","member":[{"name":"Web"},{"name":"Echo"}]}`))); err != nil {
+			t.Fatal(err)
+		}
+		if what == "a virtual IP for one port" {
+			if err := m.SetResults(fortigate.PathVIPs, raw(`{"name":"Desk","type":"static-nat","extip":"203.0.113.9","extintf":"wan","portforward":"enable","protocol":"tcp","extport":"443","mappedport":"443","mappedip":[{"range":"10.0.40.12"}]}`)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got, err := toolByName(t, conn, "find_deciding_rule").Call(t.Context(), json.RawMessage("{"+c.args+"}"))
+		if err != nil {
+			t.Errorf("%s: %v", what, err)
+			continue
+		}
+		b, _ := json.Marshal(got)
+		var d decided
+		if err := json.Unmarshal(b, &d); err != nil || d.String() != c.want || !strings.Contains(d.Note, "This is about ping") {
+			t.Errorf("%s: %q, want %q (%s)", what, d, c.want, d.Note)
+		}
+		if there := strings.Contains(string(b), `"virtual_ip":"Desk"`); there != (what == "outside of a virtual IP") {
+			t.Errorf("%s: %s", what, b)
+		}
+	}
+}
+
 // What the relay can't work out, somebody has to say. No question reaches the FortiGate with a wrong address.
 func TestWhichRuleDecidesWithoutEnough(t *testing.T) {
 	t.Parallel()
@@ -189,7 +253,8 @@ func TestWhichRuleDecidesWithoutEnough(t *testing.T) {
 		`"source_ip":"2001:db8::1","destination_ip":"2001:db8:1::1","port":443`:                     "does not read the IPv6 networks",
 		`"source_ip":"10.0.10.5","destination_ip":"10.0.40.11"`:                                     "port",
 		`"source_ip":"10.0.10.5","destination_ip":"10.0.40.11","port":65536`:                        "port must be a number",
-		`"source_ip":"10.0.10.5","destination_ip":"10.0.40.11","port":1,"protocol":"icmp"`:          "protocol must be tcp or udp",
+		`"source_ip":"10.0.10.5","destination_ip":"10.0.40.11","port":1,"protocol":"sctp"`:          "protocol must be tcp or udp",
+		`"source_ip":"10.0.10.5","destination_ip":"10.0.40.11","port":1,"protocol":"icmp"`:          "ping has no port",
 		`"source_ip":"10.0.10.5","destination_ip":"10.0.40.11","port":0`:                            "port must be a number",
 		`"source_ip":"10.0.10.5","port":1`:                                                          "destination_ip",
 		`"source_ip":"10.0.10.5","destination_ip":"","port":1`:                                      "both needed",
@@ -395,7 +460,7 @@ func TestWhichRuleDecidesAtRandom(t *testing.T) {
 	t.Parallel()
 	r := rand.New(rand.NewPCG(1, 26))
 	holds := map[string][]string{"all": {"10.0.10.5", "10.0.10.6", "10.0.40.11", "10.0.40.12"}, "PC": {"10.0.10.5"}, "Printer": {"10.0.40.11"}}
-	carries := map[string][]string{"ALL": {"tcp80", "tcp9100", "udp161"}, "Print": {"tcp9100", "udp161"}, "Web": {"tcp80"}, "Office": {"tcp80", "tcp9100", "udp161"}, "UDP": {"udp161"}}
+	carries := map[string][]string{"ALL": {"tcp80", "tcp9100", "udp161", "ping"}, "Print": {"tcp9100", "udp161"}, "Web": {"tcp80"}, "Office": {"tcp80", "tcp9100", "udp161"}, "UDP": {"udp161"}}
 	pick := func(m map[string][]string) string {
 		keys := []string{}
 		for _, k := range []string{"all", "PC", "Printer", "ALL", "Print", "Web", "Office", "UDP"} {
@@ -430,7 +495,7 @@ func TestWhichRuleDecidesAtRandom(t *testing.T) {
 		conn, _ := branch(t, texts...)
 		for _, from := range []string{"10.0.10.5", "10.0.10.6"} {
 			for _, to := range []string{"10.0.40.11", "10.0.40.12"} {
-				for port, args := range map[string]string{"tcp80": `"port":80`, "tcp9100": `"port":9100`, "udp161": `"port":161,"protocol":"udp"`} {
+				for port, args := range map[string]string{"tcp80": `"port":80`, "tcp9100": `"port":9100`, "udp161": `"port":161,"protocol":"udp"`, "ping": `"protocol":"icmp"`} {
 					want, place := "deny", 0
 					for i, x := range rules {
 						if !x.off && in(holds[x.from], from, false) && in(holds[x.to], to, false) && in(carries[x.service], port, x.not) {

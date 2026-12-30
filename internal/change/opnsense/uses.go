@@ -120,8 +120,9 @@ func (c *Client) Uses(ctx context.Context, steps []change.Step) (all []change.Us
 			if !loud(s) {
 				continue
 			}
+			i := aliasAt(now, s.ID)
 			for _, v := range s.Values {
-				if v.Field != "content" {
+				if v.Field != "content" || i >= 0 && fetches(now[i]) { // a country is not the name of an alias
 					continue
 				}
 				for _, one := range v.After {
@@ -130,7 +131,7 @@ func (c *Client) Uses(ctx context.Context, steps []change.Step) (all []change.Us
 					}
 				}
 			}
-			for _, r := range (lists{list, now}).rulesWith(s.ID) {
+			for _, r := range (lists{rules: list, aliases: now}).rulesWith(s.ID) {
 				if s.ID == "" {
 					break
 				}

@@ -24,8 +24,8 @@ type TrafficArgs struct {
 	Device        string `json:"device,omitempty" jsonschema:"Name of the device, as list_devices gives it. Leave out when there is only one."`
 	SourceIP      string `json:"source_ip" jsonschema:"The IP address that begins the connection."`
 	DestinationIP string `json:"destination_ip" jsonschema:"The IP address that it goes to. Both must be IPv4, or both IPv6."`
-	Port          int    `json:"port" jsonschema:"The port that it goes to, such as 443."`
-	Protocol      string `json:"protocol,omitempty" jsonschema:"tcp or udp. Default tcp."`
+	Port          int    `json:"port,omitempty" jsonschema:"The port that it goes to, such as 443. Needed for tcp and udp. Leave it out for icmp."`
+	Protocol      string `json:"protocol,omitempty" jsonschema:"tcp or udp. Default tcp. A FortiGate and an OPNsense also take icmp, for ping (an ICMP echo request)."`
 	From          string `json:"from_interface,omitempty" jsonschema:"The interface or zone on which it comes in. Leave out when source_ip is in the network of an interface, and for an address from the internet: the relay then takes the interface of the firewall's own route back to it."`
 	To            string `json:"to_interface,omitempty" jsonschema:"The interface or zone on which it goes out. Leave out when destination_ip is in the network of an interface, and for every other IPv4 address behind a FortiGate: the relay then asks it for its route. Otherwise name the interface that leads there, also for the internet. For an address behind a VPN of an OPNsense, take the tunnel if list_interfaces shows one, else IPsec, OpenVPN or WireGuard."`
 }
@@ -72,10 +72,13 @@ const (
 type packet struct {
 	from, to netip.Addr
 	port     int
-	protocol string // TCP or UDP
+	protocol string // TCP, UDP, or ICMP for ping
 	at       *Network
 	out      bool // it leaves there
 }
+
+// ping says whether it is an ICMP echo request, which has no port.
+func (p packet) ping() bool { return p.protocol == "ICMP" }
 
 // question asks one thing about a rule.
 type question struct {
@@ -105,10 +108,12 @@ func (a TrafficArgs) packet() (p packet, err error) {
 		return p, &sdk.ArgError{Err: err}
 	case p.from.Is4() != p.to.Is4():
 		return bad("source_ip and destination_ip must both be IPv4 or both be IPv6")
-	case a.Port < 1 || a.Port > 65535:
+	case p.protocol != "TCP" && p.protocol != "UDP" && !p.ping():
+		return bad("protocol must be tcp or udp, or icmp for ping")
+	case p.ping() && a.Port != 0:
+		return bad("ping has no port, so leave out port with the protocol icmp")
+	case !p.ping() && (a.Port < 1 || a.Port > 65535):
 		return bad("port must be a number from 1 to 65535")
-	case p.protocol != "TCP" && p.protocol != "UDP":
-		return bad("protocol must be tcp or udp")
 	}
 	return p, nil
 }
@@ -191,7 +196,11 @@ func (c *Client) Decide(ctx context.Context, a TrafficArgs) (*Decision, error) {
 		if doubt != "" {
 			doubts = append(doubts, doubt)
 		} else if !passes {
-			notes = append(notes, fmt.Sprintf("The port forward in port_forward sends this traffic to %s, port %d, before the rules look at it. So the relay asked the rules about that destination.", p.to, p.port))
+			inside := p.to.String()
+			if !p.ping() {
+				inside = fmt.Sprintf("%s, port %d,", p.to, p.port)
+			}
+			notes = append(notes, "The port forward in port_forward sends this traffic to "+inside+" before the rules look at it. So the relay asked the rules about that destination.")
 		}
 	}
 
@@ -266,6 +275,9 @@ func (c *Client) Decide(ctx context.Context, a TrafficArgs) (*Decision, error) {
 	}
 	if len(doubts) > 0 {
 		d.Result = notKnown
+	}
+	if p.ping() {
+		notes = append(notes, "This is about ping, an ICMP echo request. Whether the other end answers is not in the rules.")
 	}
 	if len(t.empty) > 0 {
 		notes = append(notes, "Empty right now, so nobody is in it: "+strings.Join(checks.Names(t.empty), ", ")+". OPNsense or another program fills such a list, for example with a computer after failed sign-ins, and then the answer can be another one.")
@@ -438,7 +450,7 @@ func (t *traffic) ask(r *Rule, p packet) []question {
 		{"interfaces", t.on(r.Interfaces, r.ids, r.AllBut, p.at)},
 		{"direction", answer(r.Direction == direction || r.Direction == "any")},
 		{"ip_version", answer(r.IPVersion == "4 and 6" || (r.IPVersion == "4") == p.to.Is4())},
-		{"protocol", isFor(r.Protocol, p.protocol)},
+		{"protocol", isFor(r.Protocol, p)},
 		{"sources", t.anyOf(r.Sources, r.NotSources, p.from)},
 		{"source_port", ofSender(r.SourcePort)},
 		{"destinations", t.anyOf(r.Destinations, r.NotDestinations, p.to)},
@@ -446,7 +458,7 @@ func (t *traffic) ask(r *Rule, p packet) []question {
 		{"schedule", unlimited(r.Schedule)},
 		{"gateway", t.gatewayFor(r, p.to)},
 		{"divert_to", unlimited(r.DivertTo)}, // the program decides, and without it the packets are lost
-		{"other_limits", unlimited(strings.Join(r.OtherLimits, ""))},
+		{"other_limits", withinLimits(r.OtherLimits, p)},
 	}
 }
 
@@ -467,8 +479,63 @@ func ofSender(ports string) rules.Answer {
 	return unlimited(ports)
 }
 
-func isFor(protocol, asked string) rules.Answer {
-	return answer(slices.Contains([]string{"ANY", asked, "TCP/UDP"}, strings.ToUpper(protocol)))
+func isFor(protocol string, p packet) rules.Answer {
+	protocol = strings.ToUpper(protocol)
+	switch {
+	case protocol == "ANY":
+		return rules.Yes
+	case !p.ping():
+		return answer(protocol == p.protocol || protocol == "TCP/UDP")
+	case p.to.Is4():
+		return answer(protocol == "ICMP")
+	case protocol == "ICMP": // IPv6 has a protocol of its own for ping, and the rule doesn't say that it is for that one too
+		return rules.CantTell
+	}
+	return answer(protocol == "IPV6-ICMP" || protocol == "ICMPV6")
+}
+
+const icmpType, icmp6Type = "ICMP type ", "ICMPv6 type " // how these two begin among the other limits of a rule
+
+// withinLimits says whether a packet is within the other limits of a rule. Only the type of ICMP can be told, for ping.
+func withinLimits(limits []string, p packet) rules.Answer {
+	own, other, echo, types := icmpType, icmp6Type, "8", types4
+	if p.to.Is6() {
+		own, other, echo, types = icmp6Type, icmpType, "128", types6
+	}
+	typed, result := slices.ContainsFunc(limits, func(l string) bool { return strings.HasPrefix(l, own) }), rules.Yes
+	for _, limit := range limits {
+		list, isType := strings.CutPrefix(limit, own)
+		switch {
+		case p.ping() && isType:
+			result = min(result, hasEcho(list, echo, types))
+		case p.ping() && typed && strings.HasPrefix(limit, other): // that one is for the other version of IP
+		default:
+			result = rules.CantTell
+		}
+	}
+	return result
+}
+
+// The words of OPNsense for the types of ICMP that are not an echo request.
+// https://man.freebsd.org/cgi/man.cgi?query=icmp and query=icmp6
+var (
+	types4 = strings.Fields("echorep unreach squench redir althost routeradv routersol timex paramprob timereq timerep inforeq inforep maskreq maskrep")
+	types6 = strings.Fields("echorep unreach toobig timex paramprob groupqry listqry grouprep listenrep groupterm listendone routersol routeradv neighbrsol neighbradv redir routrrenum")
+)
+
+// hasEcho says whether an echo request is among these types.
+func hasEcho(list, echo string, others []string) rules.Answer {
+	result := rules.No
+	for one := range strings.SplitSeq(list, ",") {
+		one = strings.ToLower(strings.TrimSpace(one))
+		if one == "echoreq" || one == echo {
+			return rules.Yes
+		}
+		if _, err := strconv.ParseUint(one, 10, 8); err != nil && !slices.Contains(others, one) {
+			result = rules.CantTell
+		}
+	}
+	return result
 }
 
 // on says whether a rule is for this interface. at is nil when nobody knows which one it is. A group can have the name of an
@@ -617,6 +684,9 @@ func (t *traffic) opens(protocol, ports string, p packet) rules.Answer {
 	if ports == "" || strings.EqualFold(ports, "any") || strings.EqualFold(protocol, "any") {
 		return rules.Yes
 	}
+	if p.ping() { // it has no port. For a rule about TCP or UDP, the protocol says no
+		return max(-isFor(protocol, p), rules.CantTell)
+	}
 	result := rules.No
 	for port := range strings.SplitSeq(ports, ",") {
 		s := t.holdPorts(p.protocol + " " + strings.TrimSpace(port))
@@ -705,7 +775,7 @@ func (t *traffic) forward(ctx context.Context, p *packet, all []NATRule) (f *NAT
 			reflected = f.reflectsTo(p)
 			on = reflected
 		}
-		fits := min(on, isFor(f.Protocol, p.protocol), ofSender(f.SourcePort), t.opens(f.Protocol, f.OutsidePorts, *p), unlimited(f.Tagged))
+		fits := min(on, isFor(f.Protocol, *p), ofSender(f.SourcePort), t.opens(f.Protocol, f.OutsidePorts, *p), unlimited(f.Tagged))
 		if fits != rules.No { // it takes the longest
 			fits = min(fits, t.version(f, p.to))
 		}

@@ -47,7 +47,9 @@ first one that fits for sure. Rules above it that can fit too are in `may_come_f
 or an address by the name of a computer. The result is `accept` or `deny` only when all of these lead to the same. `ipsec` is a rule
 that sends the traffic into a VPN. In all other cases, the result is `not known`.
 
-- It takes one IP address on each side, a port, and TCP or UDP. ICMP, such as ping, is not in it.
+- It takes one IP address on each side, a port, and TCP or UDP. It also takes `icmp` for ping, without a port (in v0.12.0 and older, ping is not in it).
+  A service for ICMP counts when it is for every type or for the echo request. For IPv6, that is a service for ICMP6. When the FortiGate doesn't say
+  which type a service has, the answer is `not known`. Whether the FortiGate itself answers a ping is no question of these rules.
 - An interface that nobody names is the one with the address in its own network. When no interface has it on
   the way out, the relay asks the FortiGate for its route to this one IPv4 address, and says so. The FortiGate only looks it up and
   sends nothing there. When it names no route, or an interface that the relay doesn't know, somebody has to name the interface. The same when
@@ -363,7 +365,9 @@ same. In all other cases, it is `not known`.
 
 - OPNsense 27.1 has rules with the action `match`, which neither let through nor block. So such a rule never decides, and `decision_note` names it when it
   fits. With "quick", OPNsense looks at no rule below it, and the answer counts that. A rule with an action that the relay doesn't know is in `may_come_first`.
-- It takes one IP address on each side, a port, and TCP or UDP. ICMP, such as ping, is not in it.
+- It takes one IP address on each side, a port, and TCP or UDP. It also takes `icmp` for ping, without a port (in v0.12.0 and older, ping is not in it).
+  A rule for ICMP counts when it is for every type or for the echo request. For IPv6, a rule for `IPV6-ICMP` counts, and one for `ICMP` is
+  in `may_come_first`, because the relay can't tell whether it is for IPv6 too.
 - An interface that nobody names is the one with the address in its own network. For another source,
   the relay takes the interface with the firewall's own route back to it, and says so (not in v0.11.0 and older). The default route counts
   only for an address from the internet, and `decision_note` says that the relay can't see whether it is for IPv4 or IPv6. When that isn't exactly one interface, for the way out to the internet, and for a network behind a

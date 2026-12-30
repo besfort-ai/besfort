@@ -22,7 +22,7 @@ import (
 // aliasObject is a list of addresses, ports or other aliases that rules use by its name.
 const aliasObject = "alias"
 
-// The kinds of aliases that the relay writes. The others fetch their list from somewhere, and some with a sign-in.
+// The kinds of aliases that the relay makes. For those in fetched.go, it only changes where the list comes from.
 const (
 	hosts    = "host"
 	networks = "network"
@@ -43,7 +43,7 @@ var aliasTable = change.Object{
 	},
 	Fields: map[string]change.Field{
 		"type": {Name: "type", Is: change.Choice, Of: kinds, Also: []string{"%type"}, Needed: true, New: true},
-		"content": {Name: "content", Is: change.Names, Of: []string{"address", "network", "port", aliasObject}, Needed: true, Effect: func(_, _ []string) string {
+		"content": {Name: "content", Is: change.Names, Of: []string{"address", "network", "port", aliasObject}, Needed: true, Note: fetchedNote, Effect: func(_, _ []string) string {
 			return "THIS CHANGES TRAFFIC of every rule that uses it, also through another alias and in address translation. Without such a rule, no traffic changes"
 		}},
 		change.Comment: {Name: "description", Is: change.Words, Effect: func(_, _ []string) string { return "no traffic changes" }},
@@ -98,6 +98,11 @@ func (c *Client) aliasList(ctx context.Context) ([]row, error) {
 			}
 			r["categories_uuid"] = strings.Join(names, ",")
 		}
+		if keepsAddress(r) {
+			r[fetchedFrom], r["signs_in"] = r["content"], false
+			delete(r, "content") // so that nobody takes it for what is in the alias
+			continue
+		}
 		r["signs_in"] = slices.ContainsFunc([]string{"username", "password", "authtype", "path_expression", "interface"}, func(name string) bool { return r[name] != nil && r[name] != "" })
 		for _, name := range []string{"username", "password", "authtype", "path_expression"} {
 			if _, ok := r[name]; ok {
@@ -118,7 +123,7 @@ func (c *Client) aliasList(ctx context.Context) ([]row, error) {
 }
 
 func aliasThing(r row) change.Thing {
-	r = maps.Clone(r)
+	r = withoutMark(r)
 	for _, name := range append(strings.Fields(aliasNow), "signs_in", holdsUnknown) {
 		delete(r, name)
 		delete(r, "%"+name)
@@ -201,6 +206,10 @@ func aliasRow(s change.Step, now row) (whole, sent row, err error) {
 		sent["content"] = strings.ReplaceAll(text, "-", ":")
 	}
 	maps.Copy(whole, sent)
+	if from, ok := whole["content"]; ok && fetches(whole) {
+		whole[fetchedFrom] = from
+		delete(whole, "content")
+	}
 	return whole, sent, nil
 }
 
@@ -258,6 +267,10 @@ func withoutMark(r row) row {
 	r = maps.Clone(r)
 	delete(r, "signs_in")
 	delete(r, holdsUnknown)
+	if from, ok := r[fetchedFrom]; ok {
+		r["content"] = from
+		delete(r, fetchedFrom)
+	}
 	return r
 }
 
@@ -307,8 +320,8 @@ func (n lists) fitsAlias(ctx context.Context, s change.Step, has release) error 
 			return errors.New("there is no alias with this name")
 		}
 		r := n.aliases[i]
-		if r["signs_in"] == true || !slices.Contains(kinds, fmt.Sprint(r["type"])) || !isRule.MatchString(fmt.Sprint(r["uuid"])) {
-			return errors.New("the relay only changes aliases for hosts, networks, ports and groups of networks. Change this one on the device")
+		if changes := s.Action == change.Edit && fetches(r); !changes && (r["signs_in"] == true || !slices.Contains(kinds, fmt.Sprint(r["type"]))) || !isRule.MatchString(fmt.Sprint(r["uuid"])) {
+			return errors.New("the relay only changes aliases for hosts, networks, ports and groups of networks, and where one gets its list from when nothing there can be a password or a key. It deletes none that fetches its list. Change this one on the device")
 		}
 		if _, err := aliasKnown.Check(ctx, withoutMark(r), has.made()); err != nil {
 			return err
@@ -330,6 +343,9 @@ func (n lists) fitsAlias(ctx context.Context, s change.Step, has release) error 
 	r, _, err := aliasRow(s, before)
 	if err != nil {
 		return err
+	}
+	if fetches(r) {
+		return fitsFetched(withoutMark(r))
 	}
 	return n.fitsContent(r, entriesOf(before))
 }
@@ -442,8 +458,16 @@ var errAlias = errors.New("this alias could be about the relay's own way to the 
 // tunnels are the ports of wayIn that the other end of a tunnel uses.
 var tunnels = []int{500, 1194, 4500, 51820}
 
-// aliasKeepsWay refuses to change an alias when an entry that comes or goes can be an address or a port of the relay.
-func (c *Client) aliasKeepsWay(ctx context.Context, n lists, before, after row, ways []Way) error {
+// aliasKeepsWay refuses to change an alias when an entry that comes or goes can be an address or a port of the relay. told says
+// that the ways are sure before and after the change.
+func (c *Client) aliasKeepsWay(ctx context.Context, n lists, before, after row, ways []Way, told bool) error {
+	if fetches(before) {
+		if before[fetchedFrom] == after[fetchedFrom] {
+			return nil
+		}
+		// Nobody knows what comes or goes. When the ways are sure, they are so whatever is in the list.
+		return c.rulesElsewhere(ctx, n, before, ways, told)
+	}
 	was, will := n.spread(before), n.spread(after)
 	var moved []string
 	for _, both := range [][2][]string{{was, will}, {will, was}} {
@@ -495,11 +519,19 @@ func (c *Client) aliasKeepsWay(ctx context.Context, n lists, before, after row, 
 	if len(ways) != 0 && !outside {
 		return nil
 	}
+	return c.rulesElsewhere(ctx, n, before, ways, len(ways) != 0)
+}
+
+// rulesElsewhere refuses when a rule with this alias can be about a port of the relay, or only of a tunnel when its own ways are safe.
+func (c *Client) rulesElsewhere(ctx context.Context, n lists, before row, ways []Way, safe bool) error {
 	not := append([]int{}, wayIn...)
 	if port, err := strconv.Atoi(c.base.Port()); err == nil {
 		not = append(not, port)
 	}
-	if len(ways) != 0 {
+	for _, w := range ways {
+		not = append(not, w.Port)
+	}
+	if safe {
 		not = tunnels // the other end of one has an address that nobody knows here
 	}
 	for _, r := range n.rulesWith(fmt.Sprint(before["name"])) {
@@ -533,9 +565,12 @@ func (n lists) noteAlias(s change.Step) []string {
 	if s.Object != aliasObject || s.Action != change.Edit || !slices.ContainsFunc(s.Values, func(v change.Value) bool { return v.Field != change.Comment }) {
 		return nil
 	}
-	in := n.rulesWith(s.ID)
+	in, about := n.rulesWith(s.ID), []string(nil)
+	if i := aliasAt(n.aliases, s.ID); i >= 0 {
+		about = noteFetched(n.aliases[i])
+	}
 	if len(in) == 0 {
-		return []string{"no rule uses this alias now. The relay doesn't see whether address translation does"}
+		return append(about, "no rule uses this alias now. The relay doesn't see whether address translation does")
 	}
 	var ids []string
 	for _, r := range in[:min(len(in), mostRules)] {
@@ -548,7 +583,7 @@ func (n lists) noteAlias(s change.Step) []string {
 	if len(in) > mostRules {
 		note += " and more"
 	}
-	return []string{note + ". The relay doesn't see whether address translation uses it too"}
+	return append(about, note+". The relay doesn't see whether address translation uses it too")
 }
 
 // isAlias says whether a body is an alias as the relay sends it: no other field, and nothing that signs in somewhere.
@@ -573,7 +608,7 @@ func (c *Client) unused(ctx context.Context, aliases []row, alias string) error 
 	if err != nil {
 		return err
 	}
-	n := lists{rules, aliases}
+	n := lists{rules: rules, aliases: aliases}
 	if by := n.usedBy(alias); len(by) != 0 {
 		return &change.InUseError{Object: aliasObject, ID: alias, By: by}
 	}

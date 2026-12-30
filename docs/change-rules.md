@@ -15,6 +15,7 @@ It needs relay v0.7.0 and server v0.4.0 or newer. Relay v0.7.0 and v0.7.1 only c
 | Switch a rule off or on | yes | yes |
 | Add, change or delete an address, a service, or a group of them (not in v0.8.2 and older) | yes | no |
 | Add, change or delete an alias: hosts, networks, ports, or a group of aliases | no | yes |
+| Change where an alias gets its list from: a web address, countries (GeoIP) or networks by their number (BGP ASN) (not in v0.12.0 and older) | no | yes |
 | How you approve each of them, also taking it back | with your passkey on the page "Changes", or at the relay's own computer | the same |
 
 You can take each of them back.
@@ -184,6 +185,7 @@ server leads there.
 - "Add a rule on fw1 right before Guests: from lan to wan1, source Office, service HTTPS, allow, with NAT."
 - "Allow the new printer 192.0.2.61 on fw2 from the network Office, TCP port 8443. Make an alias for it."
 - "Take 198.51.100.7 out of the alias Partners on fw2."
+- "The list for the alias Blocklist on fw2 has a new address: https://lists.example.com/drop.txt" (not in v0.12.0 and older)
 - "Add the address 192.0.2.61 as Printer 3 on fw1, and put it into the group Printers." (not in v0.8.2 and older)
 
 **Repair what a review found (not in v0.12.0 and older):** "Review fw1, and repair what you can." On a device with changes, some findings
@@ -217,11 +219,28 @@ On a FortiGate, a rule takes interfaces and schedules that the device has alread
 addresses for one IPv4 address or a network, and services with TCP and UDP ports (not in v0.8.2 and older). A new rule has no
 security profiles and logs only security events, unless you ask for more.
 
-On an OPNsense, a new rule takes interfaces that its other rules use already. A rule only moves among rules of its own kind:
+On an OPNsense, a new rule takes any interface that `list_interfaces` shows with an `id` (in v0.12.0 and older, only one that another rule
+uses already). When no rule in the new form names this interface yet, the preview says so. Then check that it is the right one. When the interface is gone
+by the time of the approval, or leads somewhere else, the relay changes nothing and names it. A group of interfaces only works when another rule
+uses it already. A rule only moves among rules of its own kind:
 those for several interfaces, those for a group of interfaces, and those for one interface.
 
 An alias, an address or a service counts in every rule that uses it. So the relay names such rules in its text. It deletes only what
-nothing else uses. It leaves alone an alias that fetches its list from somewhere, such as a web page.
+nothing else uses.
+
+**An alias that fetches its list (not in v0.12.0 and older: there, the relay leaves it alone).** On an OPNsense, the relay can change the web
+addresses of a URL table, the countries of a GeoIP alias, and the numbers of a BGP ASN alias, and also the description. It makes and deletes no such alias.
+The preview has the address before and after, and says what nobody can see there:
+
+- The firewall fetches the list by itself. Nobody sees in the preview what is in it, not even the relay.
+- The new address counts as soon as the change is loaded. After that, the list can change at any time without an approval. When the firewall has a
+  time for that, such as every 12 hours, the preview names it.
+
+The relay leaves such an alias alone in these cases. Then change it on the device:
+
+- Its address has a sign-in, a `?`, or a part that looks like a key. The preview would show it. The same goes for a new address.
+- The alias has a user name, a password, or something in a field that the relay doesn't know.
+- A rule with this alias could be about the relay's own way, for example a rule for every port. Nobody knows whether the list has the relay in it.
 
 On a FortiGate (not in v0.8.2 and older), what belongs to the FortiGate itself, such as `all`, stays as it is. The relay changes only the
 comment of an address or a service that something other than rules and groups may use, such as a VPN, of an address that routes may use
@@ -281,6 +300,8 @@ By hand: `approve --show NUMBER` says what the value was before and where the ba
 | `Besfort was made for ... This one has ...` | The device has another version. Compare the preview with the device, and approve it only when both say the same |
 | `the relay can't read which version this device has ...` | Change it on the device |
 | `the relay changes rules only on the versions in its guide` | This comes from relay v0.9.1 or older. [Update the relay](update.md), or change it on the device |
+| `the device did not say what the content of this alias is` | The alias fetches its list, and its address can hold a password or a key. Change it on the device |
+| `the relay found no interface ... on this device` | Ask for the list of interfaces, and take the `id` from there. When it was there at the preview, somebody took it away since |
 | `the device sent this one without the field ...`, `with a field whose name ...` or `the field ... in a form` | Change it on the device |
 | `the device sent the field ... in a form that the relay can't put back ...` | Delete it on the device |
 | `the device no longer sends the field ...` | Make the rule again on the device. The backup has what it said |

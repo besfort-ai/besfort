@@ -208,7 +208,7 @@ func (c *Connector) Tools() []*sdk.Tool {
 				return notedPage(d, all, a.Offset, a.Limit)
 			}),
 		sdk.MustTool("find_deciding_rule", "Which rule decides?",
-			forFortiGates+"Says which firewall rule decides about certain traffic: from one IP address to another, to one port. Use it for questions such as whether somebody can reach a server or a printer, and why not. "+
+			forFortiGates+"Says which firewall rule decides about certain traffic: from one IP address to another, to one port, or ping with protocol icmp and no port. Use it for questions such as whether somebody can reach a server or a printer, and why not. "+
 				"result is what the rules do with the traffic: accept, deny, ipsec for a rule that sends it into a VPN, or not known. rule is the first one that fits for sure, and place is where it stands in the list. may_come_first are rules above it that can fit: unsure names what nobody can tell from here. "+
 				"nearly are rules that fit in all but one thing, or that would fit if they came first. That is often what somebody looks for. Pass on what decision_note says. For the name of a computer, ask for its IP address. "+
 				"One answer is for one address and one port only. For a whole network, use list_firewall_rules with from_interface and to_interface. For what the internet can reach, begin with list_nat_rules. "+readNotes,

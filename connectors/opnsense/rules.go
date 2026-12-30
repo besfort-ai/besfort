@@ -307,9 +307,9 @@ func (r *row) limits() (all []string) {
 		r.ReceivedOn = r.ReceivedOnName
 	}
 	add(from, text(strings.Join(sorted(split(r.ReceivedOn)), ", ")))
-	add("ICMP type", r.ICMPType)
-	add("ICMPv6 type", r.ICMP6Type)
-	add("ICMPv6 type", r.ICMP6TypeOwn)
+	add(strings.TrimSpace(icmpType), r.ICMPType)
+	add(strings.TrimSpace(icmp6Type), r.ICMP6Type)
+	add(strings.TrimSpace(icmp6Type), r.ICMP6TypeOwn)
 	add("sent by", r.System)
 	add("tagged", r.Tagged)
 	add("TOS", r.TOS)

@@ -144,7 +144,8 @@ What the assistant reads goes to the company that runs its AI model, unless the 
 - An OpenVPN client without an address in the VPN is `unknown`: it may only be trying to sign in.
 - An alias can come from a web page. The relay shows only the name of that web server, because a password or a
   key can stand anywhere in the rest of the address. When an entry of the alias can be a part of such an
-  address, the relay shows none of its web addresses.
+  address, the relay shows none of its web addresses. Only the text of [a change](change-rules.md#4-ask) has the whole address, when nothing in it
+  looks like a password or a key (not in v0.12.0 and older).
 - `HTTP 403` names the right that the key needs. If the group has that right, the relay may come from an address that
   **Source Networks** leaves out. Over a VPN it is often another one. OPNsense gives the same answer for both. `HTTP 401` means that the key, the secret or the user is wrong.
 
