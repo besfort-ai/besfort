@@ -979,19 +979,60 @@ func (c changer) status(ctx context.Context, in changeArgs) (any, error) {
 	if s, err = c.again(ctx, s); err != nil {
 		return nil, err
 	}
-	return c.answerFor(s), nil
+	return wholeChange{c.answerFor(s), s.Text()}, nil
 }
 
-// listed is one change in the list. Text is what the person reads before the approval.
+// wholeChange is one change by its number. Text is what the person reads before the approval. The list leaves it out for a finished change.
+type wholeChange struct {
+	changeAnswer
+	Text string `json:"text"`
+}
+
+// listed is one change in the list. One that waits has Text, what the person reads before the approval, and so has one of
+// which nobody knows for sure how it ended: it says what to look for on the device. A finished one has only What.
 type listed struct {
 	Change string `json:"change"`
 	Device string `json:"device"`
 	State  string `json:"state"`
 	Why    string `json:"why,omitempty"`
-	Made   string `json:"prepared_at"`
+	Made   string `json:"prepared_at,omitempty"`
 	Until  string `json:"can_be_approved_until,omitempty"`
 	Ended  string `json:"ended_at,omitempty"`
-	Text   string `json:"text"`
+	Text   string `json:"text,omitempty"`
+	What   string `json:"what,omitempty"`
+}
+
+// listedOf is this change as it stands in the list.
+func listedOf(s change.State) listed {
+	at := func(t time.Time) string { return t.UTC().Format(time.RFC3339) }
+	one := listed{Change: s.ID, Device: s.Device, State: s.Where, Why: s.Reason()}
+	switch s.Where {
+	case change.Prepared, change.Started, change.Different:
+		one.Made, one.Text = at(s.Made), s.Text()
+	default:
+		one.What = what(s.Steps)
+	}
+	switch s.Where {
+	case change.Prepared:
+		one.Until = at(s.Until)
+	case change.Started:
+	default:
+		one.Ended = at(s.End())
+	}
+	return one
+}
+
+// what names the first step of a change, and how many more there are.
+func what(steps []change.Step) string {
+	if len(steps) == 0 {
+		return ""
+	}
+	s := steps[0]
+	says := s.Action + " " + s.Object + " " + nextcall.Quote(cmp.Or(s.Name, s.ID))
+	if len(steps) > 1 {
+		says += fmt.Sprintf(" and %d more", len(steps)-1)
+	}
+	return says
 }
 
 type changeList struct {
@@ -1012,7 +1053,6 @@ func (c changer) list(ctx context.Context, device string, who audit.Party) (any,
 		return nil, err
 	}
 	a := changeList{Waiting: []listed{}, Others: []listed{}, Next: "Nothing waits for an approval."}
-	at := func(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 	add := func(to *[]listed, s change.State) {
 		if device != "" && s.Device != device || !mcpserver.MayRead(ctx, s.Device) {
 			return
@@ -1022,14 +1062,7 @@ func (c changer) list(ctx context.Context, device string, who audit.Party) (any,
 			return
 		}
 		sdk.Asks(ctx, s.Device)
-		one := listed{Change: s.ID, Device: s.Device, State: s.Where, Why: s.Reason(), Made: at(s.Made), Text: s.Text()}
-		switch {
-		case s.Where == change.Prepared:
-			one.Until = at(s.Until)
-		case s.Where != change.Started:
-			one.Ended = at(s.End())
-		}
-		*to = append(*to, one)
+		*to = append(*to, listedOf(s))
 	}
 	for _, s := range waiting {
 		add(&a.Waiting, s)
@@ -1039,6 +1072,9 @@ func (c changer) list(ctx context.Context, device string, who audit.Party) (any,
 	}
 	if len(a.Waiting) != 0 {
 		a.Next = "The user reads and approves each one that waits by themselves. Ask change_status with its number: next says where."
+	}
+	if slices.ContainsFunc(a.Others, func(one listed) bool { return one.Text == "" }) {
+		a.Next += " A finished change stands here in short: change_status with its number also gives its text, its steps and when it was prepared."
 	}
 	return a, ctx.Err()
 }

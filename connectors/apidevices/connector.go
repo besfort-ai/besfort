@@ -70,7 +70,7 @@ func (c *Connector) Reach(ctx context.Context, device string) (note string, err 
 func (c *Connector) Devices() []sdk.Device {
 	var out []sdk.Device
 	for _, cl := range c.clients {
-		out = append(out, sdk.Device{Name: cl.name, Type: "API device (general support)", Address: cl.host, Check: cl.Reach, Ends: func(ctx context.Context) (sdk.End, error) {
+		out = append(out, sdk.Device{Name: cl.name, Type: "API device (general support)", Kind: "other device", Address: cl.host, Check: cl.Reach, Ends: func(ctx context.Context) (sdk.End, error) {
 			looking, shown := devicetls.Look(ctx)
 			if _, err := cl.Reach(looking); err != nil {
 				return sdk.End{}, err

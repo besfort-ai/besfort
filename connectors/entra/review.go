@@ -19,6 +19,7 @@ import (
 
 // Report is the result of the review. The relay computes it; the model only explains it.
 type Report struct {
+	Summary string `json:"summary,omitempty"` // how bad it is, about the whole review
 	About
 	GeneratedAt time.Time      `json:"generated_at"`
 	Admins      int            `json:"admins_reviewed"` // people with a role, each once
@@ -32,6 +33,8 @@ type Report struct {
 	Total      int              `json:"total"`
 	Offset     int              `json:"offset"`
 	More       bool             `json:"more"`
+
+	unread []string // what could not be judged and stands only in the notes, for the summary
 }
 
 // ReviewArgs are for one part of the findings.
@@ -206,6 +209,9 @@ func (c *Connector) Review(ctx context.Context, device string) (*Report, error) 
 	r.people(cl, people)
 	r.global(q, g, all, people, other > 0)
 
+	if len(q.inside.unsure) > 0 { // the notes from everybody() say how many
+		r.unread = append(r.unread, "whether some groups with an admin role hide members")
+	}
 	r.About = q.about()
 	r.Notes = append(r.Notes, "The relay only read what Microsoft says about the directory. No finding does not mean that everything is fine.")
 	slices.SortStableFunc(r.Findings, func(a, b checks.Finding) int {
@@ -220,6 +226,7 @@ func (c *Connector) Review(ctx context.Context, device string) (*Report, error) 
 	if err := checks.Sentences(ctx, r.Findings, r.NotChecked, r.Notes); err != nil {
 		return nil, err
 	}
+	r.Summary = checks.Summary(r.Checks, append(checks.GapTitles(r.NotChecked), r.unread...), r.Findings)
 	return r, nil
 }
 

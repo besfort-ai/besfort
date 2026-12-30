@@ -33,6 +33,7 @@ var (
 
 // Report is the result of the review. The relay computes it; the model only explains it.
 type Report struct {
+	Summary     string         `json:"summary,omitempty"` // how bad it is, about the whole review
 	Device      string         `json:"device"`
 	Version     string         `json:"version"`
 	GeneratedAt time.Time      `json:"generated_at"`
@@ -50,6 +51,8 @@ type Report struct {
 	Total      int              `json:"total"`
 	Offset     int              `json:"offset"`
 	More       bool             `json:"more"`
+
+	unread []string // what could not be judged and stands only in the notes, for the summary
 }
 
 // Review runs all checks on one console and returns every finding.
@@ -167,6 +170,7 @@ func (c *session) review(ctx context.Context) (*Report, error) {
 	if err := checks.Sentences(ctx, r.Findings, r.NotChecked, r.Notes); err != nil {
 		return nil, err
 	}
+	r.Summary = checks.Summary(r.Checks, append(checks.GapTitles(r.NotChecked), r.unread...), r.Findings)
 	return r, nil
 }
 
@@ -464,6 +468,9 @@ func (w *walk) end() {
 	}
 	if len(w.nearAccessPoints) > 0 {
 		w.Notes = append(w.Notes, "Other WiFis lead into the network of the access points, and UniFi doesn't say which one that is. So look whether it is the one that these WiFis for guests lead into: "+names(w.nearAccessPoints)+".")
+	}
+	if len(w.nearNoKind)+len(w.nearAccessPoints) > 0 {
+		w.unread = append(w.unread, "whether some guests share the network of the access points")
 	}
 	if len(w.passing) > 0 {
 		w.Notes = append(w.Notes, "Not online now, but busy or waiting for somebody: "+names(w.passing)+".")

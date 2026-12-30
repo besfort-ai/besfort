@@ -32,6 +32,7 @@ const (
 
 // Report is the result of the domain review. The relay computes it; the model only explains it.
 type Report struct {
+	Summary     string         `json:"summary,omitempty"` // how bad it is, about the whole review
 	Device      string         `json:"device"`
 	Domain      string         `json:"domain,omitempty"`
 	GeneratedAt time.Time      `json:"generated_at"`
@@ -51,6 +52,8 @@ type Report struct {
 
 	admins map[string][]uint32 // the numbers of the admin groups that somebody is in, by the place in the directory
 	unsure bool                // somebody can be in an admin group without the relay seeing it
+
+	unread []string // what could not be judged and stands only in the notes, for the summary
 }
 
 // Gap says what a check could not look at, and why.
@@ -212,6 +215,7 @@ func (s *session) review(ctx context.Context, now time.Time) (*Report, error) {
 	}
 	err := checks.Sentences(ctx, r.Findings, r.NotChecked, r.Notes) // first, so that the order comes from what is shown
 	r.finish()
+	r.Summary = checks.Summary(r.Checks, append(checks.GapTitles(r.NotChecked), r.unread...), r.Findings)
 	return r, err
 }
 

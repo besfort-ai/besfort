@@ -46,7 +46,7 @@ func (c *Connector) Devices() []sdk.Device {
 		if d.readable {
 			note = unencryptedNote
 		}
-		out = append(out, sdk.Device{Name: name, Type: "Switch", Address: d.address, AccessNote: note, Check: func(ctx context.Context) (string, error) {
+		out = append(out, sdk.Device{Name: name, Type: "Switch", Kind: "switch", Address: d.address, AccessNote: note, Check: func(ctx context.Context) (string, error) {
 			if d.unusable != nil {
 				return "", d.unusable
 			}

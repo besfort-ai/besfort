@@ -17,6 +17,7 @@ import (
 
 	"github.com/besfort-ai/relay/connectors/veeam"
 	"github.com/besfort-ai/relay/internal/checks"
+	"github.com/besfort-ai/relay/internal/connectortest"
 	mock "github.com/besfort-ai/relay/mock/veeam"
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
@@ -54,6 +55,7 @@ func reviewedWhole(t *testing.T, c *veeam.Connector, args string) (r veeam.Repor
 		if err := json.Unmarshal(b, &r); err != nil {
 			t.Fatal(err)
 		}
+		connectortest.Summary(t, v)
 	}
 	for _, f := range r.Findings {
 		found = append(found, fmt.Sprint(f.ID, " ", f.Severity, " ", f.Object))
@@ -136,8 +138,8 @@ func TestReview(t *testing.T) {
 	}
 	if sim, c := allFine(t, nil); true {
 		inTwoPlaces(sim)
-		if r, found := reviewedWhole(t, c, `{}`); len(found)+len(r.NotChecked) != 0 {
-			t.Errorf("everything is fine: %q %q", found, gaps(r))
+		if r, found := reviewedWhole(t, c, `{}`); len(found)+len(r.NotChecked) != 0 || connectortest.Summary(t, r) {
+			t.Errorf("everything is fine: %q %q %q", found, gaps(r), r.Summary)
 		}
 	}
 }
@@ -368,6 +370,31 @@ func TestReviewNamesJobsWithAWarning(t *testing.T) {
 	r, found := reviewed(t, c, `{}`)
 	if want := "Jobs whose last run had a warning. It can mean that a machine was left out, so look at the message in Veeam: Laptops."; len(found) > 0 || !slices.Contains(r.Notes, want) {
 		t.Errorf("%q %q", found, r.Notes)
+	}
+}
+
+// What the review can't judge and names only in the notes stands first in the summary, too.
+func TestSummaryBeginsWithWhatOnlyTheNotesName(t *testing.T) {
+	log := mock.Object{"sessionType": "SqlLogBackup", "creationTime": ago(1)}
+	for name, x := range map[string]struct {
+		change func(*mock.Server)
+		want   string // of the summary, or empty when nothing is missing
+	}{
+		"a share": {func(sim *mock.Server) {
+			for i := range sim.Objects {
+				sim.Objects[i]["platformName"], sim.Objects[i]["type"] = "UnstructuredData", "Share"
+			}
+		}, "whether copies of shares are corrupted"},
+		"another kind of run failed": {func(sim *mock.Server) { sim.Runs = append(sim.Runs, mock.Run(2, "log", "Failed", log)) }, "failed runs that may be no whole backup"},
+		"another kind of run":        {func(sim *mock.Server) { sim.Runs = append(sim.Runs, mock.Run(2, "log", "Success", log)) }, ""},
+	} {
+		sim, c := allFine(t, nil)
+		inTwoPlaces(sim)
+		x.change(sim)
+		r, found := reviewedWhole(t, c, `{}`)
+		if warns := connectortest.Summary(t, r); len(found)+len(r.NotChecked) != 0 || warns != (x.want != "") || !strings.Contains(r.Summary, x.want) {
+			t.Errorf("%s: %q, found %q, gaps %q", name, r.Summary, found, gaps(r))
+		}
 	}
 }
 

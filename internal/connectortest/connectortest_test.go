@@ -20,6 +20,7 @@ import (
 // Every bad connector breaks one promise, and exactly the check for that promise finds it.
 func TestBadConnectors(t *testing.T) {
 	cases := []struct{ bad, check string }{
+		{"does not say what a device is", connectortest.CheckSetup},
 		{"has the credential in a description", connectortest.CheckSecrets},
 		{"has the credential in the address of a device", connectortest.CheckSecrets},
 		{"has the credential in the list of devices", connectortest.CheckSecrets},

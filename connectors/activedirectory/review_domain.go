@@ -118,6 +118,7 @@ func (r *Report) computers(all []Account, passedOn *signInAge, now time.Time) {
 		r.Notes = append(r.Notes, fmt.Sprintf("Accounts that are no single computer don't count as unused (%s). There are %d: names of a cluster, storage accounts of Azure, AZUREADSSOACC and AzureADKerberos for the sign-in with Microsoft Entra ID, and accounts with a service name that never signed in. They can be in use without a sign-in in the directory.", checkOldComputer.ID, others))
 	}
 	if unjudged > 0 {
+		r.unread = append(r.unread, "whether some computers still get free updates")
 		r.Notes = append(r.Notes, fmt.Sprintf("The relay can't tell for %d computers whether they still get free updates (%s). The list of computers names their systems.", unjudged, checkOldWindows.ID))
 	}
 }

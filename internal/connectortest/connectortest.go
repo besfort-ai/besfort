@@ -293,6 +293,9 @@ func setup(h Harness, dir, folder string) (*suite, []Problem) {
 	if lister, ok := l.conn.(sdk.DeviceLister); ok {
 		l.device.setTool(deviceCheck)
 		for _, d := range lister.Devices() {
+			if d.Kind == "" {
+				s.failf("list_devices", "doesn't say what the device is, such as a firewall: Kind is empty")
+			}
 			if d.Check == nil {
 				continue
 			}

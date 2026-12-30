@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/besfort-ai/relay/connectors/fortigate"
+	"github.com/besfort-ai/relay/internal/connectortest"
 )
 
 // passwords is what a report says about the password policy: the title of the finding, or why it
@@ -82,6 +83,7 @@ func reviewed(t *testing.T, conn *fortigate.Connector) *fortigate.Report {
 	if err != nil {
 		t.Fatal(err)
 	}
+	connectortest.Summary(t, rep)
 	return rep
 }
 

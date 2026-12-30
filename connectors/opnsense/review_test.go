@@ -15,6 +15,7 @@ import (
 
 	"github.com/besfort-ai/relay/connectors/opnsense"
 	"github.com/besfort-ai/relay/internal/checks"
+	"github.com/besfort-ai/relay/internal/connectortest"
 	mock "github.com/besfort-ai/relay/mock/opnsense"
 )
 
@@ -36,6 +37,7 @@ func review(t *testing.T, c *opnsense.Connector, args string) (r opnsense.Report
 	if err != nil || json.Unmarshal([]byte(got), &r) != nil {
 		t.Fatal(got, err)
 	}
+	connectortest.Summary(t, r)
 	for _, f := range r.Findings {
 		found = append(found, fmt.Sprintf("%s %s %s", f.ID, f.Severity, f.Object))
 	}

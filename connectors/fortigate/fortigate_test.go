@@ -761,6 +761,9 @@ func TestReviewLab(t *testing.T) {
 		}
 		t.Errorf("got %d findings, want %d", len(rep.Findings), len(want))
 	}
+	if !strings.Contains(rep.Summary, "3 high") {
+		t.Errorf("summary = %q", rep.Summary)
+	}
 	if rep.Counts["high"] != 3 || !rep.HitCountersRead || rep.PoliciesReviewed != 9 || *rep.PoliciesEnabled != 8 {
 		t.Errorf("report summary = %+v", rep.Counts)
 	}

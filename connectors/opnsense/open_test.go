@@ -209,7 +209,8 @@ func TestOpenToInternetIsShort(t *testing.T) {
 		"For a rule, the relay didn't look at how traffic gets there: it needs a route or a port forward, and that one can be off or let in only some sources and ports. list_nat_rules has it. " +
 		"This is no list of open work: it stays the same when somebody accepted a finding in Besfort. " +
 		"Before you say what to fix first, look at what these machines are, for example their system in the domain: an old one comes before everything else. " + scope
-	if r.OpenNote != note || !strings.HasPrefix(text, `{"open_to_internet_note":"`) {
+	// The summary comes first, and the note right after it.
+	if r.OpenNote != note || !strings.HasPrefix(text, `{"summary":"`) || !strings.Contains(text, `","open_to_internet_note":"`) {
 		t.Errorf("the note is %q in %s", r.OpenNote, text)
 	}
 	for _, args := range []string{`{"offset":1}`, `{"check":"OPN-002"}`, `{"offset":1000}`} {

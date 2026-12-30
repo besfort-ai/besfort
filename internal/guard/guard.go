@@ -215,6 +215,14 @@ func write(tree any) ([]byte, error) {
 	if fields["more"] == true {
 		first = slices.Concat(cut, onTop)
 	}
+	// A review begins with its summary and the findings, and ends with the explanations of the checks and the notes.
+	var last []string
+	if _, says := fields["summary"].(string); says {
+		if _, found := fields["findings"]; found {
+			first = slices.Concat([]string{"summary"}, first, []string{"findings", "not_checked"})
+			last = []string{"checks", "notes"}
+		}
+	}
 	if !ok || !slices.ContainsFunc(first, func(name string) bool { _, has := fields[name]; return has }) {
 		return json.Marshal(tree)
 	}
@@ -236,7 +244,17 @@ func write(tree any) ([]byte, error) {
 			return nil, err
 		}
 	}
+	end := map[string]any{}
+	for _, name := range last {
+		if value, has := fields[name]; has {
+			end[name] = value
+			delete(fields, name)
+		}
+	}
 	if err := add(fields); err != nil {
+		return nil, err
+	}
+	if err := add(end); err != nil { // by name, which is the order of last
 		return nil, err
 	}
 	return slices.Concat([]byte("{"), bytes.Join(parts, []byte(",")), []byte("}")), nil

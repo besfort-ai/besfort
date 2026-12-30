@@ -130,7 +130,15 @@ func TestVersionNoteStandsOnTop(t *testing.T) {
 			args = map[string]any{"source_ip": "10.0.10.5", "destination_ip": "10.0.20.5", "port": 443, "from_interface": "port1", "to_interface": "port2"}
 		}
 		res, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: tool.Name, Arguments: args})
-		if err != nil || !strings.HasPrefix(text(res), `{"version_note":"This relay is made for FortiOS 7.4`) {
+		got := text(res)
+		if tool.Name == "review_firewall" { // it begins with its summary, and the note follows right after it
+			_, after, found := strings.Cut(got, `","version_note"`)
+			if !found || !strings.HasPrefix(got, `{"summary":"`) {
+				t.Errorf("the review doesn't begin with its summary and the note: %.500s", got)
+			}
+			got = `{"version_note"` + after
+		}
+		if err != nil || !strings.HasPrefix(got, `{"version_note":"This relay is made for FortiOS 7.4`) {
 			t.Errorf("%s: %s, %v", tool.Name, text(res), err)
 		}
 	}

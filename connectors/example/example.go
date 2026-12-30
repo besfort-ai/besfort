@@ -96,7 +96,7 @@ func (c *Connector) ports(ctx context.Context, a portArgs) (any, error) {
 // Devices implements [sdk.DeviceLister]. The tool list_devices names the device, and a Besfort
 // server shows it.
 func (c *Connector) Devices() []sdk.Device {
-	return []sdk.Device{{Name: c.name, Type: "Example", Address: c.host, URL: "https://" + c.host, Check: c.version}}
+	return []sdk.Device{{Name: c.name, Type: "Example", Kind: "example device", Address: c.host, URL: "https://" + c.host, Check: c.version}}
 }
 
 // version also tells whether the device answers.

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/besfort-ai/relay/internal/connectortest"
 	mock "github.com/besfort-ai/relay/mock/snmp"
 )
 
@@ -90,6 +91,10 @@ func TestSlowPorts(t *testing.T) {
 		}
 		if slices.Contains(r.Notes, note) != c.note {
 			t.Errorf("%s: %q", name, r.Notes)
+		}
+		// Without an answer for any port only the notes say so, and the summary begins with it all the same.
+		if warns := connectortest.Summary(t, r); warns != (c.note || c.gap != "") || strings.Contains(r.Summary, "whether ports run slower than they could") != c.note {
+			t.Errorf("%s: %q", name, r.Summary)
 		}
 	}
 }

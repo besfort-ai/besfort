@@ -14,6 +14,7 @@ import (
 
 	"github.com/besfort-ai/relay/connectors/entra"
 	"github.com/besfort-ai/relay/internal/checks"
+	"github.com/besfort-ai/relay/internal/connectortest"
 	mock "github.com/besfort-ai/relay/mock/entra"
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
@@ -25,6 +26,7 @@ func (l *lab) review() *entra.Report {
 	if err != nil {
 		l.t.Fatal(err)
 	}
+	connectortest.Summary(l.t, r)
 	return r
 }
 
@@ -83,7 +85,10 @@ func TestReview(t *testing.T) {
 			t.Errorf("%q is missing in\n%s", part, page)
 		}
 	}
-	if r := empty(t, usual).review(); short(r) != "" || gaps(r) != "" || r.Admins != 2 || !strings.Contains(strings.Join(r.Notes, "\n"), "That is no proof") {
+	if !connectortest.Summary(t, r) || !strings.Contains(r.Summary, "hide") {
+		t.Errorf("a group may hide its members, and the summary doesn't begin with it: %q", r.Summary)
+	}
+	if r := empty(t, usual).review(); short(r) != "" || gaps(r) != "" || connectortest.Summary(t, r) || r.Admins != 2 || !strings.Contains(strings.Join(r.Notes, "\n"), "That is no proof") {
 		t.Errorf("nothing to find: %s\n%s", short(r), reasons(r))
 	}
 }

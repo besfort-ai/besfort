@@ -14,6 +14,7 @@ import (
 	"github.com/besfort-ai/relay/connectors/fortigate"
 	"github.com/besfort-ai/relay/connectors/opnsense"
 	"github.com/besfort-ai/relay/internal/checks"
+	"github.com/besfort-ai/relay/internal/connectortest"
 	"github.com/besfort-ai/relay/internal/guard"
 	mock "github.com/besfort-ai/relay/mock/azure"
 	"github.com/besfort-ai/relay/mock/entra"
@@ -33,6 +34,7 @@ func (l *lab) review(rules ...entra.Object) *azure.Report {
 	if err != nil {
 		l.t.Fatal(err)
 	}
+	connectortest.Summary(l.t, r)
 	return r
 }
 

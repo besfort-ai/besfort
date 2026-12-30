@@ -30,6 +30,7 @@ const (
 
 // Report is the result of the review. The relay computes it; the model only explains it.
 type Report struct {
+	Summary     string         `json:"summary,omitempty"` // how bad it is, about the whole review
 	Device      string         `json:"device"`
 	ServerTime  string         `json:"server_time"`
 	GeneratedAt time.Time      `json:"generated_at"`
@@ -50,6 +51,8 @@ type Report struct {
 	places  []repository      // the list of storage, or nil when the relay doesn't have it
 	backups map[string]string // the storage of each backup, or nil when the relay doesn't have the list
 	labels  map[string]int    // how many findings have this name
+
+	unread []string // what could not be judged and stands only in the notes, for the summary
 }
 
 // Review runs all checks on one server and returns every finding.
@@ -150,6 +153,7 @@ func (c *Client) review(ctx context.Context) (*Report, error) {
 	if err := checks.Sentences(ctx, r.Findings, r.NotChecked, r.Notes); err != nil {
 		return nil, err
 	}
+	r.Summary = checks.Summary(r.Checks, append(checks.GapTitles(r.NotChecked), r.unread...), r.Findings)
 	return r, nil
 }
 
@@ -359,6 +363,9 @@ func (c *Client) reviewRuns(ctx context.Context, k *clock, r *Report) error {
 	}
 	if len(long) > 0 {
 		r.Notes = append(r.Notes, "Backups that began more than a day ago and aren't over: "+some(long)+".")
+	}
+	if othersFailed > 0 {
+		r.unread = append(r.unread, "failed runs that may be no whole backup")
 	}
 	if others > 0 {
 		r.Notes = append(r.Notes, fmt.Sprintf("Runs that may be no backup of a whole machine or share, such as copies, backups of logs, clean-ups and parts of a machine: %d. Failed among them: %d. The review doesn't judge them.", others, othersFailed))
@@ -593,6 +600,7 @@ func (c *Client) reviewMachines(ctx context.Context, k *clock, r *Report) error 
 		r.Notes = append(r.Notes, "Machines with a new good copy in one backup, while another backup of the same machine has only an old one, none, or one whose age isn't known: "+some(behind)+". That is normal when somebody moved the machine to another job.")
 	}
 	if all := slices.Compact(shares); len(all) > 0 {
+		r.unread = append(r.unread, "whether copies of shares are corrupted")
 		r.Notes = append(r.Notes, "Shares, or maybe one: "+some(all)+". For them, Veeam doesn't say whether a copy is corrupted.")
 	}
 	r.reviewPlaces(k, all, machines, each)

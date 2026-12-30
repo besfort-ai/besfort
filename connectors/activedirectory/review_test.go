@@ -14,6 +14,7 @@ import (
 
 	"github.com/besfort-ai/relay/connectors/activedirectory"
 	"github.com/besfort-ai/relay/internal/checks"
+	"github.com/besfort-ai/relay/internal/connectortest"
 	"github.com/besfort-ai/relay/mock/directory"
 )
 
@@ -64,6 +65,7 @@ func review(t *testing.T, l *lab) activedirectory.ReviewPage {
 	if err != nil {
 		t.Fatal(err)
 	}
+	connectortest.Summary(t, r)
 	return r
 }
 
@@ -737,6 +739,9 @@ func TestReviewOfComputersThatCannotBeJudged(t *testing.T) {
 	if notes := strings.Join(r.Notes, "\n"); strings.Contains(notes, "still get free updates") {
 		t.Errorf("every computer can be judged: %q", notes)
 	}
+	if connectortest.Summary(t, r) {
+		t.Errorf("every computer can be judged: %q", r.Summary)
+	}
 	for i := 1; i < 25; i++ {
 		if i != 4 {
 			l.dir.Set(computer(i), "operatingSystemVersion", "10.0 (29999)") // newer than the relay
@@ -751,5 +756,8 @@ func TestReviewOfComputersThatCannotBeJudged(t *testing.T) {
 	}
 	if want := fmt.Sprintf("The relay can't tell for %d computers whether they still get free updates (AD-014)", windows11); windows11 == 0 || !strings.Contains(strings.Join(r.Notes, "\n"), want) {
 		t.Errorf("without %q: %q", want, r.Notes)
+	}
+	if len(r.NotChecked) > 0 || !connectortest.Summary(t, r) || !strings.Contains(r.Summary, "free updates") {
+		t.Errorf("the summary doesn't begin with the computers that nobody can judge: %q, gaps %+v", r.Summary, r.NotChecked)
 	}
 }

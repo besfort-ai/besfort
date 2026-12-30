@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/besfort-ai/relay/connectors/switches"
+	"github.com/besfort-ai/relay/internal/connectortest"
 	"github.com/besfort-ai/relay/internal/guard"
 	"github.com/besfort-ai/relay/internal/snmp"
 	mock "github.com/besfort-ai/relay/mock/snmp"
@@ -25,6 +26,7 @@ func review(t *testing.T, got string) (r switches.Report, found []string) {
 	if err := json.Unmarshal([]byte(got), &r); err != nil {
 		t.Fatal(got, err)
 	}
+	connectortest.Summary(t, r)
 	for _, f := range r.Findings {
 		found = append(found, fmt.Sprintf("%s %s %s", f.ID, f.Severity, f.Object))
 	}
@@ -242,6 +244,13 @@ func TestReview(t *testing.T) {
 		if g := strings.Join(gaps, " "); g != c.gaps {
 			t.Errorf("%s: not checked %q", name, g)
 		}
+		// Some of what is missing stands only in the notes, and the summary begins with it all the same.
+		partly := slices.ContainsFunc(c.notes, func(n string) bool {
+			return n == some || n == unsure || strings.HasPrefix(n, "Devices that the switch saw")
+		})
+		if warns := connectortest.Summary(t, r); warns != (partly || c.gaps != "") {
+			t.Errorf("%s: %q", name, r.Summary)
+		}
 	}
 }
 
@@ -378,6 +387,9 @@ func TestReviewOfALargeSwitch(t *testing.T) {
 		t.Errorf("a slow address table: %v %+v", err, late)
 	}
 	r, _ = review(t, ask(t, broken)("review_switch", `{}`))
+	if !connectortest.Summary(t, r) || !strings.Contains(r.Summary, "which ports have many devices") {
+		t.Errorf("the summary doesn't begin with what is missing: %q", r.Summary)
+	}
 	if len(r.Notes) != 3 || r.Notes[0] != fell || !strings.HasPrefix(r.Notes[1], "Which ports have many devices could not be looked at: switch sw1: ") || r.Ports != 5 {
 		t.Errorf("%+v", r)
 	}

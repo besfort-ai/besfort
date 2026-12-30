@@ -296,7 +296,7 @@ func TestDifferences(t *testing.T) {
 }
 
 // text are the parts of a review that are not compared.
-var text = regexp.MustCompile(`^\.(generated_at|notes.*|not_checked.*\.(title|reason)|findings.*\.(title|detail|recommendation))$`)
+var text = regexp.MustCompile(`^\.(generated_at|summary|notes.*|not_checked.*\.(title|reason)|findings.*\.(title|detail|recommendation))$`)
 
 type place struct {
 	name   string
@@ -725,7 +725,7 @@ func TestEmptyAnswer(t *testing.T) {
 		}
 	}
 	more := changed(ask, listDevices, func(pages []string) ([]string, string) {
-		return []string{strings.TrimSuffix(pages[0], "]") + `,{"name":"ghost","type":"FortiGate","url":"https://192.0.2.9"}]`}, ""
+		return []string{strings.TrimSuffix(pages[0], "]") + `,{"name":"ghost","type":"FortiGate","kind":"firewall","url":"https://192.0.2.9"}]`}, ""
 	})
 	if n, out := check(t, d, more, ""); n != 1 {
 		t.Errorf("a device too many: %d\n%s", n, out)

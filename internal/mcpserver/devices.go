@@ -45,12 +45,13 @@ func (ts *Tools) listDevices() *sdk.Tool {
 	type device struct {
 		Name string `json:"name"`
 		Type string `json:"type"`
+		Kind string `json:"kind,omitempty"`
 		URL  string `json:"url,omitempty"`
 		VDOM string `json:"vdom,omitempty"`
 		Note string `json:"note,omitempty"`
 	}
 	return sdk.MustTool("list_devices", "List devices",
-		"Lists all devices this relay can read, of every kind, each with its type. If note is there, tell the user. Use the name as the device argument of the other tools.",
+		"Lists all devices this relay can read, each with its kind (what it is) and type (the product). If note is there, tell the user. Use the name as the device argument of the other tools.",
 		sdk.Read, func(ctx context.Context, _ struct{}) (any, error) {
 			only, _ := ctx.Value(onlyKey{}).(only)
 			all := []device{}
@@ -59,7 +60,7 @@ func (ts *Tools) listDevices() *sdk.Tool {
 					if !only.has(d.Name) {
 						continue
 					}
-					all = append(all, device{Name: d.Name, Type: d.Type, URL: ts.hide(d).Text(d.URL), VDOM: ts.hide(d).Text(d.VDOM), Note: d.AccessNote})
+					all = append(all, device{Name: d.Name, Type: d.Type, Kind: d.Kind, URL: ts.hide(d).Text(d.URL), VDOM: ts.hide(d).Text(d.VDOM), Note: d.AccessNote})
 				}
 			}
 			return all, nil

@@ -26,6 +26,7 @@ const shownRules = 20
 
 // Report is the result of the review. The relay computes it; the model only explains it.
 type Report struct {
+	Summary         string         `json:"summary,omitempty"` // how bad it is, about the whole review
 	Device          string         `json:"device"`
 	Version         string         `json:"version"`
 	Note            string         `json:"version_note,omitempty"`
@@ -119,6 +120,7 @@ func (c *Client) review(ctx context.Context) (*Report, error) {
 	if err := checks.Sentences(ctx, r.Findings, r.NotChecked, r.Notes); err != nil {
 		return nil, err
 	}
+	r.Summary = checks.Summary(r.Checks, checks.GapTitles(r.NotChecked), r.Findings)
 	return r, nil
 }
 

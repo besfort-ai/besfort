@@ -902,7 +902,7 @@ func compare(ctx context.Context, out io.Writer, d *device, ask asker, findings 
 				return seen{}, err
 			}
 			got, _ := list[i].(object)
-			want := object{"name": f.Name, "type": "FortiGate", "url": u.Scheme + "://" + u.Host, "vdom": f.VDOM}
+			want := object{"name": f.Name, "type": "FortiGate", "kind": "firewall", "url": u.Scheme + "://" + u.Host, "vdom": f.VDOM}
 			r.object(fmt.Sprintf("%s, entry %d", listDevices, i+1), got, want, want)
 		}
 		fmt.Fprintf(out, "%s: %d entries compared\n", listDevices, len(d.all))

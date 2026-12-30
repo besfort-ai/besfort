@@ -12,7 +12,7 @@ func (c *Connector) Devices() []sdk.Device {
 	var out []sdk.Device
 	for _, name := range c.order {
 		d := c.devices[name]
-		out = append(out, sdk.Device{Name: name, Type: deviceType, Address: d.base.Host, URL: d.base.String(), VDOM: d.vdom, Note: VersionNote, Check: d.check, Hide: d.hide, Ends: d.end, Inside: d.inside})
+		out = append(out, sdk.Device{Name: name, Type: deviceType, Kind: "firewall", Address: d.base.Host, URL: d.base.String(), VDOM: d.vdom, Note: VersionNote, Check: d.check, Hide: d.hide, Ends: d.end, Inside: d.inside})
 	}
 	return out
 }

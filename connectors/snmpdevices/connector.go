@@ -33,7 +33,7 @@ func (c *Connector) Name() string { return "snmpdevices" }
 func (c *Connector) Devices() []sdk.Device {
 	list := c.all.Devices()
 	for i := range list {
-		list[i].Type = "SNMP device (general support)"
+		list[i].Type, list[i].Kind = "SNMP device (general support)", "other device"
 	}
 	return list
 }

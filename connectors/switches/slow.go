@@ -103,6 +103,7 @@ func (r *Report) slow(all []*Interface) {
 	// Many switches have no such table, or fill only a part of it. Then one note is enough.
 	if !said || judged == 0 && len(unknown) == 0 {
 		if left > 0 {
+			r.unread = append(r.unread, "whether ports run slower than they could")
 			r.Notes = append(r.Notes, "The switch does not say enough about the two ends of a cable. So this report doesn't say whether a port runs slower than it could.")
 		}
 		return

@@ -291,6 +291,27 @@ func TestAllMyChanges(t *testing.T) {
 	if len(a.Others) != 2 || a.Others[0].State+a.Others[1].State != change.Done+change.NotDone && a.Others[0].State+a.Others[1].State != change.NotDone+change.Done || a.Others[0].Ended == "" {
 		t.Errorf("others: %+v", a.Others)
 	}
+	// A finished change takes one line: what, which device, how it ended.
+	for _, one := range a.Others {
+		if one.Text != "" || one.Made != "" || one.Device == "" || !strings.HasPrefix(one.What, "edit rule ") || strings.Contains(one.What, "\n") {
+			t.Errorf("a finished change: %+v", one)
+		}
+	}
+	if !strings.Contains(a.Next, "change_status with its number also gives its text, its steps and when it was prepared") {
+		t.Errorf("nothing says where the rest of a finished change is: %q", a.Next)
+	}
+	// The number gives what the short form leaves out.
+	for id, after := range map[string]string{ids[0]: `After:    "one"`, ids[1]: `After:    "two"`} {
+		var whole struct {
+			State, Text string
+			Made        string `json:"prepared_at"`
+			Steps       []step
+		}
+		failed, got := ask("ann", "change_status", fmt.Sprintf(`{"change":%q}`, id), nil)
+		if err := json.Unmarshal([]byte(got), &whole); failed || err != nil || whole.State == change.Prepared || !strings.Contains(whole.Text, after) || whole.Made == "" || len(whole.Steps) != 1 || len(whole.Steps[0].Values) == 0 {
+			t.Errorf("a finished change by its number: %v %s", err, got)
+		}
+	}
 	for name, a := range map[string]changeList{"another person": list("bob", `{}`, nil), "a client without this device": list("ann", `{}`, []string{"second"}), "another device": list("ann", `{"device":"second"}`, nil)} {
 		if len(a.Waiting)+len(a.Others) != 0 {
 			t.Errorf("%s: %+v", name, a)

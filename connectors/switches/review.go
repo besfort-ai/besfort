@@ -36,6 +36,7 @@ var muchWorse = []float64{0.1, 0.5}
 
 // Report is the result of the review. The relay computes it; the model only explains it.
 type Report struct {
+	Summary     string         `json:"summary,omitempty"` // how bad it is, about the whole review
 	Device      string         `json:"device"`
 	GeneratedAt time.Time      `json:"generated_at"`
 	Ports       int            `json:"ports_reviewed"`
@@ -51,6 +52,8 @@ type Report struct {
 	Total      int              `json:"total"`
 	Offset     int              `json:"offset"`
 	More       bool             `json:"more"`
+
+	unread []string // what could not be read, and is no check of its own
 }
 
 // Review runs all checks on one switch and returns every finding.
@@ -133,6 +136,7 @@ func (c *Client) review(ctx context.Context) (*Report, error) {
 	if err := checks.Sentences(ctx, r.Findings, r.NotChecked, r.Notes); err != nil {
 		return nil, err
 	}
+	r.Summary = checks.Summary(r.Checks, append(checks.GapTitles(r.NotChecked), r.unread...), r.Findings)
 	return r, nil
 }
 
@@ -245,6 +249,7 @@ func (r *Report) ports(all []*Interface) {
 		r.gap(checkHalf, "The switch does not say whether these ports run with half or full duplex: "+names(noDuplex)+".")
 	}
 	if len(noState) > 0 {
+		// Not in unread: every check looked at these ports, so no finding is missing because of this.
 		r.Notes = append(r.Notes, "The switch does not say whether these ports are up: "+names(noState)+". They were looked at like ports that are up.")
 	}
 }
@@ -275,6 +280,7 @@ func (r *Report) down(all []*Interface) {
 		r.Notes = append(r.Notes, "These ports went down in the last 7 days by the clock of the switch and still are: "+names(fell)+". Somebody may have switched off or unplugged a device, or something is broken.")
 	}
 	if len(unclear) > 0 {
+		r.unread = append(r.unread, "whether some ports went down in the last days")
 		r.Notes = append(r.Notes, "These ports are down, and the switch does not say since when, or not whether an admin switched them off: "+names(unclear)+".")
 	}
 }
@@ -325,14 +331,17 @@ func (c *Client) crowded(ctx context.Context, r *Report, ports []*Interface) {
 		if errors.Is(err, context.DeadlineExceeded) {
 			why = "the switch did not give the whole answer in time."
 		}
+		r.unread = append(r.unread, "which ports have many devices")
 		r.Notes = append(r.Notes, "Which ports have many devices could not be looked at: "+why)
 		return
 	}
 	lacks := func(what string) bool { return slices.Contains(missing, what) }
 	if lacks("addresses") || lacks("some addresses") || lacks("addresses of other VLANs") {
+		r.unread = append(r.unread, "a part of the address table")
 		r.Notes = append(r.Notes, "The switch does not show its whole address table. So there can be more ports with many devices than this report says.")
 	}
 	if len(nowhere) > 0 {
+		r.unread = append(r.unread, "on which port some devices are")
 		r.Notes = append(r.Notes, fmt.Sprintf("Devices that the switch saw without naming their port: %d. They are not in what this report says about ports with many devices.", len(nowhere)))
 	}
 	const unsure = "descriptions of its interfaces, and the port of a neighbor isn't sure without them. So "

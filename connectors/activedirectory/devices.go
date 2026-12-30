@@ -17,7 +17,7 @@ func (c *Connector) Devices() []sdk.Device {
 		if cl.host != "" {
 			url = "ldaps://" + cl.host
 		}
-		out = append(out, sdk.Device{Name: cl.Name(), Type: "Active Directory", Address: cl.host, URL: url, Check: func(ctx context.Context) (string, error) {
+		out = append(out, sdk.Device{Name: cl.Name(), Type: "Active Directory", Kind: "directory", Address: cl.host, URL: url, Check: func(ctx context.Context) (string, error) {
 			d, err := c.Overview(ctx, cl.Name())
 			if err != nil {
 				return "", err

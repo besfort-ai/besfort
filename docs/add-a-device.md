@@ -84,7 +84,7 @@ so that no answer shows it. The [connector for Veeam](../connectors/veeam/client
 The example has one device. One connector holds all devices of its kind, so when there can be
 several, a tool takes the argument `device`. The
 [connector for switches](../connectors/switches/connector.go) shows it in a few lines: a `Client` for each
-device, and a `Connector` that finds the right one. `Devices` lists all of them for `list_devices`. When the relay can see
+device, and a `Connector` that finds the right one. `Devices` lists all of them for `list_devices`. Its `Kind` says there what the device is, such as `switch`. When the relay can see
 when the certificate of the device ends, `Ends` in the device says it for `list_end_dates`. `Inside` says what
 else runs out in the device, such as a license.
 The shared checks know only one device. So test with two that a call reaches the one it names and

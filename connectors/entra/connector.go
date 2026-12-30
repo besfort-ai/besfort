@@ -59,7 +59,7 @@ func (c *Connector) Status(ctx context.Context, device string) (*Status, error) 
 func (c *Connector) Devices() []sdk.Device {
 	var out []sdk.Device
 	for _, cl := range c.clients {
-		out = append(out, sdk.Device{Name: cl.name, Type: "Microsoft Entra ID", Address: cl.Directory(), Hide: cl.hide, Check: func(ctx context.Context) (string, error) {
+		out = append(out, sdk.Device{Name: cl.name, Type: "Microsoft Entra ID", Kind: "directory", Address: cl.Directory(), Hide: cl.hide, Check: func(ctx context.Context) (string, error) {
 			if cl.Why() != nil {
 				return "", cl.Why()
 			}

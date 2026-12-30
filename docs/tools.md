@@ -2,6 +2,12 @@
 
 Which question goes to which device, and which versions it is made for: [devices and versions](devices.md).
 
+**Each review begins with a short `summary`** (not in v0.12.0 and older): how many findings there are, the most severe ones, and
+first of all whether something could not be checked. It is about the whole review, also when you ask for one `check`. The
+findings follow, and the explanations of the checks and the notes come last. Read the notes too: some limits stand only there,
+such as what the review assumed about an address list from the internet. `list_devices` says for each device what it is, such as
+a firewall or a backup server (not in v0.12.0 and older).
+
 ## FortiGate firewalls
 
 | Tool | Reads | Answers |
@@ -557,7 +563,7 @@ Only there when an administrator [turned it on](change-rules.md).
 |---|---|---|
 | `change_options` | nothing | What can be changed on this device: the actions, and each field with what it takes |
 | `prepare_change` | the rules, the aliases of an OPNsense, and the addresses and services of a FortiGate (not in v0.8.2 and older) | Prepares one change, or undoes one that is done, and gives back its text and its number. It can also end one that waits (not in v0.8.2 and older). In place of the number of a rule it takes the name, when only one rule on the device has it, also counting those that the relay can't change, and one word where a list is expected (not in v0.11.0 and older). The text to approve always has the number. It changes nothing |
-| `change_status` | the relay's own files | What became of this change? Without a number: which of my changes wait, and what became of the others in the last 7 days (not in v0.8.2 and older) |
+| `change_status` | the relay's own files | What became of this change? Without a number: which of my changes wait, and what became of the others in the last 7 days (not in v0.8.2 and older). A change that waits stands there in full, and so does one of which nobody knows for sure how it ended. A finished one stands there in short: what, which device, how it ended and why. With its number come also its text, its steps and when it was prepared (the short form, and the text with a number, not in v0.12.0 and older) |
 
 ## Safety rules in the code
 

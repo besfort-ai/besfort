@@ -293,12 +293,14 @@ func (c *toy) Tools() []*sdk.Tool {
 
 // Devices implements [sdk.DeviceLister].
 func (c *toy) Devices() []sdk.Device {
-	d := sdk.Device{Name: c.device.Name, Type: "Toy", Address: strings.TrimPrefix(c.device.URL, "https://"), URL: c.device.URL}
+	d := sdk.Device{Name: c.device.Name, Type: "Toy", Kind: "toy", Address: strings.TrimPrefix(c.device.URL, "https://"), URL: c.device.URL}
 	switch c.bad {
 	case "has the credential in the address of a device":
 		d.Address += "/" + c.device.Credential
 	case "has the credential in the list of devices":
 		d.VDOM = c.device.Credential
+	case "does not say what a device is":
+		d.Kind = ""
 	}
 	d.Check = c.check
 	if c.bad == waitsWithTwo {

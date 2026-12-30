@@ -16,6 +16,7 @@ import (
 
 	"github.com/besfort-ai/relay/connectors/unifi"
 	"github.com/besfort-ai/relay/internal/checks"
+	"github.com/besfort-ai/relay/internal/connectortest"
 	mock "github.com/besfort-ai/relay/mock/unifi"
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
@@ -39,6 +40,7 @@ func reviewed(t *testing.T, c *unifi.Connector, args string) (r unifi.Report, fo
 		if err := json.Unmarshal(b, &r); err != nil {
 			t.Fatal(err)
 		}
+		connectortest.Summary(t, v)
 	}
 	for _, f := range r.Findings {
 		found = append(found, fmt.Sprint(f.ID, " ", f.Severity, " ", f.Object))
@@ -72,7 +74,7 @@ func TestReview(t *testing.T) {
 	sim, c, _, _ := start(t, nil)
 	r, found := reviewed(t, c, `{}`)
 	want := []string{"UNI-003 medium device AP meeting room (site Office)", "UNI-001 low WiFi Guests (site Office)", "UNI-004 low devices of site Office"}
-	if !slices.Equal(found, want) || r.Sites != 2 || *r.Devices != 4 || *r.WiFis != 3 || r.Version != "10.1.84" || r.Total != 3 || r.Counts["low"] != 2 || r.CountsByID["UNI-003"] != 1 || len(r.Checks) != 3 || len(r.NotChecked) != 0 {
+	if !slices.Equal(found, want) || r.Sites != 2 || *r.Devices != 4 || *r.WiFis != 3 || r.Version != "10.1.84" || r.Total != 3 || r.Counts["low"] != 2 || r.CountsByID["UNI-003"] != 1 || len(r.Checks) != 3 || len(r.NotChecked) != 0 || !connectortest.Summary(t, r) || !strings.Contains(r.Summary, "guests share the network of the access points") {
 		t.Errorf("%q\n%+v", found, r)
 	}
 	text := r.Markdown()
@@ -154,6 +156,9 @@ func TestReviewOfWiFis(t *testing.T) {
 		if !slices.Equal(found, one.found) || !slices.Equal(gaps(r), one.gaps) {
 			t.Errorf("%s:\n found %q\n want  %q\n gaps  %q\n want  %q", name, found, one.found, gaps(r), one.gaps)
 		}
+		if connectortest.Summary(t, r) != (len(one.gaps) > 0) {
+			t.Errorf("%s: %q", name, r.Summary)
+		}
 		if i := slices.IndexFunc(r.Findings, func(f checks.Finding) bool { return f.ID == "UNI-002" }); i >= 0 && r.Findings[i].Detail != one.detail {
 			t.Errorf("%s: %q, want %q", name, r.Findings[i].Detail, one.detail)
 		}
@@ -170,6 +175,9 @@ func TestReviewBesideTheAccessPoints(t *testing.T) {
 		r, _ := reviewed(t, c, `{}`)
 		if strings.Count(strings.Join(r.Notes, " "), "Other WiFis lead into the network of the access points") != want {
 			t.Errorf("want %d: %q", want, r.Notes)
+		}
+		if connectortest.Summary(t, r) != (want > 0 || len(r.NotChecked) > 0) {
+			t.Errorf("want %d: %q", want, r.Summary)
 		}
 		for _, f := range r.Findings { // nobody knows whether the ones in there are guests
 			if f.ID == "UNI-002" && f.Title != "The hotspot Hall is in a network with others" {

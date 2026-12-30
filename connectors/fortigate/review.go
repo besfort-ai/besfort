@@ -45,6 +45,7 @@ type Finding struct {
 // Report is the result of review_firewall. The relay computes it; the model
 // only explains it, so small and local models give the same answer.
 type Report struct {
+	Summary          string         `json:"summary,omitempty"` // how bad it is, about the whole review
 	VersionNote      string         `json:"version_note,omitempty"`
 	Device           string         `json:"device"`
 	Hostname         string         `json:"hostname,omitempty"`
@@ -880,6 +881,24 @@ func review(ctx context.Context, in ReviewInput) (*Report, error) {
 	if err := ctx.Err(); err != nil { // sentences are missing then
 		return nil, err
 	}
+	missing := make([]string, len(r.NotChecked))
+	for i, g := range r.NotChecked {
+		missing[i] = g.Title
+	}
+	if in.ServicesUnread != nil {
+		missing = append(missing, "the list of services")
+	}
+	if in.SchedulesUnread != nil {
+		missing = append(missing, "some schedules")
+	}
+	if in.VDOM == "" && in.otherVDOMs() != "" { // else somebody chose this one, and each other one is a device of its own
+		missing = append(missing, "the other virtual domains")
+	}
+	found := make([]checks.Finding, len(r.Findings))
+	for i, f := range r.Findings {
+		found[i] = f.Finding
+	}
+	r.Summary = checks.Summary(r.Checks, missing, found)
 	return r, nil
 }
 

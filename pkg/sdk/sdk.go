@@ -233,8 +233,10 @@ func OnRoom(ctx context.Context, wait func() error) context.Context {
 // Device is one of a connector's devices. A Besfort server gets to see its texts, so they
 // must hold nothing secret.
 type Device struct {
-	Name    string
-	Type    string // such as "FortiGate"
+	Name string
+	Type string // such as "FortiGate"
+	// Kind says what the device is, such as "firewall" or "backup server", for a reader who doesn't know the maker's name.
+	Kind    string
 	Address string
 	URL     string // the whole address, as the relay's settings have it
 	VDOM    string // for a FortiGate, its virtual firewall that the relay reads
