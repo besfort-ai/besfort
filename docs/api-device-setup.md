@@ -57,7 +57,7 @@ These are in your own network for the relay. When `url` has a name, the address 
 
 - Private addresses, such as `192.168.1.60`, `10.0.0.5` or `fd00::5`. Also the relay's own computer, and addresses that only work
   on the same cable or WiFi (`169.254.0.0/16` and `fe80::/10`).
-- `100.64.0.0/10`, which is `100.64.0.0` to `100.127.255.255` (not in v0.10.0 and older). Overlay networks such as Tailscale give
+- `100.64.0.0/10`, which is `100.64.0.0` to `100.127.255.255` (not in v0.11.0 and older). Overlay networks such as Tailscale give
   their devices addresses from this range.
 
 **Some internet providers use `100.64.0.0/10` for their own network, too.** The relay can't tell the two apart. So make sure that the address

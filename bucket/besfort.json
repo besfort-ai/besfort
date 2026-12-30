@@ -1,0 +1,20 @@
+{
+    "version": "0.11.0",
+    "description": "Relay between AI assistants and your firewalls, network, users and backups",
+    "homepage": "https://github.com/besfort-ai/relay",
+    "license": "MIT,Apache-2.0",
+    "notes": "This is the program, not a service that runs all the time: https://github.com/besfort-ai/relay/blob/main/docs/homebrew-scoop.md",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/besfort-ai/relay/releases/download/v0.11.0/besfort-v0.11.0-windows-amd64.zip",
+            "hash": "07f96a196f71ad17ab6a2defaf7db37f9d67dc00751f58a168499680f2212816",
+            "extract_dir": "besfort-v0.11.0-windows-amd64"
+        },
+        "arm64": {
+            "url": "https://github.com/besfort-ai/relay/releases/download/v0.11.0/besfort-v0.11.0-windows-arm64.zip",
+            "hash": "fb5bcd77c829ba0dceb8325ee5e15e3beb9abccbe9cc4a4b1f8580b7e38cb97a",
+            "extract_dir": "besfort-v0.11.0-windows-arm64"
+        }
+    },
+    "bin": "besfort.exe"
+}

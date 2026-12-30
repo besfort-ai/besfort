@@ -10,7 +10,7 @@ and it writes down every call.
 - "Can somebody reach our admin pages from the internet?"
 - "What should we fix first?"
 
-The newest release is [v0.10.0](https://github.com/besfort-ai/relay/releases/tag/v0.10.0) of 29 December 2026. `besfort --version` shows yours.
+The newest release is [v0.11.0](https://github.com/besfort-ai/relay/releases/tag/v0.11.0) of 29 December 2026. `besfort --version` shows yours.
 
 [What you can connect today](#what-works-today)
 
@@ -50,6 +50,8 @@ It takes out passwords and keys that it recognizes, too, but not every one. So w
 ## Install
 
 [Download it and start](docs/start.md): Windows, macOS and Linux, from the download to the first answer.
+
+With a package manager: [Homebrew on macOS and Linux, Scoop on Windows](docs/homebrew-scoop.md).
 
 Or build it yourself with Go 1.27.5 or newer:
 

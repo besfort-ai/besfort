@@ -8,6 +8,9 @@ The relay doesn't update itself, and it doesn't look for new versions. To hear o
 The order here: first you try the new version beside the old one, which goes on. Then you swap them, which takes seconds.
 The old one stays on the computer until you are sure.
 
+**From Homebrew or Scoop?** Then [its page](homebrew-scoop.md) has the update and [the way back](homebrew-scoop.md#go-back), and
+you don't follow this one.
+
 **From a Linux package?** Look with `ls /usr/bin/besfort`. If it is there, update the package, with
 [step 3 of its page](linux-packages.md#3-update), and don't follow this page. The commands here would put a second program
 into `/usr/local/bin`. Your terminal would then show the new version, but the service would go on with the old one.

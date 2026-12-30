@@ -9,7 +9,7 @@ import (
 	"runtime/debug"
 )
 
-// number is the number of a release. Only scripts/release.sh sets it.
+// number is the number of a release. scripts/release.sh and Formula/besfort.rb set it when they build one.
 var number string
 
 // version is what the relay says about itself, also to the server and in the audit file.
