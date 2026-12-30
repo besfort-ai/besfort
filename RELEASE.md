@@ -1,33 +1,26 @@
-# v0.10.0
+# v0.11.0
 
 ## What you have to do
 
-**The relay only reads, and there is no `changes.json`?** Nothing, just update.
-
-**The relay may change rules?** Look at these three before you update:
-
-- **Two different keys for each FortiGate.** If the same key is stored under two names, one for reading and one for changes, changes are off on all devices until this FortiGate has a second key. The relay goes on reading, and its log names the FortiGate. [Make a second key](https://github.com/besfort-ai/relay/blob/main/docs/change-rules.md#1-make-a-second-key)
-- **The key for reading reads everything now, also for a change.** If its profile may not read all that a change needs, the relay prepares nothing and says which right is missing.
-- **Nothing behind the last bracket of `changes.json`.** Older versions ignored text there. Now changes are off until you take it out.
-
-[How to update](https://github.com/besfort-ai/relay/blob/main/docs/update.md)
-
-## New
-
-- **The list of devices says when SNMP isn't encrypted.** Switches and other devices that are read over SNMP v2c have a note there.
+Nothing, just update. [How to update](https://github.com/besfort-ai/relay/blob/main/docs/update.md)
 
 ## Better
 
-- `besfort approver add` replaces the older passkeys of the same person. It asks first, and `yes` keeps them.
-- When the relay can't understand `changes.json`, for example because a comma is missing, changes are off and the relay goes on reading. The log says what is wrong. Before, the relay didn't start.
-- The relay prepares and sends no change when the FortiGate marks an answer as limited by the rights of the key.
-- The relay finds its own keys in a text also when they are written in wide letters or in many letters that look like ours, and removes the text.
-- A device that answers only SNMP v1 gets a clear message. Before, it said that the device did not answer in time.
+- **An error of a device says what to do next.** For FortiGate, OPNsense, UniFi, Veeam, SNMP and devices with an API of their own, the message names the next step: make a new key, give a right, check the address, or update the device. Before, some of them ended with only a number such as `HTTP 405`.
+- **A change that the device refused says what you can do about it.** For example, that the key for changes may not do this, and where to give it the right.
+- **Nobody knows whether a change arrived?** Then the relay says so clearly, and asks you to look at the device before anybody tries again.
+- When OPNsense saves a change and then refuses to put it into use, the relay says exactly that, and tries once to take the change back.
+- `besfort search` says for a device without SNMP that the relay can also read it over an API of its own.
+- After the day in `app_passkeys_until`, the relay takes no new passkey for the app any more. Such a passkey could not approve anything. The message says what to do.
+
+## For the Besfort server
+
+The relay now tells the server which passkeys of a person count and on which page, and where a new passkey can be made. Server v0.6.0 and older don't ask for it, and work with this relay as before.
 
 ## Going back
 
-`changes.json` can have two new settings, `page` and `app_passkeys_until`. v0.9.2 and older don't start with them. [Take them out first](https://github.com/besfort-ai/relay/blob/main/docs/update.md#5-go-back).
+You can go back to v0.10.0 without a change to your files. For v0.9.2 and older, `page` and `app_passkeys_until` [have to be taken out of `changes.json`](https://github.com/besfort-ai/relay/blob/main/docs/update.md#5-go-back).
 
 ## Checked
 
-No package and no action of the build changed since v0.9.2. An update from v0.9.2 and the way back were tried with made-up devices.
+No package and no action of the build changed since v0.10.0. An update from v0.10.0 and the way back were tried with made-up devices.
