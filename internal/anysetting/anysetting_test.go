@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/besfort-ai/relay/pkg/secret/secrettest"
 )
 
 func TestWhatIsHidden(t *testing.T) {
@@ -47,6 +49,37 @@ func TestValuesThatAreHidden(t *testing.T) {
 		}
 		if want == LongText && got["decided"] != text || want == Secret && got["decided"] != Secret {
 			t.Errorf("%.40q, decided: %v", text, got["decided"])
+		}
+	}
+}
+
+// A private key is a secret in every field, also in one that somebody decided to show, and in a list of its lines.
+func TestPrivateKeysAreHidden(t *testing.T) {
+	k := Kind{Fields: []Field{{Name: "comment", Type: "string"}, {Name: "decided", Type: "string", Harmless: true}}}
+	for _, key := range secrettest.PrivateKeys(secrettest.Value) {
+		for how, inside := range secrettest.Inside {
+			text := inside(key.Text)
+			for _, v := range []any{text, []any{"office", text}, []string{"office", text}} {
+				got := k.Show(map[string]any{"comment": v, "decided": v}, true).Values
+				for name, shown := range got {
+					if text := fmt.Sprint(shown); strings.Contains(strings.ToLower(text), "canary") || !strings.Contains(text, Secret) {
+						t.Errorf("%s, %s, %s: %s", key.Kind, how, name, text)
+					}
+				}
+			}
+		}
+		lines := strings.Split(strings.TrimSpace(key.Text), "\n")
+		of := []any{}
+		for _, line := range lines {
+			of = append(of, line)
+		}
+		if text := fmt.Sprint(k.Show(map[string]any{"comment": lines, "decided": of}, true).Values); strings.Contains(text, "canary") {
+			t.Errorf("%s, one line in each entry: %s", key.Kind, text)
+		}
+	}
+	for _, text := range secrettest.PublicKeys {
+		if got := k.Show(map[string]any{"decided": text}, true).Values["decided"]; got != text {
+			t.Errorf("everybody may read this: %q", got)
 		}
 	}
 }

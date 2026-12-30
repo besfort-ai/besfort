@@ -15,6 +15,7 @@ import (
 
 	"github.com/besfort-ai/relay/internal/devicejson"
 	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/relay/pkg/secret/secrettest"
 )
 
 // marker is planted in the device's answers. It must not come out again.
@@ -40,6 +41,10 @@ var secretTexts = []struct{ kind, text string }{
 	{"encrypted password", "ENC " + marker + "=="},
 	{"copy of a mark of the relay", "[removed by relay: " + marker + "]"}, // no secret, but nobody may take it for the relay's own
 }
+
+// keys are private keys in each format that package secret knows by its form. The fields of a connector take turns with them, because all of
+// them in each field would take too long. With few fields, each one gets several, so that every connector meets every format.
+var keys = secrettest.PrivateKeys(marker)
 
 const unknownArg = `{"connectortest_unknown":true}`
 
@@ -98,8 +103,19 @@ func (s *suite) checkSecrets() {
 	}
 
 	var plants []plant
+	fields, turn := 0, 0
+	for _, c := range s.calls {
+		fields += len(c.fields)
+	}
 	for _, c := range s.calls {
 		plants = append(plants, plantsFor(c)...)
+		for _, f := range c.fields {
+			for range (len(keys) + fields - 1) / fields {
+				key := keys[turn%len(keys)]
+				turn++
+				plants = append(plants, plant{call: c, address: f.address, what: "a planted key (" + key.Kind + ") in the device's field " + f.String(), spoil: setField(f, key.Text)})
+			}
+		}
 	}
 	// Each lane has a device, a connector and results of its own, and gets its part of the plants.
 	var lane [lanes]suite

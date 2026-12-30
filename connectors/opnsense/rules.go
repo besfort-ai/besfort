@@ -14,6 +14,7 @@ import (
 
 	"github.com/besfort-ai/relay/internal/guard"
 	"github.com/besfort-ai/relay/internal/rules"
+	"github.com/besfort-ai/relay/pkg/secret"
 )
 
 // Rule is one rule, in the order in which the firewall looks at them.
@@ -380,9 +381,9 @@ func orAnywhere(t text) []string {
 func split(t text) []string { return entries(t, ",") }
 
 // entries takes a list apart. A key on several lines stays in one piece, so that the check for
-// secrets knows it.
+// secrets knows it, also when its first line is written in a coded form that only that check reads.
 func entries(t text, signs string) []string {
-	if strings.Contains(string(t), "-----BEGIN") {
+	if strings.Contains(string(t), "-----BEGIN") || secret.PrivateKey(string(t)) {
 		return []string{string(t)}
 	}
 	var out []string

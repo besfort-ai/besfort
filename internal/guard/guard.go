@@ -283,8 +283,15 @@ func (h *Hide) walk(ctx context.Context, v any, path string, users bool, res *Re
 		}
 		return out
 	case []any:
+		var key secret.KeyLines
 		for i, child := range t {
-			t[i] = h.walk(ctx, child, path+"["+strconv.Itoa(i)+"]", users, res)
+			p := path + "[" + strconv.Itoa(i) + "]"
+			if text, ok := child.(string); ok && key.Next(Visible(text)) && !isEmpty(text) {
+				t[i] = removedSecret
+				res.Warnings = append(res.Warnings, Warning{Path: p, Reason: "secret"})
+				continue
+			}
+			t[i] = h.walk(ctx, child, p, users, res)
 		}
 		return t
 	case string:
@@ -667,7 +674,12 @@ func withoutSecrets(v any) (out any, found bool) {
 		}
 		return clean, found
 	case []any:
+		var key secret.KeyLines
 		for i := range t {
+			if text, ok := t[i].(string); ok && key.Next(Visible(text)) {
+				t[i], found = removedSecret, true
+				continue
+			}
 			clean, in := withoutSecrets(t[i])
 			t[i], found = clean, found || in
 		}

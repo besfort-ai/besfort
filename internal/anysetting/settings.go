@@ -14,6 +14,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/besfort-ai/relay/pkg/secret"
 )
 
 // Source is a device whose settings can be read.
@@ -144,30 +146,38 @@ func show(fields []Field, values map[string]any, at string, all, inside bool, ke
 // longest is how much text goes out from a field that nobody has decided about. More can be a script or a whole page.
 const longest = 300
 
-// inText is a value that is a secret whatever the name of its field is: one that the device wrote in place of a password, a
-// private key, or an address with a password in it.
-var inText = regexp.MustCompile(`^ENC |^[*•]{3,}$|-----BEGIN [A-Z ]*PRIVATE|://[^/@\s]*:[^/@\s]*@`)
+// inText is a value that is a secret whatever the name of its field is: one that the device wrote in place of a password, or an
+// address with a password in it. A private key is one, too: see secret.PrivateKey.
+var inText = regexp.MustCompile(`^ENC |^[*•]{3,}$|://[^/@\s]*:[^/@\s]*@`)
 
 // may gives a plain value, or a list of them, as it may be shown.
 func (f *Field) may(v any) any {
 	switch v := v.(type) {
 	case string:
 		switch {
-		case inText.MatchString(v):
+		case inText.MatchString(v) || secret.PrivateKey(v):
 			return Secret
 		case !f.Harmless && (len(v) > longest || strings.ContainsAny(strings.TrimSpace(v), "\r\n")):
 			return LongText
 		}
 	case []any:
 		out := make([]any, len(v))
+		var key secret.KeyLines
 		for i, one := range v {
+			if text, ok := one.(string); ok && key.Next(text) {
+				out[i] = Secret
+				continue
+			}
 			out[i] = f.may(one)
 		}
 		return out
 	case []string:
 		out := make([]string, len(v))
+		var key secret.KeyLines
 		for i, one := range v {
-			out[i], _ = f.may(one).(string)
+			if out[i] = Secret; !key.Next(one) {
+				out[i], _ = f.may(one).(string)
+			}
 		}
 		return out
 	}

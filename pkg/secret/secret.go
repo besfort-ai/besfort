@@ -157,12 +157,11 @@ const start = `((?:^|[^A-Za-z0-9]|%[0-9A-Fa-f]{2}))` // a word begins, also in a
 var inBase64 = []string{"LS0tLS1CRUdJTi", "LS0tQkVHSU4g", "LS0tLUJFR0lO"}
 
 var forms = []form{
-	{[]string{"ENC"}, false, like(start+`(ENC[\s:="']+[A-Za-z0-9+/=]{16,})`, nil)},                              // FortiOS encrypted secret
-	{[]string{"ENC"}, false, like(`^(\s*)(ENC[\s:="']+[A-Za-z0-9+/=]{8,})`, nil)},                               // the same alone, where a shorter one counts
-	{[]string{"-----BEGIN"}, false, like(`(?s)()(-----BEGIN\s[A-Z\s]*PRIVATE\s+KEY(?:\s+BLOCK)?-----.*)`, nil)}, // PEM private key
-	{inBase64, false, like(`()([A-Za-z0-9+/_-]*(?:`+strings.Join(inBase64, "|")+`)[A-Za-z0-9+/=_\s-]*)`, nil)},  // PEM in base64
-	{[]string{"bearer"}, true, like(`(?i)`+start+`(bearer\s+[a-z0-9._~+/=-]{20,})`, nil)},                       // bearer token
-	{[]string{"bearer"}, true, like(`(?i)^(\s*)(bearer\s+[a-z0-9._~+/=-]{16,}\s*)$`, nil)},                      // the same alone
+	{[]string{"ENC"}, false, like(start+`(ENC[\s:="']+[A-Za-z0-9+/=]{16,})`, nil)},                             // FortiOS encrypted secret
+	{[]string{"ENC"}, false, like(`^(\s*)(ENC[\s:="']+[A-Za-z0-9+/=]{8,})`, nil)},                              // the same alone, where a shorter one counts
+	{inBase64, false, like(`()([A-Za-z0-9+/_-]*(?:`+strings.Join(inBase64, "|")+`)[A-Za-z0-9+/=_\s-]*)`, nil)}, // PEM in base64
+	{[]string{"bearer"}, true, like(`(?i)`+start+`(bearer\s+[a-z0-9._~+/=-]{20,})`, nil)},                      // bearer token
+	{[]string{"bearer"}, true, like(`(?i)^(\s*)(bearer\s+[a-z0-9._~+/=-]{16,}\s*)$`, nil)},                     // the same alone
 	{[]string{"bearer"}, true, like(`(?i)`+start+`(bearer\s+[a-z0-9._~+/=-]{8,})`, func(s string) bool { return random(s[len("bearer"):], 16) })},
 	{[]string{"token"}, true, like(`(?i)`+start+`(token\s+[a-z0-9_]{20,})`, func(s string) bool { return strings.ContainsFunc(s, unicode.IsDigit) })},                                                                // the same, as GitHub writes it
 	{[]string{"basic"}, true, like(`(?i)`+start+`(basic\s+[a-z0-9+/=_-]{4,})`, basic)},                                                                                                                               // name and password of a web request
@@ -216,7 +215,7 @@ func madeUp(w string) bool {
 var allForms = everyForm()
 
 func everyForm() []form {
-	all := append(slices.Clone(forms), form{[]string{"value"}, true, valueFirst})
+	all := append(slices.Concat(forms, privateKeys), form{[]string{"value"}, true, valueFirst})
 	for _, f := range lines {
 		f.find = inStrings(f.find)
 		all = append(all, f)

@@ -17,6 +17,7 @@ import (
 	"github.com/go-ldap/ldap/v3"
 
 	"github.com/besfort-ai/relay/internal/guard"
+	"github.com/besfort-ai/relay/pkg/secret"
 )
 
 // Account is a person, a computer, a group or another member of a group.
@@ -216,13 +217,18 @@ func (a Account) signsIn() bool {
 	return a.Kind == kindUser || a.Kind == kindComputer || a.Kind == kindService || a.Kind == kindHidden // which can be one
 }
 
-// firstName is the first part of a DN: "CN=Anna Albers,OU=Sales" is Anna Albers.
+// firstName is the first part of a DN: "CN=Anna Albers,OU=Sales" is Anna Albers. A text such as "PrivateKey = ..." reads like a
+// DN, too. It stays whole, because only the name in front tells the check for secrets what stands behind it.
 func firstName(dn string) string {
 	d, err := ldap.ParseDN(dn)
 	if err != nil || len(d.RDNs) == 0 {
 		return dn
 	}
-	return d.RDNs[0].Attributes[0].Value
+	first := d.RDNs[0].Attributes[0]
+	if secret.Field(first.Type) {
+		return dn
+	}
+	return first.Value
 }
 
 // accounts reads all accounts that match the filter, sorted by name. finds says which of them belong to the

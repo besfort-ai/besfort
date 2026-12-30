@@ -21,6 +21,9 @@ const madeUpKey = "-----BEGIN " + "PRIVATE KEY-----"
 
 const fileHead = "#config-version=FGVM64-7.4.14-FW-build2795-260101:opmode=0:vdom=0:user=admin\n#conf_file_ver=1\n"
 
+// madeUpVPNKey is the same for a key of OpenVPN.
+const madeUpVPNKey = "-----BEGIN " + "OpenVPN Static key V1-----"
+
 // aFile is a small backup file with these rules and further parts.
 func aFile(rules, parts string) string {
 	return fileHead + "config system global\n    set hostname \"fw-office\"\nend\nconfig system interface\n    edit \"lan\"\n        set ip 192.0.2.1 255.255.255.0\n        set allowaccess ping https\n    next\nend\n" +
@@ -117,6 +120,8 @@ func TestCompare(t *testing.T) {
 		"passwords left out by the FortiGate": {aFile(three, user("bob", "ENC abcdefghijklmnop")), aFile(three, user("bob", "FortinetPasswordMask")), []string{noDifference, "not compared"}, nil},
 		"stored under a new name": {aFile(aRule(1, "web", "        set new-thing ENC abcdefghijklmnop\n        set other \""+madeUpKey+"\nabc\"\n        set third FortinetPasswordMask\n        set fourth FortinetPasswordMask\n"), ""),
 			aFile(aRule(1, "web", "        set new-thing ENC qrstuvwxyzabcdef\n        set other \""+madeUpKey+"\nabd\"\n        set third ENC abcdefghijklmnop\n        set fourth FortinetPasswordMask\n"), ""), []string{noDifference, "Settings that hold one in both files: 4."}, []string{"abc"}},
+		"a key of OpenVPN": {aFile(aRule(1, "web", "        set other \""+madeUpVPNKey+"\nabc\"\n"), ""), aFile(aRule(1, "web", "        set other \""+madeUpVPNKey+"\nabd\"\n"), ""),
+			[]string{noDifference, "Settings that hold one in both files: 1."}, []string{"abc", "abd"}},
 		"many entries that are only counted": {aFile(three, ""), aFile(three, "config user local\n"+"    edit 1\n    next\n    edit 2\n    next\n    edit 3\n    next\n    edit 4\n    next\n    edit 5\n    next\n    edit 6\n    next\nend\n"),
 			[]string{"- Entries: 6 added.", " See the second file from line 13, 15, 17, 19, 21.\n"}, nil},
 		"names with capital letters": {aFile(aRule(1, "web", "        set new-IP 1\n"), "config firewall DoS-policy\nend\nconfig system interface-2\n    set secondary-IP enable\nend\n"), aFile(aRule(1, "web", "        set new-IP 2\n"), "config firewall DoS-policy\n    edit 1\n    next\nend\nconfig system interface-2\n    set secondary-IP disable\nend\n"),

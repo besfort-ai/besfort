@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/besfort-ai/relay/internal/checks"
+	"github.com/besfort-ai/relay/pkg/secret"
 )
 
 // Differences says what is different between two backup files of a FortiGate, in the order of the new one.
@@ -489,7 +490,7 @@ func fitsShown(part, field string, value []string) bool {
 // isSecret reports whether a value is a stored password or key. FortiOS writes them behind ENC. In a backup that was
 // saved with masked passwords, the same words stand in the place of each.
 func isSecret(value []string) bool {
-	return len(value) > 0 && (value[0] == "ENC" || strings.Contains(value[0], "PRIVATE KEY-----") || value[0] == "FortinetPasswordMask")
+	return len(value) > 0 && (value[0] == "ENC" || secret.PrivateKey(value[0]) || value[0] == "FortinetPasswordMask")
 }
 
 // Compare reads two backup files and says what is different.
