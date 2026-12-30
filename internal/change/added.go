@@ -64,21 +64,39 @@ func (r *Relay) Shows(p Preview, person string) bool {
 
 // keys are the passkeys of this person that count now.
 func (r *Relay) keys(person string) []passkey.Key {
-	if person == "" || r.App == "" {
+	who := r.Who()
+	if person == "" || who.App == "" {
 		return nil
 	}
-	over := r.appOver()
-	return slices.DeleteFunc(slices.Clone(r.Passkeys[person]), func(k passkey.Key) bool { return over && k.Page == "" })
+	over := r.over(who)
+	return slices.DeleteFunc(slices.Clone(who.Passkeys[person]), func(k passkey.Key) bool { return over && k.Page == "" })
 }
 
-// appOver says whether the last day of the passkeys that name no page is over.
-func (r *Relay) appOver() bool { return !r.AppEnds.IsZero() && !r.Now().Before(r.AppEnds) }
+// Approvers are the people who can approve on a page, as App, Passkeys and AppEnds of a Relay.
+type Approvers struct {
+	App      string
+	Passkeys map[string][]passkey.Key
+	AppEnds  time.Time
+}
+
+// Who are the people who can approve on a page now.
+func (r *Relay) Who() Approvers {
+	if r.Current != nil {
+		return r.Current()
+	}
+	return Approvers{r.App, r.Passkeys, r.AppEnds}
+}
+
+// over says whether the last day of the passkeys that name no page is over.
+func (r *Relay) over(who Approvers) bool {
+	return !who.AppEnds.IsZero() && !r.Now().Before(who.AppEnds)
+}
 
 // Counting are the passkeys of this person that count now, each one with the only address where it does.
 func (r *Relay) Counting(person string) []passkey.Key {
-	keys := r.keys(person)
+	keys, app := r.keys(person), r.Who().App
 	for i := range keys {
-		keys[i].Page = cmp.Or(keys[i].Page, r.App)
+		keys[i].Page = cmp.Or(keys[i].Page, app)
 	}
 	return keys
 }
@@ -95,22 +113,26 @@ func (r *Relay) Pages(person string) (all []string) {
 
 // known checks that this person signed the text of the change with a passkey that the relay knows.
 func (r *Relay) known(s State, person string, signed passkey.Signed) error {
+	who := r.Who()
 	keys, this := r.keys(person), func(k passkey.Key) bool { return k.ID == signed.ID }
 	i := slices.IndexFunc(keys, this)
-	if i < 0 && person != "" && r.App != "" && slices.ContainsFunc(r.Passkeys[person], this) {
+	if i < 0 && person != "" && who.App != "" && slices.ContainsFunc(who.Passkeys[person], this) {
 		return errors.New("the last day of this passkey is over")
 	}
 	if i < 0 {
 		return errors.New("the relay doesn't know this passkey for the person who asked")
 	}
 	sum := sha256.Sum256([]byte(s.Text()))
-	return keys[i].Verify(cmp.Or(keys[i].Page, r.App), sum[:], signed)
+	return keys[i].Verify(cmp.Or(keys[i].Page, who.App), sum[:], signed)
 }
 
 // Sign starts a change after this person signed the hash of its text with their passkey.
 func (r *Relay) Sign(ctx context.Context, id, person string, signed passkey.Signed) (State, error) {
 	s, err := r.load(id)
 	if err != nil {
+		return s, err
+	}
+	if err := r.on(s.Device); err != nil {
 		return s, err
 	}
 	if r.Here != nil && r.Here(s.Preview) {

@@ -4,6 +4,7 @@
 package secrets
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -126,5 +127,34 @@ func TestLongKeyForSystemd(t *testing.T) {
 	}
 	if there, err := s.Has(t.Context(), "entra-shop"); there || err != nil {
 		t.Errorf("it is still there: %v", err)
+	}
+}
+
+// Root reads a stored secret in a command outside of the service. Nobody else does, and no error names the secret.
+func TestOpenedByRoot(t *testing.T) {
+	oldStore, oldRoot := credstore, root
+	t.Cleanup(func() { credstore, root = oldStore, oldRoot })
+	credstore = t.TempDir()
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "systemd-creds"), []byte("#!/bin/sh\n[ \"$1 $2 $4\" = 'decrypt --name=fw1 -' ] && /bin/cat \"$3\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	secret := []byte("made-up-key")
+	if err := errors.Join(os.WriteFile(filepath.Join(credstore, "fw1"), secret, 0o600), os.WriteFile(filepath.Join(credstore, "fw2"), secret, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	root = func() bool { return false }
+	if _, err := (systemdStore{}).Open(t.Context(), "fw1"); err == nil {
+		t.Error("somebody else than root got the secret")
+	}
+	root = func() bool { return true }
+	if v, err := (systemdStore{}).Open(t.Context(), "fw1"); err != nil || v != "made-up-key" {
+		t.Errorf("%q %v", v, err)
+	}
+	for _, name := range []string{"fw2", "fw3", "../fw1"} { // it can't be decrypted, it isn't there, it is no name
+		if v, err := (systemdStore{}).Open(t.Context(), name); err == nil || v != "" || strings.Contains(err.Error(), "made-up-key") {
+			t.Errorf("%s: %q %v", name, v, err)
+		}
 	}
 }

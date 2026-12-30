@@ -336,6 +336,7 @@ type state struct {
 	Since     time.Time `json:"since"`
 	Problem   string    `json:"problem,omitempty"`
 	Written   time.Time `json:"written"`
+	Changes   bool      `json:"changes,omitempty"` // they are on, and the relay looks at changes.json by itself
 }
 
 // A running relay writes its state this often. After three times without news it counts as stopped.
@@ -544,7 +545,7 @@ func keepConnected(ctx context.Context, cfgPath string, stderr io.Writer) error 
 	done := make(chan error, 1)
 	go func() { done <- relay.Connect(ctx) }()
 
-	now := state{Since: time.Now(), Problem: "still connecting"}
+	now := state{Since: time.Now(), Problem: "still connecting", Changes: withChanges(connectors)}
 	defer os.Remove(path) // an old one counts as stopped anyway
 	tick := time.NewTicker(beat)
 	defer tick.Stop()

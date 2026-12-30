@@ -22,6 +22,9 @@ const allPolicies = "/api/v2/cmdb/firewall/policy"
 type Changeable struct {
 	*Server
 	Key string // the key for changes
+	// Reads are the lists that the key for changes may read, by their address. The others answer 403. With nil, the FortiGate refuses this
+	// key when it reads.
+	Reads []string
 	// Before is called ahead of each request for a rule or one of Objects. When it returns false, the line breaks there.
 	Before func(r *http.Request) bool
 	// After is called when a change is done and not yet answered. When it returns false, nobody gets the answer.
@@ -382,6 +385,14 @@ func (c *Changeable) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	list, id, one, ok := at(r)
 	if ok && c.Before != nil && !c.Before(r) {
 		panic(http.ErrAbortHandler)
+	}
+	if c.Reads != nil && r.Method == http.MethodGet && r.Header.Get("Authorization") == "Bearer "+c.Key {
+		if !slices.Contains(c.Reads, r.URL.Path) {
+			writeStatus(w, http.StatusForbidden)
+			return
+		}
+		_, _ = io.WriteString(w, `{"http_status":200,"status":"success","results":[]}`)
+		return
 	}
 	if !ok || r.Method == http.MethodGet || r.Header.Get("Authorization") != "Bearer "+c.Key {
 		c.serve(w, r, c.live)

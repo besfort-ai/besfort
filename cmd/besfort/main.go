@@ -81,7 +81,8 @@ Use:
   extension            the same for the extension of Claude Desktop
   audit                show the last calls, and check the record of all calls
 
-Changes, when an administrator turned them on:
+Changes, which are off until an administrator turns them on:
+  changes on|off       turn changes on for a FortiGate, or off for a device
   approve [NUMBER]     show what waits, approve a change, or take it back
   approver add         add the passkey of a person
 
@@ -121,7 +122,7 @@ func (q quietLog) Write(p []byte) (int, error) {
 }
 
 // commands are the ones in the switch of run.
-var commands = []string{"init", "search", "fingerprint", "secret", "entra-key", "check", "review", "compare", "mcp", "extension", "connect", "run", "status", "disconnect", "audit", "support", "approve", "approver", "version", "help"}
+var commands = []string{"init", "search", "fingerprint", "secret", "entra-key", "check", "review", "compare", "mcp", "extension", "connect", "run", "status", "disconnect", "audit", "support", "changes", "approve", "approver", "version", "help"}
 
 // alone are the commands that take nothing. The others look at what stands behind them by themselves.
 var alone = []string{"init", "check", "extension", "status", "disconnect", "support", "version"}
@@ -218,6 +219,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return 2
 		}
 		fmt.Fprint(stderr, page)
+	case "changes":
+		err = cmdChanges(ctx, *cfgPath, rest[1:], stdin, stdout, stderr)
 	case "approve":
 		err = cmdApprove(ctx, *cfgPath, rest[1:], stdin, stdout)
 	case "approver":
@@ -818,7 +821,12 @@ func storedKey(ctx context.Context, res *secrets.Resolver) func(string, *x509.Ce
 
 // storesFor says where the keys of the devices are.
 func storesFor(cfgPath string, cfg *config.Config) (*secrets.Resolver, error) {
-	res, err := openbao.Add(openStores(), cfg)
+	return storesOn(openStores(), cfgPath, cfg)
+}
+
+// storesOn adds the places of the config to the ones of this computer.
+func storesOn(own *secrets.Resolver, cfgPath string, cfg *config.Config) (*secrets.Resolver, error) {
+	res, err := openbao.Add(own, cfg)
 	if err == nil {
 		res, err = infisical.Add(res, cfg)
 	}

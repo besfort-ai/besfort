@@ -188,6 +188,22 @@ Examples:
   besfort audit --last 50 --refused
   besfort audit verify
 `,
+	"changes": `besfort changes on [DEVICE]
+besfort changes off [DEVICE]
+
+Turns changes on for a FortiGate, and off for each device. For an OPNsense, the guide says how to turn them on by hand. Run it as
+root in a terminal of the relay's own computer. The guide:
+https://github.com/besfort-ai/relay/blob/main/docs/change-rules.md
+
+  on      asks for the device, for what may be changed, and for a second key, and checks this key. Then it shows what it would write
+          into changes.json and asks before it does. At the end it asks before it restarts the relay
+  off     turns changes off at once. Those that wait can't be approved any more
+  DEVICE  the name of the device in the config. Without it, "on" asks for it, and "off" is for all devices
+
+Examples:
+  besfort changes on
+  besfort changes off fw1
+`,
 	"approve": `besfort approve [--show | --back] [NUMBER]
 
 Changes of firewall rules that somebody asked for in the chat. They are off until an administrator turns them on. The guide:
@@ -208,7 +224,7 @@ Examples:
 
 Adds the passkey that somebody just made on the page of the Besfort server, so that this person can approve their own changes
 there. It takes the place of the older passkeys of this person, unless you say yes to keep them. With "only_at_the_relay": true in changes.json, a passkey is not enough. The command shows a code, and you compare
-it with the one on the page. Run it as root, then restart the relay.
+it with the one on the page. Run it as root. A relay that runs with changes on knows the passkey at once.
 
   --page ADDRESS  the page for approving has another address than the app. Start the command once. Then the person makes the
                   passkey within an hour, on the page Changes of the Besfort server, which leads to this address. Without the

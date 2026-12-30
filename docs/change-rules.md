@@ -51,6 +51,30 @@ A rule on a FortiGate takes a security profile that another rule has already, or
 - **On an OPNsense, the relay applies everything that is saved there,** also what somebody else saved and didn't apply yet.
 - **The relay has to run as [a service on Linux](connect.md#linux),** connected to a Besfort server that has the page "Changes".
 
+## Turn it on
+
+**Not in v0.12.0 and older:** one command does it for a FortiGate. In these versions, and for an OPNsense, [do it by hand](#1-make-a-second-key).
+
+1. Make a [second key on the FortiGate](#1-make-a-second-key), with only the rights that stand there. You don't have to store it.
+2. On the relay's computer, start `sudo /usr/local/bin/besfort changes on` in a terminal.
+3. Answer its questions: which FortiGate, what may be changed there, and the second key. The key isn't shown while you paste it.
+
+The command looks whether the FortiGate takes the key, whether it is another one than the key for reading, and which rights it has. It
+stops when a right is missing. It also tries some areas that the key doesn't need, such as admins and VPN, and names those that the key
+can read. It doesn't try all of them. It only reads, so whether the key may also write shows at the first change that you approve.
+
+Then it shows what it would write into `changes.json`, and asks. When you type `yes`, it stores the key encrypted, as the other keys,
+tells systemd about it, and writes the file. What stood in the file stays. When the command can't understand the file, or when you stop
+before the `yes`, it changes nothing. At the end, it asks before it restarts the relay. This one restart is needed, because systemd
+hands a new key only to a service that starts. After that, [add your passkey](#3-add-your-passkey).
+
+**Turn it off (not in v0.12.0 and older):** `sudo /usr/local/bin/besfort changes off fw1`, also for an OPNsense. Without a name, it is for
+all devices. This counts at once. When the relay that runs read the file only at its start, for example because it is an older version,
+the command says so and asks before it restarts it. Changes that wait there end, and nobody can approve them any more, also when you turn
+changes on again. One that has begun goes on to its end. Then delete the second key on the device.
+
+Both commands work only as root, at the relay's own computer. No chat and no Besfort server can start them.
+
 ## 1. Make a second key
 
 The first key stays, and the relay goes on reading with it. It uses the second key only to send a change that you approved.
@@ -92,6 +116,8 @@ the two lines for `address` and `service`.
 That also goes for taking back a change that made an alias. When a Source NAT rule uses the alias, the relay names the rule, and the alias stays.
 This counts too when the rule is off, or when the mode for Source NAT doesn't use it now.
 
+**With `besfort changes on`, you are done here.** The rest of this step and step 2 are for doing it by hand.
+
 Store the key under a name of its own. The command asks for it:
 
 ```sh
@@ -105,7 +131,7 @@ this line, the relay doesn't start any more once changes are on:
 LoadCredentialEncrypted=fw1-change
 ```
 
-## 2. Turn it on
+## 2. Write the file by hand
 
 As root, make the file `changes.json` next to the relay's config. Name only the devices that you want to change:
 
@@ -131,13 +157,16 @@ When the relay can't understand the file, for example because a comma is missing
 
 `root:besfort` is for a relay that runs under the user `besfort`. With another user, put the group of that user there.
 
-**Turn it off:** delete the file, restart the relay, and delete the second key on the device.
+A relay that runs with changes on looks at this file again before each change (not in v0.12.0 and older). When a device is no longer
+in it, or when the file is gone or can't be read, the relay changes nothing there from then on. A new device or another key needs a restart.
+
+**Turn it off by hand:** delete the file, restart the relay, and delete the second key on the device.
 
 ## 3. Add your passkey
 
 1. Make a passkey on the page "Changes" of your Besfort server. It shows a code.
 2. On the relay's computer, start `sudo /usr/local/bin/besfort --config /etc/besfort/relay/config.json approver add`. Compare the whole code, then type its first four characters.
-3. Restart the relay: `sudo systemctl restart besfort`.
+3. The relay knows the passkey at once when the command says so. Otherwise, and in v0.12.0 and older, restart the relay: `sudo systemctl restart besfort`.
 
 **You have a passkey here already?** The new one takes its place, in the same step. The command asks first, and keeps the old one, too,
 when you type `yes` (not in v0.9.2 and older: there, it always keeps both).
@@ -239,6 +268,9 @@ By hand: `approve --show NUMBER` says what the value was before and where the ba
 | `another version of the relay prepared this change ...` | The same |
 | `... has the same key for reading and for changes ...` | [Make a second key](#1-make-a-second-key) for this FortiGate |
 | `the FortiGate sent only a part of the values ...` | Nothing was prepared. Give the profile of the first key read access to what the text names, then ask again |
+| `changes are off on this device now` | Somebody turned them off. [Turn them on](#turn-it-on) again if you want that |
+| `changes are off now, because the relay can't use its file changes.json ...` | `besfort approve` [at the relay's computer](#4-ask) says what is wrong. Repair the file |
+| `changes.json names another key for this device since the relay started ...` | Restart the relay: `sudo systemctl restart besfort` |
 | `the last day of this passkey is over` | Nothing was changed. Take the line `app_passkeys_until` out of `changes.json` and restart the relay, or approve at the relay's own computer. Without this line, all older passkeys without a `page` count again. Take out those that you don't want |
 | `the last day of the passkeys without a page of their own is over ...` | No passkey was added. Take the line `app_passkeys_until` out of `changes.json`, restart the relay, and start `approver add` again. If no passkey waits then, make a new one first. Without this line, all older passkeys without a `page` count again. Take out those that you don't want |
 | `the passkey was used on a page with another address` | Nothing was changed. Approve on the page "Changes" of the server whose address is `app` in `changes.json`. Most passkeys have no `page` in this file. One that has it counts only at the address in `page`, and not at `app` |

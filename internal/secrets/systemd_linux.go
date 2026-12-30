@@ -78,6 +78,27 @@ func (systemdStore) Stored(_ context.Context, key string) (time.Time, error) {
 	return time.Parse(time.RFC3339, strings.TrimSpace(string(b)))
 }
 
+// Open decrypts a stored secret for root, in a command outside of the service. The service itself uses Get.
+func (systemdStore) Open(ctx context.Context, key string) (string, error) {
+	if !keyRE.MatchString(key) {
+		return "", errBadKey
+	}
+	if !root() {
+		return "", errors.New("systemd: only root can read the stored credentials, so run this with sudo")
+	}
+	path := filepath.Join(credstore, key)
+	if there, err := exists(path); err != nil {
+		return "", hideName(err, key)
+	} else if !there {
+		return "", ErrNotFound
+	}
+	b, err := exec.CommandContext(ctx, "systemd-creds", "decrypt", "--name="+key, path, "-").Output() //nolint:gosec // G204: as in Set
+	if err != nil {
+		return "", fmt.Errorf("systemd: systemd-creds did not decrypt the secret: %w", err)
+	}
+	return string(b), nil
+}
+
 // Has looks at the stored file, because Get only works inside the service.
 func (s systemdStore) Has(_ context.Context, key string) (bool, error) {
 	there, err := exists(filepath.Join(credstore, key))

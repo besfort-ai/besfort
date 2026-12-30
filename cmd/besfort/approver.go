@@ -5,7 +5,6 @@ package main
 
 import (
 	"bufio"
-	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
@@ -180,26 +179,18 @@ Then type the first 4 characters of it. Anything else does nothing: `)
 		added.Page = &page
 	}
 	file.Passkeys = append(left, added)
-	after, err := json.MarshalIndent(file, "", "  ")
+	after, err := file.text(settings)
 	if err != nil {
 		return err
 	}
-	if settings != nil { // back to where they were read from
-		own, err := json.Marshal(change.Extra.Setting)
-		if err != nil {
-			return err
-		}
-		var all bytes.Buffer
-		with := slices.Concat(after[:len(after)-1], []byte(","), own, []byte(":"), settings, []byte("}"))
-		if err := json.Indent(&all, with, "", "  "); err != nil {
-			return err
-		}
-		after = all.Bytes()
-	}
-	if err := putInPlace(path, path, append(after, '\n')); err != nil {
+	if err := putInPlace(path, path, after); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "Added for %q. The relay knows it after its next start.%s\n", o.For.Name, replaced)
+	when := "after its next start"
+	if _, live := takesOver(cfgPath, cfg); live {
+		when = "now, without a restart"
+	}
+	fmt.Fprintf(stdout, "Added for %q. The relay knows it %s.%s\n", o.For.Name, when, replaced)
 	return nil
 }
 

@@ -60,17 +60,8 @@ var changeClock = time.Now
 
 // changesConfig is the file changes.json next to the config. Without it, or without a device in it, nothing can be changed.
 type changesConfig struct {
-	FortiGate []struct {
-		Name string `json:"name"`
-		// Credential is where the second key is, the one that may change firewall rules.
-		Credential string `json:"credential"`
-	} `json:"fortigate,omitempty"`
-	OPNsense []struct {
-		Name string `json:"name"`
-		// User and Credential are the key and the secret of a second API key, the one that may change firewall rules.
-		User       string `json:"user"`
-		Credential string `json:"credential"`
-	} `json:"opnsense,omitempty"`
+	FortiGate []fortiKey  `json:"fortigate,omitempty"`
+	OPNsense  []secondKey `json:"opnsense,omitempty"`
 	// App is the address of the Besfort server in the browser. There, a person reads a change. A passkey without a page of its
 	// own counts only there.
 	App string `json:"app,omitempty"`
@@ -80,6 +71,12 @@ type changesConfig struct {
 	AppUntil *string `json:"app_passkeys_until,omitempty"`
 	// Passkeys are the people who can approve there. The file has to belong to root.
 	Passkeys []passkeyConfig `json:"passkeys,omitempty"`
+}
+
+type fortiKey struct {
+	Name string `json:"name"`
+	// Credential is where the second key is, the one that may change firewall rules.
+	Credential string `json:"credential"`
 }
 
 type passkeyConfig struct {
@@ -230,7 +227,8 @@ func loadChanges(ctx context.Context, cfgPath string, cfg *config.Config, log *a
 		name, own = c.Name, c.Relay // as people see it on the page
 		server = c.Server
 	}
-	r := &change.Relay{Name: name, ID: own, Here: func(change.Preview) bool { return file.Here }, Version: version, Dir: changesDir(cfg), Log: log, Devices: map[string]change.Device{}, Now: func() time.Time { return changeClock() }}
+	live := liveChanges{cfgPath, file, settings}
+	r := &change.Relay{Name: name, ID: own, Here: live.here, On: live.on, Current: live.approvers, Version: version, Dir: changesDir(cfg), Log: log, Devices: map[string]change.Device{}, Now: func() time.Time { return changeClock() }}
 	if settings != nil {
 		if r.Added, err = change.Extra.New(settings); err != nil {
 			return nil, unreadError(fmt.Sprintf("changes.json: %s: %v", change.Extra.Setting, err))
@@ -246,28 +244,10 @@ func loadChanges(ctx context.Context, cfgPath string, cfg *config.Config, log *a
 		i := slices.IndexFunc(cfg.OPNsense, func(o config.OPNsense) bool { return o.Name == device })
 		return i < 0 // an OPNsense has no such setting
 	}
-	if file.App != "" || len(file.Passkeys) != 0 {
-		if err := passkey.CheckOrigin(file.App); err != nil {
-			return nil, fmt.Errorf("changes.json: %w", err)
-		}
-		r.App, r.Passkeys = file.App, map[string][]passkey.Key{}
-	}
-	if r.AppEnds, err = file.appEnds(); err != nil {
-		return nil, unreadError(fmt.Sprintf("changes.json: %v", err))
+	if _, err := file.approvers(); err != nil {
+		return nil, err
 	}
 	r.Expected = func() string { return expectedPage(folder) }
-	for i, p := range file.Passkeys {
-		key, err := passkey.Parse(p.ID, p.PublicKey)
-		if err != nil || p.Person == "" {
-			return nil, fmt.Errorf("changes.json: passkey %d: %w", i+1, cmp.Or(err, errors.New("it names no person")))
-		}
-		if p.Page != nil {
-			if key.Page, err = passkey.Page(*p.Page); err != nil {
-				return nil, unreadError(fmt.Sprintf("changes.json: passkey %d: %v", i+1, err))
-			}
-		}
-		r.Passkeys[p.Person] = append(r.Passkeys[p.Person], key)
-	}
 	var same []string // the FortiGates that have one key for both
 	for _, c := range file.FortiGate {
 		i := slices.IndexFunc(cfg.FortiGate, func(f config.FortiGate) bool { return f.Name == c.Name })
@@ -835,6 +815,11 @@ func (c changer) device(ctx context.Context, name string) (change.Device, error)
 			Call: nextcall.Call("list_devices", nil),
 		}
 	}
+	if on := c.relay.On; on != nil {
+		if err := on(name); err != nil {
+			return nil, err
+		}
+	}
 	sdk.Asks(ctx, name)
 	return d, ctx.Err()
 }
@@ -1129,10 +1114,10 @@ func (c changer) answerFor(s change.State) changeAnswer {
 		a.Next = "Nothing is changed yet. Tell the user that an administrator of the computer of the relay has to read and approve it there, in a terminal: besfort approve " + s.ID + ". You can't do this for them. Then ask change_status."
 		if pages := c.relay.Pages(s.For.ID); !c.relay.Here(s.Preview) && len(pages) > 0 {
 			on := ""
-			if !slices.Contains(pages, c.relay.App) {
+			if !slices.Contains(pages, c.relay.Who().App) {
 				on = " on " + strings.Join(pages, " or ")
 			}
-			a.Next = "Nothing is changed yet. It is waiting for the user in Besfort: " + c.relay.App + "/changes/" + s.ID + " Give them this link. They read it there and approve it with their passkey" + on + ". You can't do this for them. Then ask change_status."
+			a.Next = "Nothing is changed yet. It is waiting for the user in Besfort: " + c.relay.Who().App + "/changes/" + s.ID + " Give them this link. They read it there and approve it with their passkey" + on + ". You can't do this for them. Then ask change_status."
 		}
 	case change.Started:
 		a.Next = "It was approved, and nobody knows yet whether the device did it. Don't prepare it again. Ask change_status in 6 minutes. Tell the user to look at the device before anybody tries it again."

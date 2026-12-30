@@ -29,7 +29,10 @@ func onlyForAdmins(cfgPath string) error {
 
 // checkRights checks that the config and changes.json belong to root, and that others have no rights to change them or the
 // folders above them. Root can call it, too.
-func checkRights(cfgPath string) error {
+func checkRights(cfgPath string) error { return checkFiles(cfgPath, "changes.json") }
+
+// checkFiles looks at the config, at these files next to it, and at the folders above.
+func checkFiles(cfgPath string, others ...string) error {
 	folder, err := filepath.Abs(filepath.Dir(cfgPath))
 	if err != nil {
 		return err
@@ -37,7 +40,7 @@ func checkRights(cfgPath string) error {
 	if folder, err = filepath.EvalSymlinks(folder); err != nil {
 		return err
 	}
-	for _, name := range []string{filepath.Base(cfgPath), "changes.json"} {
+	for _, name := range append([]string{filepath.Base(cfgPath)}, others...) {
 		path := filepath.Join(folder, name)
 		// 0o027: the relay's user reads them over the group. Nobody else does, and only root writes.
 		if err := belongsToRoot(path, 0o027, false); err != nil {
@@ -95,4 +98,37 @@ func putInPlace(path, like string, b []byte) error {
 		return err
 	}
 	return os.Rename(f.Name(), path)
+}
+
+// asAdmin is for commands that turn changes on or off. The files belong to root, so only root gets on.
+func asAdmin() error {
+	if myUser() != 0 {
+		return errors.New("only root can turn changes on or off, at the relay's own computer. Start the command with sudo. Nothing was done")
+	}
+	return nil
+}
+
+// asOwner runs do with the rights of the user whose folder this is. So root writes no file there that the relay can't read, and a
+// link that somebody put there leads root nowhere.
+func asOwner(folder string, do func() error) (err error) {
+	info, err := os.Lstat(folder)
+	if err != nil {
+		return err
+	}
+	s, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || !info.IsDir() {
+		return fmt.Errorf("%s is no folder of its own", folder)
+	}
+	if os.Geteuid() != 0 || s.Uid == 0 {
+		return do()
+	}
+	defer func() { err = errors.Join(err, syscall.Setregid(-1, 0)) }() // after the user is root again
+	if err := syscall.Setregid(-1, int(s.Gid)); err != nil {
+		return err
+	}
+	if err := syscall.Setreuid(-1, int(s.Uid)); err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, syscall.Setreuid(-1, 0)) }()
+	return do()
 }

@@ -351,6 +351,10 @@ type Relay struct {
 	Here func(Preview) bool
 	// Added is the check that this build adds, if it has one.
 	Added *Added
+	// On says why no change of this device may begin now, or nothing when one may. The relay asks each time. It can be nil.
+	On func(device string) error
+	// Current takes the place of App, Passkeys and AppEnds, for settings that somebody can change while the relay runs. It can be nil.
+	Current func() Approvers
 
 	mu    sync.Mutex   // the lock of the file is for other programs
 	files sync.RWMutex // Windows doesn't replace a file that somebody reads
@@ -430,6 +434,9 @@ func (r *Relay) prepare(ctx context.Context, w Wish, undo *State) (Preview, erro
 		return Preview{}, errors.New("the relay knows no such change")
 	case len(w.Steps) > mostSteps:
 		return Preview{}, fmt.Errorf("a change has at most %d steps", mostSteps)
+	}
+	if err := r.on(w.Device); err != nil {
+		return Preview{}, err
 	}
 	if err := r.keeps(d, w.Steps); err != nil {
 		return Preview{}, err
@@ -575,7 +582,7 @@ func (r *Relay) another(ctx context.Context, d Device, was, is []Use) string {
 // Possible says whether somebody can ask for this step on this device, as far as that shows without a question to the device.
 func (r *Relay) Possible(ctx context.Context, device string, s Step) bool {
 	d := r.Devices[device]
-	return d != nil && r.keeps(d, []Step{s}) == nil && d.Table().check(ctx, s) == nil
+	return d != nil && r.on(device) == nil && r.keeps(d, []Step{s}) == nil && d.Table().check(ctx, s) == nil
 }
 
 // keeps refuses a step for a text that a setting keeps in the relay.
@@ -888,6 +895,9 @@ func (r *Relay) approve(ctx context.Context, id, hash, approver string) (State, 
 			return err
 		}
 		if err := oneAtATime(all, s.Preview); err != nil {
+			return err
+		}
+		if err := r.on(s.Device); err != nil { // here, because TurnedOff waits until this is done
 			return err
 		}
 		if err := r.claim(id); err != nil {
@@ -1712,6 +1722,39 @@ func (r *Relay) Decline(id string) error {
 		}
 		return fmt.Errorf("this change can't be ended any more: it is %s", s.Where)
 	})
+}
+
+// on says why no change of this device may begin now.
+func (r *Relay) on(device string) error {
+	if r.On == nil {
+		return nil
+	}
+	return r.On(device)
+}
+
+// TurnedOff ends all changes that wait for the devices that off names, after somebody turned changes off there. It says how many
+// these were, and which others have begun and have no end yet.
+func (r *Relay) TurnedOff(off func(device string) bool) (ended int, begun []string, err error) {
+	err = r.alone(func() error {
+		all, err := r.all()
+		if err != nil {
+			return err
+		}
+		for _, s := range all {
+			switch {
+			case !off(s.Device):
+			case s.Where == Started:
+				begun = append(begun, s.ID)
+			case r.waits(s):
+				if err := r.drop(s, "An administrator turned changes off on this device."); err != nil {
+					return err
+				}
+				ended++
+			}
+		}
+		return nil
+	})
+	return ended, begun, err
 }
 
 // oneAtATime refuses a second change of a device while the first one has no end.

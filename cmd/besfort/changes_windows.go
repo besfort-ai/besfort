@@ -13,3 +13,7 @@ func onlyForAdmins(string) error { return errors.New("changes don't work on Wind
 func checkRights(string) error { return errors.New("changes don't work on Windows") }
 
 func putInPlace(string, string, []byte) error { return errors.New("changes don't work on Windows") }
+
+func checkFiles(string, ...string) error { return errors.New("changes don't work on Windows") }
+func asAdmin() error                     { return errors.New("changes don't work on Windows") }
+func asOwner(string, func() error) error { return errors.New("changes don't work on Windows") }

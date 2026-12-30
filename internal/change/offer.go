@@ -54,7 +54,7 @@ func (r *Relay) Offer(o Offer) (Offer, error) {
 		return o, err
 	}
 	if t := r.Takes(); !t.Any && !slices.Contains(t.Pages, o.App) {
-		if o.App == r.App {
+		if o.App == r.Who().App {
 			return o, errors.New(whyOver)
 		}
 		return o, errors.New("this relay takes the passkeys of another app")
@@ -104,7 +104,8 @@ const (
 // Takes is the only place that decides this. A new passkey for the app would have no page of its own, so the app is none of
 // the addresses after the last day of such passkeys, unless somebody named it.
 func (r *Relay) Takes() Takes {
-	t := Takes{Pages: []string{}, Any: r.App == ""}
+	who := r.Who()
+	t := Takes{Pages: []string{}, Any: who.App == ""}
 	add := func(address string) {
 		if address != "" && !slices.Contains(t.Pages, address) {
 			t.Pages = append(t.Pages, address)
@@ -114,7 +115,7 @@ func (r *Relay) Takes() Takes {
 		add(r.Expected())
 	}
 	var known []string
-	for _, keys := range r.Passkeys {
+	for _, keys := range who.Passkeys {
 		for _, k := range keys {
 			known = append(known, k.Page)
 		}
@@ -123,8 +124,8 @@ func (r *Relay) Takes() Takes {
 	for _, address := range known {
 		add(address)
 	}
-	if !r.appOver() {
-		add(r.App)
+	if !r.over(who) {
+		add(who.App)
 	}
 	switch {
 	case len(t.Pages) != 0:
