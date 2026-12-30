@@ -54,6 +54,7 @@ type Rule struct {
 	receivedOn      []string // as OPNsense writes it
 	ids             []string // of its interfaces, in the order of the names, and none in the old form
 	rest            []string // settings that no check looks at, and that still say what happens to the traffic
+	handling        handling
 }
 
 // row is a rule as OPNsense sends it. Rules in the old form and its own ones lack some fields.
@@ -122,6 +123,7 @@ type row struct {
 	Packets *int64 `json:"packets"`
 	Bytes   *int64 `json:"bytes"`
 
+	handling
 	younger     []string // fields that aren't there and that only a newer OPNsense sends
 	noInterface bool     // the field isn't there, which is another thing than an empty one
 }
@@ -251,7 +253,7 @@ func (r *row) rule(place int) Rule {
 		out.ids = split(r.Interface)
 	}
 	out.OtherLimits, out.midway, out.marks = r.limits(), r.midway(), r.Tag != ""
-	out.receivedOn, out.rest = split(cmp.Or(r.ReceivedOnName, r.ReceivedOn)), r.rest()
+	out.receivedOn, out.rest, out.handling = split(cmp.Or(r.ReceivedOnName, r.ReceivedOn)), r.rest(), r.handling
 	group, err := r.group()
 	out.forGroup = err == nil && group >= 300000 && group < 400000
 	return out

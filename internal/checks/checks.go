@@ -42,6 +42,10 @@ type Check struct {
 	Repair  string `json:"-"` // where to do it on the device's own pages
 	Leave   string `json:"-"` // when it is fine to leave it
 
+	// Ask is what only a person can answer before anybody changes something. It is empty when every finding of this check has
+	// one change that repairs it, and when the relay can't change what the check looks at.
+	Ask string `json:"-"`
+
 	// LeavesTo are the IDs of checks that come first: what one of them names is no finding of this one any more.
 	LeavesTo []string `json:"-"`
 }
@@ -57,6 +61,10 @@ type Finding struct {
 	// Objects names what the finding is about, each with a fingerprint of what the check looked at.
 	// Only a Besfort server gets it, and only when it asks.
 	Objects map[string]string `json:"objects,omitempty"`
+	// Change repairs the finding, and Question is there in its place when only a person can know what is right. Both are
+	// missing when the relay can't change this device or this kind of thing.
+	Change   *Change `json:"prepare_change,omitempty"`
+	Question string  `json:"question,omitempty"`
 
 	looked  []looked
 	unclear bool

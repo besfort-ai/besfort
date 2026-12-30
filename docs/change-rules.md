@@ -157,6 +157,33 @@ server leads there.
 - "Take 198.51.100.7 out of the alias Partners on fw2."
 - "Add the address 192.0.2.61 as Printer 3 on fw1, and put it into the group Printers." (not in v0.8.2 and older)
 
+**Repair what a review found (not in v0.12.0 and older):** "Review fw1, and repair what you can." On a device with changes, some findings
+of the review bring the one change that repairs them:
+
+| The finding | The change |
+|---|---|
+| A rule logs nothing | Log all sessions |
+| A rule is switched off or has run out | Delete it |
+| An earlier rule hides a rule, and both do the same | Delete the hidden one |
+| On a FortiGate, a rule has no protection, and all protected rules for the same kind of traffic use the same profiles | Give it these profiles |
+
+Nothing happens by itself. The assistant prepares each change when you ask for it, one at a time, and you approve it like every other one.
+
+For a server that is open to the internet, only rules with IPS or a web application firewall count as protected. The rule gets all
+profiles that they share, not only IPS. A profile that it has already stays, and so does its SSL inspection. As long as the FortiGate
+doesn't look into encrypted traffic, IPS sees little of HTTPS. [How to set that up](checks.md#fgt-011-a-server-open-to-the-internet-has-no-protection-against-attacks)
+
+When only you can know what is right, the finding has a question instead, such as who needs a service from outside. The relay also asks
+when another rule opens encrypted traffic, because then every computer needs the certificate of the FortiGate, or the FortiGate needs the
+one of the server. It asks when a rule to a server has another SSL inspection than the protected ones, or another profile of the same kind,
+and when two rules don't have the same inspection mode. It asks when it can't compare the protection of the other rules, for example when
+one has a profile group or a web application firewall. And it asks when an OPNsense doesn't send all settings of the rule that hides
+another one. That is so for rules in the old form and for those that the OPNsense makes itself. A finding about something that the relay
+doesn't change, such as a port forward, has neither. The review of a backup file has neither, too.
+
+A rule can be switched off for a reason. So look at each one before you approve that it goes. The relay can still refuse such a change,
+for example when the rule could let the relay itself in.
+
 On a FortiGate, a rule takes interfaces and schedules that the device has already. The relay makes
 addresses for one IPv4 address or a network, and services with TCP and UDP ports (not in v0.8.2 and older). A new rule has no
 security profiles and logs only security events, unless you ask for more.

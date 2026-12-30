@@ -45,7 +45,8 @@ type Report struct {
 	Offset     int              `json:"offset"`
 	More       bool             `json:"more"`
 
-	opened        checks.Opened // for the OpenList
+	possible      checks.Possible // see Connector.Proposes
+	opened        checks.Opened   // for the OpenList
 	aliasesUnread bool
 
 	looker *looker                   // nil when nobody asked for fingerprints
@@ -90,7 +91,7 @@ func (c *Client) review(ctx context.Context) (*Report, error) {
 		return nil, err
 	}
 	aliases, noAliases := c.aliases(ctx)
-	r := &Report{Device: c.name, Version: st.Version, Note: st.VersionNote, GeneratedAt: time.Now().UTC(), Counts: map[string]int{}, CountsByID: map[string]int{}, NotChecked: []checks.Gap{}, Findings: []checks.Finding{}, Notes: []string{}}
+	r := &Report{Device: c.name, Version: st.Version, Note: st.VersionNote, GeneratedAt: time.Now().UTC(), Counts: map[string]int{}, CountsByID: map[string]int{}, NotChecked: []checks.Gap{}, Findings: []checks.Finding{}, Notes: []string{}, possible: c.possible}
 	if r.aliasesUnread = noAliases != nil; r.aliasesUnread {
 		r.gap("The aliases could not be read, so nobody knows here which addresses and ports are in them: "+noAliases.Error(), checkEverything, checkOpens, checkHidden, checkForward)
 	}
@@ -161,11 +162,12 @@ func (r *Report) look(ctx context.Context, all []Rule, networks []Network, alias
 				continue
 			}
 		}
+		var earlier *Rule
+		if f.HiddenBy > 0 {
+			earlier = &all[from[f.HiddenBy-1]]
+		}
+		r.repair(ctx, &f.Finding, &all[from[f.Place]], earlier)
 		if r.looker != nil {
-			var earlier *Rule
-			if f.HiddenBy > 0 {
-				earlier = &all[from[f.HiddenBy-1]]
-			}
 			r.looker.about(&f.Finding, &all[from[f.Place]], earlier)
 		}
 		list = append(list, found{f.Finding, from[f.Place]})
@@ -191,6 +193,7 @@ func (r *Report) look(ctx context.Context, all []Rule, networks []Network, alias
 		if rule.Enabled && rule.NotApplied {
 			label := ruleLabel(&all[i])
 			f := checkGone.Found("rule "+label, "The interface of rule "+label+" doesn't exist any more", "The rule still names it by its short name in OPNsense: "+strings.Join(checks.Names(rule.Interfaces), ", ")+".")
+			r.repair(ctx, &f, &all[i], nil)
 			if r.looker != nil {
 				r.looker.about(&f, &all[i], nil)
 			}

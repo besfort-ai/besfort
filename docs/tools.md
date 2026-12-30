@@ -565,6 +565,9 @@ Only there when an administrator [turned it on](change-rules.md).
 | `prepare_change` | the rules, the aliases of an OPNsense, and the addresses and services of a FortiGate (not in v0.8.2 and older) | Prepares one change, or undoes one that is done, and gives back its text and its number. It can also end one that waits (not in v0.8.2 and older). In place of the number of a rule it takes the name, when only one rule on the device has it, also counting those that the relay can't change, and one word where a list is expected (not in v0.11.0 and older). The text to approve always has the number. It changes nothing |
 | `change_status` | the relay's own files | What became of this change? Without a number: which of my changes wait, and what became of the others in the last 7 days (not in v0.8.2 and older). A change that waits stands there in full, and so does one of which nobody knows for sure how it ended. A finished one stands there in short: what, which device, how it ended and why. With its number come also its text, its steps and when it was prepared (the short form, and the text with a number, not in v0.12.0 and older) |
 
+With changes on, some findings of `review_firewall` have one more field (not in v0.12.0 and older). `prepare_change` has the exact values for the tool with this name, for the one change that
+repairs the finding. `question` stands there instead when only a person can know what is right. [Which findings have it](change-rules.md#4-ask)
+
 ## Safety rules in the code
 
 - **Reading and changing are apart.** The tools that read a firewall send only GET. `prepare_change` sends nothing that changes. An

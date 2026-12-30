@@ -14,12 +14,14 @@ var (
 		Fix:     "Limit each such rule to the sources, destinations and ports that are really needed.",
 		Example: "A rule on `GUESTS` with the action Pass, protocol any, source any and destination any. An alias that holds every address counts like any.",
 		Repair:  "Firewall > Rules, edit the rule: Source, Destination, Protocol and Destination port. Switch on Log for some days first and look at Firewall > Log Files > Live View, so that you know what uses it.",
+		Ask:     "Which sources, destinations and ports does this rule really have to let through?",
 		Leave:   "For a network of your own in a small office, when rules above it block the way to the other networks. Never on the side of the internet."}
 	checkOpens = &checks.Check{ID: "OPN-002", LeavesTo: []string{"OPN-004"}, Title: "A rule opens a risky service to the whole internet", Severity: checks.High, Docs: docsRules,
 		Reason:  "RDP, SMB, SSH and Telnet are searched for and attacked all the time. One weak password or missing update lets somebody in.",
 		Fix:     "Put these services behind a VPN, or restrict the source to known addresses.",
 		Example: "A rule on `WAN` with the action Pass, source any and destination port 3389. The port counts, also inside an alias or a range: FTP, SSH, Telnet, TFTP, NetBIOS, SNMP, LDAP, SMB, MS-SQL, WINS, MySQL, RDP and VNC on their usual ports.",
 		Repair:  "Firewall > Rules, edit the rule: put an alias with the addresses of those who need it into Source. Or switch the rule off once they come in over the VPN.",
+		Ask:     "Who needs this service from outside, and from which addresses? Or can they come in over the VPN?",
 		Leave:   "For a service that is meant for everybody and takes no passwords, such as a file server for customers over SSH that accepts only keys. Never for RDP, SMB or Telnet."}
 	checkNoLog = &checks.Check{ID: "OPN-003", LeavesTo: []string{"OPN-004"}, Title: "A rule lets the internet in and logs nothing", Severity: checks.Low, Docs: docsRules,
 		Reason:  "After an incident nobody can see who came in, and when.",
@@ -32,6 +34,7 @@ var (
 		Fix:     "Move the hidden rule above the other one, narrow the other one, or delete the hidden one.",
 		Example: "A rule lets the network 10.0.10.0/24 go everywhere. Below it, another one blocks the printer 10.0.10.40 in the same network. The printer still goes everywhere.",
 		Repair:  "Firewall > Rules: select the rule that should come first, and use the arrow at the other one. Before you move a rule, look at what it will allow or block from then on.",
+		Ask:     "Which of the two rules is right for this traffic?",
 		Leave:   "It does no harm as long as both do the same. But whoever deletes the other rule later switches this one on without knowing."}
 	checkOff = &checks.Check{ID: "OPN-005", Title: "A rule is switched off", Severity: checks.Low, Docs: docsRules,
 		Reason:  "Old rules make the list harder to read, and one click switches them on again.",
@@ -44,6 +47,7 @@ var (
 		Fix:     "Give each such rule the right interface, or delete it.",
 		Example: "The interface for guests was removed, and its rules are still there.",
 		Repair:  "Firewall > Rules, edit the rule: Interface.",
+		Ask:     "Does anybody still need this rule, and on which interface?",
 		Leave:   "While you change the interfaces and the rule gets its new one soon."}
 	checkForward = &checks.Check{ID: "OPN-007", Title: "A port forward opens a risky service to the whole internet", Severity: checks.High, Docs: "https://docs.opnsense.org/manual/nat.html",
 		Reason:  "RDP, SMB, SSH and Telnet are searched for and attacked all the time. It needs no rule that somebody made, so whoever reads only the rules doesn't see it.",

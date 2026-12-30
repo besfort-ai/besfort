@@ -24,6 +24,7 @@ var (
 		Docs:    docsPolicy,
 		Example: "A policy from `lan` to `servers` with source `all`, destination `all`, service `ALL` and the action ACCEPT. An own address object that holds every address counts like `all`. Services of your own that open every TCP and UDP port together count like `ALL`.",
 		Repair:  "Policy & Objects > Firewall Policy, edit the policy: Source, Destination and Service. Look at the policy's logs first, so that you know what really uses it.",
+		Ask:     "Which sources, destinations and services does this policy really have to let through?",
 		Leave:   "Hardly ever. While two networks are being joined it can be right for some time. Then write into the comment why, and until when."}
 	allowsAllOutbound = &checks.Check{ID: "FGT-002", LeavesTo: []string{"FGT-001"}, Title: "An outbound policy allows every service to the internet", Severity: checks.Medium,
 		Reason:  "Malware can send data out and get orders over any port. This is common in small offices, and still worth tightening.",
@@ -31,6 +32,7 @@ var (
 		Docs:    docsPolicy,
 		Example: "A policy from `lan` to `wan1` with source `all`, destination `all` and service `ALL`. The interface `wan1` has the role WAN. Policies for certain sources, such as `Office-LAN`, count too. They come as one finding for each way out, because there is often one for each network. It has the numbers of all of them.",
 		Repair:  "Policy & Objects > Firewall Policy, edit the policy: Service. The policy's logs show which services people use.",
+		Ask:     "Which services do people need on the internet through this policy?",
 		Leave:   "In a small office whose programs need many different ports, when security profiles are on and all sessions are logged. Then it is a decision and not an accident."}
 	opensService = &checks.Check{ID: "FGT-003", Title: "A policy opens a risky service to the whole internet", Severity: checks.High,
 		Reason:  "RDP, SMB, SSH and Telnet are searched for and attacked all the time, and ALL includes them. One weak password or missing update lets somebody in.",
@@ -38,6 +40,7 @@ var (
 		Docs:    docsPolicy,
 		Example: "A policy from `wan1` to `servers` with source `all` and service `RDP`. The port counts, whatever the service is called: FTP, SSH, Telnet, TFTP, NetBIOS, SNMP, LDAP, SMB, MS-SQL, WINS, MySQL, RDP and VNC on their usual ports.",
 		Repair:  "Policy & Objects > Firewall Policy, edit the policy: put the address objects of those who need it into Source in place of `all`. Or switch the policy off once they come in over the VPN.",
+		Ask:     "Who needs this service from outside, and from which addresses? Or can they come in over the VPN?",
 		Leave:   "For a service that is meant for everybody and takes no passwords, such as a file server for customers over SSH that accepts only keys. Never for RDP, SMB or Telnet."}
 	noLogging = &checks.Check{ID: "FGT-004", Title: "A policy does not log allowed traffic", Severity: checks.Medium,
 		Reason:  "After an incident nobody can see who reached what.",
@@ -52,6 +55,7 @@ var (
 		Docs:    docsProfiles,
 		Example: "A policy from `lan` to `wan1` without antivirus, web filter, IPS or another security profile. Or one with profiles and with SSL inspection set to `no-inspection`. With `certificate-inspection` there is a note and no finding.",
 		Repair:  "Policy & Objects > Firewall Policy, edit the policy: Security Profiles, and SSL Inspection below them. Try `deep-inspection` with a few computers first: each needs the FortiGate's certificate, and some programs refuse it.",
+		Ask:     "Which security profiles are right for this traffic? And does every computer behind this policy have the certificate of the FortiGate, if one of them opens encrypted traffic?",
 		Leave:   "For devices that take no foreign certificate, such as payment terminals, when their policy allows only the addresses they need. Or when something else inspects the same traffic, such as a web proxy."}
 	neverApplies = &checks.Check{ID: "FGT-006", Title: "A policy is hidden by an earlier one", Severity: checks.Medium,
 		Unless:  "high when the earlier policy has the opposite action",
@@ -60,18 +64,21 @@ var (
 		Docs:    docsPolicy,
 		Example: "Policy 5 lets `Office-LAN` reach `all` with service `ALL`. Policy 8 stands below it, between the same interfaces, and lets `Office-LAN` reach `File-Server` with `SMB`.",
 		Repair:  "Policy & Objects > Firewall Policy: drag the policy above the earlier one. The view By Sequence shows the real order; not every version of 7.4 has it. Before you move a policy, look at what it will allow or block from then on.",
+		Ask:     "Which of the two policies is right for this traffic?",
 		Leave:   "It does no harm as long as both have the same action, the same security profiles, the same logging and the same NAT. But whoever deletes the earlier policy later switches this one on without knowing."}
 	neverUsed = &checks.Check{ID: "FGT-007", LeavesTo: []string{"FGT-006"}, Title: "A policy has no hits", Severity: checks.Low,
 		Reason:  "If it allows something, it is an opening that may not be needed. And every extra policy makes the list harder to check.",
 		Fix:     "Check whether it is still needed; disable it for a while before deleting.",
 		Example: "A policy that is switched on, its hit counter is 0, no traffic was counted, and no session is open.",
 		Repair:  "Policy & Objects > Firewall Policy, switch the policy off. When nobody has missed it for a while, delete it.",
+		Ask:     "Does anybody still need this policy, also for something rare?",
 		Leave:   "When the policy is new, when the counters started again not long ago, for example after a reboot, or when it is for something rare, such as a second internet line."}
 	longUnused = &checks.Check{ID: "FGT-008", LeavesTo: []string{"FGT-006"}, Title: "A policy had no new connection for 90 days", Severity: checks.Low,
 		Reason:  "What it was made for may be gone. If it allows something, the opening is still there.",
 		Fix:     "Check whether it is still needed.",
 		Example: "A policy that is switched on, its last new connection was 120 days ago, and no session is open.",
 		Repair:  "Policy & Objects > Firewall Policy, switch the policy off. When nobody has missed it for a while, delete it.",
+		Ask:     "Does anybody still need this policy, also for something rare?",
 		Leave:   "When it is for something that happens once or twice a year."}
 	switchedOff = &checks.Check{ID: "FGT-009", Title: "A policy is disabled or has run out", Severity: checks.Info,
 		Reason:  "It has no effect now, but it makes the list longer, and somebody can switch it on or change its dates by mistake.",
@@ -93,6 +100,7 @@ var (
 		Docs:    docsServer,
 		Example: "A policy from `wan1` to `Web-Server` with source `all` and service `HTTPS`, without IPS and without a web application firewall. Antivirus or a web filter alone doesn't count.",
 		Repair:  "Policy & Objects > Firewall Policy, edit the policy: Security Profiles, IPS. For HTTPS also SSL Inspection: a profile that is set to `Protecting SSL Server` and has the certificate of your server. Do it at a quiet hour, and then try whether the server still answers.",
+		Ask:     "Which IPS profile is right for this server?",
 		Leave:   "When the policy leads to something that protects the server itself, such as a web proxy of your own. A protection service on the internet is no reason: whoever knows the address of your server goes past it. Allow only the addresses of that service as the source, then this finding goes away too."}
 	noPasswordRules = &checks.Check{ID: "FGT-012", Title: "No rules for the passwords of the admins", Severity: checks.Low,
 		Reason:  "Then it is up to each admin how long the password is and how easy it is to guess. The review has not looked at any password.",

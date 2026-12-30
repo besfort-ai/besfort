@@ -498,6 +498,8 @@ type Policy struct {
 	inside       string
 	unclearLists []string
 
+	handling *handling // only for a review that proposes changes
+
 	ends    time.Time // the moment behind expires
 	Comment string    `json:"comment,omitempty"`
 }
@@ -569,7 +571,13 @@ func (c *Client) policiesIn(ctx context.Context) (all []Policy, vdom string, err
 	if err != nil {
 		return nil, "", err
 	}
-	return policiesOf(raw, string(env.Version)), env.VDOM, nil
+	all = policiesOf(raw, string(env.Version))
+	if ctx.Value(proposesKey{}) != nil {
+		for i := range all {
+			all[i].handling = handlingIn(raw[i].all)
+		}
+	}
+	return all, env.VDOM, nil
 }
 
 // policiesOf reads the rules out of what a FortiGate with this version sends.

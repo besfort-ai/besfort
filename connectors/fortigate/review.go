@@ -201,6 +201,8 @@ type ReviewInput struct {
 	StaleAfter time.Duration
 
 	maxSteps int // see addressBook, zero means the usual limit
+
+	possible checks.Possible // nil when the review proposes no changes
 }
 
 // Review runs the read-only firewall review. It never talks to the device.
@@ -613,6 +615,9 @@ func review(ctx context.Context, in ReviewInput) (*Report, error) {
 	slices.SortStableFunc(r.Findings, func(a, b Finding) int {
 		return cmp.Or(slices.Index(checks.Severities, a.Severity)-slices.Index(checks.Severities, b.Severity), a.place-b.place, place(a.ID)-place(b.ID))
 	})
+	if err := in.repairs(ctx, r.Findings, all, look.Active, inside); err != nil {
+		return nil, err
+	}
 	for _, s := range checks.Severities {
 		r.Counts[string(s)] = 0
 	}

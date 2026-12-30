@@ -120,7 +120,8 @@ func TestEveryFieldOfAPolicy(t *testing.T) {
 			case "negatedLists":
 				p.negatedLists = []string{"srcaddr"}
 			case "from6", "to6", "againstAttacks", "textLeftOut", "inside", "unclearLists", "ends", "alsoNames", "alsoNegated", "alsoUnclear", "ID",
-				"toProxy", "inbound", "outbound": // only find_deciding_rule looks at these three
+				"toProxy", "inbound", "outbound", // only find_deciding_rule looks at these three
+				"handling": // only for the change that a finding proposes. No check looks at it
 				continue
 			default:
 				change(t, reflect.ValueOf(p).Elem().Field(i))

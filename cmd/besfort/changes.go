@@ -37,6 +37,7 @@ import (
 	fortichange "github.com/besfort-ai/relay/internal/change/fortigate"
 	opnchange "github.com/besfort-ai/relay/internal/change/opnsense"
 	"github.com/besfort-ai/relay/internal/change/passkey"
+	"github.com/besfort-ai/relay/internal/checks"
 	"github.com/besfort-ai/relay/internal/config"
 	"github.com/besfort-ai/relay/internal/guard"
 	"github.com/besfort-ai/relay/internal/mcpserver"
@@ -533,12 +534,30 @@ func changeTools(ctx context.Context, cfgPath string, cfg *config.Config, log *a
 	for i, c := range with {
 		switch c := c.(type) {
 		case *fortigate.Connector:
+			c.Proposes(possible(r))
 			with[i] = fortiChanger{c, changer{r}}
 		case *opnsense.Connector:
+			c.Proposes(possible(r))
 			with[i] = opnChanger{c, changer{r}}
 		}
 	}
 	return with, nil
+}
+
+// possible says whether prepare_change takes this change. The device can still refuse it, or say that something is different by now.
+func possible(r *change.Relay) checks.Possible {
+	return func(ctx context.Context, c *checks.Change) bool {
+		for _, one := range c.Steps {
+			s := change.Step{Action: one.Action, Object: one.Object, ID: one.ID}
+			for _, field := range slices.Sorted(maps.Keys(one.Fields)) {
+				s.Values = append(s.Values, change.Value{Field: field, After: one.Fields[field]})
+			}
+			if !r.Possible(ctx, c.Device, s) {
+				return false
+			}
+		}
+		return len(c.Steps) != 0
+	}
 }
 
 type prepareArgs struct {
@@ -751,7 +770,8 @@ type changeAnswer struct {
 }
 
 func (c changer) more() []*sdk.Tool {
-	prepare := sdk.MustTool("prepare_change", "Prepare a change", "Writes down one change of a device, for a person to approve, such as a new firewall rule, another source, or a rule that goes off. It can also undo a change that is done. This changes nothing on the device. Only use it when the user asked for exactly this change. Several can wait at the same time. Does the user correct one that still waits, name it in instead_of.", sdk.Read, c.prepare)
+	prepare := sdk.MustTool("prepare_change", "Prepare a change", "Writes down one change of a device, for a person to approve, such as a new firewall rule, another source, or a rule that goes off. It can also undo a change that is done. This changes nothing on the device. Only use it when the user asked for exactly this change. Several can wait at the same time. Does the user correct one that still waits, name it in instead_of. "+
+		"A finding of review_firewall can have prepare_change: the exact values for this tool, for the one change that repairs it. When the user wants that, pass them on as they are, one finding at a time. When a finding has a question, ask the user first and guess nothing.", sdk.Read, c.prepare)
 	prepare.WritesDown = true
 	return []*sdk.Tool{
 		sdk.MustTool("change_options", "What can be changed", "Says what prepare_change can do on a device: the objects, the actions, and each field with the values that it takes. Ask this first.", sdk.Read, c.options),

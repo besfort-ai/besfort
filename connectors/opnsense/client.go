@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/besfort-ai/relay/internal/checks"
 	"github.com/besfort-ai/relay/internal/devicejson"
 	"github.com/besfort-ai/relay/internal/devicetls"
 	"github.com/besfort-ai/relay/internal/guard"
@@ -97,8 +98,9 @@ type DeviceConfig struct {
 type Client struct {
 	name, host, key, secret string
 	http                    *http.Client
-	pinned                  bool  // the relay knows the device by its fingerprint
-	unusable                error // why nothing can be asked
+	pinned                  bool            // the relay knows the device by its fingerprint
+	unusable                error           // why nothing can be asked
+	possible                checks.Possible // see Connector.Proposes
 }
 
 // Unusable is a firewall that can't be asked, for example because its secret is missing. It stays in

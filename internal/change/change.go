@@ -572,6 +572,12 @@ func (r *Relay) another(ctx context.Context, d Device, was, is []Use) string {
 	return ""
 }
 
+// Possible says whether somebody can ask for this step on this device, as far as that shows without a question to the device.
+func (r *Relay) Possible(ctx context.Context, device string, s Step) bool {
+	d := r.Devices[device]
+	return d != nil && r.keeps(d, []Step{s}) == nil && d.Table().check(ctx, s) == nil
+}
+
 // keeps refuses a step for a text that a setting keeps in the relay.
 func (r *Relay) keeps(d Device, steps []Step) error {
 	if !r.hides(d.Name()) {
@@ -1423,7 +1429,9 @@ func (r *Relay) end(ctx context.Context, s State, where, why string) (State, err
 	last.Where, last.Why, last.Ended = where, why, r.Now().UTC()
 	if s.Finding != "" && where == Done {
 		last.Gone = "not known"
-		if found, err := r.Finds(ctx, s.Device, s.Steps[0].ID); err == nil {
+		if s.Steps[0].Action == Delete {
+			last.Gone = "yes" // with the rule that it was about
+		} else if found, err := r.Finds(ctx, s.Device, s.Steps[0].ID); err == nil {
 			last.Gone = "yes"
 			if slices.Contains(found, s.Finding) {
 				last.Gone = "no"

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/besfort-ai/relay/internal/anysetting"
+	"github.com/besfort-ai/relay/internal/checks"
 	"github.com/besfort-ai/relay/internal/devicetls"
 	"github.com/besfort-ai/relay/pkg/sdk"
 )
@@ -25,6 +26,8 @@ type Connector struct {
 	devices map[string]*Client
 	order   []string
 	now     func() time.Time
+
+	possible checks.Possible // see Proposes
 }
 
 // New builds a connector for the given devices.
@@ -348,6 +351,9 @@ func (c *Connector) Review(ctx context.Context, d *Client) (*Report, error) {
 	if err != nil {
 		return nil, err
 	}
+	if c.possible != nil {
+		ctx = context.WithValue(ctx, proposesKey{}, true)
+	}
 	policies, vdom, err := d.policiesIn(ctx)
 	if err != nil {
 		return nil, err
@@ -403,7 +409,7 @@ func (c *Connector) Review(ctx context.Context, d *Client) (*Report, error) {
 		VDOM: d.vdom, readVDOM: vdom, FromBackup: d.backup != nil, Admins: d.admins,
 		Addresses: addresses[0], Addresses6: addresses[1], AddressesUnread: aerr[0], Addresses6Unread: aerr[1],
 		Device: d.Name(), Status: status, Policies: policies, Services: services, ServicesUnread: verr, Hits: hits,
-		Interfaces: interfaces, InterfacesUnread: unread, Zones: zones, ZonesUnread: zerr, SDWANUnread: serr, HitsUnread: herr, ScheduleEnds: ends, scheduleTimes: times, SchedulesUnread: eerr, PasswordPolicy: passwords, PasswordsUnread: perr, Now: c.now(),
+		Interfaces: interfaces, InterfacesUnread: unread, Zones: zones, ZonesUnread: zerr, SDWANUnread: serr, HitsUnread: herr, ScheduleEnds: ends, scheduleTimes: times, SchedulesUnread: eerr, PasswordPolicy: passwords, PasswordsUnread: perr, Now: c.now(), possible: c.possible,
 	}
 	r, err := review(ctx, in)
 	if fingerprint := sdk.Fingerprint(ctx); err == nil && fingerprint != nil {
