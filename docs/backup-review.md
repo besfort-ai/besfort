@@ -116,21 +116,8 @@ the review goes on without them, and says so if a policy needs them: it reads up
 or groups of a kind, and 500,000 names in the groups. A review of
 20,000 policies can take minutes. Ctrl-C stops it within seconds.
 
-## What a backup can't show
+## Scope notes
 
-The [checks](checks.md) and their texts are the same as for a connected
-FortiGate. A backup shows the settings on the day it was saved. It doesn't show
-how they are used, so these stand under "not checked":
+A backup is a point-in-time snapshot and does not include usage counters (`FGT-007`, `FGT-008` are reported as not checked). Default FortiOS 7.4 values apply where omitted from the export. `FGT-012` is not checked on single-VDOM exports.
 
-- FGT-007, a policy has no hits
-- FGT-008, a policy had no new connection for 90 days
-
-FortiOS leaves out of a backup what has its default value. For those settings
-the relay takes the defaults of FortiOS 7.4. Only for "match VIP" it knows that
-the default was another one before 7.2.4. With another version the report names
-both.
-
-For FGT-012, no rules for the passwords of the admins, the relay reads from the
-file whether the password policy is on and for whom it counts. It takes no password. FortiOS has this policy on
-by default since 7.6.5, and off before, and the relay knows that. The rules belong to the whole FortiGate, so
-with the backup of a single VDOM this check stands under "not checked".
+All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

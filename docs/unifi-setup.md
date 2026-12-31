@@ -18,28 +18,17 @@ clients, the networks and the WiFi networks, and the version. The relay never tr
 
 ## 1. The key
 
-An admin who may only view can't make a key, and the page for it offers no rights to choose. This way worked with Network 11.1.65:
+Create a local API key on your UniFi console (not Ubiquiti Site Manager / `ui.com`) associated with a dedicated local **View Only** admin account. Note that some UniFi versions require temporarily using an admin role to create the key before setting the account back to **View Only**.
 
-1. Make an admin for the relay alone, in the settings of the console itself and not in those of the Network application. The page is called **Admins & Users**
-   or similar. Take a local one that belongs only to this console, not a Ubiquiti account that looks after several. Give it the role Super Admin until point 5.
-2. Open a private window of your browser and sign in there as this admin. So you stay signed in as yourself in the other one.
-3. In the Network application, look for the page **Integrations** in the settings, and create an API key there. Where the
-   page is depends on the version. [Ubiquiti's guide](https://help.ui.com/hc/en-us/articles/30076656117655) shows it.
-4. Copy the key at once. UniFi may show it only this time. On Windows and macOS, store it now on the computer of the relay. This needs no config yet.
-   The command asks for the key, on macOS twice, and nothing appears while you paste. On Windows, use the
-   [right terminal](fortigate-setup.md#2-rest-api-admin):
+See [Ubiquiti's API key guide](https://help.ui.com/hc/en-us/articles/30076656117655).
 
-   | System | Command |
-   |---|---|
-   | Windows | `& "C:\Program Files\Besfort\besfort.exe" secret set dpapi:unifi-home` |
-   | macOS | `besfort secret set keychain:unifi-home` |
+Store the key on the relay machine:
 
-   On Linux, keep the browser window open until you enter the key in step 3.
-5. **With your own admin, set this admin back to View Only,** and look whether it says so in the list of admins. Until then the key can change everything.
-
-The key can be gone from the list and still work. To end it for sure, switch the admin of the relay off.
-
-Make the key on the console itself. The relay isn't made for a key from Ubiquiti's Site Manager on the internet.
+| System | Command |
+|---|---|
+| Windows | `& "C:\Program Files\Besfort\besfort.exe" secret set dpapi:unifi-home` |
+| macOS | `besfort secret set keychain:unifi-home` |
+| Linux | `besfort secret set systemd:unifi-home` (or `env:UNIFI_KEY`) |
 
 ## 2. The certificate
 

@@ -12,59 +12,27 @@ example config with `besfort init`. It says where the file is and what to do nex
 
 ## 1. Admin profile
 
-System > Admin Profiles > Create New, name `besfort-read-only`. In a new profile every area
-starts on "Read/Write". So first set all of them to None with "Set All" at the top, then these
-four to Read:
+Create a read-only admin profile named `besfort-read-only` with **Read** access only on these four areas and **None** on all others (leave CLI access off):
 
 | Area | Access |
 |---|---|
-| Security Fabric | None |
-| FortiView | None |
-| User & Device | None |
 | Firewall | Read |
-| Log & Report | None |
 | Network | Read |
 | System | Read |
-| Security Profile | None |
 | VPN | Read |
-| WAN Opt & Cache | None |
-| WiFi & Switch | None |
 
-Leave "Permit usage of CLI commands" below the areas as it is. The relay does not use the
-[command line of the FortiGate](https://docs.fortinet.com/document/fortigate/7.4.5/administration-guide/294491/administrator-profiles).
-
-CLI:
-
-```text
-config system accprofile
-    edit "besfort-read-only"
-        set fwgrp read
-        set netgrp read
-        set sysgrp read
-        set vpngrp read
-    next
-end
-```
+See [Fortinet's administrator profiles documentation](https://docs.fortinet.com/document/fortigate/7.4.5/administration-guide/294491/administrator-profiles).
 
 ## 2. REST API admin
 
-System > Administrators > Create New > REST API Admin:
+Create a REST API admin user (for example `besfort`) using the `besfort-read-only` profile with:
 
-- Username: `besfort`
-- Administrator profile: `besfort-read-only`
-- PKI Group: off. It is on by default
-- CORS Allow Origin: off, as it is by default
-- **Trusted Hosts, under "Restrict login to trusted hosts": the IP address of the machine that runs
-  the relay.** Required. It is off by default: switch it on and enter the address in the form
-  `192.0.2.10/32`. Then the token works only from there. `ipconfig` on Windows and `ip addr` on Linux
-  show the address of a computer, on macOS it is in System Settings > Network, in the details of the connection. Over a
-  VPN the FortiGate can see another one.
-- Virtual domains: the VDOM to read (usually `root`). Only there when the FortiGate has virtual domains
+- **PKI Group:** off
+- **CORS Allow Origin:** off
+- **Trusted Hosts:** required. Restrict login to the relay machine's IP address (for example `192.0.2.10/32`).
+- **Virtual domains:** the VDOM to read (usually `root`), if VDOMs are enabled.
 
-FortiOS shows the token once. Do you come from [the start page](start.md)? Then leave that window open and go on there
-with step 4.
-
-Otherwise store the token on the relay machine right away:
+FortiOS displays the API token once. Store it on the relay machine:
 
 | System | Command |
 |---|---|

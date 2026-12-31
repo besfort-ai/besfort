@@ -235,3 +235,5 @@ Besfort server has its own in `%ProgramData%\Besfort\relay`, which only Administ
 versions used that one for everybody. If yours is still there, `besfort check` says how to copy it.
 
 Check the record of calls at any time: `besfort audit verify`. [More about it](problems.md#the-record-of-calls)
+
+All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

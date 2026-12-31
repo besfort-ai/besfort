@@ -1,7 +1,5 @@
 # Which devices are in my network?
 
-**Not in v0.8.2 and older.**
-
 `besfort search` helps you to find what the relay can read. You start it yourself, on the relay's computer. It is no tool for the AI, and
 a Besfort server can't start it.
 

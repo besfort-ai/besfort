@@ -65,3 +65,5 @@ This step makes sure that nobody in between gets the key.
 | Claude doesn't know the firewall | Is the extension switched on? The log says why the relay stopped: `mcp-server-*.log` in `~/Library/Logs/Claude` on macOS and in `%LOCALAPPDATA%\Claude\logs` on Windows |
 
 [More problems and answers](problems.md)
+
+All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

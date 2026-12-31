@@ -6,7 +6,7 @@ The relay can read the network rules in your subscriptions of Microsoft Azure. F
 
 - "Which rules in Azure let the internet in?"
 - "Which public addresses do we have, and what stands in front of each of them?"
-- "Can somebody on the internet reach 198.51.100.7 with remote desktop?" (not in v0.7.1 and older)
+- "Can somebody on the internet reach 198.51.100.7 with remote desktop?"
 - "Review the firewall rules in Azure."
 - "Which subscriptions can the relay see, and when does its certificate end?"
 
@@ -116,7 +116,7 @@ says [how to change the key](entra-setup.md#7-a-new-key), and what to do when so
   number first.
 - **Two groups:** the subnet and the network card can both have one. Then both have to allow the traffic. The answer says where each group hangs.
 - **Public addresses:** what uses each of them, and which groups stand in front. For a load balancer or a gateway, the relay doesn't know what gets in.
-- **Which rule decides** (not in v0.7.1 and older): ask for one address, another one and a port, such as "Can somebody on the internet reach 198.51.100.7 with remote desktop?"
+- **Which rule decides**: ask for one address, another one and a port, such as "Can somebody on the internet reach 198.51.100.7 with remote desktop?"
   The relay goes through the groups on both ends, in Azure's order. It doesn't look at the firewall on the machine, or whether a route leads there.
 - **The review:** [three checks](checks.md#microsoft-azure), for each group by itself. What the relay can't judge stands in the report with the reason.
   A finding that somebody accepted opens again when the rule lets other traffic through, or when its group hangs at other subnets or network cards. The relay
@@ -126,13 +126,8 @@ says [how to change the key](entra-setup.md#7-a-new-key), and what to do when so
 - What the relay can't read as a whole is an error or named as missing, and not a shorter list. It sees only
   the subscriptions in which its app has a role: `get_device_status` lists them.
 
-## What the relay can't see
+## Scope notes
 
-- **Rules that come before these:** Azure Virtual Network Manager can have some, and they win. An Azure Firewall has rules of its own. The relay
-  reads neither.
-- **Some rights of its app:** roles that a service provider gave with Azure Lighthouse, access policies of a Key Vault, and admin roles in the
-  directory. So look yourself that the app has none.
-- **Subscriptions without a role for the app:** they are not in the list, and the relay can't tell that they are missing.
-- More than 100 subscriptions for one app are an error.
+The relay reads NSGs and public endpoints in subscriptions where its app holds only the `Reader` role (maximum 100 subscriptions per app). Azure Virtual Network Manager rules, Azure Firewall rules, Lighthouse roles, Key Vault policies, and directory roles are outside scope.
 
 All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

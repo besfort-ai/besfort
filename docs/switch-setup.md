@@ -217,7 +217,7 @@ besfort check
 | the relay can't reach ..., or the address in the settings can't be used | the network of this computer, and the address and the port in the config. In v0.3.1 it is the same text as in the row above |
 | did not give the whole answer in time. In v0.5.0: context deadline exceeded | the switch answers, but slowly, or it is [very large](#a-large-stack). Ask again when it is less busy |
 | nothing answers at this address and port | SNMP is off on the switch, or the address or the port in the config is wrong |
-| answered SNMP version 1, but not version 2c (not in v0.9.2 and older: there it says "did not answer in time") | the relay doesn't read version 1. Switch on version 2c or 3 on the switch if it has one of them, or look at the switch on its own web page. If version 2c is on already, check the network and ask again |
+| answered SNMP version 1, but not version 2c | the relay doesn't read version 1. Switch on version 2c or 3 on the switch if it has one of them, or look at the switch on its own web page. If version 2c is on already, check the network and ask again |
 | does not know this user | the user name |
 | refuses the sign-in | the first password and `auth` |
 | can't decrypt the request | the second password and `priv` |
@@ -327,12 +327,13 @@ for this one switch:
 ```
 
 `besfort check` and the status of the switch then say each time that the connection is readable. The list of devices says
-it too (not in v0.9.2 and older).
+it too.
 
-SNMPv1 doesn't work. A switch that answers version 1 and not version 2c is refused with a text that says so (not in v0.9.2
-and older: there it says "did not answer in time").
+SNMPv1 doesn't work. A switch that answers version 1 and not version 2c is refused with a text that says so.
 
 ## What the relay never does
 
 It sends only the three SNMP requests that read: Get, GetNext and GetBulk. The code can't build a
 request that sets a value.
+
+All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

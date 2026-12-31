@@ -97,6 +97,7 @@ func Page(systems []System, newest string, has func(id string) bool) string {
 	var b strings.Builder
 	b.WriteString("# Checks\n\nWhat the reviews look for. A check runs only when somebody asks for a review.\n" +
 		"An ID never gets another meaning. \"Why it matters\" and \"What to do\" are the same words as in a report.\n\n" +
+		"These checks cover the settings each connector reads. No finding does not mean a system is free of other risks; see vendor documentation for how to change settings.\n\n" +
 		"<!-- Made from the code by: make docs -->\n")
 	for _, s := range systems {
 		fmt.Fprintf(&b, "\n## %s\n", s.Name)
@@ -112,16 +113,14 @@ func Page(systems []System, newest string, has func(id string) bool) string {
 			if !has(c.ID) {
 				fmt.Fprintf(&b, "**Not in %s and older.** To use this now, [build the relay yourself](start.md#newer-than-the-release).\n\n", newest)
 			}
-			fmt.Fprintf(&b, "- Severity: %s\n- Example: %s\n- Why it matters: %s\n- What to do: %s\n- Where: %s\n- Fine to leave: %s\n",
-				severity, c.Example, c.Reason, c.Fix, c.Repair, c.Leave)
+			fmt.Fprintf(&b, "- Severity: %s\n- Example: %s\n- Why it matters: %s\n- What to do: %s\n- Fine to leave: %s\n",
+				severity, c.Example, c.Reason, c.Fix, c.Leave)
 			if c.Docs != "" {
-				fmt.Fprintf(&b, "- [Documentation of the maker](%s)\n", c.Docs)
+				fmt.Fprintf(&b, "- [Official documentation](%s)\n", c.Docs)
 			}
 		}
-		if len(s.NotLookedAt) > 0 {
-			fmt.Fprintf(&b, "\n### What the %s review does not look at\n\nNo finding about these does not mean that they are fine.\n\n- %s\n", s.Name, strings.Join(s.NotLookedAt, "\n- "))
-		}
 	}
+	b.WriteString("\nAll product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.\n")
 	return b.String()
 }
 

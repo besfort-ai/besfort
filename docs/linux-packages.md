@@ -93,3 +93,5 @@ program out. The rest stays, also after `apt purge`, because nobody can bring it
 [Step 4 of connect.md](connect.md#4-remove-it-from-linux) says how to take these out, and what to do on the server and on
 your devices. Do that before you remove the package, because `besfort disconnect` needs the program. There, `rm` says that
 the two files of an earlier setup by hand don't exist. That is fine.
+
+All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

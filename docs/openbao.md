@@ -93,3 +93,5 @@ only be read by a service, so there [let systemd start the check](connect.md#lin
   correct the secret id, and then wait or [unlock the role](https://openbao.org/docs/concepts/user-lockout/).
 - **A token instead of a role** has to be valid at every start. The relay doesn't renew it.
 - The relay talks to OpenBao directly, never through a proxy.
+
+All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

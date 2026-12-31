@@ -92,7 +92,7 @@ Running the relay alone works on one computer. When you want to approve changes 
 besfort connect
 ```
 
-Device keys always stay on your relay. Cloud connects nothing inward and never sees your keys; it only sees device answers passing through while connected.
+Device keys stay on your relay; Cloud initiates no inbound connections.
 
 ## What works today
 
@@ -103,7 +103,7 @@ Read-only by default. Changes require turning change rules on and approving each
 | FortiGate (FortiOS 7.4) | Policies, hits, route/policy lookup, addresses, services, interfaces, VPNs, status, review | [Guide](docs/fortigate-setup.md) |
 | OPNsense (26.7+) | Rules, port forwards (26.7.4+), aliases, interfaces, gateways, VPNs, review | [Guide](docs/opnsense-setup.md) |
 | UniFi | Network devices, clients, WLANs, ports, review | [Guide](docs/unifi-setup.md) |
-| Switches (SNMP) / MikroTik | Ports, VLANs, neighbors, MACs, PoE, review (MikroTik REST: general support, no built-in review yet) | [Guide](docs/switch-setup.md) |
+| Switches (SNMP) / MikroTik | Ports, VLANs, neighbors, MACs, PoE, review | [Guide](docs/switch-setup.md) |
 | Active Directory (Windows Server 2025) | Accounts, groups, admins, computers, review | [Guide](docs/active-directory-setup.md) |
 | Microsoft Entra ID | Users, groups, admin roles, sign-in/cert status, review | [Guide](docs/entra-setup.md) |
 | Microsoft Azure | NSG rules, public IPs, front-end resources, review | [Guide](docs/azure-setup.md) |
@@ -126,5 +126,7 @@ More to read: [all tools](docs/tools.md), [any setting of a firewall](docs/any-s
 MIT. See [LICENSE](LICENSE). `pkg/sdk` and `internal/mcpserver` are under Apache-2.0.
 The [Besfort name and logo](TRADEMARKS.md) are not included.
 [Contributing](CONTRIBUTING.md), [security reports](SECURITY.md), [third-party licenses](THIRD_PARTY_NOTICES).
+
+Provided as-is; review findings and changes before applying.
 
 All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by, or sponsored by any company mentioned here.

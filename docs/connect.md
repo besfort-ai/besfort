@@ -28,7 +28,7 @@ Set up your devices first: a [FortiGate](fortigate-setup.md), an [OPNsense](opns
 `%ProgramData%\Besfort\relay`, closed for everybody else.
 
 In Besfort, open the page "Relay" and click "Connect a relay". It shows a command with a code that works
-once. On the computer with the relay, run it without the code. It asks for the code then (**not in v0.7.1 and older**: there, write the code behind the address):
+once. On the computer with the relay, run it without the code. It asks for the code then:
 
 ```sh
 besfort connect https://besfort.example.com
@@ -217,7 +217,7 @@ If the relay ever ends, Windows starts it again within five minutes. While it ru
 - **macOS:** in the terminal where `besfort run` runs. With `besfort run --log`, in
   `~/Library/Application Support/besfort/relay/relay.log`.
 
-With a server, it also says when a device can't be reached and why, and when it answers again (not in v0.8.2 and older).
+With a server, it also says when a device can't be reached and why, and when it answers again.
 
 This is not the record of the calls. That one is the audit file.
 The relay never deletes anything in the audit file. It holds what somebody asked for, also names of people, and with a server also who asked.
@@ -382,3 +382,5 @@ The calls you made before stay in the audit file of the relay. They are not copi
 ## When a step doesn't work
 
 Please [open an issue](https://github.com/besfort-ai/besfort/issues) and say which step it was.
+
+All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

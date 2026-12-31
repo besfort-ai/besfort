@@ -206,3 +206,5 @@ Remove-Item -Recurse -Force "C:\Program Files\Besfort", C:\ProgramData\Besfort
 ```
 
 Then delete the API admin on the FortiGate.
+
+All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

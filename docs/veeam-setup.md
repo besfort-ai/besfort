@@ -19,23 +19,9 @@ a token, which ends by itself after 15 minutes. Then the relay signs in again. I
 
 ## 1. The application in Veeam
 
-Veeam lets a program sign in as an "application" with an ID and a secret. You need the role Backup Administrator to make
-one. We only know the way over the page of the REST API, which comes with Veeam:
+Register a Veeam REST API application (for example `besfort-relay`) on your Veeam Backup & Replication server (default port `9419`, API `1.3-rev3`) with only the **Backup Viewer** role and generate an application secret. Save both the `clientId` and the secret.
 
-1. Open `https://backup.example.lan:9419/swagger/index.html` in a browser, with the name of your backup server. Do it on the
-   backup server itself if you can: you enter your own password there, and a browser doesn't know Veeam's own
-   certificate. Port 9419 is right when nobody changed it. Choose the version `1.3-rev3` at the top.
-2. Sign in there with your own account. Veeam's guide says how under "Evaluation with Swagger UI" and "Authorization with
-   Swagger UI".
-3. Run **Get All Roles** and copy the ID of the role **Backup Viewer**.
-4. Run **Register Application**, with a name such as `besfort-relay` and only this role. The answer has two values:
-   `clientId`, which goes into the config of the relay, and `id`, which you need in the next step.
-5. Run **Set Application Secret** with this `id`, and the day on which the secret ends, for example in a year. The answer shows
-   the secret once, so store it right away as in [step 3](#3-the-relay).
-6. Log out on that page.
-
-Give the relay no other role. Backup Viewer can look at jobs and backups, and the lists of the relay need
-it. With a role for only some jobs or places, the others can be missing in the answers.
+See Veeam's REST API documentation for application registration and Swagger UI authentication.
 
 ## 2. The certificate
 
@@ -129,7 +115,7 @@ When the role is missing, the first question about backups says so.
 | `the relay can't reach` | After a restart, wait some minutes until Veeam is ready. Otherwise look at the address, the port and the firewall in between |
 
 **A relay that runs keeps the secret it started with.** So start it again after you stored another one. By itself, it tries a
-refused sign-in again after 5 minutes, and then less and less often, down to once an hour (not in v0.7.0). That is enough
+refused sign-in again after 5 minutes, and then less and less often, down to once an hour. That is enough
 when you repaired something in Veeam in between, or when Veeam was still starting.
 
 ## 5. Ask
@@ -179,11 +165,10 @@ What the assistant reads goes to the company that runs its AI model, unless the 
   among them is `older than` the last one it read. A part of a larger storage has none.
 - **Storage that is `offline`** can be a disk that somebody took out. Its state and numbers can be old, and the answer has no date for them.
   So `online` and `offline` can both be out of date. When disks are swapped, one that isn't there right now can be missing in the list.
-  In the review, it is no finding when the storage is set up for drives that somebody swaps (not in v0.7.0).
+  In the review, it is no finding when the storage is set up for drives that somebody swaps.
 - **The relay can't see whether a disk that somebody can take out is there right now.** Its storage can be `online`, and a
   copy on it can be a `good copy`. Compare `newest_copy` with the day when it should have got its last backup.
-- **Runs with a time without a zone:** the relay takes it for the server's own time, with the time zone its clock has now
-  (not in v0.7.0), and a note says so. For runs from before a change to or from summer time, that can be one hour off.
+- **Runs with a time without a zone:** the relay takes it for the server's own time, with the time zone its clock has now, and a note says so. For runs from before a change to or from summer time, that can be one hour off.
 - **Storage that is part of a larger one** (a scale-out repository) has the name of that one in `part_of`, and in `part` what
   it is used for: `Performance`, `Capacity` or `Archive`. **The relay doesn't know whether a part is in maintenance or
   sealed.** Then Veeam saves no new backups there, and free space is no use.
@@ -243,7 +228,7 @@ A new secret ends the old one at once, and there is no time in which both work. 
 - To sign in, the relay sends `POST /api/oauth2/token` with the one line `grant_type=client_credentials`. Everything else is
   `GET`, for `/api/v1/serverTime`, `/api/v1/jobs/states`, `/api/v1/taskSessions`, `/api/v1/backupObjects`,
   `/api/v1/backups`, `/api/v1/restorePoints`, `/api/v1/backupInfrastructure/repositories/states` and, when storage is
-  offline, `/api/v1/backupInfrastructure/repositories` (not in v0.7.0). It refuses every other request
+  offline, `/api/v1/backupInfrastructure/repositories`. It refuses every other request
   before it leaves the computer, and it follows no redirect.
 - It reads a list in parts of 200, and each part begins with the last entry of the one before. When the list moves in that
   moment, or Veeam names another number of entries than the relay got, the answer is an error.
@@ -251,7 +236,7 @@ A new secret ends the old one at once, and there is no time in which both work. 
 - It doesn't sign out, because that would be another request that isn't GET. The token ends by itself.
 - Veeam tells its version only to its administrators, so the relay can't show it. It is made for 13.2, so
   compare the answers of another version.
-- With more than a few machines, the review first reads the list with the newest copies (not in v0.7.0). It asks once more for each machine that isn't clear from it. `besfort review --device NAME` in a
+- With more than a few machines, the review first reads the list with the newest copies. It asks once more for each machine that isn't clear from it. `besfort review --device NAME` in a
   terminal takes up to 30 minutes for that, a question of an AI client less. What it had no time for, it names.
 
 All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.
