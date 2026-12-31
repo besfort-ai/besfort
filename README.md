@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/besfort-ai/besfort/actions/workflows/ci.yml/badge.svg)](https://github.com/besfort-ai/besfort/actions/workflows/ci.yml)
-[![Latest Release](https://img.shields.io/github/v/release/besfort-ai/besfort)](https://github.com/besfort-ai/besfort/releases/latest)
+[![Latest Release](https://img.shields.io/github/v/tag/besfort-ai/besfort?label=release&sort=semver)](https://github.com/besfort-ai/besfort/releases)
 
 Besfort is an open-source MIT **Model Context Protocol (MCP) server** and relay that runs in your network. It is **read-only by default** with **human approval** required for changes, connecting AI assistants (such as Claude Desktop or Claude Code) to **FortiGate**, **OPNsense**, **Active Directory**, **Entra ID**, **Veeam**, **UniFi**, **SNMP**, and **Azure**.
 
