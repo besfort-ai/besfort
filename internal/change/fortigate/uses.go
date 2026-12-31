@@ -15,7 +15,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/change"
+	"github.com/besfort-ai/besfort/internal/change"
 )
 
 // silent are the fields of a rule that say nothing about its traffic.

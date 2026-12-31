@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"slices"
 
-	"github.com/besfort-ai/relay/internal/microsoft"
+	"github.com/besfort-ai/besfort/internal/microsoft"
 )
 
 // NewClientForTest is NewClient with one more address on the list of those that the relay may read. It also returns how

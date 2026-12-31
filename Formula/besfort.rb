@@ -1,7 +1,7 @@
 class Besfort < Formula
   desc "Relay between AI assistants and your firewalls, network, users and backups"
-  homepage "https://github.com/besfort-ai/relay"
-  url "https://github.com/besfort-ai/relay.git",
+  homepage "https://github.com/besfort-ai/besfort"
+  url "https://github.com/besfort-ai/besfort.git",
       tag:      "v0.11.0",
       revision: "5eb651627b536a52b2a2f442b93ede8f120c4e44"
   license all_of: ["MIT", "Apache-2.0"]

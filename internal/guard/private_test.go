@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/pkg/secret/secrettest"
+	"github.com/besfort-ai/besfort/pkg/secret/secrettest"
 )
 
 // A private key in one of these formats is hidden whatever its field is called, and what everybody may read stays.

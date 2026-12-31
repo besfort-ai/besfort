@@ -6,7 +6,7 @@ package config
 import (
 	"path/filepath"
 
-	"github.com/besfort-ai/relay/internal/secrets"
+	"github.com/besfort-ai/besfort/internal/secrets"
 )
 
 // windowsPath is in ProgramData for the service and Administrators, and in the person's own

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/pkg/secret"
-	"github.com/besfort-ai/relay/pkg/secret/secrettest"
+	"github.com/besfort-ai/besfort/pkg/secret"
+	"github.com/besfort-ai/besfort/pkg/secret/secrettest"
 )
 
 func TestPrivateKeys(t *testing.T) {

@@ -17,7 +17,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/support"
+	"github.com/besfort-ai/besfort/internal/support"
 )
 
 func main() {

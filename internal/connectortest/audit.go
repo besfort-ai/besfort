@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/audit"
+	"github.com/besfort-ai/besfort/internal/audit"
 )
 
 // checkAudit: every call writes exactly one line, also when it fails or is

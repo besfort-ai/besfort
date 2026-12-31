@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/opnsense"
-	"github.com/besfort-ai/relay/internal/connectortest"
+	"github.com/besfort-ai/besfort/connectors/opnsense"
+	"github.com/besfort-ai/besfort/internal/connectortest"
 )
 
 func TestEveryAnswerSaysWhatToDo(t *testing.T) {

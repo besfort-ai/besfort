@@ -14,9 +14,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/change"
-	"github.com/besfort-ai/relay/internal/connectortest"
-	"github.com/besfort-ai/relay/internal/devicetls"
+	"github.com/besfort-ai/besfort/internal/change"
+	"github.com/besfort-ai/besfort/internal/connectortest"
+	"github.com/besfort-ai/besfort/internal/devicetls"
 )
 
 const unknown = change.Unknown

@@ -12,8 +12,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/checks"
-	"github.com/besfort-ai/relay/internal/rules"
+	"github.com/besfort-ai/besfort/internal/checks"
+	"github.com/besfort-ai/besfort/internal/rules"
 )
 
 // AddressObject is what the review needs of an address object or a group: which addresses it holds.

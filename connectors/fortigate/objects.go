@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/checks"
+	"github.com/besfort-ai/besfort/internal/checks"
 )
 
 // looker finds what the checks looked at by its name or number.

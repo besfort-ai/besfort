@@ -34,28 +34,28 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"golang.org/x/term"
 
-	"github.com/besfort-ai/relay/connectors/activedirectory"
-	"github.com/besfort-ai/relay/connectors/apidevices"
-	"github.com/besfort-ai/relay/connectors/azure"
-	"github.com/besfort-ai/relay/connectors/entra"
-	"github.com/besfort-ai/relay/connectors/fortigate"
-	"github.com/besfort-ai/relay/connectors/opnsense"
-	"github.com/besfort-ai/relay/connectors/snmpdevices"
-	"github.com/besfort-ai/relay/connectors/switches"
-	"github.com/besfort-ai/relay/connectors/unifi"
-	"github.com/besfort-ai/relay/connectors/veeam"
-	"github.com/besfort-ai/relay/internal/audit"
-	"github.com/besfort-ai/relay/internal/checks"
-	"github.com/besfort-ai/relay/internal/config"
-	"github.com/besfort-ai/relay/internal/devicetls"
-	"github.com/besfort-ai/relay/internal/guard"
-	"github.com/besfort-ai/relay/internal/infisical"
-	"github.com/besfort-ai/relay/internal/mcpserver"
-	"github.com/besfort-ai/relay/internal/openbao"
-	"github.com/besfort-ai/relay/internal/secrets"
-	"github.com/besfort-ai/relay/internal/snmp"
-	"github.com/besfort-ai/relay/internal/versions"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/connectors/activedirectory"
+	"github.com/besfort-ai/besfort/connectors/apidevices"
+	"github.com/besfort-ai/besfort/connectors/azure"
+	"github.com/besfort-ai/besfort/connectors/entra"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
+	"github.com/besfort-ai/besfort/connectors/opnsense"
+	"github.com/besfort-ai/besfort/connectors/snmpdevices"
+	"github.com/besfort-ai/besfort/connectors/switches"
+	"github.com/besfort-ai/besfort/connectors/unifi"
+	"github.com/besfort-ai/besfort/connectors/veeam"
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/checks"
+	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/devicetls"
+	"github.com/besfort-ai/besfort/internal/guard"
+	"github.com/besfort-ai/besfort/internal/infisical"
+	"github.com/besfort-ai/besfort/internal/mcpserver"
+	"github.com/besfort-ai/besfort/internal/openbao"
+	"github.com/besfort-ai/besfort/internal/secrets"
+	"github.com/besfort-ai/besfort/internal/snmp"
+	"github.com/besfort-ai/besfort/internal/versions"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 const usage = `besfort: connects AI clients to the devices on your network.
@@ -275,15 +275,15 @@ func cmdInit(path string, stdout io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(stdout, "Wrote %s with a FortiGate as an example. For another device, take the example out and follow its guide:\n"+
-		"https://github.com/besfort-ai/relay/blob/main/README.md#what-works-today\n\nNext, for a FortiGate:\n  1. besfort fingerprint https://<your FortiGate>\n  2. edit the file: url and pin_sha256\n%s", path, steps)
+		"https://github.com/besfort-ai/besfort/blob/main/README.md#what-works-today\n\nNext, for a FortiGate:\n  1. besfort fingerprint https://<your FortiGate>\n  2. edit the file: url and pin_sha256\n%s", path, steps)
 	return nil
 }
 
 // keyFor returns where the example config looks for the API key, and the steps that put it there
 // and use it. Each has to work for the person who runs init.
 func keyFor(system string, root bool) (cred, steps string) {
-	const connect = "https://github.com/besfort-ai/relay/blob/main/docs/connect.md"
-	const client = "https://github.com/besfort-ai/relay/blob/main/docs/linux-ai-client.md"
+	const connect = "https://github.com/besfort-ai/besfort/blob/main/docs/connect.md"
+	const client = "https://github.com/besfort-ai/besfort/blob/main/docs/linux-ai-client.md"
 	const store = "  3. besfort secret set %s\n"
 	switch {
 	case system == "darwin":

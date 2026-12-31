@@ -16,11 +16,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/entra"
-	"github.com/besfort-ai/relay/internal/guard"
-	"github.com/besfort-ai/relay/internal/microsoft"
-	mock "github.com/besfort-ai/relay/mock/entra"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/connectors/entra"
+	"github.com/besfort-ai/besfort/internal/guard"
+	"github.com/besfort-ai/besfort/internal/microsoft"
+	mock "github.com/besfort-ai/besfort/mock/entra"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 const (

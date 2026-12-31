@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/guard"
-	mock "github.com/besfort-ai/relay/mock/entra"
+	"github.com/besfort-ai/besfort/internal/guard"
+	mock "github.com/besfort-ai/besfort/mock/entra"
 )
 
 // Somebody gives a missing permission. The next question has it, without a new start of the relay, and the one before goes on

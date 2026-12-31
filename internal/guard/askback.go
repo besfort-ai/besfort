@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 type standInsKey struct{}

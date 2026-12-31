@@ -19,9 +19,9 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/besfort-ai/relay/internal/devicetls"
-	"github.com/besfort-ai/relay/internal/guard"
-	"github.com/besfort-ai/relay/internal/secrets"
+	"github.com/besfort-ai/besfort/internal/devicetls"
+	"github.com/besfort-ai/besfort/internal/guard"
+	"github.com/besfort-ai/besfort/internal/secrets"
 )
 
 // Config is the relay's config file.

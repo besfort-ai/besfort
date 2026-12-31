@@ -26,11 +26,11 @@ import (
 	"testing"
 	"time"
 
-	reader "github.com/besfort-ai/relay/connectors/opnsense"
-	"github.com/besfort-ai/relay/internal/audit"
-	"github.com/besfort-ai/relay/internal/change"
-	"github.com/besfort-ai/relay/internal/devicetls"
-	mock "github.com/besfort-ai/relay/mock/opnsense"
+	reader "github.com/besfort-ai/besfort/connectors/opnsense"
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/change"
+	"github.com/besfort-ai/besfort/internal/devicetls"
+	mock "github.com/besfort-ai/besfort/mock/opnsense"
 )
 
 const (

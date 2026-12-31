@@ -12,10 +12,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/crash"
-	"github.com/besfort-ai/relay/internal/guard"
-	"github.com/besfort-ai/relay/pkg/link"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/internal/crash"
+	"github.com/besfort-ai/besfort/internal/guard"
+	"github.com/besfort-ai/besfort/pkg/link"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // Each device has its own time, which starts when it is asked. So devices that hang never

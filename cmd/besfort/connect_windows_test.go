@@ -14,9 +14,9 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/besfort-ai/relay/internal/config"
-	"github.com/besfort-ai/relay/internal/connectortest"
-	"github.com/besfort-ai/relay/internal/secrets"
+	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/connectortest"
+	"github.com/besfort-ai/besfort/internal/secrets"
 )
 
 // An Administrator gets no certificate authority that others can change.

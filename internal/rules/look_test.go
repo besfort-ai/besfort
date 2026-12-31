@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/checks"
+	"github.com/besfort-ai/besfort/internal/checks"
 )
 
 // Everybody but some addresses, and a service that nobody can look into: the rule is named.

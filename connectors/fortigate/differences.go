@@ -14,8 +14,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/checks"
-	"github.com/besfort-ai/relay/pkg/secret"
+	"github.com/besfort-ai/besfort/internal/checks"
+	"github.com/besfort-ai/besfort/pkg/secret"
 )
 
 // Differences says what is different between two backup files of a FortiGate, in the order of the new one.

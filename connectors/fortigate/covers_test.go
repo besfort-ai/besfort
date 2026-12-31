@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/rules"
+	"github.com/besfort-ai/besfort/internal/rules"
 )
 
 // A packet in a small world, where no two names mean the same addresses or ports.

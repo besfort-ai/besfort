@@ -1,7 +1,7 @@
 # Connect the relay to a Besfort server
 
-The relay runs on a computer in your network. The server is the other part: you
-[host it yourself](https://github.com/besfort-ai/besfort/blob/main/docs/setup.md), for example in the cloud.
+The relay runs on a computer in your network. [Besfort Cloud](https://besfort.ai) is the hosted control plane for
+remote passkey approvals, team sign-in, audit records, and reports.
 
 The relay opens one outgoing HTTPS connection to your Besfort server and keeps it.
 You open no port. The relay's key is made on this computer and never leaves it.
@@ -155,7 +155,7 @@ commands of this page, and add `User=besfort-relay` and `Group=besfort-relay` be
 Get [besfort.service](../service/besfort.service), and give the service its user, which can read the config and nothing else:
 
 ```sh
-curl -fo /etc/systemd/system/besfort.service https://raw.githubusercontent.com/besfort-ai/relay/main/service/besfort.service
+curl -fo /etc/systemd/system/besfort.service https://raw.githubusercontent.com/besfort-ai/besfort/main/service/besfort.service
 useradd --system --no-create-home --shell /usr/sbin/nologin --comment "Besfort relay" besfort
 chown -R root:besfort /etc/besfort
 chmod 750 /etc/besfort
@@ -367,8 +367,8 @@ device stays.
    place on this computer: `systemd:fortigate-fw1` on Linux, `dpapi:fortigate-fw1` on Windows,
    `keychain:fortigate-fw1` on macOS.
 3. [Connect](#1-connect) the relay and [keep it running](#2-keep-it-running).
-4. In your AI client, take out the relay and add the server's address. Not every client that starts a relay can
-   [connect to a server](https://github.com/besfort-ai/besfort/blob/main/docs/ai-clients.md#for-the-person-who-runs-the-server).
+4. In your AI client, take out the relay and add the [Besfort Cloud](https://besfort.ai) address. Not every client that starts a relay can
+   connect to a remote MCP server.
    In Claude Code, in the folder where you added the relay:
 
    ```sh
@@ -381,4 +381,4 @@ The calls you made before stay in the audit file of the relay. They are not copi
 
 ## When a step doesn't work
 
-Please [open an issue](https://github.com/besfort-ai/relay/issues) and say which step it was.
+Please [open an issue](https://github.com/besfort-ai/besfort/issues) and say which step it was.

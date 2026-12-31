@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // The settings of a VPN hold its key, so the relay always names the fields that it wants.

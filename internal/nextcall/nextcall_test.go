@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/nextcall"
+	"github.com/besfort-ai/besfort/internal/nextcall"
 )
 
 func TestError(t *testing.T) {

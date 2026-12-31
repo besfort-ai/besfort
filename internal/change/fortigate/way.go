@@ -13,8 +13,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/change"
-	"github.com/besfort-ai/relay/internal/rules"
+	"github.com/besfort-ai/besfort/internal/change"
+	"github.com/besfort-ai/besfort/internal/rules"
 )
 
 // Way says whether the relay reaches one address of its server with these rules, in the words of FortiOS and in their order.

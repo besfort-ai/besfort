@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/search"
+	"github.com/besfort-ai/besfort/internal/search"
 )
 
 // searchHere lets a search ask this computer, with the ports of simulated devices.

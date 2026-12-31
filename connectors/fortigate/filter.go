@@ -13,9 +13,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/guard"
-	"github.com/besfort-ai/relay/internal/rules"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/internal/guard"
+	"github.com/besfort-ai/besfort/internal/rules"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // filteredRules is a page of the rules that fit, and what somebody has to know about the others.

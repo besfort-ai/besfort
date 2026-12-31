@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/checks"
-	"github.com/besfort-ai/relay/internal/rules"
+	"github.com/besfort-ai/besfort/internal/checks"
+	"github.com/besfort-ai/besfort/internal/rules"
 )
 
 // mostPairs is for how many pairs of a rule and a name in its group the relay looks whether one holds the other.

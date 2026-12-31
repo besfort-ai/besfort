@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/devicejson"
+	"github.com/besfort-ai/besfort/internal/devicejson"
 )
 
 func TestTooMany(t *testing.T) {

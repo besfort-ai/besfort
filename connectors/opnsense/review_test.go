@@ -13,10 +13,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/opnsense"
-	"github.com/besfort-ai/relay/internal/checks"
-	"github.com/besfort-ai/relay/internal/connectortest"
-	mock "github.com/besfort-ai/relay/mock/opnsense"
+	"github.com/besfort-ai/besfort/connectors/opnsense"
+	"github.com/besfort-ai/besfort/internal/checks"
+	"github.com/besfort-ai/besfort/internal/connectortest"
+	mock "github.com/besfort-ai/besfort/mock/opnsense"
 )
 
 type object = map[string]any

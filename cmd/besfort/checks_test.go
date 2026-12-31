@@ -9,15 +9,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/activedirectory"
-	"github.com/besfort-ai/relay/connectors/azure"
-	"github.com/besfort-ai/relay/connectors/entra"
-	"github.com/besfort-ai/relay/connectors/fortigate"
-	"github.com/besfort-ai/relay/connectors/opnsense"
-	"github.com/besfort-ai/relay/connectors/switches"
-	"github.com/besfort-ai/relay/connectors/unifi"
-	"github.com/besfort-ai/relay/connectors/veeam"
-	"github.com/besfort-ai/relay/internal/checks"
+	"github.com/besfort-ai/besfort/connectors/activedirectory"
+	"github.com/besfort-ai/besfort/connectors/azure"
+	"github.com/besfort-ai/besfort/connectors/entra"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
+	"github.com/besfort-ai/besfort/connectors/opnsense"
+	"github.com/besfort-ai/besfort/connectors/switches"
+	"github.com/besfort-ai/besfort/connectors/unifi"
+	"github.com/besfort-ai/besfort/connectors/veeam"
+	"github.com/besfort-ai/besfort/internal/checks"
 )
 
 // docs/checks.md is made from the checks in the code. "make docs" writes it. testdata/released-checks.txt has the newest

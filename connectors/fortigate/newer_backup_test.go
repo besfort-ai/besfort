@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/connectors/fortigate"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
 )
 
 // A backup of a newer version gives the same findings and the same gaps as the FortiGate itself, also when a

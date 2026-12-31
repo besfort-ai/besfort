@@ -23,7 +23,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/secrets"
+	"github.com/besfort-ai/besfort/internal/secrets"
 )
 
 // Config trusts only the certificate with this SHA-256 pin, or else those of the authority in

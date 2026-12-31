@@ -14,7 +14,7 @@ import (
 	"fmt"
 	"net/url"
 
-	"github.com/besfort-ai/relay/internal/change/passkey"
+	"github.com/besfort-ai/besfort/internal/change/passkey"
 )
 
 // Browser signs on a page. What is empty has the value of a normal one.

@@ -10,8 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/change"
-	mock "github.com/besfort-ai/relay/mock/opnsense"
+	"github.com/besfort-ai/besfort/internal/change"
+	mock "github.com/besfort-ai/besfort/mock/opnsense"
 )
 
 const (

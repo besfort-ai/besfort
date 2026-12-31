@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // Kind is one kind of device. The texts are Markdown for docs/devices.md.

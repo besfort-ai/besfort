@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/connectors/fortigate"
-	"github.com/besfort-ai/relay/internal/devicetls"
-	"github.com/besfort-ai/relay/mock/fortios"
-	"github.com/besfort-ai/relay/pkg/link"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
+	"github.com/besfort-ai/besfort/internal/devicetls"
+	"github.com/besfort-ai/besfort/mock/fortios"
+	"github.com/besfort-ai/besfort/pkg/link"
 )
 
 type object = map[string]any

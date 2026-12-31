@@ -86,4 +86,4 @@ Do this when the new relay has worked for a day or two.
 
 ## When a step doesn't work
 
-Please [open an issue](https://github.com/besfort-ai/relay/issues) and say which step it was.
+Please [open an issue](https://github.com/besfort-ai/besfort/issues) and say which step it was.

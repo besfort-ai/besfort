@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/checks"
-	"github.com/besfort-ai/relay/internal/snmp"
+	"github.com/besfort-ai/besfort/internal/checks"
+	"github.com/besfort-ai/besfort/internal/snmp"
 )
 
 // Limits of the review.

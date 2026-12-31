@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/devicetls"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/internal/devicetls"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // Only a large answer waits for room. When there is none in time, nothing is held against the FortiGate.

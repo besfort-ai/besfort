@@ -16,11 +16,11 @@ Give nobody else access to this folder or to Docker on this computer. Two ways t
 
 ## 1. Build the image
 
-Download the Linux file of the [release](https://github.com/besfort-ai/relay/releases/latest) and check it, as in the
+Download the Linux file of the [release](https://github.com/besfort-ai/besfort/releases/latest) and check it, as in the
 [start guide](start.md#1-download). Then, in the folder where you unpacked it:
 
 ```sh
-curl -fO https://raw.githubusercontent.com/besfort-ai/relay/main/container/Dockerfile
+curl -fO https://raw.githubusercontent.com/besfort-ai/besfort/main/container/Dockerfile
 docker build -t besfort-relay FOLDER -f Dockerfile
 ```
 
@@ -99,7 +99,7 @@ Does your server have a certificate from your own authority? Put its file into `
 Get [compose.yaml](../container/compose.yaml) into an empty folder, and start it from there. Now the config and the keys are only readable for the relay:
 
 ```sh
-curl -fO https://raw.githubusercontent.com/besfort-ai/relay/main/container/compose.yaml
+curl -fO https://raw.githubusercontent.com/besfort-ai/besfort/main/container/compose.yaml
 docker compose up -d
 docker compose exec besfort besfort --config /etc/besfort/relay/config.json status
 ```
@@ -148,4 +148,4 @@ that one.
 
 ## When a step doesn't work
 
-Please [open an issue](https://github.com/besfort-ai/relay/issues) and say which step it was.
+Please [open an issue](https://github.com/besfort-ai/besfort/issues) and say which step it was.

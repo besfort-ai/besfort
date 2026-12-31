@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/checks"
-	mock "github.com/besfort-ai/relay/mock/opnsense"
+	"github.com/besfort-ai/besfort/internal/checks"
+	mock "github.com/besfort-ai/besfort/mock/opnsense"
 )
 
 const forwardsAt = "firewall/d_nat/search_rule"

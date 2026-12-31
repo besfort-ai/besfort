@@ -17,9 +17,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/checks"
-	"github.com/besfort-ai/relay/internal/devicetls"
-	"github.com/besfort-ai/relay/mock/opnsense"
+	"github.com/besfort-ai/besfort/internal/checks"
+	"github.com/besfort-ai/besfort/internal/devicetls"
+	"github.com/besfort-ai/besfort/mock/opnsense"
 )
 
 func writeOld(t *testing.T, text string) string {

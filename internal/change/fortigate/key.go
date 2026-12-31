@@ -13,9 +13,9 @@ import (
 	"net/url"
 	"time"
 
-	reader "github.com/besfort-ai/relay/connectors/fortigate"
-	"github.com/besfort-ai/relay/internal/change"
-	"github.com/besfort-ai/relay/internal/devicetls"
+	reader "github.com/besfort-ai/besfort/connectors/fortigate"
+	"github.com/besfort-ai/besfort/internal/change"
+	"github.com/besfort-ai/besfort/internal/devicetls"
 )
 
 // Rights are what a FortiGate says about a key for changes, as far as reading shows it. Whether the key may also write shows only

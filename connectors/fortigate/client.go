@@ -21,11 +21,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/crash"
-	"github.com/besfort-ai/relay/internal/devicejson"
-	"github.com/besfort-ai/relay/internal/devicetls"
-	"github.com/besfort-ai/relay/internal/versions"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/internal/crash"
+	"github.com/besfort-ai/besfort/internal/devicejson"
+	"github.com/besfort-ai/besfort/internal/devicetls"
+	"github.com/besfort-ai/besfort/internal/versions"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // ErrIncomplete says that a part of a device's answer is missing. What is left

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/checks"
+	"github.com/besfort-ai/besfort/internal/checks"
 )
 
 // The whole text of a report. The reason and the advice of a check stand once, after its last finding.

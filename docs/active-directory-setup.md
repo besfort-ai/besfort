@@ -150,8 +150,7 @@ the old password once or twice. With several clients that can be enough to lock 
 ## 4. Ask
 
 Connect your AI client as in the [guide for AI clients](claude-desktop.md). Is the password in `AD_PASSWORD`? Then write
-that name where the guide says `FGT_KEY`. If the relay is connected to a Besfort
-server, the client [connects to the server](https://github.com/besfort-ai/besfort/blob/main/docs/ai-clients.md) instead.
+that name where the guide says `FGT_KEY`. If the relay is connected to [Besfort Cloud](https://besfort.ai), the client connects to Besfort Cloud instead.
 Start with these:
 
 - "Review our domain. What should we clean up first, and why?"

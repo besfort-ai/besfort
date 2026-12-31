@@ -12,8 +12,8 @@ import (
 	"strconv"
 	"strings"
 
-	reader "github.com/besfort-ai/relay/connectors/fortigate"
-	"github.com/besfort-ai/relay/internal/change"
+	reader "github.com/besfort-ai/besfort/connectors/fortigate"
+	"github.com/besfort-ai/besfort/internal/change"
 )
 
 var versionText = regexp.MustCompile(`^v?([0-9]{1,2})\.([0-9]{1,2})\.([0-9]{1,3})$`)

@@ -59,7 +59,7 @@ func TestMacGuide(t *testing.T) {
 	// What a person does by hand, and the file that is on GitHub only with the next version of the page.
 	instead := strings.NewReplacer("sudo nano "+folder+"/private/config.json", "sudo sh -c 'cat "+cfg+" > "+folder+"/private/config.json'",
 		"read -rs KEY\n", "KEY=lab-token\n", "~/Downloads/FILE", downloads+"/"+name+".tar.gz",
-		"sudo curl -fo /Library/LaunchDaemons/ai.besfort.mcp.plist https://raw.githubusercontent.com/besfort-ai/relay/main/service/ai.besfort.mcp.plist",
+		"sudo curl -fo /Library/LaunchDaemons/ai.besfort.mcp.plist https://raw.githubusercontent.com/besfort-ai/besfort/main/service/ai.besfort.mcp.plist",
 		"sudo cp service/ai.besfort.mcp.plist /Library/LaunchDaemons/ai.besfort.mcp.plist", "sudo ", "sudo -n ")
 	var checked, asked, removed bool
 	var copies, starts string // the block that copies the download, and that of step 3

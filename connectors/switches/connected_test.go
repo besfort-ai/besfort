@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/connectors/switches"
-	"github.com/besfort-ai/relay/internal/snmp"
-	mock "github.com/besfort-ai/relay/mock/snmp"
+	"github.com/besfort-ai/besfort/connectors/switches"
+	"github.com/besfort-ai/besfort/internal/snmp"
+	mock "github.com/besfort-ai/besfort/mock/snmp"
 )
 
 const (

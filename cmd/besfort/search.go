@@ -15,10 +15,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/besfort-ai/relay/connectors/switches"
-	"github.com/besfort-ai/relay/internal/config"
-	"github.com/besfort-ai/relay/internal/search"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/connectors/switches"
+	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/search"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 const searchWarning = `This asks %d addresses in %s: ports %s, about %d addresses a second.

@@ -9,8 +9,8 @@ import (
 	"maps"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/checks"
-	"github.com/besfort-ai/relay/mock/fortios"
+	"github.com/besfort-ai/besfort/internal/checks"
+	"github.com/besfort-ai/besfort/mock/fortios"
 )
 
 type raw = map[string]any

@@ -35,12 +35,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/connectors/entra"
-	"github.com/besfort-ai/relay/internal/audit"
-	"github.com/besfort-ai/relay/internal/config"
-	"github.com/besfort-ai/relay/internal/secrets"
-	"github.com/besfort-ai/relay/mock/fortios"
-	"github.com/besfort-ai/relay/pkg/link"
+	"github.com/besfort-ai/besfort/connectors/entra"
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/secrets"
+	"github.com/besfort-ai/besfort/mock/fortios"
+	"github.com/besfort-ai/besfort/pkg/link"
 )
 
 // folderStore stands in for the keychain, DPAPI or systemd.

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/change"
-	"github.com/besfort-ai/relay/mock/fortios"
+	"github.com/besfort-ai/besfort/internal/change"
+	"github.com/besfort-ai/besfort/mock/fortios"
 )
 
 // Whatever else a rule names is compared, or the person reads that the relay can't look into it.

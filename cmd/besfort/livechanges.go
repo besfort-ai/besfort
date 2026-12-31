@@ -13,10 +13,10 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/besfort-ai/relay/internal/change"
-	"github.com/besfort-ai/relay/internal/change/passkey"
-	"github.com/besfort-ai/relay/internal/config"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/internal/change"
+	"github.com/besfort-ai/besfort/internal/change/passkey"
+	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // liveChanges reads changes.json anew for each question. So a device that is turned off there is off at once, and a passkey

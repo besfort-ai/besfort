@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/secrets"
+	"github.com/besfort-ai/besfort/internal/secrets"
 )
 
 // Somebody who made one of the usual mistakes reads what to do next, not only what is wrong.

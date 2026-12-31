@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/checks"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/internal/checks"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // Report is the result of the review. The relay computes it; the model only explains it.

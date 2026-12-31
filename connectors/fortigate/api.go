@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/devicetls"
-	"github.com/besfort-ai/relay/internal/guard"
+	"github.com/besfort-ai/besfort/internal/devicetls"
+	"github.com/besfort-ai/besfort/internal/guard"
 )
 
 // FortiOS REST API paths used by this connector. All are read-only.

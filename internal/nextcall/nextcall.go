@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/guard"
+	"github.com/besfort-ai/besfort/internal/guard"
 )
 
 // Note stands before every word of a device.

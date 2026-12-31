@@ -18,9 +18,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/connectortest"
-	"github.com/besfort-ai/relay/internal/secrets"
-	mock "github.com/besfort-ai/relay/mock/veeam"
+	"github.com/besfort-ai/besfort/internal/connectortest"
+	"github.com/besfort-ai/besfort/internal/secrets"
+	mock "github.com/besfort-ai/besfort/mock/veeam"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 

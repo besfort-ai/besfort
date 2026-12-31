@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/microsoft"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/internal/microsoft"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // Connector holds the configured directories and offers their tools.

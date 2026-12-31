@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/devicetls/silent"
+	"github.com/besfort-ai/besfort/internal/devicetls/silent"
 )
 
 // The key server is not too slow when the name server says nothing.

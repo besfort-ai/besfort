@@ -9,9 +9,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/fortigate"
-	answers "github.com/besfort-ai/relay/internal/rules"
-	"github.com/besfort-ai/relay/mock/fortios"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
+	answers "github.com/besfort-ai/besfort/internal/rules"
+	"github.com/besfort-ai/besfort/mock/fortios"
 )
 
 // The answer to what would be comes from the lists that the caller names, and only the others from the FortiGate.

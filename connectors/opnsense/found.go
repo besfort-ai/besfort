@@ -13,7 +13,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/rules"
+	"github.com/besfort-ai/besfort/internal/rules"
 )
 
 // Found are the checks that find something in the rule with this ID now. It is only for a relay that can change rules.

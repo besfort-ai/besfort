@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/connectortest"
+	"github.com/besfort-ai/besfort/internal/connectortest"
 )
 
 // onlyLeftOut are the fields without which an answer has less in it, but nothing wrong.

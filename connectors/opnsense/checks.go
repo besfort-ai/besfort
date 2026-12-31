@@ -3,7 +3,7 @@
 
 package opnsense
 
-import "github.com/besfort-ai/relay/internal/checks"
+import "github.com/besfort-ai/besfort/internal/checks"
 
 const docsRules = "https://docs.opnsense.org/manual/firewall.html"
 

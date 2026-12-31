@@ -19,7 +19,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/secrets"
+	"github.com/besfort-ai/besfort/internal/secrets"
 )
 
 // storeOf makes this system keep its keys in store until the test is over.

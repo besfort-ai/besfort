@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/opnsense"
-	mock "github.com/besfort-ai/relay/mock/opnsense"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/connectors/opnsense"
+	mock "github.com/besfort-ai/besfort/mock/opnsense"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // firewall is a simulated one with few rules, for what a server gets to accept.

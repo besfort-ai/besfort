@@ -20,9 +20,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/change"
-	"github.com/besfort-ai/relay/internal/config"
-	"github.com/besfort-ai/relay/mock/fortios"
+	"github.com/besfort-ai/besfort/internal/change"
+	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/mock/fortios"
 )
 
 const typedKey = "change-key" // what the simulated FortiGate knows as the key for changes

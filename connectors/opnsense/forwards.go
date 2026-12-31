@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/rules"
+	"github.com/besfort-ai/besfort/internal/rules"
 )
 
 var forwardWords = rules.Words{Rule: "port forward", Everybody: "source any"}

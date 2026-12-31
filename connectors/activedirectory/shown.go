@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/guard"
+	"github.com/besfort-ai/besfort/internal/guard"
 )
 
 // What somebody finds, how many there are, in which order, and whether there is an error must not depend on a

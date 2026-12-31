@@ -15,8 +15,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/besfort-ai/relay/internal/guard"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/internal/guard"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // Looked is what the relay found for one name.

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // soonOver is how long before the end of a license or a certificate the relay says so.

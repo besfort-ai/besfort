@@ -30,11 +30,11 @@ import (
 	ber "github.com/go-asn1-ber/asn1-ber"
 	"github.com/go-ldap/ldap/v3"
 
-	"github.com/besfort-ai/relay/connectors/activedirectory"
-	"github.com/besfort-ai/relay/internal/connectortest"
-	"github.com/besfort-ai/relay/internal/devicetls"
-	"github.com/besfort-ai/relay/internal/guard"
-	"github.com/besfort-ai/relay/mock/directory"
+	"github.com/besfort-ai/besfort/connectors/activedirectory"
+	"github.com/besfort-ai/besfort/internal/connectortest"
+	"github.com/besfort-ai/besfort/internal/devicetls"
+	"github.com/besfort-ai/besfort/internal/guard"
+	"github.com/besfort-ai/besfort/mock/directory"
 )
 
 const password = "right-7Kq2mW9x" // made up for the simulated directory

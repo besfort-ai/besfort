@@ -7,7 +7,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/besfort-ai/relay/internal/change"
+	"github.com/besfort-ai/besfort/internal/change"
 )
 
 // profiles are the fields with a security profile. "none" takes it out.

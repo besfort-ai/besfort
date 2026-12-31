@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/rules"
+	"github.com/besfort-ai/besfort/internal/rules"
 )
 
 // otherLimits are the fields that make a policy apply to less than its interfaces, addresses,

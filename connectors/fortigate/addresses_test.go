@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/connectors/fortigate"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
 )
 
 // An address object can hold the whole internet under any name, alone, in a group or together with

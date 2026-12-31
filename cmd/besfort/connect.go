@@ -26,11 +26,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/audit"
-	"github.com/besfort-ai/relay/internal/config"
-	"github.com/besfort-ai/relay/internal/mcpserver"
-	"github.com/besfort-ai/relay/internal/secrets"
-	"github.com/besfort-ai/relay/pkg/link"
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/mcpserver"
+	"github.com/besfort-ai/besfort/internal/secrets"
+	"github.com/besfort-ai/besfort/pkg/link"
 )
 
 // openStores is where the relay keeps its secrets. Tests replace it.

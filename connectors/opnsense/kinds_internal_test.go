@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/anysetting"
+	"github.com/besfort-ai/besfort/internal/anysetting"
 )
 
 type wentOut struct{ paths []string }

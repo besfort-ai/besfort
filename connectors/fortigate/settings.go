@@ -14,7 +14,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/anysetting"
+	"github.com/besfort-ai/besfort/internal/anysetting"
 )
 
 // describeKey marks a question for the description of a table, in place of its entries.

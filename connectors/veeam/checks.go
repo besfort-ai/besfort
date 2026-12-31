@@ -6,7 +6,7 @@ package veeam
 import (
 	"time"
 
-	"github.com/besfort-ai/relay/internal/checks"
+	"github.com/besfort-ai/besfort/internal/checks"
 )
 
 // From when on something is a finding. Veeam's guide names no such numbers: they are ours.

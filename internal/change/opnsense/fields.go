@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/change"
+	"github.com/besfort-ai/besfort/internal/change"
 )
 
 // versionText also takes a hotfix, as in 26.7.11p3, and a version before its release, as in 27.1.b_317.

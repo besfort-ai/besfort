@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/guard"
-	"github.com/besfort-ai/relay/internal/mcpserver"
+	"github.com/besfort-ai/besfort/internal/guard"
+	"github.com/besfort-ai/besfort/internal/mcpserver"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 

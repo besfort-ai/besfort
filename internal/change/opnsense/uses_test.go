@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/change"
+	"github.com/besfort-ai/besfort/internal/change"
 )
 
 // Between the preview and the approval, somebody changes what the change relies on. Then nothing is sent, and the reason names it.

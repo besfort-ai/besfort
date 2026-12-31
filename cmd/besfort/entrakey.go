@@ -14,9 +14,9 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/besfort-ai/relay/connectors/entra"
-	"github.com/besfort-ai/relay/internal/guard"
-	"github.com/besfort-ai/relay/internal/secrets"
+	"github.com/besfort-ai/besfort/connectors/entra"
+	"github.com/besfort-ai/besfort/internal/guard"
+	"github.com/besfort-ai/besfort/internal/secrets"
 )
 
 // entraNameRE is the form of a name in the config, too. It becomes the name of a file and of a key.
@@ -86,7 +86,7 @@ func cmdEntraKey(ctx context.Context, cfgPath string, args []string, stdout io.W
 	if backend == "systemd" {
 		fmt.Fprintf(stdout, "  3. The relay's service needs the line LoadCredentialEncrypted=%s, see systemctl edit besfort.\n", name)
 	}
-	fmt.Fprintln(stdout, "The guide: https://github.com/besfort-ai/relay/blob/main/docs/entra-setup.md\nIs the key for Azure? https://github.com/besfort-ai/relay/blob/main/docs/azure-setup.md")
+	fmt.Fprintln(stdout, "The guide: https://github.com/besfort-ai/besfort/blob/main/docs/entra-setup.md\nIs the key for Azure? https://github.com/besfort-ai/besfort/blob/main/docs/azure-setup.md")
 	return nil
 }
 

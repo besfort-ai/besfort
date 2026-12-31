@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/devicejson"
+	"github.com/besfort-ai/besfort/internal/devicejson"
 )
 
 // An empty answer is the fault of the device, but not when somebody stopped the call. A whole answer is one in both cases.

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/connectortest"
-	mock "github.com/besfort-ai/relay/mock/opnsense"
+	"github.com/besfort-ai/besfort/internal/connectortest"
+	mock "github.com/besfort-ai/besfort/mock/opnsense"
 )
 
 // onlyLeftOut are the fields without which an answer has less in it, but nothing wrong: a text for people, a counter,

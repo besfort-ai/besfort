@@ -18,7 +18,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/besfort-ai/relay/pkg/secret/secrettest"
+	"github.com/besfort-ai/besfort/pkg/secret/secrettest"
 )
 
 func TestStripsSecrets(t *testing.T) {

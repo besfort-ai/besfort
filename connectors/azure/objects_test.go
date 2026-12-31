@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/azure"
-	mock "github.com/besfort-ai/relay/mock/azure"
-	"github.com/besfort-ai/relay/mock/entra"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/connectors/azure"
+	mock "github.com/besfort-ai/besfort/mock/azure"
+	"github.com/besfort-ai/besfort/mock/entra"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // objects asks as a server does that wants fingerprints, and gives them by the check and the name.

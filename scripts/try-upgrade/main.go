@@ -41,14 +41,14 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/besfort-ai/relay/internal/devicetls"
-	"github.com/besfort-ai/relay/mock/fortios"
-	"github.com/besfort-ai/relay/mock/opnsense"
-	"github.com/besfort-ai/relay/mock/snmp"
-	"github.com/besfort-ai/relay/pkg/link"
+	"github.com/besfort-ai/besfort/internal/devicetls"
+	"github.com/besfort-ai/besfort/mock/fortios"
+	"github.com/besfort-ai/besfort/mock/opnsense"
+	"github.com/besfort-ai/besfort/mock/snmp"
+	"github.com/besfort-ai/besfort/pkg/link"
 )
 
-const module = "github.com/besfort-ai/relay"
+const module = "github.com/besfort-ai/besfort"
 
 func main() {
 	from := flag.String("from", "", "the older version, such as v0.3.1. Without it: the newest release")

@@ -7,7 +7,7 @@ import (
 	"context"
 	"unicode/utf8"
 
-	"github.com/besfort-ai/relay/internal/guard"
+	"github.com/besfort-ai/besfort/internal/guard"
 )
 
 // A finding with more objects, or with a longer name, goes out without them.

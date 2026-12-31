@@ -6,7 +6,7 @@ package entra
 import (
 	"fmt"
 
-	"github.com/besfort-ai/relay/internal/checks"
+	"github.com/besfort-ai/besfort/internal/checks"
 )
 
 const (

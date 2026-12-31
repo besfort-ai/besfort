@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/checks"
+	"github.com/besfort-ai/besfort/internal/checks"
 )
 
 // Answer is what is known about a question. One that nobody filled in is CantTell. The order

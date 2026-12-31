@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/change"
+	"github.com/besfort-ai/besfort/internal/change"
 )
 
 func alias(action, name string, values ...change.Value) change.Step {

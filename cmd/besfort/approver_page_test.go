@@ -20,8 +20,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/change"
-	"github.com/besfort-ai/relay/internal/change/passkey/browser"
+	"github.com/besfort-ai/besfort/internal/change"
+	"github.com/besfort-ai/besfort/internal/change/passkey/browser"
 )
 
 const approvePage = "https://approve.example.com"

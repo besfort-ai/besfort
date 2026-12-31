@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/mock/apidevice"
+	"github.com/besfort-ai/besfort/mock/apidevice"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 

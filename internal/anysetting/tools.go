@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // How many entries come at once.

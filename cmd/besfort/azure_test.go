@@ -20,11 +20,11 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	readentra "github.com/besfort-ai/relay/connectors/entra"
-	"github.com/besfort-ai/relay/internal/config"
-	"github.com/besfort-ai/relay/internal/support"
-	mock "github.com/besfort-ai/relay/mock/azure"
-	"github.com/besfort-ai/relay/mock/entra"
+	readentra "github.com/besfort-ai/besfort/connectors/entra"
+	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/support"
+	mock "github.com/besfort-ai/besfort/mock/azure"
+	"github.com/besfort-ai/besfort/mock/entra"
 )
 
 // azureLab is a config with Azure in it, a key from besfort entra-key, and a simulation with one subscription and one open rule.

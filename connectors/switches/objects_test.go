@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/switches"
-	"github.com/besfort-ai/relay/internal/snmp"
-	mock "github.com/besfort-ai/relay/mock/snmp"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/connectors/switches"
+	"github.com/besfort-ai/besfort/internal/snmp"
+	mock "github.com/besfort-ai/besfort/mock/snmp"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // accepted is what a server gets to accept of one check: the names by their fingerprints, and how many findings have none.

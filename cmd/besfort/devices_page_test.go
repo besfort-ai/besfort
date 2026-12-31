@@ -11,17 +11,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/activedirectory"
-	"github.com/besfort-ai/relay/connectors/apidevices"
-	"github.com/besfort-ai/relay/connectors/azure"
-	"github.com/besfort-ai/relay/connectors/entra"
-	"github.com/besfort-ai/relay/connectors/fortigate"
-	"github.com/besfort-ai/relay/connectors/opnsense"
-	"github.com/besfort-ai/relay/connectors/snmpdevices"
-	"github.com/besfort-ai/relay/connectors/switches"
-	"github.com/besfort-ai/relay/connectors/unifi"
-	"github.com/besfort-ai/relay/connectors/veeam"
-	"github.com/besfort-ai/relay/internal/tried"
+	"github.com/besfort-ai/besfort/connectors/activedirectory"
+	"github.com/besfort-ai/besfort/connectors/apidevices"
+	"github.com/besfort-ai/besfort/connectors/azure"
+	"github.com/besfort-ai/besfort/connectors/entra"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
+	"github.com/besfort-ai/besfort/connectors/opnsense"
+	"github.com/besfort-ai/besfort/connectors/snmpdevices"
+	"github.com/besfort-ai/besfort/connectors/switches"
+	"github.com/besfort-ai/besfort/connectors/unifi"
+	"github.com/besfort-ai/besfort/connectors/veeam"
+	"github.com/besfort-ai/besfort/internal/tried"
 )
 
 var toolRE = regexp.MustCompile(`\b(list|get|find|review|test|trace|explain|check|search|compare|show)_[a-z_]+\b`)

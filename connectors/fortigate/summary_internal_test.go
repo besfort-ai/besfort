@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/connectortest"
+	"github.com/besfort-ai/besfort/internal/connectortest"
 )
 
 // What could not be read and stands only in the notes comes first in the summary, too.

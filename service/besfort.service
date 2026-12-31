@@ -1,7 +1,7 @@
 # Keeps a Besfort relay connected to its server. See docs/connect.md.
 [Unit]
 Description=Besfort relay
-Documentation=https://github.com/besfort-ai/relay
+Documentation=https://github.com/besfort-ai/besfort
 Wants=network-online.target
 After=network-online.target
 

@@ -6,8 +6,8 @@ package main
 import (
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/fortigate"
-	fortichange "github.com/besfort-ai/relay/internal/change/fortigate"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
+	fortichange "github.com/besfort-ai/besfort/internal/change/fortigate"
 )
 
 // The half that changes and the half that reads mean the same lists. With another address, a change of an address would be

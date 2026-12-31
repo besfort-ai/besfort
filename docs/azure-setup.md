@@ -12,7 +12,7 @@ The relay can read the network rules in your subscriptions of Microsoft Azure. F
 
 It doesn't read virtual machines, costs, storage or databases, and it doesn't say whether something in Azure works.
 
-**Compare the first answers with the portal.** If something is different in yours, [please tell us](https://github.com/besfort-ai/relay/issues).
+**Compare the first answers with the portal.** If something is different in yours, [please tell us](https://github.com/besfort-ai/besfort/issues).
 
 **From Azure, the relay only reads: one request to sign in, everything else is GET.** The code allows no other request and only two hosts,
 `login.microsoftonline.com` and `management.azure.com`. No setting changes them, so it works only with Microsoft's global

@@ -10,7 +10,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/crash"
+	"github.com/besfort-ai/besfort/internal/crash"
 )
 
 // roomy makes the stack large. Windows puts what it knows about a memory error onto the stack of the goroutine,

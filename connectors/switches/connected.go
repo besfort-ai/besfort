@@ -13,7 +13,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/besfort-ai/relay/internal/snmp"
+	"github.com/besfort-ai/besfort/internal/snmp"
 )
 
 // What is connected to the ports.

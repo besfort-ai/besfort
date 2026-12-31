@@ -19,9 +19,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/connectortest"
-	"github.com/besfort-ai/relay/internal/devicetls"
-	"github.com/besfort-ai/relay/internal/devicetls/silent"
+	"github.com/besfort-ai/besfort/internal/connectortest"
+	"github.com/besfort-ai/besfort/internal/devicetls"
+	"github.com/besfort-ai/besfort/internal/devicetls/silent"
 )
 
 // A domain controller without a certificate takes the connection and ends it at once.

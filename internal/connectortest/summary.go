@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	review "github.com/besfort-ai/relay/internal/checks"
-	"github.com/besfort-ai/relay/internal/guard"
+	review "github.com/besfort-ai/besfort/internal/checks"
+	"github.com/besfort-ai/besfort/internal/guard"
 )
 
 // Summary fails when the report of a review, as an AI client gets it, doesn't begin with a short summary, or when

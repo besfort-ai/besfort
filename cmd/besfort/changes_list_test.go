@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/change"
+	"github.com/besfort-ai/besfort/internal/change"
 )
 
 // A change of which nobody knows for sure how it ended keeps its text in the list, so that a person sees what to look for on

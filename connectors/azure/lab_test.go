@@ -22,11 +22,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/connectors/azure"
-	"github.com/besfort-ai/relay/internal/devicetls"
-	"github.com/besfort-ai/relay/internal/guard"
-	mock "github.com/besfort-ai/relay/mock/azure"
-	"github.com/besfort-ai/relay/mock/entra"
+	"github.com/besfort-ai/besfort/connectors/azure"
+	"github.com/besfort-ai/besfort/internal/devicetls"
+	"github.com/besfort-ai/besfort/internal/guard"
+	mock "github.com/besfort-ai/besfort/mock/azure"
+	"github.com/besfort-ai/besfort/mock/entra"
 )
 
 // No test may reach Microsoft. The simulation has an IP address, so nothing here needs a name server.

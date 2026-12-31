@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/change/passkey"
-	"github.com/besfort-ai/relay/internal/change/passkey/browser"
+	"github.com/besfort-ai/besfort/internal/change/passkey"
+	"github.com/besfort-ai/besfort/internal/change/passkey/browser"
 )
 
 func signer(t *testing.T, r *Relay, person string) func(Preview) passkey.Signed {

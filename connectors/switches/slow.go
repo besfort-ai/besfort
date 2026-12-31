@@ -6,8 +6,8 @@ package switches
 import (
 	"fmt"
 
-	"github.com/besfort-ai/relay/internal/checks"
-	"github.com/besfort-ai/relay/internal/snmp"
+	"github.com/besfort-ai/besfort/internal/checks"
+	"github.com/besfort-ai/besfort/internal/snmp"
 )
 
 // ends is what the two ends of a cable say to each other about their speeds.

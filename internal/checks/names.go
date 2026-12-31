@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/guard"
+	"github.com/besfort-ai/besfort/internal/guard"
 )
 
 // The guard takes out a whole text when a part of it looks like a secret or like an order to an

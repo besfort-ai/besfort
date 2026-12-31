@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/connectors/fortigate"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
 )
 
 // wideOffice has a network, a DMZ and two ways to the internet. Its policies allow every service from

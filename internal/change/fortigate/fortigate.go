@@ -20,9 +20,9 @@ import (
 	"strings"
 	"time"
 
-	reader "github.com/besfort-ai/relay/connectors/fortigate"
-	"github.com/besfort-ai/relay/internal/change"
-	"github.com/besfort-ai/relay/internal/devicetls"
+	reader "github.com/besfort-ai/besfort/connectors/fortigate"
+	"github.com/besfort-ai/besfort/internal/change"
+	"github.com/besfort-ai/besfort/internal/devicetls"
 )
 
 const (

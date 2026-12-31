@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/microsoft"
+	"github.com/besfort-ai/besfort/internal/microsoft"
 )
 
 const reader = "acdd72a7-3385-48ef-bd42-f606fba81ae7"

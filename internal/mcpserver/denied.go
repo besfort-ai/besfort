@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/audit"
+	"github.com/besfort-ai/besfort/internal/audit"
 )
 
 // maxDenied is how many calls that never reach a tool get a line of their own in one minute.

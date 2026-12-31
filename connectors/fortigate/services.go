@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/checks"
-	"github.com/besfort-ai/relay/internal/rules"
+	"github.com/besfort-ai/besfort/internal/checks"
+	"github.com/besfort-ai/besfort/internal/rules"
 )
 
 // Names of FortiOS's own services that should never be open to the whole internet. rules.RiskyPorts has

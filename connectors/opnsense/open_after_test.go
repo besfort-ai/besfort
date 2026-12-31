@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	mock "github.com/besfort-ai/relay/mock/opnsense"
+	mock "github.com/besfort-ai/besfort/mock/opnsense"
 )
 
 // moreAliases are lists for the rules that block.

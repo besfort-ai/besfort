@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/rules"
+	"github.com/besfort-ai/besfort/internal/rules"
 )
 
 const mostNetworks = 10_000 // of one kind in one subscription. More than that is no answer

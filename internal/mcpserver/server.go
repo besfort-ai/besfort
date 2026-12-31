@@ -26,11 +26,11 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"golang.org/x/time/rate"
 
-	"github.com/besfort-ai/relay/internal/audit"
-	"github.com/besfort-ai/relay/internal/crash"
-	"github.com/besfort-ai/relay/internal/guard"
-	"github.com/besfort-ai/relay/pkg/link"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/crash"
+	"github.com/besfort-ai/besfort/internal/guard"
+	"github.com/besfort-ai/besfort/pkg/link"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // Auditor records tool calls. *audit.Log implements it.
@@ -546,7 +546,7 @@ func (ts *Tools) run(ctx context.Context, t *tool, args json.RawMessage, maxByte
 	defer func() {
 		if v := recover(); v != nil {
 			ts.opts.Logger.Error("a tool crashed", "tool", t.Name, "panic", crash.Where(v))
-			res, withheld, err = nil, false, errors.New("the tool crashed. This is a mistake in the relay: please report it at https://github.com/besfort-ai/relay/issues, with the line from the relay's log")
+			res, withheld, err = nil, false, errors.New("the tool crashed. This is a mistake in the relay: please report it at https://github.com/besfort-ai/besfort/issues, with the line from the relay's log")
 		}
 	}()
 	out, err := t.Call(ctx, args)

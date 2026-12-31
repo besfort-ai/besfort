@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/audit"
-	"github.com/besfort-ai/relay/internal/checks"
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/checks"
 )
 
 // shownHigh is how many findings of the highest severity stand at the top of the report for all devices.

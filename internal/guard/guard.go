@@ -29,7 +29,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/besfort-ai/relay/pkg/secret"
+	"github.com/besfort-ai/besfort/pkg/secret"
 )
 
 // DefaultMaxBytes is the largest result the relay hands to an AI client.

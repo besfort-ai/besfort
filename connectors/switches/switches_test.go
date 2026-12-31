@@ -16,11 +16,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/connectors/switches"
-	"github.com/besfort-ai/relay/internal/connectortest"
-	"github.com/besfort-ai/relay/internal/snmp"
-	mock "github.com/besfort-ai/relay/mock/snmp"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/connectors/switches"
+	"github.com/besfort-ai/besfort/internal/connectortest"
+	"github.com/besfort-ai/besfort/internal/snmp"
+	mock "github.com/besfort-ai/besfort/mock/snmp"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 func agent(password string) *mock.Agent {

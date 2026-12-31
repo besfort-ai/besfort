@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/checks"
+	"github.com/besfort-ai/besfort/internal/checks"
 )
 
 // Checks are the checks of one kind of firewall that look at a single form of rule. One that is nil

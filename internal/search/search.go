@@ -21,7 +21,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/snmp"
+	"github.com/besfort-ai/besfort/internal/snmp"
 )
 
 // Most is how many addresses one search has.

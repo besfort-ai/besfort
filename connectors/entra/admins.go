@@ -14,9 +14,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/devicejson"
-	"github.com/besfort-ai/relay/internal/microsoft"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/internal/devicejson"
+	"github.com/besfort-ai/besfort/internal/microsoft"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // AdminArgs filter the admin roles. Both filters apply together.

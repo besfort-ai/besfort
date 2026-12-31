@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/fortigate"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
 )
 
 // In a damaged file, a word can stand where it doesn't belong. Here one stands behind each line that the relay reads,

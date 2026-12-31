@@ -8,7 +8,7 @@ There is no package source that your system could ask for updates.
 
 ## 1. Install
 
-Download the file for your system from the [release](https://github.com/besfort-ai/relay/releases/latest) and check it as
+Download the file for your system from the [release](https://github.com/besfort-ai/besfort/releases/latest) and check it as
 in the [start guide](start.md#1-download). The packages have no signature of their own, so only this check tells you where
 the file comes from. Then, as root, in the folder of the download:
 

@@ -23,11 +23,11 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/besfort-ai/relay/internal/config"
-	"github.com/besfort-ai/relay/internal/devicetls"
-	"github.com/besfort-ai/relay/internal/support"
-	azuremock "github.com/besfort-ai/relay/mock/azure"
-	mock "github.com/besfort-ai/relay/mock/entra"
+	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/devicetls"
+	"github.com/besfort-ai/besfort/internal/support"
+	azuremock "github.com/besfort-ai/besfort/mock/azure"
+	mock "github.com/besfort-ai/besfort/mock/entra"
 )
 
 // leadTo leads the relay to a simulation of Microsoft on this computer, given as its address, a blank and the fingerprint of its

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/activedirectory"
+	"github.com/besfort-ai/besfort/connectors/activedirectory"
 )
 
 // Somebody can ask for one kind of finding.

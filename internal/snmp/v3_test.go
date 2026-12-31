@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	mock "github.com/besfort-ai/relay/mock/snmp"
+	mock "github.com/besfort-ai/besfort/mock/snmp"
 )
 
 const (

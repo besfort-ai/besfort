@@ -11,8 +11,8 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/besfort-ai/relay/internal/checks"
-	"github.com/besfort-ai/relay/internal/rules"
+	"github.com/besfort-ai/besfort/internal/checks"
+	"github.com/besfort-ai/besfort/internal/rules"
 )
 
 // Proposes lets the review put the change that repairs a finding into it, when possible says yes to it. Call it before the

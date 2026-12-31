@@ -3,7 +3,7 @@
 `besfort --version` shows which version you have, and the [first page](../README.md) names the newest one.
 
 The relay doesn't update itself, and it doesn't look for new versions. To hear of one by mail, open the
-[page of the relay](https://github.com/besfort-ai/relay) on GitHub, signed in, and choose Watch > Custom > Releases.
+[page of the relay](https://github.com/besfort-ai/besfort) on GitHub, signed in, and choose Watch > Custom > Releases.
 
 The order here: first you try the new version beside the old one, which goes on. Then you swap them, which takes seconds.
 The old one stays on the computer until you are sure.
@@ -17,7 +17,7 @@ into `/usr/local/bin`. Your terminal would then show the new version, but the se
 
 ## 1. Get the new version
 
-1. Read the text of the [release](https://github.com/besfort-ai/relay/releases/latest). It says what changed, and whether
+1. Read the text of the [release](https://github.com/besfort-ai/besfort/releases/latest). It says what changed, and whether
    you have to do something first.
 2. Download the file for your system and check it, as in the [start guide](start.md#1-download). Do this every time: the
    relay holds keys to your devices.
@@ -132,7 +132,7 @@ The [extension for Claude Desktop](claude-desktop-extension.md) is one file. Ins
 ## 5. Go back
 
 **No `besfort-old` there any more?** Get it first, and don't stop the relay before you have it. Download the version you
-had from the [list of releases](https://github.com/besfort-ai/relay/releases), check the file as in the
+had from the [list of releases](https://github.com/besfort-ai/besfort/releases), check the file as in the
 [start guide](start.md#1-download), and unpack it. `FOLDER` is the name of the file without `.tar.gz` or `.zip`. Must an AI client on this
 Linux computer not get the key? Then do it [as in step 1](#1-get-the-new-version), with the copy that only root can change:
 
@@ -224,14 +224,14 @@ Windows `.\besfort.exe audit verify FILE`. The older one can call the same file 
 
 Does the old version say that it doesn't know a setting in `config.json`? Take that one out, only the new version knows it.
 
-Please [tell us](https://github.com/besfort-ai/relay/issues) what went wrong.
+Please [tell us](https://github.com/besfort-ai/besfort/issues) what went wrong.
 
 ## 6. When all is well
 
 After a few days, delete `besfort-old`. On Linux, look whether the file of the service changed in the new version:
 
 ```sh
-curl -fsS https://raw.githubusercontent.com/besfort-ai/relay/main/service/besfort.service | diff /etc/systemd/system/besfort.service - && echo the same
+curl -fsS https://raw.githubusercontent.com/besfort-ai/besfort/main/service/besfort.service | diff /etc/systemd/system/besfort.service - && echo the same
 ```
 
 Your own lines are in `systemctl edit besfort` and not in this file. So when it changed, you can take the new one as in the
@@ -254,4 +254,4 @@ device needs another right, or when an older system or device version no longer 
 
 ## When a step doesn't work
 
-Please [open an issue](https://github.com/besfort-ai/relay/issues) and say which step it was.
+Please [open an issue](https://github.com/besfort-ai/besfort/issues) and say which step it was.

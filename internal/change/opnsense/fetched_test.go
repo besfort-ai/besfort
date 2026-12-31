@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/change"
+	"github.com/besfort-ai/besfort/internal/change"
 )
 
 const feed = "https://lists.example.com/drop/ipv4-level1.txt"

@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/devicetls"
+	"github.com/besfort-ai/besfort/internal/devicetls"
 )
 
 // Timeout is for one question and its answer.

@@ -13,8 +13,8 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 
-	"github.com/besfort-ai/relay/internal/nextcall"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/internal/nextcall"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // tool is what the relay offers under one name. When several kinds of devices have it, each

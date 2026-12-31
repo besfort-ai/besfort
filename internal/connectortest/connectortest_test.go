@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/audit"
-	"github.com/besfort-ai/relay/internal/connectortest"
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/connectortest"
 )
 
 // Every bad connector breaks one promise, and exactly the check for that promise finds it.

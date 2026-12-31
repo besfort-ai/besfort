@@ -1,7 +1,7 @@
 # Where an AI client on this computer reaches the relay. See docs/linux-ai-client.md.
 [Unit]
 Description=Besfort relay for AI clients on this computer
-Documentation=https://github.com/besfort-ai/relay
+Documentation=https://github.com/besfort-ai/besfort
 
 [Socket]
 ListenStream=/run/besfort-mcp.sock

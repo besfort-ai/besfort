@@ -7,15 +7,15 @@ and a computer that reaches its admin page. For a [switch](switch-setup.md), an 
 a terminal, run `besfort init` as your normal user, not as root: for root it prepares a service instead.
 A [directory of Microsoft Entra](entra-setup.md) and [Microsoft Azure](azure-setup.md) have their own guides, too.
 
-**No device at hand?** [Try it without one](https://github.com/besfort-ai/besfort/blob/main/docs/try.md): an example firewall, this
-relay and a server, all on your own computer with Docker.
+**No device at hand?** Run the example firewall with `go run github.com/besfort-ai/besfort/cmd/mock-fortios@latest`,
+or check a FortiGate backup offline with `besfort review --backup backup.conf` or at [check.besfort.ai](https://check.besfort.ai).
 
 **One FortiGate, and you want to ask in Claude Desktop** on a Mac or on Windows? Then there is a shorter way,
 [the extension](claude-desktop-extension.md). It needs no config file and no program to install. Choose before step 3, because both ways need the key, and the FortiGate shows it once.
 
 ## 1. Download
 
-Take the file for your system from the [latest release](https://github.com/besfort-ai/relay/releases/latest):
+Take the file for your system from the [latest release](https://github.com/besfort-ai/besfort/releases/latest):
 
 | System | File ends with |
 |---|---|
@@ -35,7 +35,7 @@ Check that it is the file we built. With the [GitHub CLI](https://cli.github.com
 newer that you are signed in to, in the folder of the download:
 
 ```sh
-gh attestation verify FILE --repo besfort-ai/relay
+gh attestation verify FILE --repo besfort-ai/besfort
 ```
 
 Without it, compare the SHA-256 of the file with the line in `SHA256SUMS` on the same page. In the folder of the download:
@@ -246,7 +246,7 @@ release, v0.12.0, doesn't have. Such a part begins with **Not in v0.12.0**. If y
 yourself, with [Go](https://go.dev/dl/) 1.27.5 or newer:
 
 ```sh
-go install github.com/besfort-ai/relay/cmd/besfort@main
+go install github.com/besfort-ai/besfort/cmd/besfort@main
 ```
 
 This is the state of today and not a release. The program is in `~/go/bin`, on Windows in `%USERPROFILE%\go\bin`. Put it where

@@ -14,8 +14,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	mock "github.com/besfort-ai/relay/mock/unifi"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	mock "github.com/besfort-ai/besfort/mock/unifi"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // Each page and each site can be small, and all of them together too much for the relay.

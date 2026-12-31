@@ -33,7 +33,7 @@ export HOME="$own/home" GIT_CONFIG_NOSYSTEM=1 GIT_ATTR_NOSYSTEM=1 GOENV=off GOWO
 
 [[ -z "$(git status --porcelain --untracked-files=all)" ]] || stop "this folder has changes that are not committed."
 commit=$(git rev-parse HEAD)
-git fetch --quiet https://github.com/besfort-ai/relay main
+git fetch --quiet https://github.com/besfort-ai/besfort main
 git merge-base --is-ancestor "$commit" FETCH_HEAD || stop "this commit is not on main."
 
 # The build runs in a fresh copy of the commit, without the tags, because Go writes the newest tag

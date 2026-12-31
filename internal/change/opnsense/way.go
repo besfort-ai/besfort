@@ -13,8 +13,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/change"
-	"github.com/besfort-ai/relay/internal/rules"
+	"github.com/besfort-ai/besfort/internal/change"
+	"github.com/besfort-ai/besfort/internal/rules"
 )
 
 // Way is one of the relay's own connections. Through says whether it gets through with these rules and aliases, in the words of

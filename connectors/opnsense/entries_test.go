@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/guard"
-	"github.com/besfort-ai/relay/pkg/secret/secrettest"
+	"github.com/besfort-ai/besfort/internal/guard"
+	"github.com/besfort-ai/besfort/pkg/secret/secrettest"
 )
 
 // A private key stays in one piece, so that the check for secrets knows it. Any other list is taken apart.

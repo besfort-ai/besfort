@@ -15,7 +15,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/besfort-ai/relay/pkg/secret"
+	"github.com/besfort-ai/besfort/pkg/secret"
 )
 
 // Source is a device whose settings can be read.

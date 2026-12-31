@@ -12,7 +12,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/change/passkey"
+	"github.com/besfort-ai/besfort/internal/change/passkey"
 )
 
 // Addition is a check of its own that a build of the relay can add after the check of the passkey. This program has none.

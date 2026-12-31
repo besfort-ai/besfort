@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/rules"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/internal/rules"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // lookedAt has the fields of a policy that say which traffic it is for, and more for some checks.

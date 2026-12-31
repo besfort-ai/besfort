@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/change"
+	"github.com/besfort-ai/besfort/internal/change"
 )
 
 // A profile goes on and off again, and taking it back brings the rule to exactly what it was.
