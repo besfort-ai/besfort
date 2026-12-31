@@ -2,9 +2,9 @@
 
 **Let AI work on your IT infrastructure.**
 
-Besfort is an open-source MIT relay that runs in your network. It connects your own AI assistant (such as Claude Desktop or Claude Code) to your firewalls, switches, Active Directory, Entra ID, Azure, and Veeam backups.
+Besfort is an open-source MIT **Model Context Protocol (MCP) server** and relay that runs in your network. It is **read-only by default** with **human approval** required for changes, connecting AI assistants (such as Claude Desktop or Claude Code) to **FortiGate**, **OPNsense**, **Active Directory**, **Entra ID**, **Veeam**, **UniFi**, **SNMP**, and **Azure**.
 
-You choose which devices it can reach, your device keys never leave your network, and nothing changes without your approval.
+You choose which devices it can reach, your device keys never leave your network, and every call is logged locally.
 
 - "Is anything down in our network?"
 - "Can somebody reach our admin pages from the internet?"
