@@ -15,8 +15,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/guard"
-	mock "github.com/besfort-ai/relay/mock/entra"
+	"github.com/besfort-ai/besfort/internal/guard"
+	mock "github.com/besfort-ai/besfort/mock/entra"
 )
 
 // Small random directories against a simple calculation: whoever has a role in any way is in the answer, or the answer

@@ -19,9 +19,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/besfort-ai/relay/internal/audit"
-	"github.com/besfort-ai/relay/internal/secrets"
-	"github.com/besfort-ai/relay/mock/directory"
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/secrets"
+	"github.com/besfort-ai/besfort/mock/directory"
 )
 
 func toolNames(t *testing.T, cs *mcp.ClientSession) string {

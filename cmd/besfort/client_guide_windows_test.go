@@ -15,7 +15,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/connectortest"
+	"github.com/besfort-ai/besfort/internal/connectortest"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 

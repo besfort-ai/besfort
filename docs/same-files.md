@@ -20,7 +20,7 @@ The computer has to reach the internet directly. The script doesn't take over th
 For v0.2.0, in an empty folder:
 
 ```sh
-git clone https://github.com/besfort-ai/relay
+git clone https://github.com/besfort-ai/besfort
 cd relay
 git checkout v0.2.0
 scripts/release.sh v0.2.0 without-checks
@@ -29,7 +29,7 @@ scripts/release.sh v0.2.0 without-checks
 After some minutes the files are in the folder `dist`. Load the list of the published ones into the folder above, and compare:
 
 ```sh
-curl -L -o ../published https://github.com/besfort-ai/relay/releases/download/v0.2.0/SHA256SUMS
+curl -L -o ../published https://github.com/besfort-ai/besfort/releases/download/v0.2.0/SHA256SUMS
 (cd dist && sha256sum --check --ignore-missing ../../published)
 ```
 

@@ -16,10 +16,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/connectors/veeam"
-	"github.com/besfort-ai/relay/internal/guard"
-	mock "github.com/besfort-ai/relay/mock/veeam"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/connectors/veeam"
+	"github.com/besfort-ai/besfort/internal/guard"
+	mock "github.com/besfort-ai/besfort/mock/veeam"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // atHalfPastEight is start with a relay whose clock is one minute behind the simulated server.

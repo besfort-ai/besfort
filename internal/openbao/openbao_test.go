@@ -20,10 +20,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/config"
-	"github.com/besfort-ai/relay/internal/guard"
-	"github.com/besfort-ai/relay/internal/openbao"
-	"github.com/besfort-ai/relay/internal/secrets"
+	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/guard"
+	"github.com/besfort-ai/besfort/internal/openbao"
+	"github.com/besfort-ai/besfort/internal/secrets"
 )
 
 const (

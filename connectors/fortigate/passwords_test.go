@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/connectors/fortigate"
-	"github.com/besfort-ai/relay/internal/connectortest"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
+	"github.com/besfort-ai/besfort/internal/connectortest"
 )
 
 // passwords is what a report says about the password policy: the title of the finding, or why it

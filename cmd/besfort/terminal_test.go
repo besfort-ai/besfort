@@ -21,8 +21,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/connectors/fortigate"
-	"github.com/besfort-ai/relay/mock/fortios"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
+	"github.com/besfort-ai/besfort/mock/fortios"
 )
 
 const (

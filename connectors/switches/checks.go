@@ -3,7 +3,7 @@
 
 package switches
 
-import "github.com/besfort-ai/relay/internal/checks"
+import "github.com/besfort-ai/besfort/internal/checks"
 
 // The checks of the switch review. An ID never gets another meaning.
 var (

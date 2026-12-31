@@ -13,9 +13,9 @@ import (
 
 	"github.com/go-ldap/ldap/v3"
 
-	"github.com/besfort-ai/relay/connectors/activedirectory"
-	"github.com/besfort-ai/relay/mock/directory"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/connectors/activedirectory"
+	"github.com/besfort-ai/besfort/mock/directory"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // The relay reads only so many members that no search finds, over all groups of a call.

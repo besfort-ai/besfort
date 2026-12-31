@@ -7,7 +7,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/checks"
+	"github.com/besfort-ai/besfort/internal/checks"
 )
 
 // OPNsense doesn't send every setting of a rule in the old form, or of one that it made itself. So nobody knows whether a rule

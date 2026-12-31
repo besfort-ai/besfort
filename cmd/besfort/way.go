@@ -13,13 +13,13 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/besfort-ai/relay/connectors/fortigate"
-	"github.com/besfort-ai/relay/connectors/opnsense"
-	"github.com/besfort-ai/relay/internal/config"
-	"github.com/besfort-ai/relay/internal/rules"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
+	"github.com/besfort-ai/besfort/connectors/opnsense"
+	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/rules"
 
-	fortichange "github.com/besfort-ai/relay/internal/change/fortigate"
-	opnchange "github.com/besfort-ai/relay/internal/change/opnsense"
+	fortichange "github.com/besfort-ai/besfort/internal/change/fortigate"
+	opnchange "github.com/besfort-ai/besfort/internal/change/opnsense"
 )
 
 // changeReader reads what a change needs to know. Nothing of it is shown, so it hides nothing from the relay itself.

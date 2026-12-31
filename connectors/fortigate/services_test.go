@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/connectors/fortigate"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
 )
 
 // A service can be only for certain destinations or applications. Then it opens its ports for sure only

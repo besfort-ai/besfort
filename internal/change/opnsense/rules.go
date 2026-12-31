@@ -17,7 +17,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/change"
+	"github.com/besfort-ai/besfort/internal/change"
 )
 
 // words are for each word of the relay what OPNsense writes. Without them, both write the same.

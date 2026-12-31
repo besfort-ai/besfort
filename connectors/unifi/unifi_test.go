@@ -17,11 +17,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/connectors/unifi"
-	"github.com/besfort-ai/relay/internal/connectortest"
-	"github.com/besfort-ai/relay/internal/devicetls/silent"
-	mock "github.com/besfort-ai/relay/mock/unifi"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/connectors/unifi"
+	"github.com/besfort-ai/besfort/internal/connectortest"
+	"github.com/besfort-ai/besfort/internal/devicetls/silent"
+	mock "github.com/besfort-ai/besfort/mock/unifi"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 type (

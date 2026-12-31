@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/fortigate"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
 )
 
 // One setting of each kind that the relay reads. The first part is not for the review.

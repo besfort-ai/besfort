@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	reader "github.com/besfort-ai/relay/connectors/opnsense"
-	"github.com/besfort-ai/relay/internal/change"
-	"github.com/besfort-ai/relay/internal/rules"
+	reader "github.com/besfort-ai/besfort/connectors/opnsense"
+	"github.com/besfort-ai/besfort/internal/change"
+	"github.com/besfort-ai/besfort/internal/rules"
 )
 
 const (

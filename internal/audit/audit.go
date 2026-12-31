@@ -27,7 +27,7 @@ import (
 
 	"github.com/gowebpki/jcs"
 
-	"github.com/besfort-ai/relay/internal/secrets"
+	"github.com/besfort-ai/besfort/internal/secrets"
 )
 
 // Genesis is the prev_hash of the first event in a file.

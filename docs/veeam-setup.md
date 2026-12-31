@@ -12,7 +12,7 @@ Only a restore that you try shows that.
 
 **Compare the first answers with the console of Veeam.** The relay follows Veeam's
 [public guide of the REST API](https://helpcenter.veeam.com/references/vbr/13/rest/1.3-rev3/tag/SectionOverview). If something is different on yours,
-[please tell us](https://github.com/besfort-ai/relay/issues).
+[please tell us](https://github.com/besfort-ai/besfort/issues).
 
 **From Veeam, the relay only reads. To sign in at Veeam it sends one request, everything else are GET requests.** The sign-in gives it
 a token, which ends by itself after 15 minutes. Then the relay signs in again. It keeps the token in memory only.
@@ -134,8 +134,7 @@ when you repaired something in Veeam in between, or when Veeam was still startin
 
 ## 5. Ask
 
-Connect your AI client as in the [guide for AI clients](claude-desktop.md). If the relay is connected to a Besfort
-server, the client [connects to the server](https://github.com/besfort-ai/besfort/blob/main/docs/ai-clients.md) instead.
+Connect your AI client as in the [guide for AI clients](claude-desktop.md). If the relay is connected to [Besfort Cloud](https://besfort.ai), the client connects to Besfort Cloud instead.
 Then ask: "Review our backups. What should worry me?" or "Did last night's backups run, and what went wrong?" or "Which machine has no good copy from this week?" or "How full is the storage for our backups?" With a
 [domain](active-directory-setup.md) in the same relay, also: "Which servers of our domain have no backup in Veeam?"
 

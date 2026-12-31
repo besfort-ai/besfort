@@ -26,11 +26,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/connectors/apidevices"
-	"github.com/besfort-ai/relay/internal/connectortest"
-	"github.com/besfort-ai/relay/internal/guard"
-	mock "github.com/besfort-ai/relay/mock/apidevice"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/connectors/apidevices"
+	"github.com/besfort-ai/besfort/internal/connectortest"
+	"github.com/besfort-ai/besfort/internal/guard"
+	mock "github.com/besfort-ai/besfort/mock/apidevice"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 const status, ports = "/api/v1/status", "/api/v1/ports"

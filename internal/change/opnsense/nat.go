@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/change"
+	"github.com/besfort-ai/besfort/internal/change"
 )
 
 const (

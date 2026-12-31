@@ -1,7 +1,7 @@
 # One relay for each AI client that connects to besfort-mcp.socket. See docs/linux-ai-client.md.
 [Unit]
 Description=Besfort relay for an AI client on this computer
-Documentation=https://github.com/besfort-ai/relay
+Documentation=https://github.com/besfort-ai/besfort
 # One that failed is not kept in the list. Its messages stay in the journal.
 CollectMode=inactive-or-failed
 

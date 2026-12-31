@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/unifi"
-	mock "github.com/besfort-ai/relay/mock/unifi"
+	"github.com/besfort-ai/besfort/connectors/unifi"
+	mock "github.com/besfort-ai/besfort/mock/unifi"
 )
 
 func TestClientsAndWiFis(t *testing.T) {

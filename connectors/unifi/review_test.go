@@ -14,11 +14,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/unifi"
-	"github.com/besfort-ai/relay/internal/checks"
-	"github.com/besfort-ai/relay/internal/connectortest"
-	mock "github.com/besfort-ai/relay/mock/unifi"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/connectors/unifi"
+	"github.com/besfort-ai/besfort/internal/checks"
+	"github.com/besfort-ai/besfort/internal/connectortest"
+	mock "github.com/besfort-ai/besfort/mock/unifi"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // reviewed asks as a server does that wants fingerprints, and gives the findings as "ID severity object".

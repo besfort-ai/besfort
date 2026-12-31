@@ -20,14 +20,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/audit"
-	"github.com/besfort-ai/relay/internal/config"
-	"github.com/besfort-ai/relay/internal/devicetls"
-	"github.com/besfort-ai/relay/internal/support"
-	"github.com/besfort-ai/relay/mock/directory"
-	"github.com/besfort-ai/relay/mock/fortios"
-	"github.com/besfort-ai/relay/mock/opnsense"
-	"github.com/besfort-ai/relay/mock/veeam"
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/devicetls"
+	"github.com/besfort-ai/besfort/internal/support"
+	"github.com/besfort-ai/besfort/mock/directory"
+	"github.com/besfort-ai/besfort/mock/fortios"
+	"github.com/besfort-ai/besfort/mock/opnsense"
+	"github.com/besfort-ai/besfort/mock/veeam"
 )
 
 // supportFile runs the command in a new folder and returns what it wrote.

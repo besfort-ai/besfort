@@ -18,13 +18,13 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/besfort-ai/relay/connectors/fortigate"
-	"github.com/besfort-ai/relay/internal/audit"
-	"github.com/besfort-ai/relay/internal/devicetls"
-	"github.com/besfort-ai/relay/internal/guard"
-	"github.com/besfort-ai/relay/internal/mcpserver"
-	"github.com/besfort-ai/relay/mock/fortios"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/devicetls"
+	"github.com/besfort-ai/besfort/internal/guard"
+	"github.com/besfort-ai/besfort/internal/mcpserver"
+	"github.com/besfort-ai/besfort/mock/fortios"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 type memAudit struct {

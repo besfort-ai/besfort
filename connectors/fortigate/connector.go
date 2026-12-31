@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/anysetting"
-	"github.com/besfort-ai/relay/internal/checks"
-	"github.com/besfort-ai/relay/internal/devicetls"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/internal/anysetting"
+	"github.com/besfort-ai/besfort/internal/checks"
+	"github.com/besfort-ai/besfort/internal/devicetls"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // deviceType is what the devices of this connector are.

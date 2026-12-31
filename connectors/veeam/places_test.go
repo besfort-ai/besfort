@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/connectors/veeam"
-	"github.com/besfort-ai/relay/internal/checks"
-	mock "github.com/besfort-ai/relay/mock/veeam"
+	"github.com/besfort-ai/besfort/connectors/veeam"
+	"github.com/besfort-ai/besfort/internal/checks"
+	mock "github.com/besfort-ai/besfort/mock/veeam"
 )
 
 // A machine n in the backup in, with one good copy there. The same number of what means the same machine.

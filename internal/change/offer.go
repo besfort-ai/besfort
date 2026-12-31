@@ -13,8 +13,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/besfort-ai/relay/internal/audit"
-	"github.com/besfort-ai/relay/internal/change/passkey"
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/change/passkey"
 )
 
 // Offer is a passkey that a person made on the page of the Besfort server. App is the address of that page. It counts for nothing until an administrator adds

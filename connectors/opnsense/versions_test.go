@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/opnsense"
-	"github.com/besfort-ai/relay/internal/checks"
-	mock "github.com/besfort-ai/relay/mock/opnsense"
+	"github.com/besfort-ai/besfort/connectors/opnsense"
+	"github.com/besfort-ai/besfort/internal/checks"
+	mock "github.com/besfort-ai/besfort/mock/opnsense"
 )
 
 // The version is read as OPNsense writes it, also before its release. One of another form is empty, and

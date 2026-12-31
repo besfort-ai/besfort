@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/connectors/fortigate"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
 )
 
 // The simulated new fields of 7.6 and 8.0 don't change what the review finds, and those that say

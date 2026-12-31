@@ -25,9 +25,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/besfort-ai/relay/internal/audit"
-	"github.com/besfort-ai/relay/internal/mcpserver"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/mcpserver"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // Harness describes one connector and its simulated device.

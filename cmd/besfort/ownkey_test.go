@@ -20,9 +20,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/besfort-ai/relay/internal/devicetls"
-	"github.com/besfort-ai/relay/mock/directory"
-	"github.com/besfort-ai/relay/mock/fortios"
+	"github.com/besfort-ai/besfort/internal/devicetls"
+	"github.com/besfort-ai/besfort/mock/directory"
+	"github.com/besfort-ai/besfort/mock/fortios"
 )
 
 // A device that sends the relay's key back, in names that look like any other: no answer, message or

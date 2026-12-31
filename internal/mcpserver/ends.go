@@ -11,10 +11,10 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/besfort-ai/relay/internal/crash"
-	"github.com/besfort-ai/relay/internal/guard"
-	"github.com/besfort-ai/relay/pkg/link"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/internal/crash"
+	"github.com/besfort-ai/besfort/internal/guard"
+	"github.com/besfort-ai/besfort/pkg/link"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // endDate is the certificate of one device.

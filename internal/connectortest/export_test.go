@@ -4,8 +4,8 @@
 package connectortest
 
 import (
-	"github.com/besfort-ai/relay/internal/audit"
-	"github.com/besfort-ai/relay/internal/mcpserver"
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/mcpserver"
 )
 
 // Credential is what the connector signs in with.

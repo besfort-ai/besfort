@@ -7,8 +7,8 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/mcpserver"
-	"github.com/besfort-ai/relay/pkg/link"
+	"github.com/besfort-ai/besfort/internal/mcpserver"
+	"github.com/besfort-ai/besfort/pkg/link"
 )
 
 // An AI needn't know the maker's name to see what a device is.

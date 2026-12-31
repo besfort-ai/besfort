@@ -12,7 +12,7 @@ import (
 
 	"github.com/go-ldap/ldap/v3"
 
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // adminGroups have rights over the whole domain or its servers. Their numbers are the same

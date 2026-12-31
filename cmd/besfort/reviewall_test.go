@@ -16,9 +16,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/audit"
-	"github.com/besfort-ai/relay/internal/checks"
-	"github.com/besfort-ai/relay/mock/fortios"
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/checks"
+	"github.com/besfort-ai/besfort/mock/fortios"
 )
 
 // auditLines are the tool, the device and the outcome of each line in the audit file, sorted.

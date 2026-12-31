@@ -8,7 +8,7 @@ import (
 	"io"
 	"sync"
 
-	"github.com/besfort-ai/relay/internal/guard"
+	"github.com/besfort-ai/besfort/internal/guard"
 )
 
 // shown is a device's text for the terminal: checked like every result, and on

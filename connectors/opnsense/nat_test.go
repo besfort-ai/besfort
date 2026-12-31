@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/opnsense"
-	mock "github.com/besfort-ai/relay/mock/opnsense"
+	"github.com/besfort-ai/besfort/connectors/opnsense"
+	mock "github.com/besfort-ai/besfort/mock/opnsense"
 )
 
 func TestForwards(t *testing.T) {

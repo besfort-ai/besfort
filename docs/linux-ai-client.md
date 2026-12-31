@@ -63,7 +63,7 @@ sudo sha256sum /usr/local/lib/besfort-new/FILE
 
 Does the first line say that the folder exists? Then remove it with `sudo rm -r /usr/local/lib/besfort-new`, and begin again.
 
-Open the page of [the release](https://github.com/besfort-ai/relay/releases/latest) in your browser. Under "Assets", `sha256:` and a
+Open the page of [the release](https://github.com/besfort-ai/besfort/releases/latest) in your browser. Under "Assets", `sha256:` and a
 checksum stand beside each file. **Is yours not the same? Then stop,** and remove the folder with the same line. Go on only when
 the two are the same:
 
@@ -137,7 +137,7 @@ Get the two files, [besfort-mcp.socket](../service/besfort-mcp.socket) and
 
 ```sh
 for f in besfort-mcp.socket besfort-mcp@.service; do
-  sudo curl -fo "/etc/systemd/system/$f" "https://raw.githubusercontent.com/besfort-ai/relay/main/service/$f"
+  sudo curl -fo "/etc/systemd/system/$f" "https://raw.githubusercontent.com/besfort-ai/besfort/main/service/$f"
 done
 ```
 

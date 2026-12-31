@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/change"
-	"github.com/besfort-ai/relay/internal/rules"
-	"github.com/besfort-ai/relay/mock/fortios"
+	"github.com/besfort-ai/besfort/internal/change"
+	"github.com/besfort-ai/besfort/internal/rules"
+	"github.com/besfort-ai/besfort/mock/fortios"
 )
 
 // withObjects is a FortiGate with three rules, and with addresses, services and groups that they use.

@@ -10,8 +10,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/checks"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/internal/checks"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // Connector holds the configured switches and offers their tools.

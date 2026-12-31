@@ -11,10 +11,10 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/besfort-ai/relay/internal/audit"
-	"github.com/besfort-ai/relay/internal/guard"
-	"github.com/besfort-ai/relay/pkg/link"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/guard"
+	"github.com/besfort-ai/besfort/pkg/link"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // maxLinkResult leaves room for the notice about removed texts.

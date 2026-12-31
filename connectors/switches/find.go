@@ -14,9 +14,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/crash"
-	"github.com/besfort-ai/relay/internal/snmp"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/internal/crash"
+	"github.com/besfort-ai/besfort/internal/snmp"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 var (

@@ -3,7 +3,7 @@
 
 package azure
 
-import "github.com/besfort-ai/relay/internal/checks"
+import "github.com/besfort-ai/besfort/internal/checks"
 
 const docsGroups = "https://learn.microsoft.com/en-us/azure/virtual-network/network-security-groups-overview"
 

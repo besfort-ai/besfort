@@ -12,8 +12,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/guard"
-	"github.com/besfort-ai/relay/internal/snmp"
+	"github.com/besfort-ai/besfort/internal/guard"
+	"github.com/besfort-ai/besfort/internal/snmp"
 )
 
 var oid = snmp.MustOID

@@ -24,9 +24,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/connectors/entra"
-	"github.com/besfort-ai/relay/internal/devicetls"
-	mock "github.com/besfort-ai/relay/mock/entra"
+	"github.com/besfort-ai/besfort/connectors/entra"
+	"github.com/besfort-ai/besfort/internal/devicetls"
+	mock "github.com/besfort-ai/besfort/mock/entra"
 )
 
 const (

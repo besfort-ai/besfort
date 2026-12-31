@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/checks"
-	"github.com/besfort-ai/relay/internal/versions"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/internal/checks"
+	"github.com/besfort-ai/besfort/internal/versions"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // shownNames is how many names one sentence has.

@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/activedirectory"
-	"github.com/besfort-ai/relay/internal/checks"
-	"github.com/besfort-ai/relay/mock/directory"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/connectors/activedirectory"
+	"github.com/besfort-ai/besfort/internal/checks"
+	"github.com/besfort-ai/besfort/mock/directory"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // authenticated is the number of Authenticated Users, S-1-5-11, as the directory sends it.

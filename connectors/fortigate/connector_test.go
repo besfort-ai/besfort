@@ -6,10 +6,10 @@ package fortigate_test
 import (
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/fortigate"
-	"github.com/besfort-ai/relay/internal/connectortest"
-	"github.com/besfort-ai/relay/mock/fortios"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
+	"github.com/besfort-ai/besfort/internal/connectortest"
+	"github.com/besfort-ai/besfort/mock/fortios"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 func TestConnector(t *testing.T) {

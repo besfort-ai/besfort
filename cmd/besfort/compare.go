@@ -12,8 +12,8 @@ import (
 	"math"
 	"os"
 
-	"github.com/besfort-ai/relay/connectors/fortigate"
-	"github.com/besfort-ai/relay/internal/guard"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
+	"github.com/besfort-ai/besfort/internal/guard"
 )
 
 // cmdCompare says what is different between two backup files. Like the review of a backup file, it asks no

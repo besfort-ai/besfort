@@ -11,7 +11,7 @@ import (
 
 	"github.com/go-ldap/ldap/v3"
 
-	"github.com/besfort-ai/relay/internal/devicetls"
+	"github.com/besfort-ai/besfort/internal/devicetls"
 )
 
 // Domain is the overview of a domain with its password rules.

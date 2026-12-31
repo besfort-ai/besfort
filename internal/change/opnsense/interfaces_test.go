@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/change"
+	"github.com/besfort-ai/besfort/internal/change"
 )
 
 const interfacesAt = "interfaces/overview/interfaces_info"

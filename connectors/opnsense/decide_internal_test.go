@@ -8,7 +8,7 @@ import (
 	"net/netip"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/rules"
+	"github.com/besfort-ai/besfort/internal/rules"
 )
 
 // When the time is over, each part stops in the middle of its list.

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/pkg/secret"
+	"github.com/besfort-ai/besfort/pkg/secret"
 )
 
 // Names of fields that hold a secret on firewalls, switches and routers, however they are written.

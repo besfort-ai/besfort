@@ -3,9 +3,8 @@
 The relay speaks MCP over stdin and stdout. Any MCP client that starts local
 servers can use it.
 
-This page is for the relay alone: it runs on the same computer as your AI client, and the client starts it. With a
-Besfort server, the client [connects to the server](https://github.com/besfort-ai/besfort/blob/main/docs/ai-clients.md)
-instead.
+This page is for the relay alone: it runs on the same computer as your AI client, and the client starts it. With
+[Besfort Cloud](https://besfort.ai), the client connects to Besfort Cloud instead.
 
 The computer has to reach your devices, in the office or over your VPN. A FortiGate only answers the
 address you entered under [Trusted Hosts](fortigate-setup.md#2-rest-api-admin). When your computer comes

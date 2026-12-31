@@ -8,10 +8,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/fortigate"
-	"github.com/besfort-ai/relay/connectors/unifi"
-	"github.com/besfort-ai/relay/connectors/veeam"
-	"github.com/besfort-ai/relay/internal/config"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
+	"github.com/besfort-ai/besfort/connectors/unifi"
+	"github.com/besfort-ai/besfort/connectors/veeam"
+	"github.com/besfort-ai/besfort/internal/config"
 )
 
 // The setting gets from the config to the device, also when its key can't be read.

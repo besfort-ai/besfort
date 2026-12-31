@@ -15,7 +15,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/besfort-ai/relay/mock/entra"
+	"github.com/besfort-ai/besfort/mock/entra"
 )
 
 const (

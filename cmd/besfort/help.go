@@ -193,7 +193,7 @@ besfort changes off [DEVICE]
 
 Turns changes on for a FortiGate, and off for each device. For an OPNsense, the guide says how to turn them on by hand. Run it as
 root in a terminal of the relay's own computer. The guide:
-https://github.com/besfort-ai/relay/blob/main/docs/change-rules.md
+https://github.com/besfort-ai/besfort/blob/main/docs/change-rules.md
 
   on      asks for the device, for what may be changed, and for a second key, and checks this key. Then it shows what it would write
           into changes.json and asks before it does. At the end it asks before it restarts the relay
@@ -207,7 +207,7 @@ Examples:
 	"approve": `besfort approve [--show | --back] [NUMBER]
 
 Changes of firewall rules that somebody asked for in the chat. They are off until an administrator turns them on. The guide:
-https://github.com/besfort-ai/relay/blob/main/docs/change-rules.md
+https://github.com/besfort-ai/besfort/blob/main/docs/change-rules.md
 
   NUMBER  the change to approve. The relay shows it and asks you, and only then makes it
   --show  only show the change, what became of it and where its backup is

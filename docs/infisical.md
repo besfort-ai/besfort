@@ -6,7 +6,7 @@ It needs Infisical 0.150.0 or newer.
 
 The relay needs one secret of its own to get into Infisical. That one stays on the relay's computer.
 
-If a step doesn't work, please [open an issue](https://github.com/besfort-ai/relay/issues).
+If a step doesn't work, please [open an issue](https://github.com/besfort-ai/besfort/issues).
 
 ## 1. Store the keys
 

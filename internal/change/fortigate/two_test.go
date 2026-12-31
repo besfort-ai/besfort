@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/change"
+	"github.com/besfort-ai/besfort/internal/change"
 )
 
 // The service and besfort approve are two programs with the same folder. One approval does the change, and each other one

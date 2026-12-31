@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/connectortest"
-	"github.com/besfort-ai/relay/internal/secrets"
-	mock "github.com/besfort-ai/relay/mock/opnsense"
+	"github.com/besfort-ai/besfort/internal/connectortest"
+	"github.com/besfort-ai/besfort/internal/secrets"
+	mock "github.com/besfort-ai/besfort/mock/opnsense"
 )
 
 // An OPNsense firewall works from the config to an answer.

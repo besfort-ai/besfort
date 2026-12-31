@@ -16,9 +16,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/change"
-	"github.com/besfort-ai/relay/internal/devicetls"
-	mock "github.com/besfort-ai/relay/mock/opnsense"
+	"github.com/besfort-ai/besfort/internal/change"
+	"github.com/besfort-ai/besfort/internal/devicetls"
+	mock "github.com/besfort-ai/besfort/mock/opnsense"
 )
 
 // The whole way on an OPNsense: the review finds something, an AI client asks for the fix, a person approves it in a

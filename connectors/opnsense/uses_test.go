@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/opnsense"
-	mock "github.com/besfort-ai/relay/mock/opnsense"
+	"github.com/besfort-ai/besfort/connectors/opnsense"
+	mock "github.com/besfort-ai/besfort/mock/opnsense"
 )
 
 // used is the answer in one line: the type, the aliases, the rules and the port forwards, each with how it uses the alias.

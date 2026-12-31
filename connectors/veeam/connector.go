@@ -10,8 +10,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/devicetls"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/internal/devicetls"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // Connector holds the configured backup servers and offers their tools.

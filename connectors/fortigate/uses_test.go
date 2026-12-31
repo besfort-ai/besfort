@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/connectors/fortigate"
-	"github.com/besfort-ai/relay/mock/fortios"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
+	"github.com/besfort-ai/besfort/mock/fortios"
 )
 
 // usesLab is a small office: groups in groups, two groups that hold each other, and rules that name

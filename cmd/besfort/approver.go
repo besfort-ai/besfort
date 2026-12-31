@@ -20,9 +20,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/change"
-	"github.com/besfort-ai/relay/internal/change/passkey"
-	"github.com/besfort-ai/relay/internal/config"
+	"github.com/besfort-ai/besfort/internal/change"
+	"github.com/besfort-ai/besfort/internal/change/passkey"
+	"github.com/besfort-ai/besfort/internal/config"
 )
 
 // approverCode is what the page of the Besfort server shows, too. An administrator compares them.

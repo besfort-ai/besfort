@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/devicejson"
+	"github.com/besfort-ai/besfort/internal/devicejson"
 )
 
 // A backup with more than this is refused, so that no file can keep the relay busy for ever.

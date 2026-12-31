@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/unifi"
-	"github.com/besfort-ai/relay/internal/guard"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/connectors/unifi"
+	"github.com/besfort-ai/besfort/internal/guard"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // With hide_users_and_public_addresses, the name of a client stays in the relay, and nobody can guess it.

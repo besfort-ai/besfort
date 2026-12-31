@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/mcpserver"
-	"github.com/besfort-ai/relay/pkg/link"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/internal/mcpserver"
+	"github.com/besfort-ai/besfort/pkg/link"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // office has two devices. One of them keeps its users and addresses in the relay.

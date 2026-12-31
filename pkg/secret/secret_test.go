@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/pkg/secret"
-	"github.com/besfort-ai/relay/pkg/secret/secrettest"
+	"github.com/besfort-ai/besfort/pkg/secret"
+	"github.com/besfort-ai/besfort/pkg/secret/secrettest"
 )
 
 func TestField(t *testing.T) {

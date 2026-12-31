@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	mock "github.com/besfort-ai/relay/mock/snmp"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	mock "github.com/besfort-ai/besfort/mock/snmp"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 func agent() *mock.Agent { return &mock.Agent{Community: "readable"} }

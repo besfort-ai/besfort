@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/anysetting"
+	"github.com/besfort-ai/besfort/internal/anysetting"
 )
 
 // kindsText holds what OPNsense 26.7 has, and the five fields named scrub that the rules of 27.1 have as well. First its rights with their names, then for each kind a line with its name, list or page, the address, the right it

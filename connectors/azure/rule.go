@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/rules"
+	"github.com/besfort-ai/besfort/internal/rules"
 )
 
 const longestName = 80 // of a rule, by Microsoft's guide

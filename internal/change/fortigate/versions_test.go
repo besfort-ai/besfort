@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/change"
-	"github.com/besfort-ai/relay/mock/fortios"
+	"github.com/besfort-ai/besfort/internal/change"
+	"github.com/besfort-ai/besfort/mock/fortios"
 )
 
 const secret = "do-not-show-this"

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/connectors/fortigate"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
 )
 
 func TestHardwareAddress(t *testing.T) {

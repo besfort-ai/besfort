@@ -12,7 +12,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/besfort-ai/relay/internal/checks"
+	"github.com/besfort-ai/besfort/internal/checks"
 )
 
 // WithoutObjects is the same page without them, for when it gets too large.

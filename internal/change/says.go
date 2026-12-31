@@ -10,7 +10,7 @@ import (
 	"net"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/devicetls"
+	"github.com/besfort-ai/besfort/internal/devicetls"
 )
 
 // Unknown is what the relay says when nobody knows whether a device made a change.

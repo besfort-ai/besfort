@@ -25,8 +25,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/devicetls"
-	"github.com/besfort-ai/relay/mock/fortios"
+	"github.com/besfort-ai/besfort/internal/devicetls"
+	"github.com/besfort-ai/besfort/mock/fortios"
 )
 
 func main() {

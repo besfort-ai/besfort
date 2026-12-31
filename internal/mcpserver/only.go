@@ -9,9 +9,9 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/besfort-ai/relay/internal/guard"
-	"github.com/besfort-ai/relay/internal/nextcall"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/internal/guard"
+	"github.com/besfort-ai/besfort/internal/nextcall"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // only are the names of the devices a call may be about, as the server knows them. Nil means

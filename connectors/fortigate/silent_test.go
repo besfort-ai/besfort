@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/connectors/fortigate"
-	"github.com/besfort-ai/relay/internal/devicetls/silent"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
+	"github.com/besfort-ai/besfort/internal/devicetls/silent"
 )
 
 // The device is not too slow when the name server says nothing.

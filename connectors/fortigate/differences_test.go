@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/fortigate"
-	"github.com/besfort-ai/relay/internal/guard"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
+	"github.com/besfort-ai/besfort/internal/guard"
 )
 
 // madeUpKey is how a key begins in a file. There is no real one here.

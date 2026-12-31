@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/audit"
+	"github.com/besfort-ai/besfort/internal/audit"
 )
 
 // device is a made-up firewall in memory, with rules in an order and addresses without one.

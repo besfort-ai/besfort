@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/guard"
-	"github.com/besfort-ai/relay/internal/rules"
+	"github.com/besfort-ai/besfort/internal/guard"
+	"github.com/besfort-ai/besfort/internal/rules"
 )
 
 func TestCovers(t *testing.T) {

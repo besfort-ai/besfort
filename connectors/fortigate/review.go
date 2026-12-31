@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/checks"
-	"github.com/besfort-ai/relay/internal/rules"
+	"github.com/besfort-ai/besfort/internal/checks"
+	"github.com/besfort-ai/besfort/internal/rules"
 )
 
 // Severity of a review finding.

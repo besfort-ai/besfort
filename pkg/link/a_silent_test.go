@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/devicetls/silent"
+	"github.com/besfort-ai/besfort/internal/devicetls/silent"
 )
 
 // It runs first, because of the name of this file: a connection that another test has left behind can still read the name server

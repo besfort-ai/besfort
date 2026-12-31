@@ -10,7 +10,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // deviceCheck is in the place of a tool when the relay itself asks a device whether it answers.

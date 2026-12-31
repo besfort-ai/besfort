@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/fortigate"
-	"github.com/besfort-ai/relay/mock/fortios"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
+	"github.com/besfort-ai/besfort/mock/fortios"
 )
 
 func askSettings(t *testing.T, conn *fortigate.Connector, tool, args string) (string, error) {

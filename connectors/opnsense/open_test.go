@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/checks"
-	"github.com/besfort-ai/relay/internal/guard"
-	mock "github.com/besfort-ai/relay/mock/opnsense"
+	"github.com/besfort-ai/besfort/internal/checks"
+	"github.com/besfort-ai/besfort/internal/guard"
+	mock "github.com/besfort-ai/besfort/mock/opnsense"
 )
 
 // opened is one entry of the list in one line.

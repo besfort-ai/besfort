@@ -10,7 +10,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/rules"
+	"github.com/besfort-ai/besfort/internal/rules"
 )
 
 // Many made-up cases, each compared with a look at every single address and port.

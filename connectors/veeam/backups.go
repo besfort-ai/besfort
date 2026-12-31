@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/guard"
+	"github.com/besfort-ai/besfort/internal/guard"
 )
 
 // Page says which part of a list an answer holds.

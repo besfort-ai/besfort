@@ -18,8 +18,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/crash"
-	"github.com/besfort-ai/relay/internal/guard"
+	"github.com/besfort-ai/besfort/internal/crash"
+	"github.com/besfort-ai/besfort/internal/guard"
 )
 
 // Machine is a machine, a share or the like in one backup, and its newest copy that Veeam calls neither corrupted nor

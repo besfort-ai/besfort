@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/checks"
+	"github.com/besfort-ai/besfort/internal/checks"
 )
 
 // Opening is one entry of the list of what is open to the internet, while it is made.

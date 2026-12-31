@@ -9,9 +9,9 @@
     "name": "Besfort",
     "url": "https://github.com/besfort-ai"
   },
-  "homepage": "https://github.com/besfort-ai/relay",
-  "documentation": "https://github.com/besfort-ai/relay/blob/main/docs/claude-desktop-extension.md",
-  "support": "https://github.com/besfort-ai/relay/issues",
+  "homepage": "https://github.com/besfort-ai/besfort",
+  "documentation": "https://github.com/besfort-ai/besfort/blob/main/docs/claude-desktop-extension.md",
+  "support": "https://github.com/besfort-ai/besfort/issues",
   "license": "MIT",
   "keywords": ["fortigate", "firewall", "network", "read-only"],
   "server": {

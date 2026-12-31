@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/connectors/activedirectory"
-	"github.com/besfort-ai/relay/internal/devicetls"
+	"github.com/besfort-ai/besfort/connectors/activedirectory"
+	"github.com/besfort-ai/besfort/internal/devicetls"
 )
 
 // TestRealDomain reads a real domain once with every tool. BESFORT_AD_FILE names a JSON file with

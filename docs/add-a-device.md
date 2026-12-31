@@ -7,7 +7,7 @@ and no device.
 ## 1. Run the example
 
 ```sh
-git clone https://github.com/besfort-ai/relay
+git clone https://github.com/besfort-ai/besfort
 cd relay
 go test -v ./connectors/example
 ```

@@ -12,9 +12,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/guard"
-	"github.com/besfort-ai/relay/internal/rules"
-	"github.com/besfort-ai/relay/pkg/secret"
+	"github.com/besfort-ai/besfort/internal/guard"
+	"github.com/besfort-ai/besfort/internal/rules"
+	"github.com/besfort-ai/besfort/pkg/secret"
 )
 
 // Rule is one rule, in the order in which the firewall looks at them.

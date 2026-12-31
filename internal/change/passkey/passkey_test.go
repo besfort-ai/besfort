@@ -17,8 +17,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/change/passkey"
-	"github.com/besfort-ai/relay/internal/change/passkey/browser"
+	"github.com/besfort-ai/besfort/internal/change/passkey"
+	"github.com/besfort-ai/besfort/internal/change/passkey/browser"
 )
 
 const app = "https://besfort.example.com"

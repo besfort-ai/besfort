@@ -13,9 +13,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/besfort-ai/relay/internal/devicejson"
-	"github.com/besfort-ai/relay/pkg/sdk"
-	"github.com/besfort-ai/relay/pkg/secret/secrettest"
+	"github.com/besfort-ai/besfort/internal/devicejson"
+	"github.com/besfort-ai/besfort/pkg/sdk"
+	"github.com/besfort-ai/besfort/pkg/secret/secrettest"
 )
 
 // marker is planted in the device's answers. It must not come out again.

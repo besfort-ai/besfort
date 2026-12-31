@@ -25,12 +25,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/audit"
-	"github.com/besfort-ai/relay/internal/change"
-	"github.com/besfort-ai/relay/internal/change/passkey"
-	"github.com/besfort-ai/relay/internal/change/passkey/browser"
-	"github.com/besfort-ai/relay/internal/devicetls"
-	"github.com/besfort-ai/relay/mock/fortios"
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/change"
+	"github.com/besfort-ai/besfort/internal/change/passkey"
+	"github.com/besfort-ai/besfort/internal/change/passkey/browser"
+	"github.com/besfort-ai/besfort/internal/devicetls"
+	"github.com/besfort-ai/besfort/mock/fortios"
 )
 
 type world struct {

@@ -14,10 +14,10 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/config"
-	"github.com/besfort-ai/relay/internal/guard"
-	"github.com/besfort-ai/relay/internal/keyserver"
-	"github.com/besfort-ai/relay/internal/secrets"
+	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/guard"
+	"github.com/besfort-ai/besfort/internal/keyserver"
+	"github.com/besfort-ai/besfort/internal/secrets"
 )
 
 var timeout = keyserver.Timeout // tests use a shorter one

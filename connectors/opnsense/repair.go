@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/checks"
+	"github.com/besfort-ai/besfort/internal/checks"
 )
 
 // Proposes lets the review put the change that repairs a finding into it, when possible says yes to it. Call it before the

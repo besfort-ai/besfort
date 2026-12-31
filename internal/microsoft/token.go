@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/devicejson"
+	"github.com/besfort-ai/besfort/internal/devicejson"
 )
 
 // signedFor is how long somebody can sign in with a signed text.

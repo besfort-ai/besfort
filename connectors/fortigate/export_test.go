@@ -11,7 +11,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // TransportForTest exposes the client's transport.

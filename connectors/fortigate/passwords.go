@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/checks"
+	"github.com/besfort-ai/besfort/internal/checks"
 )
 
 // PasswordPolicy is the part of FortiOS's password policy that says whether there are rules for

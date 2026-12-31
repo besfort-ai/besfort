@@ -101,8 +101,7 @@ The relay's computer has to reach the admin page of the firewall. A rule for thi
 a rule, the report names it, and the command ends with exit code 3. With `systemd:`, let systemd start it, like the check above.
 
 Connect your AI client as in the [guide for AI clients](claude-desktop.md). On Linux, take
-[the way that keeps the secret from the client](linux-ai-client.md). If the relay is connected to a Besfort
-server, the client [connects to the server](https://github.com/besfort-ai/besfort/blob/main/docs/ai-clients.md) instead.
+[the way that keeps the secret from the client](linux-ai-client.md). If the relay is connected to [Besfort Cloud](https://besfort.ai), the client connects to Besfort Cloud instead.
 Start with these:
 
 - "Which rules and port forwards on edge let somebody in from the internet, and to where?"

@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/checks"
+	"github.com/besfort-ai/besfort/internal/checks"
 )
 
 // Admins are the accounts that may sign in to a FortiGate, as its backup file has them. The FortiGate's

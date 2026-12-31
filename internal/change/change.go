@@ -27,9 +27,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/besfort-ai/relay/internal/audit"
-	"github.com/besfort-ai/relay/internal/change/passkey"
-	"github.com/besfort-ai/relay/internal/guard"
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/change/passkey"
+	"github.com/besfort-ai/besfort/internal/guard"
 )
 
 // The kinds that an AI client can ask for by one word. Each is one field of a rule.

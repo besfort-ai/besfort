@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/devicetls"
+	"github.com/besfort-ai/besfort/internal/devicetls"
 )
 
 func TestWhenACertificateEnds(t *testing.T) {

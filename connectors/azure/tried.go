@@ -3,7 +3,7 @@
 
 package azure
 
-import "github.com/besfort-ai/relay/internal/tried"
+import "github.com/besfort-ai/besfort/internal/tried"
 
 // Tried is for docs/devices.md.
 var Tried = tried.Kind{

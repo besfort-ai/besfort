@@ -6,7 +6,7 @@ package fortigate_test
 import (
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/fortigate"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
 )
 
 // The hash of an object is another one as soon as something in it is, down to the last member, and stays the same otherwise.

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/mcpserver"
-	"github.com/besfort-ai/relay/pkg/link"
+	"github.com/besfort-ai/besfort/internal/mcpserver"
+	"github.com/besfort-ai/besfort/pkg/link"
 )
 
 // What an answer shows of a user, an address or a name can stand in the next question.

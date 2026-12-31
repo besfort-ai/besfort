@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/audit"
-	"github.com/besfort-ai/relay/internal/config"
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/config"
 )
 
 // Without changes.json, the relay has no tool that prepares a change, looks for no second key and approves nothing.

@@ -16,11 +16,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/audit"
-	"github.com/besfort-ai/relay/internal/connectortest"
-	"github.com/besfort-ai/relay/internal/devicetls"
-	"github.com/besfort-ai/relay/internal/secrets"
-	mock "github.com/besfort-ai/relay/mock/unifi"
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/connectortest"
+	"github.com/besfort-ai/besfort/internal/devicetls"
+	"github.com/besfort-ai/besfort/internal/secrets"
+	mock "github.com/besfort-ai/besfort/mock/unifi"
 )
 
 // A UniFi console works from the config to an answer.

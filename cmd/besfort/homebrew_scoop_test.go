@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-const releaseFiles = "https://github.com/besfort-ai/relay/releases/download/"
+const releaseFiles = "https://github.com/besfort-ai/besfort/releases/download/"
 
 type scoopZip struct {
 	URL        string `json:"url"`
@@ -35,7 +35,7 @@ func packages(t *testing.T) (number, commit string, zips []scoopZip) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := regexp.MustCompile(`(?m)^  url "https://github\.com/besfort-ai/relay\.git",\n +tag: +"(v[0-9.]+)",\n +revision: +"([0-9a-f]{40})"$`)
+	source := regexp.MustCompile(`(?m)^  url "https://github\.com/besfort-ai/besfort\.git",\n +tag: +"(v[0-9.]+)",\n +revision: +"([0-9a-f]{40})"$`)
 	m := source.FindStringSubmatch(string(formula))
 	if m == nil || !releaseRE.MatchString(m[1]) {
 		t.Fatalf("the formula should build from a release tag, pinned to its commit: %q", m)
@@ -128,7 +128,7 @@ func TestHomebrewAndScoopFilesArePublished(t *testing.T) {
 	}
 
 	// An annotated tag has a second line, which ends in ^{}, with its commit.
-	out, err := exec.CommandContext(ctx, "git", "ls-remote", "https://github.com/besfort-ai/relay",
+	out, err := exec.CommandContext(ctx, "git", "ls-remote", "https://github.com/besfort-ai/besfort",
 		"refs/tags/"+number, "refs/tags/"+number+"^{}").Output()
 	if err != nil {
 		t.Fatal(err)

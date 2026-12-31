@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/pkg/secret"
+	"github.com/besfort-ai/besfort/pkg/secret"
 )
 
 // The secrets stand between « and ». In most lines they are ordinary words.

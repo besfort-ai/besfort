@@ -11,8 +11,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/guard"
-	"github.com/besfort-ai/relay/internal/microsoft"
+	"github.com/besfort-ai/besfort/internal/guard"
+	"github.com/besfort-ai/besfort/internal/microsoft"
 )
 
 // needed are all permissions that the relay has a use for. All of them only read. With any other one but unused, or with an

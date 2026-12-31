@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 GO_LICENSES="go run github.com/google/go-licenses/v2@v2.0.1"
-SELF=github.com/besfort-ai/relay
+SELF=github.com/besfort-ai/besfort
 PKGS="./cmd/besfort"
 # Other programs import these, so their dependencies need an allowed licence as well.
 LIBS="./pkg/..."

@@ -18,7 +18,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/devicetls"
+	"github.com/besfort-ai/besfort/internal/devicetls"
 )
 
 // Network says how a relay reaches the server.

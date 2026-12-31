@@ -16,12 +16,12 @@ import (
 
 const (
 	packageName = "besfort-relay"
-	homepage    = "https://github.com/besfort-ai/relay"
+	homepage    = "https://github.com/besfort-ai/besfort"
 	summary     = "Lets AI assistants ask about firewalls and other devices"
 	description = `The Besfort relay runs on a computer in your network and lets an AI assistant
 read your firewalls and other devices. The relay changes nothing by default.
 If you turn it on, it can make changes, one at a time, after you approve each one.
-What it can change: https://github.com/besfort-ai/relay/blob/main/docs/change-rules.md
+What it can change: https://github.com/besfort-ai/besfort/blob/main/docs/change-rules.md
 
 This package brings the program besfort and a systemd service, which stays off
 until you connect the relay to a Besfort server.`

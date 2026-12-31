@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/connectors/fortigate"
-	"github.com/besfort-ai/relay/mock/fortios"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
+	"github.com/besfort-ai/besfort/mock/fortios"
 )
 
 // serverLab has one policy from the internet to a server, for everybody, without a security profile.

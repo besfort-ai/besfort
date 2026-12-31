@@ -19,11 +19,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/change"
-	fortichange "github.com/besfort-ai/relay/internal/change/fortigate"
-	"github.com/besfort-ai/relay/internal/config"
-	"github.com/besfort-ai/relay/internal/guard"
-	"github.com/besfort-ai/relay/internal/secrets"
+	"github.com/besfort-ai/besfort/internal/change"
+	fortichange "github.com/besfort-ai/besfort/internal/change/fortigate"
+	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/guard"
+	"github.com/besfort-ai/besfort/internal/secrets"
 )
 
 const restartIt = "sudo systemctl restart besfort"

@@ -12,11 +12,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/entra"
-	"github.com/besfort-ai/relay/internal/checks"
-	"github.com/besfort-ai/relay/internal/connectortest"
-	mock "github.com/besfort-ai/relay/mock/entra"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/connectors/entra"
+	"github.com/besfort-ai/besfort/internal/checks"
+	"github.com/besfort-ai/besfort/internal/connectortest"
+	mock "github.com/besfort-ai/besfort/mock/entra"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 func (l *lab) review() *entra.Report {

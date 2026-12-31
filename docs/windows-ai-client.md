@@ -36,7 +36,7 @@ Copy-Item "C:\Users\YOU\Downloads\FILE" new\new.zip
 Get-FileHash new\new.zip
 ```
 
-Open the page of [the release](https://github.com/besfort-ai/relay/releases/latest) in your browser. Under "Assets", `sha256:` and a checksum stand beside each
+Open the page of [the release](https://github.com/besfort-ai/besfort/releases/latest) in your browser. Under "Assets", `sha256:` and a checksum stand beside each
 file. Capital and small letters make no difference. Is yours not the same? Then stop, and delete the copy with
 `Remove-Item -Recurse -Force "C:\Program Files\Besfort\new"`. Go on only when the two are the same:
 

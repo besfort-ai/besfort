@@ -16,7 +16,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/change"
+	"github.com/besfort-ai/besfort/internal/change"
 )
 
 // aliasObject is a list of addresses, ports or other aliases that rules use by its name.

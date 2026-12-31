@@ -107,7 +107,7 @@ This is also true on Linux when the relays run [under a user of their own](linux
 
 | What you see | Why | What to do |
 |---|---|---|
-| `[removed by relay: secret]` | The text looked like a password or key | Nothing. If it was none, please [tell us](https://github.com/besfort-ai/relay/issues) what kind of text it was, without the text |
+| `[removed by relay: secret]` | The text looked like a password or key | Nothing. If it was none, please [tell us](https://github.com/besfort-ai/besfort/issues) what kind of text it was, without the text |
 | `[removed by relay: text looked like instructions to an AI]` | Somebody wrote a text into the FortiGate that an AI could take for an order, or that looks like a mark of the relay | Read it on the FortiGate and find out who wrote it |
 | `[removed by relay: may hold a password]` | A description in Active Directory, in which people often write passwords | Read it in the directory. If there is a password in it, change the password and take it out |
 | `[removed by relay: looks like a key]` | A long value of a [device that the relay doesn't know](api-device-setup.md), such as only a machine makes it | Nothing. Do you need it? Read it on the device |
@@ -218,7 +218,7 @@ keep the text that `verify` shows [on another computer](#the-record-of-calls).
 2. **Read the file.** Keys, addresses and the names from your config aren't in it. Of an error it shows only the
    words that the relay uses itself, and `[...]` for the rest. A name that is also a normal word, such as "company",
    can still stand in an error. Then take it out.
-3. [Open an issue](https://github.com/besfort-ai/relay/issues), say what you did and what you expected, and attach the
+3. [Open an issue](https://github.com/besfort-ai/besfort/issues), say what you did and what you expected, and attach the
    file. Everybody can read an issue.
 
 Is it about security? Then no issue, but [write to us privately](../SECURITY.md).

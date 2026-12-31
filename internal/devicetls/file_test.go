@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/secrets"
+	"github.com/besfort-ai/besfort/internal/secrets"
 )
 
 // busyFile is an error with a text of its own around the reason, as Windows needs it.

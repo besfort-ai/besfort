@@ -14,8 +14,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/change"
-	mock "github.com/besfort-ai/relay/mock/opnsense"
+	"github.com/besfort-ai/besfort/internal/change"
+	mock "github.com/besfort-ai/besfort/mock/opnsense"
 )
 
 // others are versions that the relay isn't made for, each with what its rules and aliases have besides 26.7.11, or don't have.

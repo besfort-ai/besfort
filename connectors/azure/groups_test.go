@@ -12,13 +12,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/azure"
-	"github.com/besfort-ai/relay/connectors/fortigate"
-	"github.com/besfort-ai/relay/connectors/opnsense"
-	"github.com/besfort-ai/relay/internal/guard"
-	mock "github.com/besfort-ai/relay/mock/azure"
-	"github.com/besfort-ai/relay/mock/entra"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/connectors/azure"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
+	"github.com/besfort-ai/besfort/connectors/opnsense"
+	"github.com/besfort-ai/besfort/internal/guard"
+	mock "github.com/besfort-ai/besfort/mock/azure"
+	"github.com/besfort-ai/besfort/mock/entra"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // rulesOf asks for rules, and gives what comes out behind the guard.

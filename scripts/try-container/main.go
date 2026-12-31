@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/besfort-ai/relay/pkg/link"
+	"github.com/besfort-ai/besfort/pkg/link"
 )
 
 type directory struct {

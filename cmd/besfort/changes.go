@@ -30,23 +30,23 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/besfort-ai/relay/connectors/fortigate"
-	"github.com/besfort-ai/relay/connectors/opnsense"
-	"github.com/besfort-ai/relay/internal/audit"
-	"github.com/besfort-ai/relay/internal/change"
-	fortichange "github.com/besfort-ai/relay/internal/change/fortigate"
-	opnchange "github.com/besfort-ai/relay/internal/change/opnsense"
-	"github.com/besfort-ai/relay/internal/change/passkey"
-	"github.com/besfort-ai/relay/internal/checks"
-	"github.com/besfort-ai/relay/internal/config"
-	"github.com/besfort-ai/relay/internal/guard"
-	"github.com/besfort-ai/relay/internal/mcpserver"
-	"github.com/besfort-ai/relay/internal/nextcall"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
+	"github.com/besfort-ai/besfort/connectors/opnsense"
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/change"
+	fortichange "github.com/besfort-ai/besfort/internal/change/fortigate"
+	opnchange "github.com/besfort-ai/besfort/internal/change/opnsense"
+	"github.com/besfort-ai/besfort/internal/change/passkey"
+	"github.com/besfort-ai/besfort/internal/checks"
+	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/guard"
+	"github.com/besfort-ai/besfort/internal/mcpserver"
+	"github.com/besfort-ai/besfort/internal/nextcall"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // docs are the guides on the web.
-const docs = "https://github.com/besfort-ai/relay/blob/main/docs/"
+const docs = "https://github.com/besfort-ai/besfort/blob/main/docs/"
 
 var errOff = errors.New("changes are off on this relay. The guide says how to turn them on: " + docs + "change-rules.md")
 

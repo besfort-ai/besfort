@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/pkg/secret/secrettest"
+	"github.com/besfort-ai/besfort/pkg/secret/secrettest"
 )
 
 func TestWhatIsHidden(t *testing.T) {

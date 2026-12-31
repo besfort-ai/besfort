@@ -6,7 +6,7 @@ package fortigate
 import (
 	"strings"
 
-	"github.com/besfort-ai/relay/internal/tried"
+	"github.com/besfort-ai/besfort/internal/tried"
 )
 
 // Tried is for docs/devices.md. A new test on a device belongs here.

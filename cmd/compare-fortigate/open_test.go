@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/fortigate"
+	"github.com/besfort-ai/besfort/connectors/fortigate"
 )
 
 // The list of what is open to the internet fits the policies, whatever they lead to.

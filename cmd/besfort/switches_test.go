@@ -21,10 +21,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/besfort-ai/relay/connectors/switches"
-	"github.com/besfort-ai/relay/internal/config"
-	"github.com/besfort-ai/relay/internal/secrets"
-	mock "github.com/besfort-ai/relay/mock/snmp"
+	"github.com/besfort-ai/besfort/connectors/switches"
+	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/secrets"
+	mock "github.com/besfort-ai/besfort/mock/snmp"
 )
 
 // addSwitches adds two simulated switches to a config: sw1 with SNMPv3, and sw2 with SNMPv2c.

@@ -4,7 +4,7 @@
 package fortigate
 
 import (
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // Devices implements [sdk.DeviceLister]. The check reads the system status.

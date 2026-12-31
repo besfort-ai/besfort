@@ -23,7 +23,7 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/besfort-ai/relay/internal/crash"
+	"github.com/besfort-ai/besfort/internal/crash"
 )
 
 type enrollment struct {

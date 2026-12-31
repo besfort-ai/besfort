@@ -19,9 +19,9 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/besfort-ai/relay/internal/audit"
-	"github.com/besfort-ai/relay/internal/devicetls"
-	"github.com/besfort-ai/relay/internal/secrets"
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/devicetls"
+	"github.com/besfort-ai/besfort/internal/secrets"
 )
 
 const users = "S-1-5-32-545" // the group of all users

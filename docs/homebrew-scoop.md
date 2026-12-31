@@ -10,7 +10,7 @@ service, use [the download](start.md#1-download) or, on Linux, [a package](linux
 [connect it](connect.md). The same goes for [an AI client on Linux that must not get the key](linux-ai-client.md).
 
 Homebrew and Scoop can be behind the newest release for a while. `besfort --version` shows which one you have, and
-[this page](https://github.com/besfort-ai/relay/releases/latest) always shows the newest one.
+[this page](https://github.com/besfort-ai/besfort/releases/latest) always shows the newest one.
 
 ## Homebrew: macOS and Linux
 
@@ -19,12 +19,12 @@ Homebrew builds the relay on your computer from the source of a release. For tha
 Install:
 
 ```sh
-brew tap besfort-ai/relay https://github.com/besfort-ai/relay
-brew install besfort-ai/relay/besfort
+brew tap besfort-ai/besfort https://github.com/besfort-ai/besfort
+brew install besfort-ai/besfort/besfort
 besfort --version
 ```
 
-Write the whole name, `besfort-ai/relay/besfort`, when you install. Homebrew then trusts this one formula. With the short
+Write the whole name, `besfort-ai/besfort/besfort`, when you install. Homebrew then trusts this one formula. With the short
 name, it asks you to trust it first.
 
 Update. First see which version you have and which one you would get:
@@ -34,7 +34,7 @@ brew update
 brew info besfort
 ```
 
-**Read before you go on.** Open the [list of releases](https://github.com/besfort-ai/relay/releases) and read the text of
+**Read before you go on.** Open the [list of releases](https://github.com/besfort-ai/besfort/releases) and read the text of
 each one after yours, up to the one you would get. Do what stands there under "What you have to do". Then:
 
 ```sh
@@ -49,7 +49,7 @@ Take it away:
 
 ```sh
 brew uninstall --force besfort
-brew untap besfort-ai/relay
+brew untap besfort-ai/besfort
 ```
 
 ## Scoop: Windows
@@ -62,7 +62,7 @@ Install:
 
 ```powershell
 scoop install git
-scoop bucket add besfort https://github.com/besfort-ai/relay
+scoop bucket add besfort https://github.com/besfort-ai/besfort
 scoop install besfort/besfort
 besfort --version
 ```
@@ -74,7 +74,7 @@ scoop update
 scoop info besfort
 ```
 
-**Read before you go on.** Open the [list of releases](https://github.com/besfort-ai/relay/releases) and read the text of
+**Read before you go on.** Open the [list of releases](https://github.com/besfort-ai/besfort/releases) and read the text of
 each one after yours, up to the one you would get. Do what stands there under "What you have to do". Then close your AI
 client, because Scoop doesn't update a program that runs:
 
@@ -102,7 +102,7 @@ This repository offers Homebrew and Scoop only one version. So you install an ol
 3. `besfort check` says where the audit file is. Give that file another name and keep it: it is the record of your calls. The
    older version can take a newer file for changed and not start, so it begins a new one.
 4. Take the program away, with `brew uninstall --force besfort` or `scoop uninstall besfort`.
-5. Download the version you had from the [list of releases](https://github.com/besfort-ai/relay/releases). Check and unpack
+5. Download the version you had from the [list of releases](https://github.com/besfort-ai/besfort/releases). Check and unpack
    it as in steps [1](start.md#1-download) and [2](start.md#2-unpack) of the start guide.
 6. Write the new path into the settings of your AI client, as [its guide](claude-desktop.md) shows: `/usr/local/bin/besfort`,
    or on Windows `C:\Program Files\Besfort\besfort.exe`. Then run `besfort check`, and open the client when every device says `ok`.

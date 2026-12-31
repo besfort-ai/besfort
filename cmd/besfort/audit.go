@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/audit"
-	"github.com/besfort-ai/relay/internal/config"
+	"github.com/besfort-ai/besfort/internal/audit"
+	"github.com/besfort-ai/besfort/internal/config"
 )
 
 // here is the time zone of this computer. A test takes another one, and time.Local is for the whole program.

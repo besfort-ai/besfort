@@ -81,7 +81,7 @@ cat ~/Downloads/FILE | sudo tee /Library/Besfort/new.tar.gz > /dev/null
 shasum -a 256 /Library/Besfort/new.tar.gz
 ```
 
-Open the page of [the release](https://github.com/besfort-ai/relay/releases/latest) in your browser. Under "Assets", `sha256:` and a checksum stand beside each
+Open the page of [the release](https://github.com/besfort-ai/besfort/releases/latest) in your browser. Under "Assets", `sha256:` and a checksum stand beside each
 file. Is yours not the same? Then stop, and delete the copy with `sudo rm /Library/Besfort/new.tar.gz`. Go on only when the
 two are the same:
 
@@ -144,7 +144,7 @@ Everybody may read these two files, but only root and `_besfort` get into the fo
 Get the file [ai.besfort.mcp.plist](../service/ai.besfort.mcp.plist) and write into it that you may ask:
 
 ```sh
-sudo curl -fo /Library/LaunchDaemons/ai.besfort.mcp.plist https://raw.githubusercontent.com/besfort-ai/relay/main/service/ai.besfort.mcp.plist
+sudo curl -fo /Library/LaunchDaemons/ai.besfort.mcp.plist https://raw.githubusercontent.com/besfort-ai/besfort/main/service/ai.besfort.mcp.plist
 sudo plutil -replace Sockets.Listeners.SockPathOwner -integer "$(id -u)" /Library/LaunchDaemons/ai.besfort.mcp.plist
 sudo chown root:wheel /Library/LaunchDaemons/ai.besfort.mcp.plist
 sudo chmod 644 /Library/LaunchDaemons/ai.besfort.mcp.plist

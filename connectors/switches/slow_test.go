@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/connectortest"
-	mock "github.com/besfort-ai/relay/mock/snmp"
+	"github.com/besfort-ai/besfort/internal/connectortest"
+	mock "github.com/besfort-ai/besfort/mock/snmp"
 )
 
 const (

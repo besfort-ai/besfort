@@ -31,13 +31,13 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"golang.org/x/sys/unix"
 
-	"github.com/besfort-ai/relay/internal/config"
-	"github.com/besfort-ai/relay/internal/devicetls"
-	"github.com/besfort-ai/relay/mock/directory"
-	"github.com/besfort-ai/relay/mock/entra"
-	"github.com/besfort-ai/relay/mock/opnsense"
-	"github.com/besfort-ai/relay/mock/unifi"
-	"github.com/besfort-ai/relay/mock/veeam"
+	"github.com/besfort-ai/besfort/internal/config"
+	"github.com/besfort-ai/besfort/internal/devicetls"
+	"github.com/besfort-ai/besfort/mock/directory"
+	"github.com/besfort-ai/besfort/mock/entra"
+	"github.com/besfort-ai/besfort/mock/opnsense"
+	"github.com/besfort-ai/besfort/mock/unifi"
+	"github.com/besfort-ai/besfort/mock/veeam"
 )
 
 func init() { watch = watchConnections }

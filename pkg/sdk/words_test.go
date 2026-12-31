@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // One text counts as a list of one, and nothing else becomes a text.

@@ -48,7 +48,7 @@ a person has to set the tag. After that, run the job again.
 With the files of `make release` in `dist`, this shows what publishing them would do, and changes nothing:
 
 ```sh
-NUMBER=v0.1.0 GITHUB_REPOSITORY=besfort-ai/relay GITHUB_SHA=$(git rev-parse HEAD) go run ./cmd/publish-release publish -dry-run
+NUMBER=v0.1.0 GITHUB_REPOSITORY=besfort-ai/besfort GITHUB_SHA=$(git rev-parse HEAD) go run ./cmd/publish-release publish -dry-run
 ```
 
 Small updates of packages and actions can reach `main` without a person. So before every release,

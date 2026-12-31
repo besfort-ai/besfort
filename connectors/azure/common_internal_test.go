@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/rules"
-	mock "github.com/besfort-ai/relay/mock/azure"
-	"github.com/besfort-ai/relay/mock/entra"
+	"github.com/besfort-ai/besfort/internal/rules"
+	mock "github.com/besfort-ai/besfort/mock/azure"
+	"github.com/besfort-ai/besfort/mock/entra"
 )
 
 var servers = mock.NetworkID(1, "applicationSecurityGroups/servers")

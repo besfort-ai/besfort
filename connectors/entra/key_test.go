@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/besfort-ai/relay/connectors/entra"
+	"github.com/besfort-ai/besfort/connectors/entra"
 )
 
 func TestNewKey(t *testing.T) {

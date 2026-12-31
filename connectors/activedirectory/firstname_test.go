@@ -6,7 +6,7 @@ package activedirectory
 import (
 	"testing"
 
-	"github.com/besfort-ai/relay/pkg/secret/secrettest"
+	"github.com/besfort-ai/besfort/pkg/secret/secrettest"
 )
 
 // The name of a secret stays in front of it, so that the check for secrets knows it.

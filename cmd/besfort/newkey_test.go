@@ -15,7 +15,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/besfort-ai/relay/mock/fortios"
+	"github.com/besfort-ai/besfort/mock/fortios"
 )
 
 // A new key in the order of docs/fortigate-setup.md: a second admin, store its key, check, start the

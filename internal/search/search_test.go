@@ -22,7 +22,7 @@ import (
 	"testing"
 	"time"
 
-	mock "github.com/besfort-ai/relay/mock/snmp"
+	mock "github.com/besfort-ai/besfort/mock/snmp"
 )
 
 func TestRange(t *testing.T) {

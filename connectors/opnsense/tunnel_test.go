@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/besfort-ai/relay/connectors/opnsense"
+	"github.com/besfort-ai/besfort/connectors/opnsense"
 )
 
 func TestExplainTunnel(t *testing.T) {

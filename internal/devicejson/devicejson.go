@@ -12,8 +12,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/besfort-ai/relay/internal/devicetls"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/internal/devicetls"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // TheMost ends each error about an answer with too much in it.

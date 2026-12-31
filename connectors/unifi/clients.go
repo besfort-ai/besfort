@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/besfort-ai/relay/internal/guard"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/internal/guard"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // ConnectedClient is somebody or something in the network now.

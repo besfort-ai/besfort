@@ -3,7 +3,7 @@
 
 package guard
 
-import "github.com/besfort-ai/relay/pkg/secret"
+import "github.com/besfort-ai/besfort/pkg/secret"
 
 // aKey is the reason for a value that only looks like a key.
 const aKey = "key"

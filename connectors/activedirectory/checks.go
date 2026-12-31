@@ -3,7 +3,7 @@
 
 package activedirectory
 
-import "github.com/besfort-ai/relay/internal/checks"
+import "github.com/besfort-ai/besfort/internal/checks"
 
 const (
 	docsFlags    = "https://learn.microsoft.com/en-us/troubleshoot/windows-server/active-directory/useraccountcontrol-manipulate-account-properties"

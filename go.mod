@@ -1,4 +1,4 @@
-module github.com/besfort-ai/relay
+module github.com/besfort-ai/besfort
 
 go 1.27.5
 

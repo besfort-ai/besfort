@@ -5,7 +5,7 @@ needed to check the download. It is for one FortiGate, without a Besfort server.
 
 The menus below come from
 [Claude's help page](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop).
-If something looks different for you, please [tell us](https://github.com/besfort-ai/relay/issues).
+If something looks different for you, please [tell us](https://github.com/besfort-ai/besfort/issues).
 
 ## 1. On the FortiGate
 
@@ -18,7 +18,7 @@ open until you have entered it in step 2.
 ## 2. Install the extension
 
 1. Download the file that ends with `claude-desktop.mcpb` from the
-   [releases](https://github.com/besfort-ai/relay/releases).
+   [releases](https://github.com/besfort-ai/besfort/releases).
 2. [Check that it is the file we built](start.md#1-download). The program inside can read your firewall, and it has no
    signature that Claude Desktop, macOS or Windows would check.
 3. In Claude Desktop, open Settings > Desktop app and choose "Manage" next to Extensions. Then "Advanced settings", and

@@ -9,9 +9,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/besfort-ai/relay/connectors/switches"
-	"github.com/besfort-ai/relay/internal/tried"
-	"github.com/besfort-ai/relay/pkg/sdk"
+	"github.com/besfort-ai/besfort/connectors/switches"
+	"github.com/besfort-ai/besfort/internal/tried"
+	"github.com/besfort-ai/besfort/pkg/sdk"
 )
 
 // Connector holds the configured devices and offers their tools.

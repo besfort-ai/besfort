@@ -6,7 +6,7 @@ package connectortest_test
 import (
 	"testing"
 
-	"github.com/besfort-ai/relay/internal/connectortest"
+	"github.com/besfort-ai/besfort/internal/connectortest"
 )
 
 type counts struct {
