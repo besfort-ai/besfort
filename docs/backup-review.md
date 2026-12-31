@@ -5,18 +5,14 @@ backup, run one command on your own computer, and read what to fix first.
 
 ## 1. Save the backup
 
-On the FortiGate, click your name in the upper right corner, then
-**Configuration > Backup**.
+Export a configuration backup from your FortiGate with these requirements:
 
-- **Backup to:** Local PC
-- **File format:** FortiOS, not YAML
-- **Password mask:** switch it on if your FortiGate offers it. The passwords
-  are then not in the file, and the review doesn't need them.
+- **File format:** FortiOS (`.conf`), not YAML.
 - **Encryption:** off. The relay can't read an encrypted file.
-- **Scope**, only with virtual domains (VDOMs): VDOM, and choose one.
+- **Password mask:** switch it on if your FortiGate offers it. The passwords are not needed for the review.
+- **Scope (with VDOMs):** choose one VDOM.
 
-[Fortinet's guide](https://docs.fortinet.com/document/fortigate/7.4.8/administration-guide/702257/configuration-backups)
-shows every step.
+See [Fortinet's configuration backups guide](https://docs.fortinet.com/document/fortigate/7.4.8/administration-guide/702257/configuration-backups) for how to create the backup file.
 
 ## 2. Run the review
 
