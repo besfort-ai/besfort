@@ -92,10 +92,6 @@ Running the relay alone works on one computer. When you want to approve changes 
 besfort connect
 ```
 
-- **Free (USD 0):** Read-only in Cloud from anywhere, manual checks, 7-day log, stop button.
-- **Dev / Homelab (USD 20/mo):** Solo approved changes from any browser/phone, 30-day history, rollback. Personal/testing only. 14-day free trial, no card.
-- **Company (USD 100/mo):** Live company IT (excludes MSP client networks). Team access, 2nd approver, company SSO, custom roles, weekly automated review, boss/auditor reports, 1-year audit + export, stop button. 14-day free trial, no card.
-
 Device keys always stay on your relay. Cloud connects nothing inward and never sees your keys; it only sees device answers passing through while connected.
 
 ## What works today
