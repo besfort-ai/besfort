@@ -245,3 +245,5 @@ getent passwd "$SERVICE_USER" | grep ':Besfort relay:' && sudo userdel "$SERVICE
 ```
 
 Delete the API admin on the FortiGate too.
+
+All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

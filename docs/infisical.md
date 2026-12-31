@@ -79,3 +79,5 @@ can only be read by a service, so there [let systemd start the check](connect.md
   the client secret, and then wait.
 - **The relay reads the secret itself.** It doesn't follow references to other secrets or imports from other folders.
 - The relay talks to Infisical directly, never through a proxy.
+
+All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

@@ -14,27 +14,21 @@ the line with `Set-Alias` from step 2 in each new window, also in one that you o
 
 ## 1. The user and the key
 
-1. **System > Access > Groups:** make a group, for example `besfort-relay`, with these rights and no others:
+Create a dedicated group (for example `besfort-relay`) restricted to the relay machine's IP address (`/32`) in **Source Networks**, with only these privileges:
 
-   | Right | For |
-   |---|---|
-   | System: Deny config write | refuses changes to the settings with this key |
-   | Lobby: Dashboard | name and version |
-   | System: Gateways | gateways |
-   | Status: Interfaces | interfaces |
-   | Firewall: Rules. Before 26.7.11: **Firewall: Rules [new]** | rules and their counters |
-   | Firewall: NAT: Destination NAT | port forwards |
-   | Firewall: Aliases | lists of addresses and ports |
-   | Firewall: NAT: Source NAT | not in v0.11.0 and older: only to delete an alias, when [changes](change-rules.md) are on. Leave it out when they are off |
-   | Status: IPsec, Status: OpenVPN, VPN: WireGuard: Status | VPN. Leave out what you don't use |
+| Right | For |
+|---|---|
+| System: Deny config write | refuses changes to the settings with this key |
+| Lobby: Dashboard | name and version |
+| System: Gateways | gateways |
+| Status: Interfaces | interfaces |
+| Firewall: Rules | rules and their counters |
+| Firewall: NAT: Destination NAT | port forwards |
+| Firewall: Aliases | lists of addresses and ports |
+| Firewall: NAT: Source NAT | only to delete an alias when [changes](change-rules.md) are on |
+| Status: IPsec, Status: OpenVPN, VPN: WireGuard: Status | VPN (optional) |
 
-   Put the address of the relay's computer into **Source Networks** of the group, with `/32` at the end. The
-   rights then count only from there.
-
-2. **System > Access > Users:** make a user for the relay, with a long random password that nobody needs.
-   Put it into this group and into no other.
-3. Make an API key for this user, on the same page. OPNsense gives you a file with `key=` and `secret=`,
-   [only once](https://docs.opnsense.org/development/how-tos/api.html).
+Create a dedicated user in this group only, and generate an API key/secret pair (`key=` and `secret=`) for that user. See [OPNsense API authentication documentation](https://docs.opnsense.org/development/how-tos/api.html).
 
 ## 2. The certificate
 
@@ -144,7 +138,7 @@ What the assistant reads goes to the company that runs its AI model, unless the 
 - An alias can come from a web page. The relay shows only the name of that web server, because a password or a
   key can stand anywhere in the rest of the address. When an entry of the alias can be a part of such an
   address, the relay shows none of its web addresses. Only the text of [a change](change-rules.md#4-ask) has the whole address, when nothing in it
-  looks like a password or a key (not in v0.12.0 and older).
+  looks like a password or a key.
 - `HTTP 403` names the right that the key needs. If the group has that right, the relay may come from an address that
   **Source Networks** leaves out. Over a VPN it is often another one. OPNsense gives the same answer for both. `HTTP 401` means that the key, the secret or the user is wrong.
 

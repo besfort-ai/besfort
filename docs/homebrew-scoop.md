@@ -135,3 +135,5 @@ it.
 
 Taking the program away leaves your config, your stored keys and the record of calls. To remove those too, see points 2 to 4
 of [Remove it](start.md#remove-it).
+
+All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

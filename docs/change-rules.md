@@ -13,15 +13,14 @@ It needs relay v0.7.0 and server v0.4.0 or newer. Relay v0.7.0 and v0.7.1 only c
 | Change the comment or the description | yes | yes |
 | Change the logging | yes | yes |
 | Switch a rule off or on | yes | yes |
-| Add, change or delete an address, a service, or a group of them (not in v0.8.2 and older) | yes | no |
+| Add, change or delete an address, a service, or a group of them | yes | no |
 | Add, change or delete an alias: hosts, networks, ports, or a group of aliases | no | yes |
-| Change where an alias gets its list from: a web address, countries (GeoIP) or networks by their number (BGP ASN) (not in v0.12.0 and older) | no | yes |
+| Change where an alias gets its list from: a web address, countries (GeoIP) or networks by their number (BGP ASN) | no | yes |
 | How you approve each of them, also taking it back | with your passkey on the page "Changes", or at the relay's own computer | the same |
 
 You can take each of them back.
 
-**Versions:** The changes are made for FortiOS 7.4 from 7.4.14 on, and for OPNsense 26.7 from 26.7.11 on. They work on other versions, too
-(not in v0.9.1 and older). Then the preview says so: `Besfort was made for OPNsense 26.7. This one has 27.1. Please check the preview before you approve`.
+**Versions:** The changes are made for FortiOS 7.4 from 7.4.14 on, and for OPNsense 26.7 from 26.7.11 on. They work on other versions, too. Then the preview says so: `Besfort was made for OPNsense 26.7. This one has 27.1. Please check the preview before you approve`.
 An OPNsense before 26.7 is the exception: the relay can't read its rules, so it changes nothing there.
 
 **Fields that the relay doesn't know:** A newer version can have some. The preview names them, without their values, and says what happens to them:
@@ -38,8 +37,7 @@ and whether it lets the relay itself through.
 On a FortiGate, one change can also add a new rule and delete an old one. The new one comes first, because the FortiGate can give a new rule the number of
 a deleted one.
 
-A new rule and what it needs can be one change, with one approval: the aliases on an OPNsense, the addresses and services on a FortiGate
-(not in v0.8.2 and older). Taking it back removes all of it, except what something else uses by then.
+A new rule and what it needs can be one change, with one approval: the aliases on an OPNsense, the addresses and services on a FortiGate. Taking it back removes all of it, except what something else uses by then.
 
 A rule on a FortiGate takes a security profile that another rule has already, or one that FortiOS brings along, such as `default`. The relay makes no profiles.
 
@@ -54,7 +52,7 @@ A rule on a FortiGate takes a security profile that another rule has already, or
 
 ## Turn it on
 
-**Not in v0.12.0 and older:** one command does it for a FortiGate. In these versions, and for an OPNsense, [do it by hand](#1-make-a-second-key).
+**** one command does it for a FortiGate. In these versions, and for an OPNsense, [do it by hand](#1-make-a-second-key).
 
 1. Make a [second key on the FortiGate](#1-make-a-second-key), with only the rights that stand there. You don't have to store it.
 2. On the relay's computer, start `sudo /usr/local/bin/besfort changes on` in a terminal.
@@ -69,7 +67,7 @@ tells systemd about it, and writes the file. What stood in the file stays. When 
 before the `yes`, it changes nothing. At the end, it asks before it restarts the relay. This one restart is needed, because systemd
 hands a new key only to a service that starts. After that, [add your passkey](#3-add-your-passkey).
 
-**Turn it off (not in v0.12.0 and older):** `sudo /usr/local/bin/besfort changes off fw1`, also for an OPNsense. Without a name, it is for
+**Turn it off:** `sudo /usr/local/bin/besfort changes off fw1`, also for an OPNsense. Without a name, it is for
 all devices. This counts at once. When the relay that runs read the file only at its start, for example because it is an older version,
 the command says so and asks before it restarts it. Changes that wait there end, and nobody can approve them any more, also when you turn
 changes on again. One that has begun goes on to its end. Then delete the second key on the device.
@@ -81,7 +79,7 @@ Both commands work only as root, at the relay's own computer. No chat and no Bes
 The first key stays, and the relay goes on reading with it. It uses the second key only to send a change that you approved.
 
 **It has to be another key,** not the first one under a second name. When a FortiGate has the same key for both, changes are off on all
-devices, and the relay goes on reading (not in v0.9.2 and older: there, it makes changes with this key). Its log and `besfort approve`
+devices, and the relay goes on reading. Its log and `besfort approve`
 name the FortiGate:
 
 ```text
@@ -91,7 +89,7 @@ changes.json: fw1 has the same key for reading and for changes. Changes are off 
 Then make a second key as below, store it under the name that stands in `changes.json`, and restart the relay. The first key should
 [only read](fortigate-setup.md). If it may change something, give its API admin the profile for reading.
 
-- **FortiGate:** an admin profile that may only change policies, and addresses and services (not in v0.8.2 and older), made in the CLI as below, a
+- **FortiGate:** an admin profile that may only change policies, and addresses and services, made in the CLI as below, a
   [REST API admin](fortigate-setup.md#2-rest-api-admin) with this profile, and the relay's address as trusted host.
 - **OPNsense:** a group with the rights **Firewall: Rules** and **Firewall: Alias: Edit** and nothing else, a user in it, and an API key for this user. Put the relay's address into **Source Networks** of the group.
 
@@ -111,7 +109,7 @@ end
 A key without **Firewall: Alias: Edit** works too. Then the OPNsense refuses a change of an alias. The same goes for a FortiGate without
 the two lines for `address` and `service`.
 
-**Not in v0.11.0 and older:** before the relay deletes an alias on an OPNsense, it also looks at the Source NAT rules. For this, the
+**** before the relay deletes an alias on an OPNsense, it also looks at the Source NAT rules. For this, the
 **first** key, the one for reading, needs the right **Firewall: NAT: Source NAT** as well. Add it to
 [the group of that key](opnsense-setup.md#1-the-user-and-the-key). Without it, the relay deletes no alias and says which right is missing.
 That also goes for taking back a change that made an alias. When a Source NAT rule uses the alias, the relay names the rule, and the alias stays.
@@ -153,12 +151,11 @@ sudo chmod 640 /etc/besfort/relay/changes.json
 sudo systemctl restart besfort
 ```
 
-When the relay can't understand the file, for example because a comma is missing, changes are off and it goes on reading
-(not in v0.9.2 and older: there it doesn't start). Its log says what is wrong.
+When the relay can't understand the file, for example because a comma is missing, changes are off and it goes on reading. Its log says what is wrong.
 
 `root:besfort` is for a relay that runs under the user `besfort`. With another user, put the group of that user there.
 
-A relay that runs with changes on looks at this file again before each change (not in v0.12.0 and older). When a device is no longer
+A relay that runs with changes on looks at this file again before each change. When a device is no longer
 in it, or when the file is gone or can't be read, the relay changes nothing there from then on. A new device or another key needs a restart.
 
 **Turn it off by hand:** delete the file, restart the relay, and delete the second key on the device.
@@ -170,7 +167,7 @@ in it, or when the file is gone or can't be read, the relay changes nothing ther
 3. The relay knows the passkey at once when the command says so. Otherwise, and in v0.12.0 and older, restart the relay: `sudo systemctl restart besfort`.
 
 **You have a passkey here already?** The new one takes its place, in the same step. The command asks first, and keeps the old one, too,
-when you type `yes` (not in v0.9.2 and older: there, it always keeps both).
+when you type `yes`.
 
 **Leave out `--page`.** `approver add --page ADDRESS` is for a page for approving that has another address than your Besfort server.
 The person makes the passkey on the page "Changes" of the Besfort server, which leads to this address. No published version of the
@@ -185,10 +182,10 @@ server leads there.
 - "Add a rule on fw1 right before Guests: from lan to wan1, source Office, service HTTPS, allow, with NAT."
 - "Allow the new printer 192.0.2.61 on fw2 from the network Office, TCP port 8443. Make an alias for it."
 - "Take 198.51.100.7 out of the alias Partners on fw2."
-- "The list for the alias Blocklist on fw2 has a new address: https://lists.example.com/drop.txt" (not in v0.12.0 and older)
-- "Add the address 192.0.2.61 as Printer 3 on fw1, and put it into the group Printers." (not in v0.8.2 and older)
+- "The list for the alias Blocklist on fw2 has a new address: https://lists.example.com/drop.txt"
+- "Add the address 192.0.2.61 as Printer 3 on fw1, and put it into the group Printers."
 
-**Repair what a review found (not in v0.12.0 and older):** "Review fw1, and repair what you can." On a device with changes, some findings
+**Repair what a review found:** "Review fw1, and repair what you can." On a device with changes, some findings
 of the review bring the one change that repairs them:
 
 | The finding | The change |
@@ -216,7 +213,7 @@ A rule can be switched off for a reason. So look at each one before you approve 
 for example when the rule could let the relay itself in.
 
 On a FortiGate, a rule takes interfaces and schedules that the device has already. The relay makes
-addresses for one IPv4 address or a network, and services with TCP and UDP ports (not in v0.8.2 and older). A new rule has no
+addresses for one IPv4 address or a network, and services with TCP and UDP ports. A new rule has no
 security profiles and logs only security events, unless you ask for more.
 
 On an OPNsense, a new rule takes any interface that `list_interfaces` shows with an `id` (in v0.12.0 and older, only one that another rule
@@ -228,7 +225,7 @@ those for several interfaces, those for a group of interfaces, and those for one
 An alias, an address or a service counts in every rule that uses it. So the relay names such rules in its text. It deletes only what
 nothing else uses.
 
-**An alias that fetches its list (not in v0.12.0 and older: there, the relay leaves it alone).** On an OPNsense, the relay can change the web
+**An alias that fetches its list.** On an OPNsense, the relay can change the web
 addresses of a URL table, the countries of a GeoIP alias, and the numbers of a BGP ASN alias, and also the description. It makes and deletes no such alias.
 The preview has the address before and after, and says what nobody can see there:
 
@@ -242,7 +239,7 @@ The relay leaves such an alias alone in these cases. Then change it on the devic
 - The alias has a user name, a password, or something in a field that the relay doesn't know.
 - A rule with this alias could be about the relay's own way, for example a rule for every port. Nobody knows whether the list has the relay in it.
 
-On a FortiGate (not in v0.8.2 and older), what belongs to the FortiGate itself, such as `all`, stays as it is. The relay changes only the
+On a FortiGate, what belongs to the FortiGate itself, such as `all`, stays as it is. The relay changes only the
 comment of an address or a service that something other than rules and groups may use, such as a VPN, of an address that routes may use
 (`allow-routing`), and of one in another form, such as an address with a name of the DNS.
 
@@ -252,8 +249,6 @@ Right before the change, the relay reads everything again: the rule, its place, 
 aliases that it uses, with what is in them. If one of them is different, the relay changes nothing and names it. Then ask the assistant to
 prepare the change again. The text that you approve names what the relay can't look into, such as a security
 profile, a user group or a gateway.
-
-Not in v0.8.2 and older:
 
 - **Several changes can wait,** up to 20 for each person. In v0.8.2 and older, a newer one ends the one before on the same device.
 - **You want it another way?** Say so while it waits: "No, make it 192.0.2.62 instead." The new one takes the place of the old one.

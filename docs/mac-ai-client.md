@@ -228,3 +228,5 @@ sudo sysadminctl -deleteUser _besfort -keepHome
 take the access away.
 
 Then delete the API admin on the FortiGate.
+
+All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

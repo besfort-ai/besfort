@@ -2,11 +2,11 @@
 
 Which question goes to which device, and which versions it is made for: [devices and versions](devices.md).
 
-**Each review begins with a short `summary`** (not in v0.12.0 and older): how many findings there are, the most severe ones, and
+**Each review begins with a short `summary`**: how many findings there are, the most severe ones, and
 first of all whether something could not be checked. It is about the whole review, also when you ask for one `check`. The
 findings follow, and the explanations of the checks and the notes come last. Read the notes too: some limits stand only there,
 such as what the review assumed about an address list from the internet. `list_devices` says for each device what it is, such as
-a firewall or a backup server (not in v0.12.0 and older).
+a firewall or a backup server.
 
 ## FortiGate firewalls
 
@@ -26,7 +26,7 @@ a firewall or a backup server (not in v0.12.0 and older).
 | `list_vpn_tunnels` | `monitor/vpn/ipsec` | Which tunnels are down? |
 | `explain_vpn_tunnel` | `monitor/vpn/ipsec`, some fields of `cmdb/vpn.ipsec/phase1-interface` and `phase2-interface`, the policies, interfaces and zones | Why is this tunnel down, or why does nothing come through? |
 | `find_hardware_address` | `monitor/network/arp`, `monitor/system/dhcp` | Which hardware address (MAC address) belongs to this IP address or this computer? |
-| `list_settings`, `read_settings` (not in v0.8.2 and older) | one table of `cmdb`, and its description with `action=schema` | [Any other kind of setting](any-setting.md), in the words of the firewall, without the passwords and keys that the relay recognizes |
+| `list_settings`, `read_settings` | one table of `cmdb`, and its description with `action=schema` | [Any other kind of setting](any-setting.md), in the words of the firewall, without the passwords and keys that the relay recognizes |
 | `review_firewall` | the status, interfaces, policies, hits, addresses and services above, `cmdb/firewall/address6`, `addrgrp6` when a policy names one, `cmdb/system/zone`, `cmdb/system/sdwan`, `cmdb/system/password-policy`, `cmdb/firewall.schedule/onetime`, `group`. The virtual IPs of `list_nat_rules` only when a Besfort server asks what a finding is about | The firewall review (below). With `check`: only one kind of finding, such as `FGT-006`. Without it, a long list of policies in `notes` or `not_checked` has the first 20 and how many more there are. |
 
 **`find_hardware_address` is for one computer.** The AI gets its entry, never the whole list. With the hardware address, `find_device_port` can say at which
@@ -57,7 +57,7 @@ that sends the traffic into a VPN. In all other cases, the result is `not known`
 - A policy route, a rule of the SD-WAN or a second route that is as good can lead another way than that answer. When it leads into one zone
   of SD-WAN and another one has members too, the result is `not known`.
 - For the way in, the relay asks the FortiGate in the same way for its route back to the source, such as an address from the internet, and
-  says so (not in v0.11.0 and older: there, somebody has to name the interface). When that isn't exactly one interface, the relay lists those
+  says so. When that isn't exactly one interface, the relay lists those
   that can be meant, each with its role. It never goes by the role alone, because that is only a label.
 - It doesn't see central NAT and DoS rules. A security profile can still stop what a rule allows.
 - It says `not known` where other rules can decide: for traffic to or from the FortiGate itself, within one interface or zone, for multicast and broadcast, when a rule
@@ -130,7 +130,7 @@ after two minutes.
 
 ## Any other device with SNMP
 
-**Not in v0.8.2 and older. General support:** every answer says so in `support`. See the [guide](snmp-device-setup.md).
+General support:** every answer says so in `support`. See the [guide](snmp-device-setup.md).
 
 | Tool | Reads (standard tables over SNMP) | Answers |
 |---|---|---|
@@ -141,7 +141,7 @@ after two minutes.
 
 ## Any other device with an API
 
-**Not in v0.8.2 and older. General support:** every answer says so in `support`. See the [guide](api-device-setup.md).
+General support:** every answer says so in `support`. See the [guide](api-device-setup.md).
 
 | Tool | Reads | Answers |
 |---|---|---|
@@ -347,7 +347,7 @@ that the review of a FortiGate or an OPNsense [lists what is open](#what-is-open
 | `list_nat_rules` | `firewall/d_nat/search_rule` | Which port forwards are there, where do they lead, and does one let traffic in without a rule? |
 | `list_address_objects` | `firewall/alias/search_item` | What is behind the name of an alias? |
 | `find_object_uses` | version, aliases, rules and port forwards | Which rules, port forwards and other aliases use this alias? |
-| `list_settings`, `read_settings` (not in v0.8.2 and older) | one list or page from a fixed list | [Any other kind of setting](any-setting.md), in the words of the firewall, without the passwords and keys that the relay recognizes |
+| `list_settings`, `read_settings` | one list or page from a fixed list | [Any other kind of setting](any-setting.md), in the words of the firewall, without the passwords and keys that the relay recognizes |
 | `review_firewall` | version, rules, port forwards, aliases and interfaces | Which rules and port forwards are too open, and which rules never apply or do nothing? Seven [checks](checks.md). With `check`: only one of them, such as `OPN-004`. |
 | `list_vpn_tunnels` | `ipsec/sessions/search_phase1`, `openvpn/service/search_sessions`, `wireguard/service/show` | Which VPN connections work? |
 | `explain_vpn_tunnel` | `ipsec/sessions/search_phase1`, the interfaces and the rules | Why is this IPsec connection down, or why does nothing come through? |
@@ -369,7 +369,7 @@ same. In all other cases, it is `not known`.
   A rule for ICMP counts when it is for every type or for the echo request. For IPv6, a rule for `IPV6-ICMP` counts, and one for `ICMP` is
   in `may_come_first`, because the relay can't tell whether it is for IPv6 too.
 - An interface that nobody names is the one with the address in its own network. For another source,
-  the relay takes the interface with the firewall's own route back to it, and says so (not in v0.11.0 and older). The default route counts
+  the relay takes the interface with the firewall's own route back to it, and says so. The default route counts
   only for an address from the internet, and `decision_note` says that the relay can't see whether it is for IPv4 or IPv6. When that isn't exactly one interface, for the way out to the internet, and for a network behind a
   VPN, somebody has to name the interface. A VPN often has none that somebody assigned. Then the names are
   `IPsec`, `OpenVPN` and `WireGuard`, and each stands for all connections of that kind, as in the rules of OPNsense.
@@ -418,10 +418,10 @@ Then it lists [what is open to the internet](#what-is-open-to-the-internet).
 | `get_device_status` | `/api/v1/serverTime` | Does the backup server answer, does it take the sign-in of the relay, what does its clock say, and [when does its certificate end](#when-a-certificate-ends)? Nothing about backups |
 | `list_backup_jobs` | `/api/v1/jobs/states` | Which backup jobs are there, how did the last run of each end, when was it, and when is the next one? Which are disabled? |
 | `list_backup_runs` | `/api/v1/taskSessions`, only the type "Backup" | Did last night's backups run? Each machine with its result, for 2 days or up to 14. Copies, backups of logs and other kinds of runs are counted on their own |
-| `list_backed_up_machines` | `/api/v1/backupObjects`, and `/api/v1/restorePoints`: up to 5 parts of the list with the newest copies (not in v0.7.0), and once more for each machine that isn't clear from it | How old is the newest copy of each machine, is it a good one, and which machine has none? |
-| `list_backup_storage` | `/api/v1/backupInfrastructure/repositories/states`, and for the newest copies `/api/v1/serverTime`, `/api/v1/backups` and `/api/v1/restorePoints` | How full are the places for backups, which of them is offline, and which is part of a larger one? And how old is the newest copy on it (not in v0.8.2 and older)? Not external repositories, and not those for backups of applications |
+| `list_backed_up_machines` | `/api/v1/backupObjects`, and `/api/v1/restorePoints`: up to 5 parts of the list with the newest copies, and once more for each machine that isn't clear from it | How old is the newest copy of each machine, is it a good one, and which machine has none? |
+| `list_backup_storage` | `/api/v1/backupInfrastructure/repositories/states`, and for the newest copies `/api/v1/serverTime`, `/api/v1/backups` and `/api/v1/restorePoints` | How full are the places for backups, which of them is offline, and which is part of a larger one? And how old is the newest copy on it? Not external repositories, and not those for backups of applications |
 | `find_machines_without_backup` | `/api/v1/backupObjects` | Which of these computers does Veeam have in no backup? For up to 100 names, for example those of `list_directory_computers` |
-| `review_backups` | the lists of jobs, storage, runs of the last 14 days, `/api/v1/backups`, machines with the newest copy of each, and `/api/v1/backupInfrastructure/repositories` when storage is offline (not in v0.7.0) | What should worry me? Eight [checks](checks.md#veeam): machines without a good copy, newest copies that are old or have a malware mark, backups that fail again and again, disabled jobs, storage that is nearly full or offline, and machines whose copies are all in one place. |
+| `review_backups` | the lists of jobs, storage, runs of the last 14 days, `/api/v1/backups`, machines with the newest copy of each, and `/api/v1/backupInfrastructure/repositories` when storage is offline | What should worry me? Eight [checks](checks.md#veeam): machines without a good copy, newest copies that are old or have a malware mark, backups that fail again and again, disabled jobs, storage that is nearly full or offline, and machines whose copies are all in one place. |
 
 Before the lists of jobs, runs and machines, the relay reads the clock of the server from `/api/v1/serverTime`.
 
@@ -429,7 +429,7 @@ Before the lists of jobs, runs and machines, the relay reads the clock of the se
 found" doesn't mean that there is no backup. Space that Veeam doesn't name is "not known", which is neither full nor fine. What the relay can't read as a whole is an error and not a shorter list.
 [More about the answers](veeam-setup.md#what-the-answers-say)
 
-**With more than a few machines, `review_backups` first reads the list with the newest copies** (not in v0.7.0). For each machine that isn't clear from it, the relay asks once more, up to four at the same time. With many of them, the time for a call can be over
+**With more than a few machines, `review_backups` first reads the list with the newest copies**. For each machine that isn't clear from it, the relay asks once more, up to four at the same time. With many of them, the time for a call can be over
 before it has asked for all. Then the answer says for how many it had no time. `besfort review --device NAME` has more time.
 Veeam's list of runs doesn't name the job. So runs with the same name count together, and the notes say when some went well and others failed.
 
@@ -495,8 +495,8 @@ doesn't ask for it.
 | `list_entra_users` | `users` | Who is disabled, a guest, or hasn't accepted an invitation? When did somebody last change the password? Does the account come from the office's own domain? |
 | `list_entra_groups` | `groups` | Which groups are there, of which kind, and which may have admin roles or get their members by a rule? |
 | `get_entra_group_members` | `groups`, and `groups/{id}/members` for the group and each group inside | Who is in a group, also through other groups? |
-| `list_entra_admins` | `roleDefinitions`, `roleAssignments` and `roleEligibilityScheduleInstances` of `roleManagement/directory`, and `roleDefinitions/{id}` for a role that the relay doesn't find in the first list (not in v0.7.0 and older). When a group has a role, also `groups` and `groups/{id}/members` | Who has an admin role, directly or through a group, for the whole directory or a part of it? Who may switch one on? |
-| `review_entra` (not in v0.7.1 and older) | the same, and `users` when the relay can't tell from the roles who is a guest or switched off | What should worry me? Five [checks](checks.md#microsoft-entra-id): guests and switched-off accounts with an admin role, only one global administrator or more than four, and who gets a role through a group |
+| `list_entra_admins` | `roleDefinitions`, `roleAssignments` and `roleEligibilityScheduleInstances` of `roleManagement/directory`, and `roleDefinitions/{id}` for a role that the relay doesn't find in the first list. When a group has a role, also `groups` and `groups/{id}/members` | Who has an admin role, directly or through a group, for the whole directory or a part of it? Who may switch one on? |
+| `review_entra` | the same, and `users` when the relay can't tell from the roles who is a guest or switched off | What should worry me? Five [checks](checks.md#microsoft-entra-id): guests and switched-off accounts with an admin role, only one global administrator or more than four, and who gets a role through a group |
 
 **`review_entra` doesn't know who has a second factor:** the relay doesn't ask for it. `besfort review --device NAME` prints the whole review. If something
 could not be judged, such as who is in a group, it says what and why and ends with exit code 3.
@@ -518,7 +518,7 @@ Each tool first reads `subscriptions`, and the `roleAssignments` of the relay's 
 | `get_device_status` | nothing more | Which subscriptions can the relay see, may it use each of them, and when does its certificate end? |
 | `list_firewall_rules` | `networkSecurityGroups` and `applicationSecurityGroups` | Which rules are there, in which order, and on what does each group hang? |
 | `list_public_addresses` | `publicIPAddresses`, `networkInterfaces` and `networkSecurityGroups` | Which public addresses are there, what uses them, and which groups stand in front? |
-| `find_deciding_rule` (not in v0.7.1 and older) | the same as the two above, `virtualNetworks` and `routeTables` | Do the security groups let traffic from one address to another through, and which rule decides? |
+| `find_deciding_rule` | the same as the two above, `virtualNetworks` and `routeTables` | Do the security groups let traffic from one address to another through, and which rule decides? |
 | `review_firewall` | the same as `list_firewall_rules` | What is open to the internet, and which rules never apply? [The checks](checks.md#microsoft-azure) |
 
 [More about the answers](azure-setup.md#what-the-answers-say)
@@ -566,10 +566,10 @@ Only there when an administrator [turned it on](change-rules.md).
 | Tool | Reads | Answers |
 |---|---|---|
 | `change_options` | nothing | What can be changed on this device: the actions, and each field with what it takes |
-| `prepare_change` | the rules, the aliases of an OPNsense, and the addresses and services of a FortiGate (not in v0.8.2 and older) | Prepares one change, or undoes one that is done, and gives back its text and its number. It can also end one that waits (not in v0.8.2 and older). In place of the number of a rule it takes the name, when only one rule on the device has it, also counting those that the relay can't change, and one word where a list is expected (not in v0.11.0 and older). The text to approve always has the number. It changes nothing |
-| `change_status` | the relay's own files | What became of this change? Without a number: which of my changes wait, and what became of the others in the last 7 days (not in v0.8.2 and older). A change that waits stands there in full, and so does one of which nobody knows for sure how it ended. A finished one stands there in short: what, which device, how it ended and why. With its number come also its text, its steps and when it was prepared (the short form, and the text with a number, not in v0.12.0 and older) |
+| `prepare_change` | the rules, the aliases of an OPNsense, and the addresses and services of a FortiGate | Prepares one change, or undoes one that is done, and gives back its text and its number. It can also end one that waits. In place of the number of a rule it takes the name, when only one rule on the device has it, also counting those that the relay can't change, and one word where a list is expected. The text to approve always has the number. It changes nothing |
+| `change_status` | the relay's own files | What became of this change? Without a number: which of my changes wait, and what became of the others in the last 7 days. A change that waits stands there in full, and so does one of which nobody knows for sure how it ended. A finished one stands there in short: what, which device, how it ended and why. With its number come also its text, its steps and when it was prepared |
 
-With changes on, some findings of `review_firewall` have one more field (not in v0.12.0 and older). `prepare_change` has the exact values for the tool with this name, for the one change that
+With changes on, some findings of `review_firewall` have one more field. `prepare_change` has the exact values for the tool with this name, for the one change that
 repairs the finding. `question` stands there instead when only a person can know what is right. [Which findings have it](change-rules.md#4-ask)
 
 ## Safety rules in the code
@@ -587,7 +587,7 @@ repairs the finding. `question` stands there instead when only a person can know
   The code allows only this one sign-in, with its address and its content, and only eight addresses to read (seven in v0.7.0 and older).
   For UniFi the requests are GET only, and only for six kinds of addresses. The details of a WiFi, which have its password, are not among them.
   For Microsoft Entra, the relay only reads: one request to sign in, everything else is GET. It doesn't use a directory when it sees that
-  the app may write. The code allows seven kinds of addresses to read, each with a fixed query or none: the users, the groups, the members of one group, three lists about admin roles, and one admin role by its ID (not in v0.7.0 and older). The one for members goes out with one more fixed header.
+  the app may write. The code allows seven kinds of addresses to read, each with a fixed query or none: the users, the groups, the members of one group, three lists about admin roles, and one admin role by its ID. The one for members goes out with one more fixed header.
   For Microsoft Azure it is the same: one request to sign in, and GET for eight lists (six in v0.7.1 and older). It uses no subscription in which it sees
   that the app has another role than Reader.
 - **Credentials stay local.** Keys and passwords live in the store of the operating system (macOS Keychain,
@@ -608,3 +608,5 @@ repairs the finding. `question` stands there instead when only a person can know
   says that the call never reached its tool. In one minute, 20 denied calls get their own line.
   The others are counted, and a line with `left_out` gives their number.
 - **Rate limit.** 60 calls a minute by default, and more with over [10 devices](fortigate-setup.md#several-fortigates).
+
+All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

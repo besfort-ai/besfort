@@ -19,3 +19,5 @@ It compares up to three times, because a FortiGate goes on working while it is r
   that go on in the meantime, such as sessions, are enough for a 2.
 
 What it prints comes from your FortiGate, so look at it before you put it into an issue.
+
+All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

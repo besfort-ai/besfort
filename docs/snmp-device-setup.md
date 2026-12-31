@@ -1,6 +1,6 @@
 # Any other device with SNMP
 
-**Not in v0.8.2 and older.** Printers, storage systems, UPS, servers, access points: most devices in a network can answer over SNMP. The
+Printers, storage systems, UPS, servers, access points: most devices in a network can answer over SNMP. The
 relay reads the standard tables that they share, whoever made the device.
 
 **General support:** a value can be missing or wrong, so compare the first answers with the device. Every answer says so, and
@@ -67,3 +67,5 @@ A relay that is running reads the config only when it starts. So start it again,
 An answer can have the list `not_offered`. A printer has no battery, so `ups` is in it, and that is fine. When something is
 missing that the device surely has, the user may not be allowed to read it, or the device gives it only through additions of its
 maker (a vendor MIB). The relay doesn't read those.
+
+All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

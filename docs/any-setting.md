@@ -1,6 +1,6 @@
 # Read any setting of a firewall
 
-**Not in v0.8.2 and older.** For rules, addresses, address translation and VPN tunnels, the relay has [tools of their own](tools.md). For everything else in a
+For rules, addresses, address translation and VPN tunnels, the relay has [tools of their own](tools.md). For everything else in a
 FortiGate or an OPNsense there are two general ones. Ask your AI client, for example:
 
 - "Which DNS servers does the firewall in the office use?"

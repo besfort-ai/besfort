@@ -1,6 +1,6 @@
 # Any other device with an API
 
-**Not in v0.8.2 and older.** Has a device in your network an API that answers with JSON over HTTPS? Then your AI client can read it through
+Has a device in your network an API that answers with JSON over HTTPS? Then your AI client can read it through
 the relay, also when the relay has no reader for its maker. The AI looks for the way: it names a path from what it knows of the
 device's documentation, and the relay asks the device for it.
 
@@ -57,7 +57,7 @@ These are in your own network for the relay. When `url` has a name, the address 
 
 - Private addresses, such as `192.168.1.60`, `10.0.0.5` or `fd00::5`. Also the relay's own computer, and addresses that only work
   on the same cable or WiFi (`169.254.0.0/16` and `fe80::/10`).
-- `100.64.0.0/10`, which is `100.64.0.0` to `100.127.255.255` (not in v0.11.0 and older). Overlay networks such as Tailscale give
+- `100.64.0.0/10`, which is `100.64.0.0` to `100.127.255.255`. Overlay networks such as Tailscale give
   their devices addresses from this range.
 
 **Some internet providers use `100.64.0.0/10` for their own network, too.** The relay can't tell the two apart. So make sure that the address
@@ -103,3 +103,5 @@ Set these up with [their own guides](devices.md).
 | `HTTP 404: the device doesn't know this path` | The AI guessed wrong. Look into the documentation of the device |
 | `the answer isn't JSON` | The path shows a page for people, or the device has no API there |
 | `the address is on the internet` | Only devices in your own network can be read this way. [These addresses count](#which-addresses-count) |
+
+All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

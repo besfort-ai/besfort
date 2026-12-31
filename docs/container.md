@@ -149,3 +149,5 @@ that one.
 ## When a step doesn't work
 
 Please [open an issue](https://github.com/besfort-ai/besfort/issues) and say which step it was.
+
+All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

@@ -47,8 +47,8 @@ again: each try with a wrong password counts.
 | `did not answer in time` | Something took the connection, but the answer didn't come. The FortiGate is too slow, or something else is at that port | Wait and try again. The relay [waits a moment itself](fortigate-setup.md#4-check) before it asks again |
 | `the name ... is not known in the relay's network` | This computer can't look up the name | Use the IP address |
 | `the name server of the relay's computer could not say where ... is` | The name server doesn't answer, answers with an error, or none is set on this computer | Check it, or use the IP address |
-| `expired on`, or `is not valid before`. In v0.3.1 `the device's certificate is expired or not valid yet` | The message shows the date of the certificate and what the clock of this computer says (not in v0.3.1). One of them is wrong | Is the clock wrong? [Set it](#the-clock-of-the-computer). If not, the FortiGate needs a new certificate |
-| `is signed by an authority whose own certificate` (not in v0.3.1) | The certificate of the FortiGate can be in order, but the one of your authority is out of date, or one between the two | Is the clock wrong? [Set it](#the-clock-of-the-computer). If not, renew the certificate of the authority and put the new one into the file that `ca_file` names |
+| `expired on`, or `is not valid before`. In v0.3.1 `the device's certificate is expired or not valid yet` | The message shows the date of the certificate and what the clock of this computer says. One of them is wrong | Is the clock wrong? [Set it](#the-clock-of-the-computer). If not, the FortiGate needs a new certificate |
+| `is signed by an authority whose own certificate` | The certificate of the FortiGate can be in order, but the one of your authority is out of date, or one between the two | Is the clock wrong? [Set it](#the-clock-of-the-computer). If not, renew the certificate of the authority and put the new one into the file that `ca_file` names |
 | `certificate does not match the pinned SHA-256` | The FortiGate has a new certificate, or somebody else answers | [Find out which one](fortigate-setup.md#certificate-changed) before you change anything |
 | `not signed by an authority this relay trusts`, and the config has neither `pin_sha256` nor `ca_file` | Mostly the FortiGate made its certificate itself. But somebody else can answer too, for example a company proxy | [Compare the certificate with the one on the FortiGate](fortigate-setup.md#3-certificate). Only when both are the same, add its fingerprint |
 | The same message, and the config has a `ca_file` | The certificate doesn't come from your authority. The FortiGate has another one now, or somebody else answers | Find out which certificate answers there, and why. Don't change to a fingerprint because of this message |
@@ -133,7 +133,7 @@ The computer of the relay needs the right time, best from a time server (NTP). W
 
 At the end it shows a text such as `4711/9af0…`, the number and the hash of the last event. Keep it on another computer, for
 example once a month. Later, `besfort audit verify --kept 4711/9af0…` with the whole text checks that all events up to
-that one are still there and unchanged. (**Not in v0.7.1 and older**: they show the number and the hash, and you look for that line in the file yourself.)
+that one are still there and unchanged.
 
 `besfort audit` shows the last 20
 calls: when, what was asked and by whom, which device, and why a call was refused or failed.
@@ -168,7 +168,7 @@ An [older version of the relay](connect.md#3-look-move-disconnect) can say the s
 ### When the record gets long
 
 The relay checks the whole record each time it starts, and answers nothing before that. `besfort audit verify` and `besfort check` take
-about as long. From 500 MB on, `besfort check` says so (not in v0.7.1 and older). This is what we measured with four processors:
+about as long. From 500 MB on, `besfort check` says so. This is what we measured with four processors:
 
 | Calls in the file | Size | Time | Time with v0.1.0 |
 |---|---|---|---|
@@ -188,8 +188,8 @@ keep the text that `verify` shows [on another computer](#the-record-of-calls).
 | `the server cannot be reached` | The address is wrong, the server is off, or this computer needs a proxy. The rest of the message says what the relay saw | Open the address in a browser on this computer. For a proxy, [name it](connect.md#behind-a-company-proxy) |
 | `its name is not known in this network (DNS)` | The address is misspelled, or this computer asks a name server that doesn't know it | Compare the address. Does it open in a browser on another computer? Then look at the name server of this one |
 | `this computer could not look up its name (DNS)`. In v0.3.1 `the name server of this computer gives no answer (DNS)` | The name server doesn't answer, answers with an error, or none is set here | Look at the network settings of this computer |
-| `expired on`, or `is not valid before`. In v0.3.1 `the certificate has expired or is not valid yet` | The message shows the date of the certificate and what the clock of this computer says (not in v0.3.1). One of them is wrong | Is the clock wrong? [Set it](#the-clock-of-the-computer). If not, the server needs a new certificate |
-| `is signed by an authority whose own certificate` (not in v0.3.1) | The certificate of the server can be in order, but the one of the authority is out of date, or one between the two | Is the clock wrong? [Set it](#the-clock-of-the-computer). If not, renew the certificate of the authority. Is it your own? Then name the new one with [`--ca-file`](connect.md#1-connect) |
+| `expired on`, or `is not valid before`. In v0.3.1 `the certificate has expired or is not valid yet` | The message shows the date of the certificate and what the clock of this computer says. One of them is wrong | Is the clock wrong? [Set it](#the-clock-of-the-computer). If not, the server needs a new certificate |
+| `is signed by an authority whose own certificate` | The certificate of the server can be in order, but the one of the authority is out of date, or one between the two | Is the clock wrong? [Set it](#the-clock-of-the-computer). If not, renew the certificate of the authority. Is it your own? Then name the new one with [`--ca-file`](connect.md#1-connect) |
 | `the proxy wants a sign-in` | `HTTPS_PROXY` has no name and password, or wrong ones. Or the proxy wants a Windows sign-in, which the relay doesn't know | [Write both into it](connect.md#behind-a-company-proxy), or ask for an exception for this computer |
 | `HTTPS_PROXY is not written as` | A character in the name or the password would be read as something else | [Write it with `%`](connect.md#behind-a-company-proxy) |
 | `the proxy did not reach the server either` | The proxy works, but the server is off, or the proxy doesn't know its address | Look whether the server runs. Then ask the people who run the proxy whether it can find the address |

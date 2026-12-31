@@ -251,3 +251,5 @@ go install github.com/besfort-ai/besfort/cmd/besfort@main
 
 This is the state of today and not a release. The program is in `~/go/bin`, on Windows in `%USERPROFILE%\go\bin`. Put it where
 the downloaded one is, as in step 2. Without a path, `besfort --version` shows which one your terminal finds.
+
+All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.
