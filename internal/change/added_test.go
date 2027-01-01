@@ -55,7 +55,7 @@ func prepared(t *testing.T, r *Relay) Preview {
 
 func TestWithoutAnAddedCheck(t *testing.T) {
 	if Extra != nil {
-		t.Fatal("this program has an added check")
+		t.Fatal("this package adds a check by itself")
 	}
 	r, d, _ := relay(t)
 	signs := signer(t, r, bea.ID)
@@ -93,13 +93,18 @@ func TestAnAddedCheck(t *testing.T) {
 		},
 	}
 	p := prepared(t, r)
+	if asker, another, err := r.Missing(State{Preview: p}); !asker || another || err != nil {
+		t.Errorf("without a word of the check, the one who asked approves: %v %v %v", asker, another, err)
+	}
 	if got := p.Until.Sub(p.Made); got != 100*time.Hour || !strings.Contains(p.Text(), "Know:     "+rule+"\n") {
 		t.Errorf("%v\n%s", got, p.Text())
 	}
-	if _, err := r.Sign(t.Context(), p.ID, "u9", wrong(p)); err == nil || calls != 0 {
+	// Whoever signs isn't always the one who asked, so the error names nobody.
+	const unknown = "the relay doesn't know this passkey for this person"
+	if _, err := r.Sign(t.Context(), p.ID, "u9", wrong(p)); err == nil || err.Error() != unknown || calls != 0 {
 		t.Errorf("the page doesn't open under this ID: %v", err)
 	}
-	if _, err := r.Sign(t.Context(), p.ID, bea.ID, wrong(p)); err == nil || calls != 0 {
+	if _, err := r.Sign(t.Context(), p.ID, bea.ID, wrong(p)); err == nil || err.Error() != unknown || calls != 0 {
 		t.Errorf("another passkey: %v", err)
 	}
 	answer = errors.New("not like this")

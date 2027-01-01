@@ -224,7 +224,8 @@ Examples:
 	"approver": `besfort approver add [--page ADDRESS]
 
 Adds the passkey that somebody just made on the page of the Besfort server, so that this person can approve their own changes
-there. It takes the place of the older passkeys of this person, unless you say yes to keep them. With "only_at_the_relay": true in changes.json, a passkey is not enough. The command shows a code, and you compare
+there. It takes the place of the older passkeys of this person, unless you say yes to keep them. With "only_at_the_relay": true in changes.json, a passkey is not enough.
+With "signatures": 2 there, two people have to sign each change, and each needs a passkey. The command shows a code, and you compare
 it with the one on the page. Run it as root. A relay that runs with changes on knows the passkey at once.
 
   --page ADDRESS  the page for approving has another address than the app. Start the command once. Then the person makes the

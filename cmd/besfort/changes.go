@@ -729,7 +729,7 @@ func (c changer) back(ctx context.Context, in previewArgs) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return c.pageOf(change.State{Preview: p, Where: change.Prepared}, who), nil
+	return c.pageOf(c.waiting(p), who), nil
 }
 
 // pageLook is how long a page waits for the devices. The server gives a page 15 seconds in all.
@@ -896,7 +896,7 @@ func (c changer) prepare(ctx context.Context, in prepareArgs) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return c.answerFor(change.State{Preview: p, Where: change.Prepared}), nil
+	return c.answerFor(c.waiting(p)), nil
 }
 
 // skip ends a change that waits, because the user says so.
@@ -1058,6 +1058,7 @@ type listed struct {
 	Why    string `json:"why,omitempty"`
 	Made   string `json:"prepared_at,omitempty"`
 	Until  string `json:"can_be_approved_until,omitempty"`
+	Signs  string `json:"has_to_sign,omitempty"` // only when the user alone is not enough
 	Ended  string `json:"ended_at,omitempty"`
 	Text   string `json:"text,omitempty"`
 	What   string `json:"what,omitempty"`
@@ -1123,7 +1124,11 @@ func (c changer) list(ctx context.Context, device string, who audit.Party) (any,
 			return
 		}
 		sdk.Asks(ctx, s.Device)
-		*to = append(*to, listedOf(s))
+		one := listedOf(s)
+		if s.Where == change.Prepared {
+			one.Signs, _ = c.whoSigns(s)
+		}
+		*to = append(*to, one)
 	}
 	for _, s := range waiting {
 		add(&a.Waiting, s)
@@ -1133,6 +1138,9 @@ func (c changer) list(ctx context.Context, device string, who audit.Party) (any,
 	}
 	if len(a.Waiting) != 0 {
 		a.Next = "The user reads and approves each one that waits by themselves. Ask change_status with its number: next says where."
+	}
+	if slices.ContainsFunc(a.Waiting, func(one listed) bool { return one.Signs != "" }) {
+		a.Next = "People read and approve each one that waits. has_to_sign says who still has to. Where it is missing, the user alone is enough. Ask change_status with its number: next says where, or why nobody can approve it now."
 	}
 	if slices.ContainsFunc(a.Others, func(one listed) bool { return one.Text == "" }) {
 		a.Next += " A finished change stands here in short: change_status with its number also gives its text, its steps and when it was prepared."
@@ -1156,6 +1164,71 @@ func asker(ctx context.Context) (audit.Party, error) {
 	return audit.Party{}, errors.New("nobody says who asks, so no change can be prepared")
 }
 
+// waiting is a change that was just prepared. The same one can wait already, and then somebody may have signed it.
+func (c changer) waiting(p change.Preview) change.State {
+	if s, err := c.relay.State(p.ID); err == nil {
+		return s
+	}
+	return change.State{Preview: p, Where: change.Prepared}
+}
+
+// Whose signature a change that waits still needs, in the list.
+const (
+	signsNobody  = "nobody now"
+	signsAdmin   = "an administrator at the relay's computer"
+	signsBoth    = "the user and another person"
+	signsAnother = "another person"
+	signsUser    = "the user"
+	signsAgain   = "one of the two again"
+)
+
+// whoSigns is empty when the approval of the user alone is enough. The error says why nobody can approve it now.
+func (c changer) whoSigns(s change.State) (string, error) {
+	asker, another, err := c.relay.Missing(s)
+	switch {
+	case err != nil:
+		return signsNobody, err
+	case c.relay.Added == nil || c.relay.Added.Missing == nil:
+		return "", nil
+	case c.relay.Here(s.Preview) || len(c.relay.Pages(s.For.ID)) == 0:
+		return signsAdmin, nil
+	case asker && another:
+		return signsBoth, nil
+	case another:
+		return signsAnother, nil
+	case asker:
+		return signsUser, nil
+	}
+	return signsAgain, nil
+}
+
+// nextFor says what has to happen with a change that waits.
+func (c changer) nextFor(s change.State) string {
+	const dont, then = " You can't do this for them.", " Then ask change_status."
+	app, pages := c.relay.Who().App, c.relay.Pages(s.For.ID)
+	link, on := app+"/changes/"+s.ID, ""
+	if !slices.Contains(pages, app) {
+		on = " on " + strings.Join(pages, " or ")
+	}
+	who, err := c.whoSigns(s)
+	switch who {
+	case signsNobody:
+		return "Nothing is changed yet, and nobody can approve it now: " + err.Error() + ". Ask the user first whether they still want it. If so, end this one with skip, and prepare it again."
+	case signsBoth:
+		return "Nothing is changed yet. Two people have to sign it in Besfort, in any order: the user who asked for it, and another person who has a passkey at this relay. " + link + " Give the user this link. It is the same for both. Each of them reads it there and signs it with their own passkey, the user" + cmp.Or(on, " there") + "." + dont + then
+	case signsAnother:
+		return "Nothing is changed yet. The user who asked for it signed it already, so don't send them to sign again. Now another person has to sign it, one who has a passkey of their own at this relay: " + link + " This person reads it there and signs it." + dont + then
+	case signsUser:
+		return "Nothing is changed yet. Another person signed it already. Now the user who asked for it has to sign it: " + link + " Give them this link. They read it there and sign it with their passkey" + on + "." + dont + then
+	case signsAgain:
+		return "Nothing is changed yet. Two people signed it, and it did not start, for example because another change of this device had no end yet. Now one of the two signs it once more: " + link + dont + then
+	}
+	if c.relay.Here(s.Preview) || len(pages) == 0 {
+		return "Nothing is changed yet. Tell the user that an administrator of the computer of the relay has to read and approve it there, in a terminal: besfort approve " + s.ID + "." + dont + then
+	}
+	return "Nothing is changed yet. It is waiting for the user in Besfort: " + link + " Give them this link. They read it there and approve it with their passkey" + on + "." + dont + then
+}
+
 func (c changer) answerFor(s change.State) changeAnswer {
 	a := changeAnswer{Change: s.ID, State: s.Where, Why: s.Reason(), Device: s.Device, Kind: s.Kind, Finding: s.Finding, Gone: s.Gone, InUse: s.InUse, Undone: s.UndoneBy, Made: s.Made.UTC().Format(time.RFC3339), Until: s.Until.UTC().Format(time.RFC3339)}
 	for i, one := range s.Steps {
@@ -1167,14 +1240,7 @@ func (c changer) answerFor(s change.State) changeAnswer {
 	}
 	switch s.Where {
 	case change.Prepared:
-		a.Next = "Nothing is changed yet. Tell the user that an administrator of the computer of the relay has to read and approve it there, in a terminal: besfort approve " + s.ID + ". You can't do this for them. Then ask change_status."
-		if pages := c.relay.Pages(s.For.ID); !c.relay.Here(s.Preview) && len(pages) > 0 {
-			on := ""
-			if !slices.Contains(pages, c.relay.Who().App) {
-				on = " on " + strings.Join(pages, " or ")
-			}
-			a.Next = "Nothing is changed yet. It is waiting for the user in Besfort: " + c.relay.Who().App + "/changes/" + s.ID + " Give them this link. They read it there and approve it with their passkey" + on + ". You can't do this for them. Then ask change_status."
-		}
+		a.Next = c.nextFor(s)
 	case change.Started:
 		a.Next = "It was approved, and nobody knows yet whether the device did it. Don't prepare it again. Ask change_status in 6 minutes. Tell the user to look at the device before anybody tries it again."
 	case change.Done:
