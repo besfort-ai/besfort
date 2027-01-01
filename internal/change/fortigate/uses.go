@@ -32,6 +32,9 @@ var errNames = errors.New("the relay can't read which addresses, services or int
 
 // Uses implements change.Device.
 func (c *Client) Uses(ctx context.Context, steps []change.Step) (all []change.Use, err error) {
+	if isOne(steps) { // the FortiGate itself refuses a name that isn't there
+		return nil, nil
+	}
 	if !slices.ContainsFunc(steps, loud) {
 		return nil, nil
 	}

@@ -42,6 +42,7 @@ type world struct {
 	mu    sync.Mutex
 	at    time.Time
 	hide  bool
+	pin   string
 }
 
 func (w *world) now() time.Time { w.mu.Lock(); defer w.mu.Unlock(); return w.at }
@@ -71,7 +72,7 @@ func start(t *testing.T) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.dev = dev
+	w.dev, w.pin = dev, devicetls.FormatPin(sum[:])
 	w.open(filepath.Join(t.TempDir(), "changes"))
 	return w
 }

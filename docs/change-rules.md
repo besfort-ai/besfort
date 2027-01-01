@@ -16,9 +16,11 @@ It needs relay v0.7.0 and server v0.4.0 or newer. Relay v0.7.0 and v0.7.1 only c
 | Add, change or delete an address, a service, or a group of them | yes | no |
 | Add, change or delete an alias: hosts, networks, ports, or a group of aliases | no | yes |
 | Change where an alias gets its list from: a web address, countries (GeoIP) or networks by their number (BGP ASN) | no | yes |
+| Change [any other setting](#change-any-other-setting) that is there, when you switch that on. Not in v0.12.0 and older | yes | no |
 | How you approve each of them, also taking it back | with your passkey on the page "Changes", or at the relay's own computer | the same |
 
-You can take each of them back.
+The relay can [take back](#take-it-back) a change that ended as `done`, as long as nobody changed the same thing since. It can't take back a change
+that ended as `different`, or a setting whose preview says that it can't be taken back. Then somebody puts the old value back by hand.
 
 **Versions:** The changes are made for FortiOS 7.4 from 7.4.14 on, and for OPNsense 26.7 from 26.7.11 on. They work on other versions, too. Then the preview says so: `Besfort was made for OPNsense 26.7. This one has 27.1. Please check the preview before you approve`.
 An OPNsense before 26.7 is the exception: the relay can't read its rules, so it changes nothing there.
@@ -289,12 +291,66 @@ sudo systemd-run --pty --wait -p User=besfort -p StateDirectory=besfort -p State
 Write one `-p LoadCredentialEncrypted=NAME` for each key of the devices in `changes.json`, the first and the second one. `User=besfort` is
 the user of the relay's service. With another one, put that name there. Without `NUMBER`, it lists what waits.
 
+## Change any other setting
+
+**Not in v0.12.0 and older.** On a FortiGate, the relay can also change an entry of other tables, or a page of settings, such as a route
+or the time servers. It can't add, delete or move such an entry.
+
+**This is off, also where changes are on.** To switch it on for one FortiGate:
+
+1. Give the profile of the [second key](#1-make-a-second-key) read and write access to the areas that you want to change, for example Network, and to
+   no others. The preview names the right that a change needs. When the key doesn't have it, the FortiGate refuses the change, and the relay names it again.
+2. As root, write `"any_setting": true` into `changes.json`, and restart the relay:
+
+```json
+"fortigate": [{"name": "fw1", "credential": "systemd:fw1-change", "any_setting": true}]
+```
+
+`besfort changes on` looks only at the rights for rules, addresses and services. So it takes this line out and says so, and it says of a key with more
+rights that it has too many. Write the line again afterwards.
+
+Then ask, for example: "Set the gateway of route 2 on fw1 to 192.168.1.9." The assistant takes the names of the FortiGate for the table and its
+fields, as [`read_settings`](any-setting.md) shows them. Each entry is a change of its own. You approve it like every other change.
+
+**Read the first lines of the preview.** They say what is special:
+
+| It says | What it means |
+|---|---|
+| `The relay hasn't tried this kind of change on a real FortiGate` | This stands in every such preview. Compare it with the FortiGate, and choose a time when a mistake does little harm |
+| `Not tried on this version` | This FortiGate has another version than the one that Besfort was made for |
+| `Can't be taken back, because ...` | The relay can't write the value that is there now. Note it down first |
+| `The relay may lose this firewall` | The change can cut the way to the FortiGate or to the Besfort server. The relay doesn't take it back by itself. Make it only when somebody can reach the FortiGate another way and put the old value back there |
+
+**Afterwards, the relay compares the whole entry,** not only what you changed. When something else is different, the change is `different`, and the
+relay names the fields. It can't compare a field with a secret, or one that the FortiGate doesn't send. The preview names these, too.
+
+**The relay can't take back a change that ended as `different`.** This can also happen when the FortiGate itself adjusts another field to the new
+value. The preview can't know that before. Look at the entry on the FortiGate. If you don't want it like this, put the old values back there by
+hand. At the relay's computer, [`approve --show NUMBER`](#take-it-back) shows the old value of what you changed, and where the backup is. The
+backup has the other fields of the entry as they were, without secrets and without what the FortiGate didn't send. Do this before the next change
+on this FortiGate, because the relay then removes this backup.
+
+**The relay always refuses these:**
+
+- A password, a key, or a field that it can't tell apart from one. Its value is also not in the backup and not in the record.
+- Accounts and everything that gives rights: admins, API keys, profiles, users, groups and sign-in servers. Also the servers for mail and SMS (`system/email-server`, `system/sms-server`), because the FortiGate can send sign-in codes through them.
+- High availability, also single fields about it in other tables, such as `ha-priority`. Certificates, the license, the firmware, and a restart.
+- Everything that is a command or runs one, such as scripts and automation.
+- Who reaches the FortiGate itself, such as `allowaccess` of an interface, the serial console (`system/console`), or whether a FortiAnalyzer may read its configuration (`access-config`).
+- The settings of an IPsec VPN tunnel, and a list inside an entry, such as the interfaces of a zone.
+- An entry that it can't read.
+- Every such change while `hide_users_and_public_addresses` is on for this FortiGate, because the preview would show what that hides.
+
+For rules, addresses and services, it takes its own words, with their own checks.
+
 ## Take it back
 
 Ask for it: "Take back the last change on fw2." You approve it like the change itself. At the relay's computer, it is the same line with
 `approve --back NUMBER` at its end. The relay keeps the backup of the last change on each device.
 
 A deleted rule comes back with its place and its number or ID. Its counters begin at 0.
+
+The relay takes back only a change that ended as `done`. After one that ended as `different`, do it by hand.
 
 By hand: `approve --show NUMBER` says what the value was before and where the backup is. Put it back on the device. You need this, too, when the device lost a field of a deleted rule in an update. Then the relay can't bring the rule back as it was.
 
@@ -321,7 +377,7 @@ By hand: `approve --show NUMBER` says what the value was before and where the ba
 | `the settings of the relay changed since the preview ...` | Nothing was changed. End this change and ask for it again. Or put the [number of signatures](#let-two-people-sign) back as it was, and restart the relay |
 | `changes.json: signatures: it has to be 1 or 2` | Changes are off. Repair this line, then restart the relay |
 | `the passkey was used on a page with another address` | Nothing was changed. Approve on the page "Changes" of the server whose address is `app` in `changes.json`. Most passkeys have no `page` in this file. One that has it counts only at the address in `page`, and not at `app` |
-| `different` | Look at the device: what the change touches is neither as before nor as approved |
+| `different` | Look at the device: what the change touches is neither as before nor as approved. The relay can't take this change back. To undo it, put the old value back on the device [by hand](#take-it-back) |
 | `this rule could let the relay itself in` | Change this rule on the device. The relay leaves it alone, because it could lock itself out |
 | `after this change, the relay might not reach its Besfort server ...` | Make this change on the device. The relay leaves it alone, because it could cut itself off |
 | `this rule has settings that a rule that denies may not keep ...` | Switch the rule off, or put a rule that denies before it. Both can be taken back |

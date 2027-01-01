@@ -78,6 +78,8 @@ type fortiKey struct {
 	Name string `json:"name"`
 	// Credential is where the second key is, the one that may change firewall rules.
 	Credential string `json:"credential"`
+	// Any lets a change be about any other setting, too. A file without it doesn't.
+	Any bool `json:"any_setting,omitempty"`
 }
 
 type passkeyConfig struct {
@@ -193,7 +195,7 @@ func mistake(text []byte) error {
 }
 
 // settingNames are the names in changes.json that an error can show.
-var settingNames = []string{"fortigate", "opnsense", "name", "user", "credential", "app", "only_at_the_relay", "app_passkeys_until", "passkeys", "person", "id", "public_key", "page"}
+var settingNames = []string{"fortigate", "opnsense", "name", "user", "credential", "app", "only_at_the_relay", "app_passkeys_until", "passkeys", "person", "id", "public_key", "page", "any_setting"}
 
 // needs says which setting has a value of the wrong kind, and what it needs.
 func needs(err *jsonv2.SemanticError) string {
@@ -266,7 +268,7 @@ func loadChanges(ctx context.Context, cfgPath string, cfg *config.Config, log *a
 		return nil, unreadError(fmt.Sprintf("server.json can't be read: %v", err))
 	}
 	live := liveChanges{cfgPath, file, settings}
-	r := &change.Relay{Name: name, ID: own, Here: live.here, On: live.on, Current: live.approvers, Version: version, Dir: changesDir(cfg), Log: log, Devices: map[string]change.Device{}, Now: func() time.Time { return changeClock() }}
+	r := &change.Relay{Name: name, ID: own, Here: live.here, On: live.on, Current: live.approvers, Version: version, Dir: changesDir(cfg), Log: log, Devices: map[string]change.Device{}, Now: func() time.Time { return changeClock() }, Settings: live.anySetting}
 	if settings != nil {
 		if r.Added, err = change.Extra.New(settings); err != nil {
 			return nil, unreadError(fmt.Sprintf("changes.json: %s: %v", change.Extra.Setting, err))
@@ -316,7 +318,8 @@ func loadChanges(ctx context.Context, cfgPath string, cfg *config.Config, log *a
 		if err != nil {
 			return nil, err
 		}
-		dev, err := fortichange.New(fortichange.Config{Name: f.Name, URL: f.URL, VDOM: f.VDOM, Read: reads, Change: key, CAFile: f.CAFile, PinSHA256: f.PinSHA256, Known: reader.ObjectNames, Inside: reader.Inside, Ways: waysThrough(reader, server), Objects: true})
+		dev, err := fortichange.New(fortichange.Config{Name: f.Name, URL: f.URL, VDOM: f.VDOM, Read: reads, Change: key, CAFile: f.CAFile, PinSHA256: f.PinSHA256, Known: reader.ObjectNames, Inside: reader.Inside, Ways: waysThrough(reader, server), Objects: true,
+			Reader: func() (*fortigate.Client, error) { return changeReader(f, reads) }, AnySetting: c.Any})
 		if err != nil {
 			return nil, err
 		}
@@ -607,10 +610,10 @@ type prepareArgs struct {
 
 type stepArgs struct {
 	Action string               `json:"action" jsonschema:"add, edit, delete or move"`
-	Object string               `json:"object" jsonschema:"what it is about, from change_options"`
-	ID     string               `json:"id,omitempty" jsonschema:"the one to edit, delete or move. For a firewall rule: on a FortiGate its number (policy ID), on an OPNsense its id from list_firewall_rules, or its whole name when only one rule has it"`
+	Object string               `json:"object" jsonschema:"what it is about, from change_options. Where that has any_setting, also a table of the FortiGate by its own name from list_settings, such as system/ntp, only with edit"`
+	ID     string               `json:"id,omitempty" jsonschema:"the one to edit, delete or move. For a firewall rule: on a FortiGate its number (policy ID), on an OPNsense its id from list_firewall_rules, or its whole name when only one rule has it. For an entry of a table: its name or number from read_settings. Leave it out for a table that is a single page"`
 	Name   string               `json:"name,omitempty" jsonschema:"only for add: the name of the new one"`
-	Fields map[string]sdk.Words `json:"fields,omitempty" jsonschema:"for add and edit: each field from change_options with its whole new value. Leave out what stays"`
+	Fields map[string]sdk.Words `json:"fields,omitempty" jsonschema:"for add and edit: each field from change_options with its whole new value. For a table: the FortiGate's own fields, as read_settings with describe names them, and each value as text. Leave out what stays"`
 	Before string               `json:"right_before,omitempty" jsonschema:"for add and move: the id of the one that comes right after it. Without it, it goes to the end"`
 }
 
@@ -859,7 +862,11 @@ func (c changer) options(ctx context.Context, in optionsArgs) (any, error) {
 		}
 		all = append(all, one)
 	}
-	return map[string]any{"device": in.Device, "objects": all}, nil
+	answer := map[string]any{"device": in.Device, "objects": all}
+	if _, ok := d.(change.Describer); ok && c.relay.Settings != nil && c.relay.Settings(in.Device) == nil {
+		answer["any_setting"] = "object also takes the name of a table from list_settings, only with edit, one entry for each change. read_settings with describe names its fields. Some tables and fields are always refused, such as accounts, passwords, certificates, high availability, VPN tunnels and lists."
+	}
+	return answer, nil
 }
 
 // device is one that can be changed, when this AI client may read it.
@@ -961,11 +968,17 @@ func (c changer) numberOf(ctx context.Context, d change.Device, name string) (st
 }
 
 // known refuses a step with a word that the device's table doesn't have, and says which ones it has.
-func known(device string, table change.Table, one stepArgs) error {
+func known(device string, table change.Table, settings bool, one stepArgs) error {
 	refuse := func(format string, args ...any) error {
 		return &nextcall.Error{Why: fmt.Sprintf(format, args...), Call: nextcall.Call("change_options", map[string]any{"device": device})}
 	}
 	o, ok := table[one.Object]
+	if !ok && settings && change.IsSetting(one.Object) { // the device says itself what it has
+		if one.Action != change.Edit {
+			return refuse("a table takes only the action edit")
+		}
+		return nil
+	}
 	if !ok {
 		return refuse("object has to be one of these: %s", strings.Join(slices.Sorted(maps.Keys(table)), ", "))
 	}
@@ -997,7 +1010,8 @@ func (c changer) wish(ctx context.Context, d change.Device, in prepareArgs, who 
 	}
 	w := change.Wish{Device: in.Device, Finding: in.Finding, Instead: in.Instead, For: who}
 	for _, one := range in.Steps {
-		if err := known(in.Device, d.Table(), one); err != nil {
+		_, settings := d.(change.Describer)
+		if err := known(in.Device, d.Table(), settings, one); err != nil {
 			return change.Preview{}, err
 		}
 		s := change.Step{Action: one.Action, Object: one.Object, ID: one.ID, Name: one.Name, Next: one.Before}
@@ -1006,6 +1020,9 @@ func (c changer) wish(ctx context.Context, d change.Device, in prepareArgs, who 
 		}
 		if one.Before != "" && one.Action != change.Add && one.Action != change.Move {
 			return change.Preview{}, errors.New("only a new object and a move have a place")
+		}
+		if change.IsSetting(s.Object) && s.ID == "" {
+			s.ID = s.Object // the only page of this table
 		}
 		if s.Object == change.RuleObject && s.Action != change.Add && s.ID != "" && !aNumber.MatchString(s.ID) {
 			var err error

@@ -67,3 +67,12 @@ func TestSecretsByTheirPlace(t *testing.T) {
 		}
 	}
 }
+
+// A table can have a right with a part that the page of the profile doesn't show on its own. Then the area is the name.
+func TestNameOfARight(t *testing.T) {
+	for access, want := range map[string]string{"netgrp": "Network", "fwgrp.policy": "Firewall: Policy", "sysgrp.cfg": "System", "netgrp.route-cfg": "Network", "newgrp.cfg": "", "": ""} {
+		if got := rightName(access); got != want {
+			t.Errorf("%q: %q, want %q", access, got, want)
+		}
+	}
+}

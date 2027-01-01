@@ -38,6 +38,7 @@ type Kind struct {
 	Single bool   // one page and no list
 	Key    string // the field that names an entry
 	Fields []Field
+	Right  string // what a key needs for it, in the words of the device. Empty when nobody knows
 }
 
 // Field describes one field of a kind.

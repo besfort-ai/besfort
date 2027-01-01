@@ -23,6 +23,7 @@ var descriptions = map[string]string{
 		"dst":{"name":"dst","category":"unitary","type":"ipv4-classnet","default":"0.0.0.0 0.0.0.0"},
 		"gateway":{"name":"gateway","category":"unitary","type":"ipv4-address","default":"0.0.0.0"},
 		"device":{"name":"device","category":"unitary","type":"string","datasource":["system.interface.name"]},
+		"distance":{"name":"distance","category":"unitary","type":"integer","default":"10"},
 		"comment":{"name":"comment","category":"unitary","type":"var-string","default":""}}}`,
 	"/api/v2/cmdb/vpn.certificate/local": `{"path":"vpn.certificate","name":"local","category":"table","mkey":"name","mkey_type":"string","access_group":"vpngrp","children":{
 		"name":{"name":"name","category":"unitary","type":"string","required":true},

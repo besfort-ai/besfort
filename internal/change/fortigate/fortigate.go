@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	reader "github.com/besfort-ai/besfort/connectors/fortigate"
@@ -43,6 +44,10 @@ type Config struct {
 	Inside func(ctx context.Context, kind string, names []string) (map[string]string, error)
 	// Ways are how the relay reaches its server, one for each address. Without any, the person is told to look after it.
 	Ways func(ctx context.Context) []Way
+	// Reader makes a client that reads any table with the first key. Without it, no other setting can be looked at.
+	Reader func() (*reader.Client, error)
+	// AnySetting lets a change of such a table go out.
+	AnySetting bool
 	// Objects offers addresses, services and groups of them, too. Without it, only rules can be changed.
 	Objects bool
 }
@@ -57,6 +62,13 @@ type Client struct {
 	inside        func(ctx context.Context, kind string, names []string) (map[string]string, error)
 	ways          func(ctx context.Context) []Way
 	offersObjects bool
+	reader        func() (*reader.Client, error)
+	anySetting    bool
+
+	mu   sync.Mutex
+	open *reader.Client // nil until something is read, and after the line broke
+	// refused says that the FortiGate didn't take the key for reading the last time.
+	refused bool
 }
 
 var _ change.Device = (*Client)(nil)
@@ -82,7 +94,7 @@ func New(cfg Config) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("FortiGate %s: %w", cfg.Name, err)
 	}
-	return &Client{name: cfg.Name, vdom: cfg.VDOM, read: cfg.Read, change: cfg.Change, known: cfg.Known, inside: cfg.Inside, ways: cfg.Ways, offersObjects: cfg.Objects, base: &url.URL{Scheme: "https", Host: u.Host}, http: &http.Client{
+	return &Client{name: cfg.Name, vdom: cfg.VDOM, read: cfg.Read, change: cfg.Change, known: cfg.Known, inside: cfg.Inside, ways: cfg.Ways, offersObjects: cfg.Objects, reader: cfg.Reader, anySetting: cfg.AnySetting, base: &url.URL{Scheme: "https", Host: u.Host}, http: &http.Client{
 		Timeout: perAsk,
 		// No connection is used twice: on an old one, Go could send a request again by itself.
 		Transport:     only{&http.Transport{DialContext: devicetls.Dial(perAsk), TLSClientConfig: tls, DisableKeepAlives: true}},
@@ -109,6 +121,11 @@ func (c *Client) ask(ctx context.Context, method, object, id string, more url.Va
 	q := url.Values{"vdom": {c.vdom}}
 	maps.Copy(q, more)
 	path, ok := paths[object]
+	if change.IsSetting(object) {
+		if path, ok = cmdb+object, true; id == object { // a page has no name of its own
+			id = ""
+		}
+	}
 	if !ok {
 		return nil, false, errOther
 	}
@@ -242,6 +259,10 @@ func (c *Client) Place(s change.Step, _ []change.Thing) (string, error) { return
 
 // Read reads one object.
 func (c *Client) Read(ctx context.Context, object, id string) (change.Thing, error) {
+	if change.IsSetting(object) {
+		_, t, err := c.entry(ctx, object, id)
+		return t, err
+	}
 	if _, ok := table[object]; !ok {
 		return change.Thing{}, errOther
 	}
@@ -255,6 +276,9 @@ func (c *Client) Read(ctx context.Context, object, id string) (change.Thing, err
 // Check refuses a version that nobody can read, and an object without a field that the relay needs. On a version that the relay isn't
 // made for, and for a field that it doesn't know, the person who approves gets a note.
 func (c *Client) Check(ctx context.Context, steps []change.Step, _ []string) (know []string, err error) {
+	if isOne(steps) {
+		return c.checkSetting(ctx, steps[0])
+	}
 	before, version, made := lists{}, "", false
 	for _, object := range needs(steps) {
 		of, v, err := c.objects(ctx, object, "")
@@ -307,6 +331,9 @@ func (c *Client) Check(ctx context.Context, steps []change.Step, _ []string) (kn
 // Backup is each whole object as the FortiGate sends it. When one is new, goes or moves, it is all of its kind, so that the
 // order of the rules is in it, too.
 func (c *Client) Backup(ctx context.Context, steps []change.Step) ([]byte, error) {
+	if isOne(steps) {
+		return c.backupSetting(ctx, steps[0])
+	}
 	type what struct{ object, id string }
 	var asks []what
 	for _, s := range steps {

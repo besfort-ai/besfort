@@ -291,8 +291,11 @@ func turnOn(d dialog, cfgPath, device string, secret func(what string) (string, 
 	}
 
 	name := freeName(cfgPath, device)
+	if slices.ContainsFunc(file.FortiGate, func(f fortiKey) bool { return f.Name == device && f.Any }) {
+		fmt.Fprintf(d.out, "\nany_setting goes out of changes.json for %s, because this looked only at the rights for %s.\nHow to switch it on again: %schange-rules.md#change-any-other-setting\n", device, rights, docs)
+	}
 	file.without(device)
-	file.FortiGate = append(file.FortiGate, fortiKey{device, "systemd:" + name})
+	file.FortiGate = append(file.FortiGate, fortiKey{Name: device, Credential: "systemd:" + name})
 	after, err := file.text(settings)
 	if err != nil {
 		return err
