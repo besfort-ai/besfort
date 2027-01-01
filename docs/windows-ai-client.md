@@ -98,7 +98,7 @@ For a second person, run the first line with that name, the second one, and then
 icacls $folder /grant "${person}:(RX)" "${person}:(OI)(IO)(R,W)"
 ```
 
-Do that only when the two trust each other. One of them can take all eight places for as long as they want, and the record of calls has only the name that
+Do that only when the two trust each other. One of them can take all 32 places (eight in v0.8.2 and older) for as long as they want, and the record of calls has only the name that
 each client gives itself, not the person.
 
 ## 3. Start the relay
@@ -175,7 +175,7 @@ Ask by hand, as yourself, with `& "C:\Program Files\Besfort\besfort.exe" mcp --s
 |---|---|---|
 | `no relay listens at` | The relay doesn't run | `Get-ScheduledTask "Besfort relay for AI clients"` shows whether Windows knows it. Why it ended is in `C:\ProgramData\Besfort\relay\mcp.log`. Read it as Administrator |
 | `this user may not ask the relay` | The folder is closed for you | Step 2, with the name that `whoami` shows |
-| `the relay stopped before it said anything` | Eight clients use it already, or it ended just now | Close one of them, or look into the same file |
+| `the relay stopped before it said anything` | 32 clients use it already (eight in v0.8.2 and older), or it ended just now | Close one of them, or look into the same file |
 | `is there already and is no socket of a relay`, in `mcp.log` | Something changed the socket. Somebody who may ask can do that | As Administrator, delete `C:\Program Files\Besfort\ask\mcp.sock`. The relay comes back within five minutes |
 | `so others on this computer could ask this relay`, in `mcp.log` | The folder is open to more than you named | Step 2 again |
 

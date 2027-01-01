@@ -62,6 +62,12 @@ type asks = func(who, tool, args string, only []string) (failed bool, text strin
 // changesOn offers the tools of these connectors as a Besfort server gets them. Only the devices in r can be changed.
 func changesOn(t *testing.T, r *change.Relay, connectors ...sdk.Connector) asks {
 	t.Helper()
+	return changesWith(t, r, mcpserver.Options{CallsPerMinute: 6000}, connectors...)
+}
+
+// changesWith is changesOn with other options.
+func changesWith(t *testing.T, r *change.Relay, opts mcpserver.Options, connectors ...sdk.Connector) asks {
+	t.Helper()
 	log, err := audit.Open(filepath.Join(t.TempDir(), "audit.jsonl"))
 	if err != nil {
 		t.Fatal(err)
@@ -69,7 +75,8 @@ func changesOn(t *testing.T, r *change.Relay, connectors ...sdk.Connector) asks 
 	t.Cleanup(func() { _ = log.Close() })
 	r.Here = func(change.Preview) bool { return false }
 	r.Name, r.Dir, r.Log, r.Now = "test", filepath.Join(t.TempDir(), "changes"), log, time.Now
-	tools, err := mcpserver.NewTools(mcpserver.Options{Version: "test", Audit: log, CallsPerMinute: 6000}, connectors...)
+	opts.Version, opts.Audit = "test", log
+	tools, err := mcpserver.NewTools(opts, connectors...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,6 +89,13 @@ func changesOn(t *testing.T, r *change.Relay, connectors ...sdk.Connector) asks 
 
 // twoFortiGates are edge, whose rules can be changed, and other, where changes are off.
 func twoFortiGates(t *testing.T, hides bool) (*fortios.Changeable, *change.Relay, asks) {
+	t.Helper()
+	fgt, r, c := changingFortiGates(t, hides)
+	return fgt, r, changesOn(t, r, c)
+}
+
+// changingFortiGates are the same two, without the relay around them.
+func changingFortiGates(t *testing.T, hides bool) (*fortios.Changeable, *change.Relay, fortiChanger) {
 	t.Helper()
 	reads, err := fortios.New("read-key")
 	if err != nil {
@@ -113,7 +127,30 @@ func twoFortiGates(t *testing.T, hides bool) (*fortios.Changeable, *change.Relay
 		t.Fatal(err)
 	}
 	r := &change.Relay{Devices: map[string]change.Device{"edge": d}, Hides: func(string) bool { return hides }}
-	return fgt, r, changesOn(t, r, fortiChanger{conn, changer{r}})
+	return fgt, r, fortiChanger{conn, changer{r}}
+}
+
+// changingOPNsense is this firewall with the name edge, whose rules can be changed.
+func changingOPNsense(t *testing.T, fw *mock.Changeable) (*change.Relay, opnChanger) {
+	t.Helper()
+	ts := httptest.NewTLSServer(fw)
+	t.Cleanup(ts.Close)
+	sum := sha256.Sum256(ts.Certificate().Raw)
+	pin := devicetls.FormatPin(sum[:])
+	client, err := opnsense.NewClient(opnsense.DeviceConfig{Name: "edge", URL: ts.URL, Key: mock.Key, Secret: "read-secret", PinSHA256: pin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := opnsense.New(client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := opnchange.New(opnchange.Config{Name: "edge", URL: ts.URL, PinSHA256: pin, Read: opnchange.Key{Key: mock.Key, Secret: "read-secret"}, Change: opnchange.Key{Key: "change-key", Secret: "change-secret"}, Ports: conn.Ports, Version: conn.Version, Interfaces: conn.Interfaces})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &change.Relay{Devices: map[string]change.Device{"edge": d}, Hides: func(string) bool { return false }}
+	return r, opnChanger{conn, changer{r}}
 }
 
 func editRule(id, fields string) string {
@@ -289,24 +326,8 @@ func TestNameOfARuleOnAnOPNsense(t *testing.T) {
 		mock.Own(906, "400000", false, map[string]any{"uuid": oldID, "interface": "LAN", "description": "Printer"}),
 		mock.Own(907, "000005", true, map[string]any{"uuid": ownID, "interface": "LAN", "quick": true, "description": "Names"}))
 	fw.Apply()
-	ts := httptest.NewTLSServer(fw)
-	t.Cleanup(ts.Close)
-	sum := sha256.Sum256(ts.Certificate().Raw)
-	pin := devicetls.FormatPin(sum[:])
-	client, err := opnsense.NewClient(opnsense.DeviceConfig{Name: "edge", URL: ts.URL, Key: mock.Key, Secret: "read-secret", PinSHA256: pin})
-	if err != nil {
-		t.Fatal(err)
-	}
-	conn, err := opnsense.New(client)
-	if err != nil {
-		t.Fatal(err)
-	}
-	d, err := opnchange.New(opnchange.Config{Name: "edge", URL: ts.URL, PinSHA256: pin, Read: opnchange.Key{Key: mock.Key, Secret: "read-secret"}, Change: opnchange.Key{Key: "change-key", Secret: "change-secret"}, Ports: conn.Ports, Version: conn.Version, Interfaces: conn.Interfaces})
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := &change.Relay{Devices: map[string]change.Device{"edge": d}, Hides: func(string) bool { return false }}
-	ask := changesOn(t, r, opnChanger{conn, changer{r}})
+	r, c := changingOPNsense(t, fw)
+	ask := changesOn(t, r, c)
 	if failed, text := ask("ann", "prepare_change", editRule("Remote desktop", `{"logging":"all"}`), nil); failed || !strings.Contains(text, `"id":"`+id+`"`) {
 		t.Error(text)
 	}

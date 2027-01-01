@@ -892,18 +892,18 @@ func TestMostWait(t *testing.T) {
 	}
 	var wg sync.WaitGroup
 	var refused atomic.Int32
-	for i := range 25 {
+	for i := range 105 {
 		wg.Go(func() {
 			if err := ask(strings.Repeat("a", i+1), ann); err != nil {
 				refused.Add(1)
-				if !strings.Contains(err.Error(), "20 changes of this person wait already") {
+				if !strings.Contains(err.Error(), "100 changes of this person wait already") {
 					t.Error(err)
 				}
 			}
 		})
 	}
 	wg.Wait()
-	if open, err := w.relay.Open(); err != nil || len(open) != 20 || refused.Load() != 5 {
+	if open, err := w.relay.Open(); err != nil || len(open) != 100 || refused.Load() != 5 {
 		t.Fatalf("%d open, %d refused, %v", len(open), refused.Load(), err)
 	}
 	if err := ask("from Bob", audit.Party{ID: "u2", Name: "Bob"}); err != nil {

@@ -144,8 +144,13 @@ The FortiGate guide says
   the list of connected clients, marked with `guest`. For a computer, the relay knows the switch
   or access point, but not the port.
 - A client that is switched off or away is not in the list.
-- With several sites, every answer is for all of them. Ask for one site by its name to get only this one. With more than 50 sites, every
-  answer except the review needs the name of one. The review is always for all of them, or for the first 50, and then it says so.
+- With several sites, every answer is for all of them. Ask for one site by its name to get only this one. With more than 500 sites, every
+  answer except the review needs the name of one. The review is always for all of them, or for the first 500, and then it says so.
+  In v0.12.0 and older, the limit is 50 sites.
+- The relay asks the console for each site on its own, one after the other. With some hundred sites this takes a while. After two
+  minutes the relay stops a call and says so, and some AI clients wait less. Then ask for one site by its name.
+- The review asks up to three times for each site, and nobody can ask it for one site only. If it takes too long in the chat, run
+  `besfort review --device NAME` in a terminal on the computer of the relay, with the name of the console. It has no such limit.
 - Give the admin of the key all sites that the relay should read.
 - UniFi sends long lists in parts. The relay reads all of them, or the answer is an error. If a list changes in the
   meantime, the relay reads it once more. If it changes again, the error says so: ask again.

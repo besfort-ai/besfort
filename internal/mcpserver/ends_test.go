@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/besfort-ai/besfort/internal/audit"
@@ -152,6 +153,44 @@ func TestEndDatesOnlyOfTheAllowed(t *testing.T) {
 	if all := strings.Join(res.Texts, " "); res.Failed || strings.Contains(all, "secret") || !strings.Contains(all, "office") {
 		t.Errorf("%+v", res)
 	}
+}
+
+// A device that has no call left isn't asked. It stands in the answer with the reason, and the others have their day.
+func TestEndDatesWithoutABusyDevice(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var asked atomic.Int32
+		log := &memAudit{}
+		tools, err := mcpserver.NewTools(mcpserver.Options{Audit: log}, asking{new(atomic.Int32)}, owner{
+			{Name: "busy", Type: "FortiGate", Hide: &sdk.Hide{}, Ends: func(context.Context) (sdk.End, error) { asked.Add(1); return sdk.End{Day: "2028-03-01"}, nil }},
+			{Name: "office", Type: "FortiGate", Ends: ends("2029-03-01", "for anna@office.example", nil)},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range 10 {
+			if res := tools.RunLink(t.Context(), link.Call{Tool: "ask_device", Person: link.Party{ID: fmt.Sprint("p", i)}, Args: []byte(`{"device":"busy"}`)}); res.Failed {
+				t.Fatalf("%+v", res)
+			}
+		}
+		start := time.Now()
+		res := tools.RunLink(t.Context(), link.Call{Tool: endDates, Person: link.Party{ID: "ann"}})
+		all := strings.Join(res.Texts, " ")
+		if res.Failed || asked.Load() != 0 || time.Since(start) > 0 || !strings.Contains(all, `"device":"office","ends":"2029-03-01"`) ||
+			!strings.Contains(all, `"not_known":[{"device":"busy","reason":"the relay did not ask this device, because it got too many calls in a short time. Wait a minute and ask again","type":"FortiGate"}]`) {
+			t.Errorf("asked %d times, after %s: %+v", asked.Load(), time.Since(start), res)
+		}
+		if strings.Contains(all, "anna") {
+			t.Errorf("what the busy device hides is in the answer: %s", all)
+		}
+		if e := log.last(t, 11); e.Tool != endDates || e.Outcome != audit.OK || e.Device != "" {
+			t.Errorf("audit line: %+v", e)
+		}
+		time.Sleep(time.Minute)
+		if res := tools.RunLink(t.Context(), link.Call{Tool: endDates, Person: link.Party{ID: "ann"}}); res.Failed || asked.Load() != 1 || !strings.Contains(res.Texts[0], `"not_known":[]`) {
+			t.Errorf("a minute later, asked %d times: %+v", asked.Load(), res)
+		}
+		tools.Flush()
+	})
 }
 
 // An address on the edge of a long reason stays in the relay too, and the record names the only device.

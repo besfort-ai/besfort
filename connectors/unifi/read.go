@@ -21,8 +21,10 @@ import (
 
 const (
 	oldest   = "10.1"
-	maxSites = 50 // one list for each of them
-	unknown  = "not known"
+	maxSites = 500 // one list for each of them
+	// mostNamed is how many site names an answer names when nobody has the one that was asked for.
+	mostNamed = 50
+	unknown   = "not known"
 )
 
 var versionRE = regexp.MustCompile(`^([0-9]{1,3})\.([0-9]{1,3})(?:\.[0-9]{1,5}){0,2}$`)
@@ -97,8 +99,8 @@ func (c *session) sites(ctx context.Context, name string) (all []site, many bool
 			return !strings.EqualFold(shown, name)
 		})
 		if len(all) == 0 {
-			text := "no site has this name; there are: " + strings.Join(names[:min(len(names), maxSites)], ", ")
-			if more := len(names) - maxSites; more > 0 {
+			text := "no site has this name; there are: " + strings.Join(names[:min(len(names), mostNamed)], ", ")
+			if more := len(names) - mostNamed; more > 0 {
 				text += fmt.Sprintf(" and %d more", more)
 			}
 			return nil, false, &sdk.ArgError{Err: errors.New(text)}

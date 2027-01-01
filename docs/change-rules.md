@@ -196,7 +196,7 @@ asked, and another one. Each signs the same text, in any order. Taking a change 
 - **With `"only_at_the_relay": true` in the same file, no second person is needed.** The relay then refuses every passkey, and one administrator
   approves each change alone, at the relay's own computer. So leave that line out when two people have to sign.
 - **With another number of signatures, nobody can approve what waits already.** These changes don't end: they stay in the list until their time
-  is over, and count toward the 20 that can wait for each person. Put the number back within that time and restart the relay, and they can be
+  is over, and count toward the 100 that can wait for each person (20 in v0.12.0 and older). Put the number back within that time and restart the relay, and they can be
   approved again. A signature that was there still counts. If you don't want that, end them, and ask for them again. `1` is the same as no such line.
 - **Ask your AI client who still has to sign.** The answer names the user, another person, or both.
 
@@ -277,7 +277,7 @@ aliases that it uses, with what is in them. If one of them is different, the rel
 prepare the change again. The text that you approve names what the relay can't look into, such as a security
 profile, a user group or a gateway.
 
-- **Several changes can wait,** up to 20 for each person. In v0.8.2 and older, a newer one ends the one before on the same device.
+- **Several changes can wait,** up to 100 for each person (20 in v0.12.0 and older). In v0.8.2 and older, a newer one ends the one before on the same device.
 - **You want it another way?** Say so while it waits: "No, make it 192.0.2.62 instead." The new one takes the place of the old one.
 - **You don't want it any more?** "Forget the change on fw1."
 - **What became of them?** Ask in any chat: "What became of my changes?" You get those that wait, and the others of the last 7 days.
