@@ -1344,7 +1344,7 @@ func withoutRecord(unwritable error) error {
 func cmdReview(ctx context.Context, cfgPath string, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("review", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	device := fs.String("device", "", "device name (needed when several are configured)")
+	device := fs.String("device", "", "review only this device, by its name in the config (default: every device)")
 	backup := fs.String("backup", "", "review this backup file of a FortiGate instead of a device")
 	all := fs.Bool("all", false, "review every device in the config, in one report")
 	asJSON := fs.Bool("json", false, "print JSON instead of Markdown")
@@ -1358,6 +1358,8 @@ func cmdReview(ctx context.Context, cfgPath string, args []string, stdout, stder
 	switch {
 	case *all && (*device != "" || *backup != "" || fs.NArg() > 0):
 		return errors.New("--all reviews every device in the config, so it takes no device and no file")
+	case !given["backup"] && fs.NArg() > 0: // without this, a forgotten --device would mean every device
+		return errors.New("review takes only options behind it, so nothing was done. For one device: besfort review --device NAME. For a backup file: besfort review --backup FILE")
 	case given["since"] && !*all:
 		return errors.New("--since goes with --all: besfort review --all --since FILE")
 	case given["since"] && *asJSON:
@@ -1389,7 +1391,9 @@ func cmdReview(ctx context.Context, cfgPath string, args []string, stdout, stder
 		return err
 	}
 	defer log.Close()
-	if *all {
+	// Without a name, several devices get one report, also when only one of them has a review: it names the others.
+	// An empty name, for example from a variable that isn't set, doesn't count as none.
+	if *all || !given["device"] && len(loaded.reviews())+len(loaded.withoutReview()) > 1 {
 		return reviewAll(ctx, log, loaded, *asJSON, old, stdout)
 	}
 	chosen, err := loaded.review(*device)
@@ -1608,8 +1612,16 @@ func (chosen *review) markdown(found []byte) (string, error) {
 	return chosen.empty.Markdown(), nil
 }
 
+// withoutReview are the devices with general support only. The relay has no review for them.
+func (d devices) withoutReview() (names []string) {
+	for _, one := range append(d.snmp.Devices(), d.api.Devices()...) {
+		names = append(names, one.Name)
+	}
+	return names
+}
+
 // review finds the device. Names are unique in the config. Without a name there must be only
-// one device.
+// one device with a review.
 func (d devices) review(name string) (*review, error) {
 	all := d.reviews()
 	var names []string
@@ -1625,10 +1637,7 @@ func (d devices) review(name string) (*review, error) {
 	if len(all) == 0 {
 		return nil, errNoReview
 	}
-	if name != "" {
-		return nil, fmt.Errorf("unknown device %q; these can be reviewed: %s", name, strings.Join(names, ", "))
-	}
-	return nil, fmt.Errorf("pass --device with a name that can be reviewed: %s", strings.Join(names, ", "))
+	return nil, fmt.Errorf("unknown device %q; these can be reviewed: %s", name, strings.Join(names, ", "))
 }
 
 // gapsError says that there is a report, and that some of its checks could not be done, or not completely.

@@ -8,12 +8,14 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -127,6 +129,103 @@ func TestKeyAsTheNameOfADevice(t *testing.T) {
 		}
 		if all := seen.String() + string(record); strings.Contains(all, key) || !strings.Contains(all, "removed") {
 			t.Errorf("the key came through, or nothing says that it was removed:\n%s", all)
+		}
+	}
+}
+
+// The same with several devices, where a review is one report of all of them: whether the device with this name answers
+// or not, and in the comparison with an older report. Two such names are still two devices.
+func TestKeyAsTheNameOfOneOfSeveral(t *testing.T) {
+	const key, other = "garden-house-window-table-green", "garden-house-window-table-green-2"
+	m, err := fortios.New(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	works := httptest.NewTLSServer(m)
+	t.Cleanup(works.Close)
+	refuses := httptest.NewTLSServer(http.NotFoundHandler())
+	t.Cleanup(refuses.Close)
+	const removed = "[removed by relay: secret]"
+	for name, c := range map[string]struct {
+		url  string // of the device with the key as its name
+		code int
+		want []string
+	}{
+		"it answers": {works.URL, 0, []string{"\n| " + removed + " | FortiGate | ", "\n- **" + removed + ":** ", "\n| " + removed + " (2) | FortiGate | "}},
+		"it refuses": {refuses.URL, 3, []string{"\n| " + removed + " | FortiGate | ? |", "\n- **" + removed + "** (FortiGate): "}},
+	} {
+		cfg := writeConfig(t, works, key, "fw2", other)
+		edit(t, cfg, fmt.Sprintf(`"name":%q,"url":%q`, key, works.URL), fmt.Sprintf(`"name":%q,"url":%q`, key, c.url))
+		t.Setenv("BESFORT_LAB_TOKEN", key)
+		var seen strings.Builder
+		review := func(args ...string) string {
+			out, errOut, code := runCLI(t, append([]string{"--config", cfg, "review"}, args...)...)
+			seen.WriteString(out + errOut)
+			if code != c.code {
+				t.Errorf("%s: %q: %d %s", name, args, code, errOut)
+			}
+			return out
+		}
+		page := review()
+		for _, want := range c.want {
+			if !strings.Contains(page, want) {
+				t.Errorf("%s: %q is missing in:\n%.2500s", name, want, page)
+			}
+		}
+		first := review("--json")
+		var all allReports
+		if err := json.Unmarshal([]byte(first), &all); err != nil || len(all.Devices) != 3 || all.Devices[0].Device != "fw2" || all.Devices[1].Device != removed || all.Devices[2].Device != removed+" (2)" {
+			t.Errorf("%s: json: %v %.600s", name, err, first)
+		}
+		review("--all")
+		review("--all", "--json")
+		// An older report can also have the names as they are in the config.
+		raw := strings.Replace(strings.Replace(first, `"device":"`+removed+`"`, `"device":"`+key+`"`, 1), `"device":"`+removed+` (2)"`, `"device":"`+other+`"`, 1)
+		if !strings.Contains(raw, other) {
+			t.Errorf("%s: the older report has no such name", name)
+		}
+		for _, old := range []string{first, raw} {
+			if page := review("--all", "--since", writeOld(t, old)); strings.Contains(page, "the older report.\n") || strings.Contains(page, "only in the older") || !strings.Contains(page, "\n| "+removed+" (2) | FortiGate | 0 | 0 | 0 | 0 | 0 | ") {
+				t.Errorf("%s: the devices aren't those of the older report:\n%.2500s", name, page)
+			}
+		}
+		record, err := os.ReadFile(filepath.Join(filepath.Dir(cfg), "audit.jsonl"))
+		if err != nil || bytes.Count(record, []byte("\n")) != 18 {
+			t.Errorf("%s: the record: %v\n%s", name, err, record)
+		}
+		if all := seen.String() + string(record); strings.Contains(all, key) {
+			i := strings.Index(all, key)
+			t.Errorf("%s: the key is in: %s", name, all[max(0, i-200):min(len(all), i+100)])
+		}
+	}
+
+	// None of them answers.
+	cfg := writeConfig(t, refuses, key, "fw2")
+	t.Setenv("BESFORT_LAB_TOKEN", key)
+	for _, args := range [][]string{{"review"}, {"review", "--json"}} {
+		if out, errOut, code := runCLI(t, append([]string{"--config", cfg}, args...)...); code != 1 || strings.Contains(out+errOut, key) || !strings.Contains(errOut, "The first one, fw2: ") {
+			t.Errorf("%q: %d %s %s", args, code, out, errOut)
+		}
+	}
+}
+
+// The same for a device without a review, which the report only names.
+func TestKeyAsTheNameOfADeviceWithoutAReview(t *testing.T) {
+	cfg := labConfig(t)
+	addSwitches(t, cfg)
+	addSNMPDevice(t, cfg)
+	addAPIDevice(t, cfg)
+	const key, community = "copper-river-lantern-meadow", "silver-bridge-orchard-winter"
+	edit(t, cfg, `"name":"hall-1"`, `"name":"`+key+`"`)
+	edit(t, cfg, `"name":"nas-1"`, `"name":"`+community+`"`)
+	edit(t, cfg, `"env:SW_COMMUNITY"}],"api_devices"`, `"env:NAS_COMMUNITY"}],"api_devices"`)
+	t.Setenv("HALL_KEY", key)
+	t.Setenv("NAS_COMMUNITY", community)
+	const note = "general support for them: [removed by relay: secret], [removed by relay: secret] (2).\n"
+	for _, args := range [][]string{{"review"}, {"review", "--all"}, {"review", "--json"}} {
+		out, errOut, code := runCLI(t, append([]string{"--config", cfg}, args...)...)
+		if code != 0 || strings.Contains(out+errOut, key) || strings.Contains(out+errOut, community) || strings.Contains(out, note) == slices.Contains(args, "--json") {
+			t.Errorf("%q: %d %s %.1500s", args, code, errOut, out)
 		}
 	}
 }

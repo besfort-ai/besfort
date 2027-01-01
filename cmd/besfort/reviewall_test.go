@@ -252,3 +252,80 @@ func TestReviewAllShowsNothing(t *testing.T) {
 		t.Errorf("neither: %v %.300s", err, out.String())
 	}
 }
+
+// Without --device and with several devices, a review is one of all of them.
+func TestReviewWithoutNameReviewsEveryDevice(t *testing.T) {
+	cfg := labConfig(t)
+	addSwitches(t, cfg)
+	out, errOut, code := runCLI(t, "--config", cfg, "review")
+	if code != 0 || errOut != "" || !strings.HasPrefix(out, "# Review of all devices\n") || !strings.Contains(out, " 3 of 3 devices have a report.\n") || strings.Contains(out, "Not reviewed") {
+		t.Fatalf("%d %s %.600s", code, errOut, out)
+	}
+	lab, sw1, sw2 := strings.Index(out, "# Firewall review: lab\n"), strings.Index(out, "# Switch review: sw1\n"), strings.Index(out, "# Switch review: sw2\n")
+	if lab < 0 || sw1 < lab || sw2 < sw1 {
+		t.Errorf("the reports stand at %d, %d and %d", lab, sw1, sw2)
+	}
+	if got, want := auditLines(t, cfg), []string{"review_firewall lab ok", "review_switch sw1 ok", "review_switch sw2 ok"}; !slices.Equal(got, want) {
+		t.Errorf("audit lines: %q", got)
+	}
+	out, errOut, code = runCLI(t, "--config", cfg, "review", "--json")
+	var all allReports
+	if err := json.Unmarshal([]byte(out), &all); code != 0 || err != nil || len(all.Devices) != 3 || all.Devices[2].Device != "sw2" {
+		t.Errorf("json: %d %v %s %.600s", code, err, errOut, out)
+	}
+}
+
+// A device with general support has no review. The report names it and reviews the others.
+func TestReviewNamesDevicesWithoutAReview(t *testing.T) {
+	cfg := labConfig(t)
+	device, _ := addAPIDevice(t, cfg)
+	const note = "Not reviewed, because the relay has only general support for them: hall-1.\n"
+	for _, args := range [][]string{{"review"}, {"review", "--all"}} {
+		out, errOut, code := runCLI(t, append([]string{"--config", cfg}, args...)...)
+		if code != 0 || errOut != "" || !strings.Contains(out, " 1 of 1 devices have a report.\n") || !strings.Contains(out, note) || !strings.Contains(out, "# Firewall review: lab\n") {
+			t.Errorf("%q: %d %s %.900s", args, code, errOut, out)
+		}
+	}
+	if out, errOut, code := runCLI(t, "--config", cfg, "review", "--device", "lab"); code != 0 || !strings.HasPrefix(out, "# Firewall review: lab\n") || strings.Contains(out, "hall-1") {
+		t.Errorf("one device: %d %s %.600s", code, errOut, out)
+	}
+	if _, errOut, code := runCLI(t, "--config", cfg, "review", "--device", "hall-1"); code != 1 || !strings.Contains(errOut, `unknown device "hall-1"; these can be reviewed: lab`) {
+		t.Errorf("a device without a review: %d %s", code, errOut)
+	}
+	if n := device.Changes.Load(); n != 0 {
+		t.Errorf("%d requests would have changed something", n)
+	}
+}
+
+// A name without --device in front of it must not turn into a review of every device. No device is asked.
+func TestReviewRefusesANameWithoutDevice(t *testing.T) {
+	cfg := labConfig(t)
+	addSwitches(t, cfg)
+	for _, args := range [][]string{{"lab"}, {"lab", "--json"}, {"--json", "lab"}, {"lab", "--all"}, {"--device", "lab", "sw1"}, {""}} {
+		if out, errOut, code := runCLI(t, append([]string{"--config", cfg, "review"}, args...)...); code != 1 || out != "" || !strings.Contains(errOut, "besfort review --device NAME") {
+			t.Errorf("%q: %d %s %.300s", args, code, errOut, out)
+		}
+	}
+	// An empty name, for example from a variable that isn't set, is no wish for all of them either.
+	if out, errOut, code := runCLI(t, "--config", cfg, "review", "--device", ""); code != 1 || out != "" || !strings.Contains(errOut, "these can be reviewed: lab, sw1, sw2") {
+		t.Errorf("an empty name: %d %s %.300s", code, errOut, out)
+	}
+	if b, err := os.ReadFile(filepath.Join(filepath.Dir(cfg), "audit.jsonl")); err != nil && !errors.Is(err, os.ErrNotExist) || len(b) > 0 {
+		t.Errorf("audit lines: %v %s", err, b)
+	}
+}
+
+// The note names the devices with SNMP too, before those with an API.
+func TestReviewNamesSNMPDevicesWithoutAReview(t *testing.T) {
+	cfg := labConfig(t)
+	addSwitches(t, cfg)
+	addSNMPDevice(t, cfg)
+	addAPIDevice(t, cfg)
+	out, errOut, code := runCLI(t, "--config", cfg, "review")
+	if code != 0 || errOut != "" || !strings.Contains(out, " 3 of 3 devices have a report.\n") || !strings.Contains(out, "Not reviewed, because the relay has only general support for them: nas-1, hall-1.\n") {
+		t.Errorf("%d %s %.900s", code, errOut, out)
+	}
+	if got, want := auditLines(t, cfg), []string{"review_firewall lab ok", "review_switch sw1 ok", "review_switch sw2 ok"}; !slices.Equal(got, want) {
+		t.Errorf("audit lines: %q", got)
+	}
+}

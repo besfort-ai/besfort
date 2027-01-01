@@ -187,8 +187,8 @@ When the config has mistakes, `check` names them all, with the device and the se
 besfort review
 ```
 
-This runs on your computer, without any AI. With several devices in the config, name one with `--device`, or take
-[all of them in one report](tools.md#all-devices-in-one-report).
+This runs on your computer, without any AI. With several devices in the config, you get
+[all of them in one report](tools.md#all-devices-in-one-report). For one only, name it with `--device`.
 
 ## 7. Ask your assistant
 

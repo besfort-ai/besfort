@@ -531,9 +531,11 @@ Each tool first reads `subscriptions`, and the `roleAssignments` of the relay's 
 
 ## All devices in one report
 
-`besfort review --all > review.md` writes one report about every device in the config that has a review. First comes a
-list with the number of findings of each device, and up to 20 of the serious ones. Then comes the report of each device.
-A device that didn't answer stands in the list with the reason, and the command ends with exit code 3.
+`besfort review > review.md` writes one report about every device in the config that has a review, when the config has
+several devices. `besfort review --all` does the same, also with only one device. Devices with general support have no
+review, and the report names them. First comes a list with the number of findings of each device, and up to 20 of the
+serious ones. Then comes the report of each device. A device that didn't answer stands in the list with the reason, and
+the command ends with exit code 3. For a report about one device only, use `besfort review --device NAME`.
 
 It reads each device once and keeps nothing, and there is no schedule. The file has names and addresses of your network,
 so think of that before you pass it on.

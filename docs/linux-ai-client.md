@@ -128,7 +128,7 @@ sudo systemd-run --pipe --wait -p User=besfort -p StateDirectory=besfort -p Stat
 ```
 
 It says `ok` with the model and firmware. With `review` in place of `check` you get the review. With several devices,
-add `--device` and the name: `review --device fortigate-fw1`.
+the report covers all of them. For one only, add `--device` and the name: `review --device fortigate-fw1`.
 
 ## 3. The socket
 
