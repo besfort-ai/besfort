@@ -537,3 +537,104 @@ func TestOnlyWithWhatTheRelaySays(t *testing.T) {
 		}
 	}
 }
+
+const otherID = "AAAAAAAAAAAAAAAAAAAAAA"
+
+func entryAs(person, id, public string) string {
+	return fmt.Sprintf(`{"person":%q,"id":%q,"public_key":%q}`, person, id, public)
+}
+
+// A key that another person has is not added, whatever its ID is and however it is written. A key of their own is.
+func TestThePasskeyOfAnotherPersonIsNotAdded(t *testing.T) {
+	typedByPerson(t)
+	b := newBrowser(t)
+	split := b.Public()[:9] + "\n" + b.Public()[9:]
+	for name, c := range map[string]struct{ known, id, public string }{
+		"the same":                      {b.Public(), b.ID(), b.Public()},
+		"another ID":                    {b.Public(), otherID, b.Public()},
+		"offered in another form":       {b.Public(), otherID, browser.Rewritten(b.Public())},
+		"in the file in another form":   {browser.Rewritten(b.Public()), otherID, b.Public()},
+		"in the file with a line break": {split, otherID, b.Public()},
+	} {
+		cfg, _, _ := changeable(t)
+		bobs, own := newBrowser(t), newBrowser(t)
+		writeSettings(t, cfg, fmt.Sprintf(`"app":%q,"passkeys":[%s,%s]`, app, entry("bob", "", bobs), entryAs("ann", b.ID(), c.known)))
+		before := settingsOf(t, cfg)
+		ask := serverAsks(t, cfg)
+		if failed, text := ask("bob", "approver_offer", fmt.Sprintf(`{"app":%q,"id":%q,"public":%q}`, app, c.id, c.public), nil); failed {
+			t.Fatalf("%s: %s", name, text)
+		}
+		ended, out := addApprover(cfg, approverCode(app, "bob", c.id, c.public)[:4]+"\nyes\n", "add")
+		if ended == 0 || !strings.Contains(out, "another person already has this passkey: it is passkey 2 in changes.json") || !strings.Contains(out, "Nothing was added") || strings.Contains(out, "Keep them, too?") {
+			t.Errorf("%s: %d %s", name, ended, out)
+		}
+		if after := settingsOf(t, cfg); !reflect.DeepEqual(before, after) {
+			t.Errorf("%s: %+v", name, after)
+		}
+		if failed, text := ask("bob", "approver_offer", offerOf(app, own), nil); failed {
+			t.Fatalf("%s: %s", name, text)
+		}
+		if ended, out := addApprover(cfg, startOf("bob", own), "add"); ended != 0 || len(settingsOf(t, cfg).Passkeys) != 2 {
+			t.Errorf("%s: a key of their own: %d %s", name, ended, out)
+		}
+	}
+}
+
+// One key under two people in the file: nobody approves anything, the error names both entries, and reading goes on.
+func TestOneKeyUnderTwoPeople(t *testing.T) {
+	typedByPerson(t)
+	cfg, fgt, _ := changeable(t)
+	b, bobs := newBrowser(t), newBrowser(t)
+	split := b.Public()[:9] + "\n" + b.Public()[9:]
+	writeSettings(t, cfg, fmt.Sprintf(`"app":%q,"passkeys":[%s]`, app, entry("ann", "", b)))
+	ask := serverAsks(t, cfg)
+	_, p := preparedPage(t, ask, "new text")
+	for _, second := range []string{entryAs("bob", b.ID(), b.Public()), entryAs("bob", otherID, b.Public()), entryAs("bob", otherID, browser.Rewritten(b.Public())), entryAs("bob", otherID, split), entry("bob", approvePage, b)} {
+		for _, keys := range []string{entry("ann", "", b) + "," + entry("bob", "", bobs) + "," + second, second + "," + entry("bob", "", bobs) + "," + entry("ann", "", b)} {
+			writeSettings(t, cfg, fmt.Sprintf(`"app":%q,"passkeys":[%s]`, app, keys))
+			if failed, text := ask("ann", "change_sign", signArgsOf(t, p, b), nil); !failed {
+				t.Errorf("%s: it was approved: %s", keys, text)
+			}
+			const why = "changes.json: passkey 1 and passkey 3 are the same key under two people"
+			if ended, out := approve(cfg, "5\n", p.Change); ended == 0 || !strings.Contains(out, why) {
+				t.Errorf("%s: %d %s", keys, ended, out)
+			}
+		}
+	}
+	again := serverAsks(t, cfg) // started with this file
+	if failed, text := again("ann", "prepare_change", wishFor5, nil); !failed {
+		t.Errorf("changes are on: %s", text)
+	}
+	if failed, text := again("ann", "list_devices", `{}`, nil); failed || !strings.Contains(text, "edge") {
+		t.Errorf("reading doesn't go on: %s", text)
+	}
+	if len(fgt.Changes()) != 0 {
+		t.Fatal("something was changed")
+	}
+	writeSettings(t, cfg, fmt.Sprintf(`"app":%q,"passkeys":[%s,%s]`, app, entry("ann", "", b), entry("bob", "", bobs)))
+	if failed, text := ask("ann", "change_sign", signArgsOf(t, p, b), nil); failed || fgt.Rule(5)["comments"] != "new text" {
+		t.Errorf("after the repair: %s", text)
+	}
+}
+
+// The same key twice for one person is one key: the page names it once, and one signature approves one change, once.
+func TestOneKeyTwiceForOnePerson(t *testing.T) {
+	cfg, fgt, _ := changeable(t)
+	b := newBrowser(t)
+	same := entry("ann", "", b) + "," + entry("ann", "", b) + "," + entryAs("ann", b.ID(), browser.Rewritten(b.Public()))
+	for comment, keys := range map[string]string{"first text": same, "second text": entryAs("ann", otherID, b.Public()) + "," + same} {
+		writeSettings(t, cfg, fmt.Sprintf(`"app":%q,"passkeys":[%s]`, app, keys))
+		ask := serverAsks(t, cfg)
+		_, p := preparedPage(t, ask, comment)
+		if n := len(slices.DeleteFunc(slices.Clone(p.With), func(s signer) bool { return s != signer{app, b.ID()} })); n != 1 {
+			t.Errorf("%s: %+v", comment, p.With)
+		}
+		sign := signArgsOf(t, p, b)
+		if failed, text := ask("ann", "change_sign", sign, nil); failed || fgt.Rule(5)["comments"] != comment {
+			t.Errorf("%s: %s", comment, text)
+		}
+		if failed, text := ask("ann", "change_sign", sign, nil); !failed {
+			t.Errorf("%s: the same signature again: %s", comment, text)
+		}
+	}
+}

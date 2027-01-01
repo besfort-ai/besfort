@@ -56,6 +56,12 @@ func Parse(id, public string) (Key, error) {
 	return Key{}, errors.New("the relay doesn't know this kind of passkey")
 }
 
+// Same says whether this is the same public key, whatever its ID and its page are and however it was written.
+func (k Key) Same(other Key) bool {
+	public, ok := k.public.(interface{ Equal(crypto.PublicKey) bool })
+	return ok && public.Equal(other.public)
+}
+
 // Signed is what the browser gives back, each part in base64url.
 type Signed struct {
 	ID            string `json:"id"`
