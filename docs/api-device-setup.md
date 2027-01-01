@@ -20,7 +20,7 @@ a certain address can restart the device. The relay refuses paths that sound lik
    them with each request (HTTP Basic).
 3. Can the device limit where a user comes from? Allow only the address of the relay's computer.
 
-**Never take the key of an administrator.** Has the device no user that can only read? Then don't connect it.
+**Never take the key of an administrator if the device has a user that can only read.** Has the device no user that can only read? Know the risk: the relay sends only GET and refuses paths that sound like doing something, but it cannot guarantee that a GET on your device changes nothing.
 
 ## 2. Config
 
@@ -78,7 +78,7 @@ Do you have the documentation of the device's API? Give the AI the names of the 
 | Limit | Why |
 |---|---|
 | Only GET, only to this one address, and no redirect | The key goes nowhere else |
-| No path with a word such as `reboot`, `open`, `delete`, `password`, `token` or `backup`, and none for the whole configuration, such as `/config.json` | Such a path does something, or gives away keys |
+| No path that sounds like doing something (such as `reboot`, `open` or `delete`), none for the whole configuration (such as `/config.json` or `?file=running-config`), no single saved backup entry (such as `/backups/12` or `/backups?id=12`), and no certificate, key or backup file (such as `.pem`, `.key` or `.bak`). Reading names such as `last-reboot-time`, `backup-status`, `password-policy` or `backups` work (in v0.12.0 and older, more paths were refused) | Such a path does something, or hands out a whole configuration or key file |
 | 20 new paths that give nothing, then a pause until nobody tried one for a minute | Trying isn't endless. Paths that work don't count |
 | One request after the other. When the device is too busy, a pause of at least a minute | Small devices have little power |
 | When the device refuses the key, the relay doesn't use it again until it starts again | Some devices lock an account after a few wrong tries |
@@ -90,9 +90,9 @@ The relay remembers which paths worked until it stops. Every request is written 
 texts in the usual forms of keys, as for every device. Here it also removes a long value that only looks like a key, and writes `[removed by relay: looks like a key]`
 in its place. But it doesn't know this device. So look at the first answers yourself.
 
-The relay refuses a FortiGate, an OPNsense, a UniFi console and a Veeam backup server here when it recognizes them by the certificate
-they come with, or when they stand in the config with their own reader. It can't recognize one that has a certificate of yours.
-Set these up with [their own guides](devices.md).
+When the relay recognizes a FortiGate, an OPNsense, a UniFi console or a Veeam backup server by the certificate it comes with,
+it still reads the path and adds a note pointing to its own reader (v0.12.0 and older refused it). It can't recognize one that has a certificate of yours.
+A device that already stands in the config with its own reader is still refused here. Set these up with [their own guides](devices.md).
 
 ## Errors
 

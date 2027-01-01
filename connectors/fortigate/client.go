@@ -271,7 +271,7 @@ func (c *Client) getAbout(ctx context.Context, path, destination string, results
 			return nil, err
 		}
 		body, status := c.fromBackup(path)
-		return c.decode(&try{}, path, status, body, results)
+		return c.decode(ctx, &try{}, path, status, body, results)
 	}
 	if err := ctx.Err(); err != nil { // so that a stopped question doesn't count as a try
 		return nil, fmt.Errorf("FortiGate %s: GET %s: %w", c.name, path, devicetls.Error(err, ErrNotReadOnly))
@@ -297,7 +297,7 @@ func (c *Client) getAbout(ctx context.Context, path, destination string, results
 			return nil, fmt.Errorf("FortiGate %s: GET %s: the relay was busy with other large answers: %w", c.name, path, err)
 		}
 	}
-	return c.decode(t, path, a.status, a.body, results)
+	return c.decode(ctx, t, path, a.status, a.body, results)
 }
 
 // reply is what came back for one question.
@@ -435,7 +435,7 @@ func (c *Client) open(path string, status int, body []byte) (*envelope, error) {
 }
 
 // decode reads the answer to one question.
-func (c *Client) decode(t *try, path string, status int, body []byte, results any) (*envelope, error) {
+func (c *Client) decode(ctx context.Context, t *try, path string, status int, body []byte, results any) (*envelope, error) {
 	env, err := c.open(path, status, body)
 	if refused := (*APIError)(nil); errors.As(err, &refused) {
 		return nil, c.failed(t, refused)
@@ -461,7 +461,8 @@ func (c *Client) decode(t *try, path string, status int, body []byte, results an
 		if list.Kind() == reflect.Slice {
 			n = list.Len()
 		}
-		if wrong == nil || list.Kind() != reflect.Slice {
+		allowPartial := ctx.Value(partialKey{}) != nil && wrong == nil && list.Kind() == reflect.Slice && env.Size.n != nil && *env.Size.n > int64(n)
+		if !allowPartial && (wrong == nil || list.Kind() != reflect.Slice) {
 			if err := env.complete(path, n); err != nil {
 				return nil, fmt.Errorf("FortiGate %s: GET %s: %w: %w", c.name, path, ErrIncomplete, err)
 			}

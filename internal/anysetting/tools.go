@@ -5,6 +5,7 @@ package anysetting
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -43,6 +44,7 @@ type Kinds struct {
 
 // Settings is what read_settings gives.
 type Settings struct {
+	Note        string  `json:"note,omitempty"`
 	VersionNote string  `json:"version_note,omitempty"`
 	Device      string  `json:"device"`
 	Kind        string  `json:"kind"`
@@ -73,7 +75,7 @@ func Tools(first, note string, ask func(ctx context.Context, device string) (Sou
 		sdk.MustTool("read_settings", "Read settings",
 			first+"Reads one kind of setting with the device's own fields and values. Fields at the device's default are left out and only counted in fields_at_default. "+
 				"\""+Secret+"\" stands in place of a password or key, and also of a value that only may be one. not_described names fields that the relay leaves out because it knows nothing about them: tell the user when that matters. "+
-				"With describe you get which fields there are, from a FortiGate also what they mean and which values they take. This tool only reads. "+versionText,
+				"With describe you get which fields there are, from a FortiGate also what they mean and which values they take. This tool only reads. If note is there, tell the user what it says. "+versionText,
 			sdk.Read, func(ctx context.Context, a readArgs) (any, error) {
 				if a.Offset < 0 || a.Limit < 0 || a.Limit > most {
 					return nil, fmt.Errorf("offset must be 0 or more, and limit at most %d", most)
@@ -122,6 +124,11 @@ func read(ctx context.Context, d Source, a readArgs) (*Settings, error) {
 		return out, nil
 	}
 	all, err := d.Read(ctx, k)
+	var partial Partial
+	if errors.As(err, &partial) {
+		out.Note = fmt.Sprintf("%d of %d, this key may not see the rest", len(all), partial.Of)
+		err = nil
+	}
 	if err != nil {
 		return nil, err
 	}

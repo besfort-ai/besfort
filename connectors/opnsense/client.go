@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/besfort-ai/besfort/internal/anysetting"
 	"github.com/besfort-ai/besfort/internal/checks"
 	"github.com/besfort-ai/besfort/internal/devicejson"
 	"github.com/besfort-ai/besfort/internal/devicetls"
@@ -217,6 +218,9 @@ func hint(status int, right string) string {
 // insteadKey is for lists that take the place of the firewall's own, by their path, to see what would be.
 type insteadKey struct{}
 
+// partialKey marks a read_settings list request that may return a partial list with anysetting.Partial.
+type partialKey struct{}
+
 // list reads a whole list. OPNsense cuts one after 9,999 entries and only its total says so.
 func list[T any](ctx context.Context, c *Client, path string) ([]T, error) {
 	var answer struct {
@@ -230,11 +234,16 @@ func list[T any](ctx context.Context, c *Client, path string) ([]T, error) {
 	} else if err := c.get(ctx, path, &answer); err != nil {
 		return nil, err
 	}
+	partial := false
 	switch {
 	case answer.Total == nil || answer.Rows == nil:
 		return nil, c.failed(path, fmt.Errorf("%w: it has no list", ErrIncomplete))
 	case *answer.Total != len(*answer.Rows):
-		return nil, c.failed(path, fmt.Errorf("%w: %d of %d entries", ErrIncomplete, len(*answer.Rows), *answer.Total))
+		if ctx.Value(partialKey{}) != nil && *answer.Total > len(*answer.Rows) {
+			partial = true
+		} else {
+			return nil, c.failed(path, fmt.Errorf("%w: %d of %d entries", ErrIncomplete, len(*answer.Rows), *answer.Total))
+		}
 	}
 	rows := make([]T, len(*answer.Rows))
 	for i, r := range *answer.Rows {
@@ -242,6 +251,9 @@ func list[T any](ctx context.Context, c *Client, path string) ([]T, error) {
 			return nil, c.failed(path, fmt.Errorf("%w: entry %d comes without %q, so this OPNsense writes the list in another way than the relay knows", ErrIncomplete, i+1, r.missing))
 		}
 		rows[i] = r.row
+	}
+	if partial {
+		return rows, anysetting.Partial{Of: *answer.Total}
 	}
 	return rows, nil
 }

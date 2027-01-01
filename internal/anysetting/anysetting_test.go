@@ -4,6 +4,8 @@
 package anysetting
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"strings"
@@ -129,5 +131,42 @@ func TestPeople(t *testing.T) {
 	got := k.Show(map[string]any{"who": "Anna", "all": []any{map[string]any{"name": "Anna"}}, "nobody": ""}, true).Values
 	if want := (map[string]any{"who": People, "all": People, "nobody": ""}); !reflect.DeepEqual(got, want) {
 		t.Errorf("%v", got)
+	}
+}
+
+type partialSource struct{}
+
+func (partialSource) Name() string                           { return "box" }
+func (partialSource) Kinds() []string                        { return []string{"items"} }
+func (partialSource) VersionNote(context.Context) (string, error) { return "", nil }
+func (partialSource) Describe(context.Context, string) (*Kind, error) {
+	return &Kind{Name: "items", Key: "name", Fields: []Field{{Name: "name", Type: "string"}}}, nil
+}
+func (partialSource) Read(context.Context, *Kind) ([]map[string]any, error) {
+	return []map[string]any{{"name": "a"}, {"name": "b"}}, Partial{Of: 5}
+}
+
+func TestPartialList(t *testing.T) {
+	tools := Tools("test. ", "note", func(context.Context, string) (Source, error) { return partialSource{}, nil })
+	var read func(context.Context, json.RawMessage) (any, error)
+	for _, tool := range tools {
+		if tool.Name == "read_settings" {
+			read = tool.Call
+		}
+	}
+	out, err := read(t.Context(), json.RawMessage(`{"kind":"items"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantPrefix := `{"note":"2 of 5, this key may not see the rest",`
+	if !strings.HasPrefix(string(b), wantPrefix) {
+		t.Errorf("got %s, want prefix %s", b, wantPrefix)
+	}
+	if !strings.Contains(string(b), `"total":2`) {
+		t.Errorf("missing entries in %s", b)
 	}
 }
