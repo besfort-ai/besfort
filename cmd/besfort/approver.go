@@ -5,6 +5,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
@@ -55,13 +56,53 @@ func expectedPage(folder string) string {
 	return page
 }
 
+// checkSigned says whether a passkey signed a text on the page for approving. Everything comes as JSON on stdin, so it needs no
+// settings and changes nothing. What is signed is the SHA-256 of the text. Whoever calls this decides whose passkeys count, for
+// how long, and that a text counts only once.
+func checkSigned(stdin io.Reader, stdout io.Writer) error {
+	const most = 1 << 20
+	b, err := io.ReadAll(io.LimitReader(stdin, most+1))
+	if err != nil || len(b) > most {
+		return errors.New("the question can't be read")
+	}
+	var asked struct {
+		Page      string         `json:"page"`
+		ID        string         `json:"id"`
+		PublicKey string         `json:"public_key"`
+		Text      []byte         `json:"text"` // in base64
+		Signed    passkey.Signed `json:"signed"`
+	}
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	if d.Decode(&asked) != nil || d.Decode(new(any)) != io.EOF || len(asked.Text) == 0 {
+		return errors.New("the question can't be read")
+	}
+	page, err := passkey.Page(asked.Page)
+	if err != nil {
+		return err
+	}
+	key, err := passkey.Parse(asked.ID, asked.PublicKey)
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256(asked.Text)
+	if err := key.Verify(page, sum[:], asked.Signed); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(stdout, "This passkey signed this text.")
+	return err
+}
+
 // cmdApprover adds the passkey of a person to changes.json, after an administrator typed the start of its code.
 func cmdApprover(ctx context.Context, cfgPath string, args []string, stdin io.Reader, stdout io.Writer) error {
 	fs := flag.NewFlagSet("approver", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	address := fs.String("page", "", "the address of the page for approving")
+	if len(args) == 1 && args[0] == "check" {
+		return checkSigned(stdin, stdout)
+	}
 	if len(args) == 0 || args[0] != "add" {
-		return errors.New("usage: besfort approver add, or besfort approver add --page ADDRESS")
+		return errors.New("usage: besfort approver add, besfort approver add --page ADDRESS, or besfort approver check")
 	}
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
