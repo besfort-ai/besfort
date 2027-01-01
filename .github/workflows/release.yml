@@ -302,6 +302,49 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: go run ./cmd/publish-release publish
 
+  # It runs here and not on "release: published", because GitHub starts no workflow for a release that a workflow published
+  # with its own token.
+  packages:
+    name: pull request for Homebrew and Scoop
+    needs: [plan, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # the branch
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NUMBER: ${{ needs.plan.outputs.number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: bash scripts/homebrew-scoop.sh "$NUMBER"
+      - run: go test -count=1 -run '^TestHomebrewAndScoop' ./cmd/besfort
+      - name: Open the pull request
+        run: |
+          if git diff --quiet -- Formula/besfort.rb bucket/besfort.json; then
+            echo "Both files name $NUMBER already."
+            exit 0
+          fi
+          branch="homebrew-scoop-$NUMBER"
+          title="Install $NUMBER with Homebrew and Scoop"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -s -m "$title" -- Formula/besfort.rb bucket/besfort.json
+          gh auth setup-git
+          git push --force origin "HEAD:refs/heads/$branch" # a job that runs again replaces its own branch
+          open=$(gh pr list --head "$branch" --base main --state open --json number --jq length)
+          [ "$open" = 0 ] || exit 0
+          gh pr create --base main --head "$branch" --title "$title" \
+            --body "Homebrew and Scoop now install $NUMBER: the version, the commit of its tag and the SHA-256 of the two zips for Windows, as published in the release."
+
   tidy:
     name: delete the files of a trial
     if: github.event_name == 'workflow_dispatch'
