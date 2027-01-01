@@ -359,8 +359,8 @@ func TestSettingsOfASwitch(t *testing.T) {
 	if _, errOut, code := runCLI(t, "--config", cfg, "review", "--device", "sv1"); code != 1 || !strings.Contains(errOut, `unknown device "sv1"; these can be reviewed: sw1, sw2`) {
 		t.Errorf("a typo in the name: %d, %s", code, errOut)
 	}
-	if _, errOut, code := runCLI(t, "--config", cfg, "review"); code != 1 || !strings.Contains(errOut, "pass --device with a name that can be reviewed: sw1, sw2") {
-		t.Errorf("review without a name: %d %s", code, errOut)
+	if out, errOut, code := runCLI(t, "--config", cfg, "review"); code != 3 || !strings.Contains(out, " 1 of 2 devices have a report.\n") || !strings.Contains(out, "# Switch review: sw1\n") || !strings.Contains(out, "| sw2 | Switch | ? |") {
+		t.Errorf("review without a name: %d %.600s %s", code, out, errOut)
 	}
 }
 
@@ -501,9 +501,6 @@ func TestSwitchesWithInfisical(t *testing.T) {
 func TestReviewNextToSwitches(t *testing.T) {
 	cfg := labConfig(t)
 	addSwitches(t, cfg)
-	if _, errOut, code := runCLI(t, "--config", cfg, "review"); code != 1 || !strings.Contains(errOut, "pass --device with a name that can be reviewed: lab, sw1, sw2") {
-		t.Errorf("review without a name: %d %s", code, errOut)
-	}
 	if out, errOut, code := runCLI(t, "--config", cfg, "review", "--device", "lab"); code != 0 || !strings.Contains(out, "# Firewall review: lab") {
 		t.Errorf("review: %d %.300s %s", code, out, errOut)
 	}

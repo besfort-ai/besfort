@@ -303,9 +303,14 @@ func newSince(old *allReports, all []*review, done []allReviewed) string {
 	}
 	type name struct{ device, kind string }
 	before := map[name]*deviceReport{}
+	// An older report can have the names as they are in the config, and the devices of today have those to show.
+	var then []string
+	for _, d := range old.Devices {
+		then = append(then, d.Device)
+	}
+	then = shownNames(then)
 	for i := range old.Devices {
-		d := &old.Devices[i]
-		before[name{d.Device, d.Kind}] = d
+		before[name{then[i], old.Devices[i].Kind}] = &old.Devices[i]
 	}
 	var table, fresh, unsure, changed, moved, gone, noted, unknown, other strings.Builder
 	for i, r := range all {
@@ -354,8 +359,8 @@ func newSince(old *allReports, all []*review, done []allReviewed) string {
 	}
 	for i := range old.Devices {
 		d := &old.Devices[i]
-		if before[name{d.Device, d.Kind}] == d {
-			fmt.Fprintf(&other, "- **%s** (%s) is only in the older report, with %s.\n", asWritten(d.Device), asWritten(d.Kind), findings(len(d.findings)))
+		if before[name{then[i], d.Kind}] == d {
+			fmt.Fprintf(&other, "- **%s** (%s) is only in the older report, with %s.\n", checks.InMarkdown(then[i]), asWritten(d.Kind), findings(len(d.findings)))
 		}
 	}
 

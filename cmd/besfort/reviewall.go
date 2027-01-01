@@ -64,6 +64,14 @@ func reviewAll(ctx context.Context, log *audit.Log, d devices, asJSON bool, old 
 		return errStopped
 	}
 
+	// From here on the devices are only named, so each name is the one to show.
+	names := make([]string, len(all))
+	for i, r := range all {
+		names[i] = r.device
+	}
+	for i, name := range shownNames(names) {
+		all[i].device = name
+	}
 	failed, gaps := 0, false
 	for i := range done {
 		if errors.As(done[i].err, new(noRecord)) {
@@ -75,9 +83,9 @@ func reviewAll(ctx context.Context, log *audit.Log, d devices, asJSON bool, old 
 		gaps = gaps || done[i].gaps > 0
 	}
 	if failed == len(all) {
-		return fmt.Errorf("no device could be reviewed. The first one, %s: %w", shown(all[0].device), done[0].err)
+		return fmt.Errorf("no device could be reviewed. The first one, %s: %w", all[0].device, done[0].err)
 	}
-	page := []byte(pageOfAll(all, done, newSince(old, all, done)) + writtenBy())
+	page := []byte(pageOfAll(all, done, notReviewed(d.withoutReview())+newSince(old, all, done)) + writtenBy())
 	if asJSON {
 		var err error
 		if page, err = jsonOfAll(all, done); err != nil {
@@ -96,8 +104,33 @@ func reviewAll(ctx context.Context, log *audit.Log, d devices, asJSON bool, old 
 	return nil
 }
 
+// notReviewed is the note about the devices that have no review. Without such devices it is empty.
+func notReviewed(names []string) string {
+	if len(names) == 0 {
+		return ""
+	}
+	names = shownNames(names)
+	for i, name := range names {
+		names[i] = checks.InMarkdown(name)
+	}
+	return "Not reviewed, because the relay has only general support for them: " + strings.Join(names, ", ") + ".\n\n"
+}
+
+// shownNames are the names of devices for a report, checked like every result: somebody can have pasted a key as a name.
+// The notice in place of such a name gets a number from the second one on, so that two devices stay two.
+func shownNames(names []string) []string {
+	out, times := make([]string, len(names)), map[string]int{}
+	for i, name := range names {
+		out[i] = shown(name)
+		if times[out[i]]++; times[out[i]] > 1 {
+			out[i] = fmt.Sprintf("%s (%d)", out[i], times[out[i]])
+		}
+	}
+	return out
+}
+
 // pageOfAll writes the report: the numbers of each device, the most serious findings, and then the report of each. news
-// is the part that compares it with an older report.
+// is what stands between the numbers and the findings, such as what is new since an older report.
 func pageOfAll(all []*review, done []allReviewed, news string) string {
 	var failed []string
 	var table strings.Builder

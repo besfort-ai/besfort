@@ -85,8 +85,9 @@ besfort review --backup FILE [--json]
 Looks for common mistakes in a FortiGate, an OPNsense, a UniFi console, a switch, an Active Directory or a Veeam backup
 server, and says how to repair them. It changes nothing.
 
-  --device NAME  the name in the config. Needed when the config has several of them
-  --all          every device in the config that has a review, in one report with a short list at the top
+  --device NAME  review only this device, by its name in the config
+  --all          every device in the config that has a review, in one report with a short list at the top. This also
+                 happens without --device when the config has several devices
   --backup FILE  review a FortiGate from its backup file, without a connection and without a config
   --json         print JSON, for another program or for --since
   --since FILE   with --all: say too what is new or changed since the report in this file. It comes from --all --json
