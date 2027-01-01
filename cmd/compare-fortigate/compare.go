@@ -749,7 +749,41 @@ func between(v, a, b any) bool {
 	return number(v) >= number(a) && number(v) <= number(b)
 }
 
-// everything reads each address once.
+// routeLookup asks for the route to an address of the internet, which is the default route.
+const routeLookup = "monitor/router/lookup?destination=8.8.8.8"
+
+// noRoleWAN reports whether the default route has to show the way to the internet: no interface has the role WAN, and
+// SD-WAN has no member. When SD-WAN can't be read, nobody knows that.
+func noRoleWAN(all map[string]*reading) bool {
+	i := all["cmdb/system/interface"]
+	if !i.read() || refusedList(all, "cmdb/system/sdwan") || slices.ContainsFunc(i.entries, func(o object) bool { return o["role"] == "wan" }) {
+		return false
+	}
+	return !slices.ContainsFunc(all["cmdb/system/sdwan"].entries, func(o object) bool {
+		members, _ := o["members"].([]any)
+		return len(members) > 0
+	})
+}
+
+// defaultWay is the interface that counts as the internet because of the default route, or nothing.
+func defaultWay(all map[string]*reading) string {
+	route := all[routeLookup]
+	if route == nil || !route.read() || len(route.entries) != 1 || route.entries[0]["network"] != "0.0.0.0/0" || route.entries[0]["success"] == false {
+		return ""
+	}
+	vdom := all["cmdb/firewall/policy"].whole["vdom"]
+	here := func(v any) bool { return unset(vdom) || unset(v) || v == vdom }
+	name, _ := route.entries[0]["interface"].(string)
+	if name == "" || !here(route.whole["vdom"]) || !slices.ContainsFunc(all["cmdb/system/interface"].entries, func(o object) bool {
+		kind, _ := o["type"].(string)
+		return o["name"] == name && o["status"] == "up" && here(o["vdom"]) && !slices.Contains([]string{"", "tunnel", "loopback", "vdom-link"}, kind)
+	}) {
+		return ""
+	}
+	return name
+}
+
+// everything reads each address once, and the route only when it is needed.
 func everything(ctx context.Context, d *device) (map[string]*reading, error) {
 	all := map[string]*reading{}
 	paths := []string{"monitor/system/status", "cmdb/system/zone", "cmdb/system/sdwan", "cmdb/firewall/address6", "cmdb/firewall/addrgrp6", adminRules} // no source of a tool below, but the review reads the last five, and list_interfaces the zones
@@ -758,20 +792,31 @@ func everything(ctx context.Context, d *device) (map[string]*reading, error) {
 			paths = append(paths, s.path)
 		}
 	}
-	for _, p := range paths {
-		r, err := d.read(ctx, p)
+	read := func(path string) error {
+		r, err := d.read(ctx, path)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if r.status == http.StatusUnauthorized { // each further try brings the FortiGate closer to blocking this address
-			return nil, errors.New("the FortiGate refused the key with HTTP 401, so nothing was compared")
+			return errors.New("the FortiGate refused the key with HTTP 401, so nothing was compared")
 		}
-		all[p] = r
+		all[path] = r
+		return nil
+	}
+	for _, p := range paths {
+		if err := read(p); err != nil {
+			return nil, err
+		}
+	}
+	if noRoleWAN(all) {
+		if err := read(routeLookup); err != nil {
+			return nil, err
+		}
 	}
 	return all, nil
 }
 
-var errChanged = errors.New("the FortiGate's list got longer or shorter while it was read, or was refused only a part of the time, so it can't be compared; try again")
+var errChanged = errors.New("the FortiGate's list got longer or shorter while it was read, or was needed or refused only a part of the time, so it can't be compared; try again")
 
 var errMoves = errors.New("no look was without a difference or a value that moved, and no difference was there in every look, so nobody can tell whether the relay is right; try again when the FortiGate has less to do")
 
@@ -847,8 +892,11 @@ func compare(ctx context.Context, out io.Writer, d *device, ask asker, findings 
 		return seen{}, err
 	}
 	r := &report{out: out}
-	for _, path := range slices.Sorted(maps.Keys(before)) {
-		if refusedList(before, path) != refusedList(after, path) {
+	both := maps.Clone(before)
+	maps.Copy(both, after)
+	for _, path := range slices.Sorted(maps.Keys(both)) {
+		// The route is in only one of the two when the role of an interface or the members of SD-WAN changed in between.
+		if before[path] == nil || after[path] == nil || refusedList(before, path) != refusedList(after, path) {
 			return seen{}, fmt.Errorf("%s: %w", path, errChanged)
 		}
 		if refusedList(before, path) {
@@ -1348,7 +1396,7 @@ func leftOut(before map[string]*reading, allCounted bool) []string {
 		add("FGT-012")
 	}
 	i := before["cmdb/system/interface"]
-	if !i.read() || !slices.ContainsFunc(i.entries, func(o object) bool { return o["role"] == "wan" || o["role"] == nil }) {
+	if !i.read() || defaultWay(before) == "" && !slices.ContainsFunc(i.entries, func(o object) bool { return o["role"] == "wan" || o["role"] == nil }) {
 		add("FGT-002", "FGT-003", "FGT-005", "FGT-010", "FGT-011")
 	}
 	if refusedList(before, "cmdb/system/zone") || refusedList(before, "cmdb/system/sdwan") {

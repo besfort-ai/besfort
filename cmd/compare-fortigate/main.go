@@ -158,7 +158,11 @@ func (r *reading) read() bool { return r.status == http.StatusOK && !r.limited }
 func (d *device) read(ctx context.Context, path string) (*reading, error) {
 	u := strings.TrimSuffix(d.URL, "/") + "/api/v2/" + path
 	if d.VDOM != "" {
-		u += "?vdom=" + url.QueryEscape(d.VDOM)
+		sep := "?"
+		if strings.Contains(path, "?") {
+			sep = "&"
+		}
+		u += sep + "vdom=" + url.QueryEscape(d.VDOM)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {

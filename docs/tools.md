@@ -27,7 +27,7 @@ a firewall or a backup server.
 | `explain_vpn_tunnel` | `monitor/vpn/ipsec`, some fields of `cmdb/vpn.ipsec/phase1-interface` and `phase2-interface`, the policies, interfaces and zones | Why is this tunnel down, or why does nothing come through? |
 | `find_hardware_address` | `monitor/network/arp`, `monitor/system/dhcp` | Which hardware address (MAC address) belongs to this IP address or this computer? |
 | `list_settings`, `read_settings` | one table of `cmdb`, and its description with `action=schema` | [Any other kind of setting](any-setting.md), in the words of the firewall, without the passwords and keys that the relay recognizes |
-| `review_firewall` | the status, interfaces, policies, hits, addresses and services above, `cmdb/firewall/address6`, `addrgrp6` when a policy names one, `cmdb/system/zone`, `cmdb/system/sdwan`, `cmdb/system/password-policy`, `cmdb/firewall.schedule/onetime`, `group`. The virtual IPs of `list_nat_rules` only when a Besfort server asks what a finding is about | The firewall review (below). With `check`: only one kind of finding, such as `FGT-006`. Without it, a long list of policies in `notes` or `not_checked` has the first 20 and how many more there are. |
+| `review_firewall` | the status, interfaces, policies, hits, addresses and services above, `cmdb/firewall/address6`, `addrgrp6` when a policy names one, `cmdb/system/zone`, `cmdb/system/sdwan`, `cmdb/system/password-policy`, `cmdb/firewall.schedule/onetime`, `group`, and `monitor/router/lookup` when no interface has the role WAN and SD-WAN has no member. The virtual IPs of `list_nat_rules` only when a Besfort server asks what a finding is about | The firewall review (below). With `check`: only one kind of finding, such as `FGT-006`. Without it, a long list of policies in `notes` or `not_checked` has the first 20 and how many more there are. |
 
 **`find_hardware_address` is for one computer.** The AI gets its entry, never the whole list. With the hardware address, `find_device_port` can say at which
 switch port it is. The FortiGate knows only computers in networks that are connected to it directly and that sent something through
@@ -216,7 +216,13 @@ finding for each way out. It names the first five, and `policies` has the number
 
 If the relay can't read the zones, the addresses, the services or the hit counters, or its key may not read
 the interfaces, the review runs without them. `not_checked` then names each check that could not be done, or not
-completely, and why. The same is true when no interface has the role WAN.
+completely, and why. The summary and the top of the report give the number of these checks beside the counts by severity.
+
+When no interface has the role WAN and SD-WAN has no member, the review asks the FortiGate which interface its default
+route leads out of. It counts that one as the internet, and says in the findings and in a note that this is inferred. A
+tunnel, a loopback, a link between VDOMs and an interface that is not up never count this way. When the relay can't read whether
+SD-WAN has members, it doesn't ask, and the checks stay in `not_checked`. A note says why the default route didn't help. A backup
+file gives no such answer.
 
 If another answer of the FortiGate is cut, holds no results, has fewer entries than the
 FortiGate says it has, or is larger than 32 MB, 50,000 entries, 300,000 objects or
@@ -225,7 +231,7 @@ code 3. For interfaces the relay can't always tell when some are missing, becaus
 FortiGate's number may include those of other VDOMs. Some hit counters may be missing:
 then the report says for how many rules the use was not checked, and doesn't call
 them unused. A FortiGate that sends no policies or no interfaces at all, or has no
-interface with the role WAN, still gets a report. A note in it says what was not checked
+interface with the role WAN and no default route that shows the way, still gets a report. A note in it says what was not checked
 and what to do.
 
 A policy can name a zone in place of an interface. The review looks into the zones of the
@@ -290,8 +296,8 @@ Everything here about policies goes for the rules of an OPNsense, too.
   on the internet should get there. It then counts as not sure. That goes for a name, an alias and an address that is written out.
 - It also has servers that IPS or another protection looks after, and those whose finding somebody accepted in Besfort. So it is
   no list of open work.
-- On a FortiGate, only interfaces with the role WAN and SD-WAN count as the internet, and on an OPNsense only those with the
-  default route.
+- On a FortiGate, only interfaces with the role WAN and SD-WAN count as the internet. Without any such interface, the one of the
+  default route counts. On an OPNsense, only those with the default route count.
 - Ping, the parts of an IPsec VPN and the firewall itself, with its admin access and its VPN, are not in the list. Admin access is a
   check of its own on a FortiGate (`FGT-010`). On an OPNsense, the ports 500 and 4500 to a machine inside are in the list.
 - When the FortiGate works with rules by application (NGFW mode `policy-based`), rules that the relay doesn't read decide too. Then

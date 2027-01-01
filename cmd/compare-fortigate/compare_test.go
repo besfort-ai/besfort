@@ -1044,3 +1044,196 @@ func TestPasswordRules(t *testing.T) {
 		}
 	}
 }
+
+// Without the role WAN anywhere, the default route shows the way to the internet.
+func TestInternetInterfaceFromDefaultRoute(t *testing.T) {
+	t.Parallel()
+	m, d, ask := lab(t)
+	var ports []object
+	if err := json.Unmarshal(must(os.ReadFile("../../mock/fortios/fixtures/7.4/system_interface.json")), &ports); err != nil {
+		t.Fatal(err)
+	}
+	ports[0]["role"] = "undefined"
+	if err := errors.Join(m.SetResults(fortigate.PathInterfaces, ports), m.SetResults(fortigate.PathRoute, object{"success": true, "interface": "port1", "network": "0.0.0.0/0"})); err != nil {
+		t.Fatal(err)
+	}
+	if n, out := check(t, d, ask, labFindings); n != 0 {
+		t.Errorf("with a default route: %d\n%s", n, out)
+	}
+	if err := m.SetResults(fortigate.PathRoute, object{"success": false}); err != nil {
+		t.Fatal(err)
+	}
+	if n, out := check(t, d, ask, ""); n != 0 || !strings.Contains(out, "not checked: FGT-010") {
+		t.Errorf("without one: %d\n%s", n, out)
+	}
+}
+
+// What doesn't count as the internet, although the default route may lead there.
+func TestDefaultWay(t *testing.T) {
+	t.Parallel()
+	good := func(entries ...object) *reading {
+		return &reading{status: http.StatusOK, whole: object{"vdom": "root"}, entries: entries}
+	}
+	const zone = "virtual-wan-link"
+	for name, c := range map[string]struct {
+		port   object // fields of port1
+		change func(all map[string]*reading)
+		ask    bool // whether the FortiGate has to be asked for its route
+		want   string
+	}{
+		"an ordinary interface": {ask: true, want: "port1"},
+		"the role left out":     {port: object{"role": nil}, ask: true, want: "port1"},
+		"role WAN":              {port: object{"role": "wan"}},
+		"a tunnel":              {port: object{"type": "tunnel"}, ask: true},
+		"a loopback":            {port: object{"type": "loopback"}, ask: true},
+		"between two VDOMs":     {port: object{"type": "vdom-link"}, ask: true},
+		"down":                  {port: object{"status": "down"}, ask: true},
+		"the type left out":     {port: object{"type": nil}, ask: true},
+		"the status left out":   {port: object{"status": nil}, ask: true},
+		"in another VDOM":       {port: object{"vdom": "other"}, ask: true},
+		"about another VDOM":    {change: func(all map[string]*reading) { all[routeLookup].whole = object{"vdom": "other"} }, ask: true},
+		"the route refused":     {change: func(all map[string]*reading) { all[routeLookup].status = http.StatusForbidden }, ask: true},
+		"a member of SD-WAN": {change: func(all map[string]*reading) {
+			all["cmdb/system/sdwan"] = good(object{"zone": []any{object{"name": zone}}, "members": []any{object{"interface": "port9", "zone": zone}}})
+		}},
+		"SD-WAN refused": {change: func(all map[string]*reading) { all["cmdb/system/sdwan"] = &reading{status: http.StatusForbidden} }},
+		"SD-WAN without any zone": {change: func(all map[string]*reading) {
+			all["cmdb/system/sdwan"] = good(object{"zone": []any{}, "members": []any{}})
+		}},
+	} {
+		port := object{"name": "port1", "type": "physical", "role": "undefined", "status": "up", "vdom": "root"}
+		maps.Copy(port, c.port)
+		all := map[string]*reading{
+			"cmdb/firewall/policy":  good(),
+			"cmdb/system/interface": good(port),
+			"cmdb/system/sdwan":     good(object{"zone": []any{object{"name": zone}}, "members": []any{}}),
+			routeLookup:             good(object{"success": true, "interface": "port1", "network": "0.0.0.0/0"}),
+		}
+		if c.change != nil {
+			c.change(all)
+		}
+		ask := noRoleWAN(all)
+		if !ask {
+			delete(all, routeLookup)
+		}
+		if got := defaultWay(all); ask != c.ask || got != c.want {
+			t.Errorf("%s: asks %v, %q counts as the internet, want %v, %q", name, ask, got, c.ask, c.want)
+		}
+	}
+}
+
+// The relay and the comparison agree when SD-WAN can't be read, and when a role is left out.
+func TestDefaultRouteInTheReview(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		hidden string
+		role   any
+		want   string
+	}{
+		"SD-WAN refused":    {fortigate.PathSDWAN, "undefined", "not checked: FGT-010"},
+		"the role left out": {"", nil, "FGT-010"},
+	} {
+		m, d, ask := lab(t)
+		var ports []object
+		if err := json.Unmarshal(must(os.ReadFile("../../mock/fortios/fixtures/7.4/system_interface.json")), &ports); err != nil {
+			t.Fatal(err)
+		}
+		ports[0]["role"] = c.role
+		m.Hidden[c.hidden] = true
+		if err := errors.Join(m.SetResults(fortigate.PathInterfaces, ports), m.SetResults(fortigate.PathRoute, object{"success": true, "interface": "port1", "network": "0.0.0.0/0"})); err != nil {
+			t.Fatal(err)
+		}
+		var out strings.Builder
+		n, err := compare(t.Context(), &out, d, ask, "")
+		if err != nil || len(n.different) != 0 || !strings.Contains(out.String(), c.want) {
+			t.Errorf("%s: %d, %v\n%s", name, len(n.different), err, out.String())
+		}
+	}
+}
+
+// The FortiGate is asked for its route in only one of the two readings when an interface gets or loses the role WAN in
+// between, or SD-WAN gets its first member. Nobody can tell then which settings the relay saw.
+func TestInternetChangesInBetween(t *testing.T) {
+	t.Parallel()
+	ports := func(role string) (path string, results any) {
+		var all []object
+		if err := json.Unmarshal(must(os.ReadFile("../../mock/fortios/fixtures/7.4/system_interface.json")), &all); err != nil {
+			t.Fatal(err)
+		}
+		all[0]["role"] = role
+		return fortigate.PathInterfaces, all
+	}
+	for name, c := range map[string]struct {
+		role   string // of port1 at first
+		change func() (path string, results any)
+	}{
+		"an interface gets the role WAN":  {"undefined", func() (string, any) { return ports("wan") }},
+		"an interface loses the role WAN": {"wan", func() (string, any) { return ports("undefined") }},
+		"SD-WAN gets a member": {"undefined", func() (string, any) {
+			return fortigate.PathSDWAN, object{"zone": []object{{"name": "virtual-wan-link"}}, "members": []object{{"interface": "port1", "zone": "virtual-wan-link"}}}
+		}},
+	} {
+		m, d, ask := lab(t)
+		path, results := ports(c.role)
+		if err := errors.Join(m.SetResults(path, results), m.SetResults(fortigate.PathSDWAN, object{"zone": []object{{"name": "virtual-wan-link"}}, "members": []any{}}),
+			m.SetResults(fortigate.PathRoute, object{"success": true, "interface": "port1", "network": "0.0.0.0/0"})); err != nil {
+			t.Fatal(err)
+		}
+		looks := 0
+		later := func(ctx context.Context, tool string) ([]string, string, error) {
+			pages, failed, err := ask(ctx, tool)
+			if tool == "list_vpn_tunnels" && looks == 1 { // the last one that is asked
+				path, results := c.change()
+				err = errors.Join(err, m.SetResults(path, results))
+			}
+			return pages, failed, err
+		}
+		var first error
+		n, err := again(io.Discard, false, func(w io.Writer) (seen, error) {
+			looks++
+			s, err := compare(t.Context(), w, d, later, "")
+			if looks == 1 {
+				first = err
+			}
+			return s, err
+		})
+		if !errors.Is(first, errChanged) || !strings.HasPrefix(first.Error(), routeLookup+": ") {
+			t.Errorf("%s: the first look says %v", name, first)
+		}
+		if n != 0 || err != nil || looks != 2 {
+			t.Errorf("%s: %d different after %d looks, %v", name, n, looks, err)
+		}
+	}
+}
+
+// refuseRoute answers the question for a route with HTTP 401, and everything else as always.
+type refuseRoute struct{ http.RoundTripper }
+
+func (r refuseRoute) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := r.RoundTripper.RoundTrip(req)
+	if err == nil && req.URL.Path == fortigate.PathRoute {
+		resp.StatusCode = http.StatusUnauthorized
+	}
+	return resp, err
+}
+
+// After HTTP 401 nothing more is asked, also when only the last question gets it.
+func TestRouteRefusesTheKey(t *testing.T) {
+	t.Parallel()
+	m, d, _ := lab(t)
+	var ports []object
+	if err := json.Unmarshal(must(os.ReadFile("../../mock/fortios/fixtures/7.4/system_interface.json")), &ports); err != nil {
+		t.Fatal(err)
+	}
+	ports[0]["role"] = "undefined"
+	if err := m.SetResults(fortigate.PathInterfaces, ports); err != nil {
+		t.Fatal(err)
+	}
+	d.http.Transport = refuseRoute{d.http.Transport}
+	never := func(_ context.Context, tool string) ([]string, string, error) {
+		return nil, "", errors.New("the relay was asked for " + tool)
+	}
+	if _, err := compare(t.Context(), io.Discard, d, never, ""); err == nil || !strings.Contains(err.Error(), "refused the key with HTTP 401") {
+		t.Errorf("the answer is %v", err)
+	}
+}
