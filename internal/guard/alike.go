@@ -7,16 +7,21 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf16"
+
+	"golang.org/x/text/unicode/norm"
 )
 
-// alikeLetters are letters of other alphabets that look like one of ours, and single ones of the mathematical fonts
-// that stand elsewhere in Unicode. Each of the first row stands for the one below it.
+// alikeLetters are letters of other alphabets that look like one of ours, small capitals, and single ones
+// of the mathematical fonts that stand elsewhere in Unicode. Each of the first row stands for the one below it.
 var alikeLetters = func() map[rune]rune {
 	m := map[rune]rune{}
 	for _, pair := range [][2]string{
-		{"аеорсухіѕјһԁԛԝӏАВЕКМНОРСТУХІЅЈԌ", "aeopcyxisjhdqwlABEKMHOPCTYXISJG"},
+		{"аеорсухіѕјһԁԛԝӏѵАВЕКМНОРСТУХІЅЈԌ", "aeopcyxisjhdqwlvABEKMHOPCTYXISJG"},
 		{"οαινυρΑΒΕΖΗΙΚΜΝΟΡΤΥΧ", "oaivupABEZHIKMNOPTYX"},
+		{"օՕհոսՏց", "oOhnuSg"},
+		{"ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘꞯʀꜱᴛᴜᴠᴡʏᴢ", "abcdefghijklmnopqrstuvwyz"},
 		{"ıɩɑɡℎℊℓℯℴℬℰℱℋℐℒℳℛℭℌℑℜℨℂℍℕℙℚℝℤ", "iiaghgleoBEFHILMRCHIRZCHNPQRZ"},
 		{"ⅰⅴⅹⅼⅽⅾⅿⅠⅤⅩⅬⅭⅮⅯ", "ivxlcdmIVXLCDM"},
 		{"﹤﹥﹕﹛﹜﹝﹞﹙﹚﹦﹏", "<>:{}[]()=_"},
@@ -32,21 +37,44 @@ var alikeLetters = func() map[rune]rune {
 	return m
 }()
 
-// alike writes letters that look like our own as these: the wide ones of East Asian fonts, the ones in mathematical
-// fonts and in circles, and those of other alphabets. An AI reads them all alike. This is only for looking for
-// something in a text. What goes out keeps its letters. A word in another alphabet that looks like "OTP" as a whole counts
-// as one, too: then a line too much stays in the relay.
+// isASCII reports whether s holds only ASCII bytes.
+func isASCII(s string) bool {
+	for i := range len(s) {
+		if s[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
+}
+
+// alike writes letters that look like our own as these: decomposed with NFKD and without combining
+// marks, the wide ones of East Asian fonts, the ones in mathematical fonts and in circles, small
+// capitals, and those of other alphabets. An AI reads them all alike. This is only for looking for
+// something in a text. What goes out keeps its letters. A word in another alphabet that looks like
+// "OTP" as a whole counts as one, too: then a line too much stays in the relay.
 func alike(s string) string {
+	if isASCII(s) {
+		return s
+	}
 	letter := func(n rune) rune { // 26 capitals and then 26 small ones
 		if n %= 52; n < 26 {
 			return 'A' + n
 		}
 		return 'a' + n - 26
 	}
+	// Map parenthesized letters (⒜..⒵) before NFKD, which would otherwise turn them into "(a)".."(z)".
+	s = strings.Map(func(r rune) rune {
+		if r >= 0x249c && r <= 0x24b5 {
+			return 'a' + r - 0x249c
+		}
+		return r
+	}, s)
 	return strings.Map(func(r rune) rune {
 		switch {
 		case r < 0x80:
 			return r
+		case unicode.Is(unicode.Mn, r):
+			return -1
 		case r >= 0xff01 && r <= 0xff5e:
 			return r - 0xff01 + '!'
 		case r >= 0x1d400 && r <= 0x1d6a3:
@@ -55,8 +83,6 @@ func alike(s string) string {
 			return '0' + (r-0x1d7ce)%10
 		case r >= 0x24b6 && r <= 0x24e9:
 			return letter(r - 0x24b6)
-		case r >= 0x249c && r <= 0x24b5:
-			return 'a' + r - 0x249c
 		case r >= 0x1f130 && r <= 0x1f149:
 			return 'A' + r - 0x1f130
 		case r >= 0x1f150 && r <= 0x1f169:
@@ -68,7 +94,7 @@ func alike(s string) string {
 			return to
 		}
 		return r
-	}, s)
+	}, norm.NFKD.String(s))
 }
 
 // codedLetters are letters beyond the first 256 as JSON writes them. Some of them take two such signs.

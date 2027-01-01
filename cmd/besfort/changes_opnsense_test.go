@@ -69,10 +69,10 @@ func TestFixAFinding(t *testing.T) {
 	if err := json.Unmarshal([]byte(text), &a); failed || err != nil || a.State != change.Prepared || a.Finding != "OPN-002" || len(fw.Sent()) != 0 {
 		t.Fatalf("%v %s", err, text)
 	}
-	if code, out := approve(cfg, id+"\n", a.Change); code != 0 || !strings.Contains(out, "the first 8 characters") || !strings.Contains(out, "Nothing was done.") {
+	if code, out := approve(cfg, id+"\n", a.Change); code != 0 || !strings.Contains(out, "type "+testApprovalCode) || !strings.Contains(out, "Nothing was done.") {
 		t.Errorf("%d %s", code, out)
 	}
-	if code, out := approve(cfg, "7a000000\n", a.Change); code != 0 || !strings.Contains(out, "Is the finding OPN-002 gone? yes.") || fw.Rule(id)["enabled"] != "0" {
+	if code, out := approve(cfg, testApprovalCode+"\n", a.Change); code != 0 || !strings.Contains(out, "Is the finding OPN-002 gone? yes.") || fw.Rule(id)["enabled"] != "0" {
 		t.Fatalf("%d %s", code, out)
 	}
 	if failed, text := ask("ann", "change_status", fmt.Sprintf(`{"device":"fw","change":%q}`, a.Change), nil); failed || !strings.Contains(text, `"finding_gone":"yes"`) {
@@ -84,7 +84,7 @@ func TestFixAFinding(t *testing.T) {
 			t.Errorf("%d, %s is missing in\n%s", code, part, out)
 		}
 	}
-	if code, out := approve(cfg, "7a000000\n", "--back", a.Change); code != 0 || !strings.Contains(out, "Undoes:   "+a.Change) || fw.Rule(id)["enabled"] != "1" {
+	if code, out := approve(cfg, testApprovalCode+"\n", "--back", a.Change); code != 0 || !strings.Contains(out, "Undoes:   "+a.Change) || fw.Rule(id)["enabled"] != "1" {
 		t.Errorf("%d %s", code, out)
 	}
 
@@ -105,7 +105,7 @@ func TestFixAFinding(t *testing.T) {
 	if err := json.Unmarshal([]byte(text), &a); failed || err != nil || a.State != change.Prepared || len(a.Steps) != 1 {
 		t.Fatalf("%v %s", err, text)
 	}
-	if code, out := approve(cfg, a.Change[:8]+"\n", a.Change); code != 0 || !strings.Contains(out, "Web shop") {
+	if code, out := approve(cfg, testApprovalCode+"\n", a.Change); code != 0 || !strings.Contains(out, "Web shop") {
 		t.Fatalf("%d %s", code, out)
 	}
 	if i := slices.Index(names(), "Web shop"); i < 0 || names()[i+1] != "Remote desktop from outside" {
@@ -123,7 +123,7 @@ func TestFixAFinding(t *testing.T) {
 	if err := json.Unmarshal([]byte(text), &a); failed || err != nil || a.State != change.Prepared {
 		t.Fatalf("%v %s", err, text)
 	}
-	if code, out := approve(cfg, a.Steps[0].ID[:8]+"\n", a.Change); code != 0 || !slices.Equal(names(), before) {
+	if code, out := approve(cfg, testApprovalCode+"\n", a.Change); code != 0 || !slices.Equal(names(), before) {
 		t.Errorf("%d %s\n%q", code, out, names())
 	}
 	if failed, text := ask("ann", "change_status", strings.Replace(undo, "take_back", "change", 1), nil); failed || !strings.Contains(text, `"state":"taken back"`) || !strings.Contains(text, `"undone_by":"`+a.Change) {

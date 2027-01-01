@@ -30,6 +30,7 @@ jobs:
       - run: go vet ./...
       - run: scripts/wording.sh
       - run: go test -short ./...
+      - run: sudo -E env "PATH=$PATH" go test -v -count=1 -run TestAnotherUserOfThisComputer ./cmd/besfort
 
   dependency-review:
     if: github.event_name == 'pull_request'

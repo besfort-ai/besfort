@@ -237,6 +237,36 @@ func TestExtensionWithAnotherCertificate(t *testing.T) {
 	}
 }
 
+func TestExtensionShortKeyWarning(t *testing.T) {
+	ts, pin, _ := extensionLab(t)
+	const warn = "too short or too simple"
+	for name, c := range map[string]struct {
+		key  string
+		want bool
+	}{
+		"short key":         {strings.Join([]string{"ab", "c1", "234"}, ""), true},
+		"one char repeated": {strings.Repeat("a", 12), true},
+		"long varied key":   {extensionTestKey, false},
+		"empty key":         {"", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cs, end := extensionSession(t, map[string]string{
+				"address": ts.URL, "key": c.key, "fingerprint": pin,
+			})
+			if _, err := cs.ListTools(t.Context(), nil); err != nil {
+				t.Fatal(err)
+			}
+			seen := end()
+			if got := strings.Contains(seen, warn); got != c.want {
+				t.Errorf("warn=%v, want %v:\n%s", got, c.want, seen)
+			}
+			if c.key != "" && strings.Contains(seen, c.key) {
+				t.Errorf("the key is in what the relay left behind:\n%s", seen)
+			}
+		})
+	}
+}
+
 func TestExtensionTakesTheKeyOutOfTheEnvironment(t *testing.T) {
 	for _, name := range []string{extensionAddress, extensionKey, extensionFingerprint, extensionVDOM} {
 		t.Setenv(name, "x"+name)

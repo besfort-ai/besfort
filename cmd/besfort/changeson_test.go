@@ -345,7 +345,7 @@ func TestTheFileChangesWhileTheRelayRuns(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if code, out := approve(cfg, "5\n", id); code != 0 || fgt.Rules[5]["comments"] != "new text" {
+	if code, out := approve(cfg, testApprovalCode+"\n", id); code != 0 || fgt.Rules[5]["comments"] != "new text" {
 		t.Errorf("with the file as it was: %d %s", code, out)
 	}
 }

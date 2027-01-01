@@ -234,8 +234,8 @@ func TestAllMyChanges(t *testing.T) {
 	clock := time.Now()
 	changeClock = func() time.Time { return clock }
 	t.Cleanup(func() { changeClock = time.Now })
-	t.Setenv("OPN_READ", "a")
-	t.Setenv("OPN_CHANGE", "b")
+	t.Setenv("OPN_READ", "opn-read-key")
+	t.Setenv("OPN_CHANGE", "opn-change-key")
 	for file, with := range map[string]string{"config.json": `{"name":"second","url":"https://192.0.2.9","user":"r","credential":"env:OPN_READ","pin_sha256":"` + strings.Repeat("ab", 32) + `"}`, "changes.json": `{"name":"second","user":"c","credential":"env:OPN_CHANGE"}`} {
 		file = filepath.Join(filepath.Dir(cfg), file)
 		b, err := os.ReadFile(file)
@@ -280,7 +280,7 @@ func TestAllMyChanges(t *testing.T) {
 			t.Errorf("skip %s: %s", name, got)
 		}
 	}
-	if code, out := approve(cfg, "5\n", ids[0]); code != 0 || fgt.Rule(5)["comments"] != "one" {
+	if code, out := approve(cfg, testApprovalCode+"\n", ids[0]); code != 0 || fgt.Rule(5)["comments"] != "one" {
 		t.Fatalf("%d %s", code, out)
 	}
 	ask = serverAsks(t, cfg)
@@ -671,7 +671,7 @@ func TestAnUnknownPartOfTheSettings(t *testing.T) {
 	if failed, out := ask("bob", "change_status", fmt.Sprintf(`{"change":%q}`, a.Change), nil); !failed {
 		t.Errorf("an AI client sees it: %s", out)
 	}
-	if ended, out := approve(cfg, "5\n", a.Change); ended == 0 || !strings.Contains(out, "only on the page") || len(fgt.Changes()) != 0 {
+	if ended, out := approve(cfg, testApprovalCode+"\n", a.Change); ended == 0 || !strings.Contains(out, "only on the page") || len(fgt.Changes()) != 0 {
 		t.Errorf("the right number at the relay's own computer: %d %s", ended, out)
 	}
 

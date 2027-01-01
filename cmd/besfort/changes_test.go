@@ -7,7 +7,6 @@ package main
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -88,11 +87,18 @@ func approve(cfg, typed string, args ...string) (code int, out string) {
 	return code, b.String()
 }
 
+const testApprovalCode = "k4m9x2p7"
+
 func typedByPerson(t *testing.T) {
 	t.Helper()
 	was := atTerminal
 	atTerminal = func(io.Reader) bool { return true }
-	t.Cleanup(func() { atTerminal = was })
+	wasCode := approvalCode
+	approvalCode = func() string { return testApprovalCode }
+	t.Cleanup(func() {
+		atTerminal = was
+		approvalCode = wasCode
+	})
 }
 
 func TestApproveCommand(t *testing.T) {
@@ -105,21 +111,21 @@ func TestApproveCommand(t *testing.T) {
 	if code, out := approve(cfg, ""); code != 0 || !strings.Contains(out, p.Text()) {
 		t.Errorf("%d %s", code, out)
 	}
-	for _, typed := range []string{"", "\n", "y\n", "yes\n", "55\n", "05\n"} {
-		if code, out := approve(cfg, typed, p.ID); code != 0 || !strings.Contains(out, "Nothing was done.") || !strings.Contains(out, p.Text()) {
+	for _, typed := range []string{"", "\n", "y\n", "yes\n", "5\n", "55\n", "05\n", p.ID[:8] + "\n"} {
+		if code, out := approve(cfg, typed, p.ID); code != 0 || !strings.Contains(out, "Nothing was done.") || !strings.Contains(out, p.Text()) || !strings.Contains(out, "type "+testApprovalCode) {
 			t.Errorf("%q: %d %s", typed, code, out)
 		}
 	}
 	if n := len(fgt.Changes()); n != 0 {
 		t.Fatalf("%d changes", n)
 	}
-	if code, out := approve(cfg, "5\n", p.ID); code != 0 || !strings.Contains(out, "Done. To take it back") || fgt.Rule(5)["comments"] != "new text" {
+	if code, out := approve(cfg, testApprovalCode+"\n", p.ID); code != 0 || !strings.Contains(out, "Done. To take it back") || fgt.Rule(5)["comments"] != "new text" {
 		t.Errorf("%d %s", code, out)
 	}
-	if code, out := approve(cfg, "5\n", p.ID); code != 0 || !strings.Contains(out, ": done.") || len(fgt.Changes()) != 1 {
+	if code, out := approve(cfg, testApprovalCode+"\n", p.ID); code != 0 || !strings.Contains(out, ": done.") || len(fgt.Changes()) != 1 {
 		t.Errorf("%d %s", code, out)
 	}
-	if code, out := approve(cfg, "5\n", "--back", p.ID); code != 0 || !strings.Contains(out, "Undoes:   "+p.ID) || fgt.Rule(5)["comments"] != "old text" {
+	if code, out := approve(cfg, testApprovalCode+"\n", "--back", p.ID); code != 0 || !strings.Contains(out, "Undoes:   "+p.ID) || fgt.Rule(5)["comments"] != "old text" {
 		t.Errorf("%d %s", code, out)
 	}
 	b, err := os.ReadFile(filepath.Join(filepath.Dir(cfg), "audit.jsonl"))
@@ -275,7 +281,7 @@ func TestPrepareAndApprove(t *testing.T) {
 	if b, text := ask("change_status", mine); b.State != change.Prepared {
 		t.Errorf("%s", text)
 	}
-	if code, out := approve(cfg, "5\n", a.Change); code != 0 {
+	if code, out := approve(cfg, testApprovalCode+"\n", a.Change); code != 0 {
 		t.Fatalf("%d %s", code, out)
 	}
 	if b, text := ask("change_status", mine); b.State != change.Done || fgt.Rule(5)["comments"] != "new text" {
@@ -318,11 +324,11 @@ func TestARuleWithItsAddress(t *testing.T) {
 	}
 	a := prepared(`{"device":"edge","steps":[{"action":"add","object":"address","name":"Printer 3","fields":{"network":["192.0.2.61"]}},
 		{"action":"edit","object":"rule","id":"5","fields":{"destination":["Printer 3"]}}]}`)
-	if code, out := approve(cfg, a.Change[:8]+"\n", a.Change); code != 0 || fgt.Object(fortios.Addresses, "Printer 3")["subnet"] != "192.0.2.61 255.255.255.255" || !strings.Contains(fmt.Sprint(fgt.Rule(5)["dstaddr"]), "Printer 3") {
+	if code, out := approve(cfg, testApprovalCode+"\n", a.Change); code != 0 || fgt.Object(fortios.Addresses, "Printer 3")["subnet"] != "192.0.2.61 255.255.255.255" || !strings.Contains(fmt.Sprint(fgt.Rule(5)["dstaddr"]), "Printer 3") {
 		t.Fatalf("%d %s\n%v", code, out, fgt.Rule(5)["dstaddr"])
 	}
 	back := prepared(fmt.Sprintf(`{"device":"edge","take_back":%q}`, a.Change))
-	if code, out := approve(cfg, back.Change[:8]+"\n", back.Change); code != 0 || fgt.Object(fortios.Addresses, "Printer 3") != nil || strings.Contains(fmt.Sprint(fgt.Rule(5)["dstaddr"]), "Printer 3") || !slices.Equal(fgt.Numbers(), numbers) {
+	if code, out := approve(cfg, testApprovalCode+"\n", back.Change); code != 0 || fgt.Object(fortios.Addresses, "Printer 3") != nil || strings.Contains(fmt.Sprint(fgt.Rule(5)["dstaddr"]), "Printer 3") || !slices.Equal(fgt.Numbers(), numbers) {
 		t.Errorf("%d %s", code, out)
 	}
 }
@@ -361,7 +367,7 @@ func TestAnotherAddressBehindTheName(t *testing.T) {
 		}
 		set(c.subnet)
 		sent := len(fgt.Changes())
-		code, out := approve(cfg, "5\n", a.Change)
+		code, out := approve(cfg, testApprovalCode+"\n", a.Change)
 		_, text = ask("ann", "change_status", fmt.Sprintf(`{"change":%q}`, a.Change), nil)
 		if !strings.Contains(text, `"state":"`+c.state+`"`) || (code == 0) != (c.state == "done") || (len(fgt.Changes()) == sent) != (c.state == "not done") {
 			t.Errorf("%d %s\n%s", code, out, text)
@@ -488,7 +494,7 @@ func TestNotKnownYet(t *testing.T) {
 		ask := serverAsks(t, cfg)
 		p := prepare("new text")
 		fgt.Before = func(r *http.Request) bool { return r.Method != http.MethodPut }
-		if code, out := approve(cfg, "5\n", p.ID); code != 1 || !strings.Contains(out, "not known yet") || !strings.Contains(out, "Look at the device before you try again") {
+		if code, out := approve(cfg, testApprovalCode+"\n", p.ID); code != 1 || !strings.Contains(out, "not known yet") || !strings.Contains(out, "Look at the device before you try again") {
 			t.Errorf("%s: %d %s", by, code, out)
 		}
 		status := fmt.Sprintf(`{"device":"edge","change":%q}`, p.ID)
@@ -523,7 +529,7 @@ func TestThePageDoesNotWaitLong(t *testing.T) {
 	ask := serverAsks(t, cfg)
 	id := prepare("new text").ID
 	fgt.Before = func(r *http.Request) bool { return r.Method != http.MethodPut }
-	if code, out := approve(cfg, "5\n", id); code != 1 || !strings.Contains(out, "not known yet") {
+	if code, out := approve(cfg, testApprovalCode+"\n", id); code != 1 || !strings.Contains(out, "not known yet") {
 		t.Errorf("%d %s", code, out)
 	}
 	clock = clock.Add(3 * time.Minute)
@@ -542,7 +548,7 @@ func TestRefusedByTheDevice(t *testing.T) {
 	p := prepare("new text")
 	fgt.Refuse = http.StatusForbidden
 	const advice = "read and write access"
-	if code, out := approve(cfg, "5\n", p.ID); code != 1 || !strings.Contains(out, "not done. The device refused it") || !strings.Contains(out, advice) {
+	if code, out := approve(cfg, testApprovalCode+"\n", p.ID); code != 1 || !strings.Contains(out, "not done. The device refused it") || !strings.Contains(out, advice) {
 		t.Errorf("%d %s", code, out)
 	}
 	// Whoever looks later reads the advice too.
@@ -587,7 +593,7 @@ func refusedHalfway(t *testing.T, end string, lineBreaks bool) {
 		}
 		return !lineBreaks || writes < 3 || r.Method != http.MethodGet
 	}
-	code, out := approve(cfg, a.Change[:8]+"\n", a.Change)
+	code, out := approve(cfg, testApprovalCode+"\n", a.Change)
 	if code != 1 || !strings.Contains(out, end) || !strings.Contains(out, "read and write access") {
 		t.Errorf("%s: %d %s", end, code, out)
 	}
@@ -633,7 +639,7 @@ func TestAnotherRuleAroundTheAddress(t *testing.T) {
 			t.Fatalf("%v %s", err, text)
 		}
 		between()
-		_, out := approve(cfg, a.Change[:8]+"\n", a.Change)
+		_, out := approve(cfg, testApprovalCode+"\n", a.Change)
 		_, state := ask("ann", "change_status", fmt.Sprintf(`{"change":%q}`, a.Change), nil)
 		return state, out
 	}
@@ -672,9 +678,9 @@ func TestAnotherAddressInTheNewSource(t *testing.T) {
 	office("192.0.2.0 255.255.255.240")
 	fgt.Edit(5, map[string]any{"srcaddr": []any{map[string]any{"name": "all"}}})
 	ask := serverAsks(t, cfg)
-	for step, typed := range map[string]string{
-		`{"action":"edit","object":"rule","id":"5","fields":{"source":["Staff 2"]}}`: "5",
-		`{"action":"add","object":"rule","name":"Way in","fields":{"action":["accept"],"from_interface":["any"],"to_interface":["any"],"source":["Staff 2"],"destination":["all"],"service":["ALL"]}}`: "",
+	for _, step := range []string{
+		`{"action":"edit","object":"rule","id":"5","fields":{"source":["Staff 2"]}}`,
+		`{"action":"add","object":"rule","name":"Way in","fields":{"action":["accept"],"from_interface":["any"],"to_interface":["any"],"source":["Staff 2"],"destination":["all"],"service":["ALL"]}}`,
 	} {
 		for _, other := range []bool{true, false} {
 			failed, text := ask("ann", "prepare_change", `{"device":"edge","steps":[`+step+`]}`, nil)
@@ -687,7 +693,7 @@ func TestAnotherAddressInTheNewSource(t *testing.T) {
 				office("0.0.0.0 128.0.0.0")
 				want = `address \"Staff 2\" changed since the preview`
 			}
-			_, out := approve(cfg, cmp.Or(typed, a.Change[:8])+"\n", a.Change)
+			_, out := approve(cfg, testApprovalCode+"\n", a.Change)
 			if _, state := ask("ann", "change_status", fmt.Sprintf(`{"change":%q}`, a.Change), nil); !strings.Contains(state, want) {
 				t.Errorf("%s, changed meanwhile: %v\n%s\n%s", step, other, state, out)
 			}
@@ -784,8 +790,13 @@ func TestMistakesInTheSettings(t *testing.T) {
 		"{\n \"only_at_the_relay\": \"" + marker + "\"}":                                               "line 2: only_at_the_relay needs true or false, without quotation marks",
 		"{\n \"passkeys\": \"" + marker + "\"}":                                                        "line 2: passkeys needs a list in [ ]",
 		"{\n \"passkeys\": [\"" + marker + "\"]}":                                                      "line 2: passkeys number 1 needs settings in { }",
-		"\"" + marker + "\"": "line 1: the file has to begin with {",
-		number:               "line 1: the file has to begin with {",
+		"\"" + marker + "\"":                 "line 1: the file has to begin with {",
+		number:                               "line 1: the file has to begin with {",
+		`{"only_at_the_relay": null}`:        "only_at_the_relay has no value",
+		`{"ONLY_AT_THE_RELAY": null}`:        "only_at_the_relay has no value",
+		`{"app_passkeys_until": null}`:       "app_passkeys_until has no value",
+		`{"passkeys": [{"page": null}]}`:     "passkeys number 1: page has no value",
+		`{"passkeys": [{}, {"PAGE": null}]}`: "passkeys number 2: page has no value",
 	} {
 		check(text, want)
 	}
@@ -800,4 +811,95 @@ func TestMistakesInTheSettings(t *testing.T) {
 	check("{\n \""+marker+"\": 1,\n \"own_part\": 1}", "line 2: a part that this relay doesn't know")
 	check("{\"own_part\": null}", "own_part has no value")
 	check("{\"own_part\": 1}\n}", "line 2, column 1: something stands behind the last bracket")
+}
+
+// Each terminal approval asks for a fresh code, not the rule number or change ID.
+func TestApproveFreshCode(t *testing.T) {
+	was := atTerminal
+	atTerminal = func(io.Reader) bool { return true }
+	t.Cleanup(func() { atTerminal = was })
+	cfg, fgt, prepare := changeable(t)
+	p := prepare("new text")
+	codeOf := func(out string) string {
+		t.Helper()
+		_, rest, ok := strings.Cut(out, "To do this, type ")
+		if !ok {
+			t.Fatalf("no prompt in %q", out)
+		}
+		code, _, ok := strings.Cut(rest, ". Anything else")
+		if !ok || len(code) != 8 {
+			t.Fatalf("unexpected code %q in %q", code, out)
+		}
+		return code
+	}
+	_, out1 := approve(cfg, "5\n", p.ID)
+	_, out2 := approve(cfg, p.ID[:8]+"\n", p.ID)
+	c1, c2 := codeOf(out1), codeOf(out2)
+	if c1 == c2 || len(fgt.Changes()) != 0 {
+		t.Fatalf("codes %q and %q, %d changes", c1, c2, len(fgt.Changes()))
+	}
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	done := make(chan int, 1)
+	go func() {
+		defer outW.Close()
+		done <- run([]string{"--config", cfg, "approve", p.ID}, inR, outW, outW)
+	}()
+	var buf bytes.Buffer
+	tmp := make([]byte, 256)
+	var typed bool
+	for {
+		n, err := outR.Read(tmp)
+		if n > 0 {
+			buf.Write(tmp[:n])
+			if !typed && strings.Contains(buf.String(), ". Anything else does nothing: ") {
+				typed = true
+				_, _ = io.WriteString(inW, codeOf(buf.String())+"\n")
+				_ = inW.Close()
+			}
+		}
+		if err != nil {
+			break
+		}
+	}
+	if code := <-done; code != 0 || !strings.Contains(buf.String(), "Done.") || fgt.Rule(5)["comments"] != "new text" {
+		t.Fatalf("%d %s", code, buf.String())
+	}
+}
+
+// A broken server.json turns changes off while reading goes on.
+func TestCorruptServerJSONDisablesChanges(t *testing.T) {
+	typedByPerson(t)
+	cfg, fgt, prepare := changeable(t)
+	p := prepare("new text")
+	if err := os.WriteFile(connectionPath(cfg), []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ask := serverAsks(t, cfg)
+	if failed, out := ask("ann", "prepare_change", wishFor5, nil); !failed {
+		t.Errorf("changes still on: %s", out)
+	}
+	if failed, out := ask("ann", "list_devices", `{}`, nil); failed || !strings.Contains(out, "edge") {
+		t.Errorf("reading stopped: %s", out)
+	}
+	if code, out := approve(cfg, testApprovalCode+"\n", p.ID); code == 0 || !strings.Contains(out, "server.json can't be read") || len(fgt.Changes()) != 0 {
+		t.Errorf("%d %s", code, out)
+	}
+}
+
+// A key that is too short or too simple turns changes off and names the device, not another store.
+func TestShortKeyDisablesChanges(t *testing.T) {
+	typedByPerson(t)
+	for name, bad := range map[string]string{
+		"short":    strings.Join([]string{"ab", "c1", "234"}, ""),
+		"repeated": strings.Repeat("z", 10),
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg, _, _ := changeable(t)
+			t.Setenv("FGT_CHANGE", bad)
+			if code, out := approve(cfg, ""); code == 0 || !strings.Contains(out, "changes.json: edge has a key that is too short or too simple") || strings.Contains(out, bad) {
+				t.Errorf("%d %s", code, out)
+			}
+		})
+	}
 }

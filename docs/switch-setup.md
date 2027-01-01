@@ -28,8 +28,9 @@ for this. Look for "SNMPv3 user" in the guide of your switch and set:
 | Allowed address | the computer that runs the relay, if the switch can limit it |
 | SNMPv1 and SNMPv2c | off, and no community such as `public`, if no other program needs them. They send everything readable |
 
-Use long random passwords, and give each switch passwords of its own. With 16 letters and digits or more, the relay also
-recognizes its own password when a switch sends it back, for example in a description, and leaves it out.
+Use long random passwords, and give each switch passwords of its own. With 8 characters or more (and not one character
+repeated), the relay also recognizes its own password when a switch sends it back, for example in a description, and
+leaves it out.
 
 A switch that has SHA-1 but not SHA-256 works too, with [one more line in the config](#a-switch-that-has-only-sha-1). One
 that has only MD5 doesn't work.
