@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -27,11 +28,11 @@ type scoopZip struct {
 	ExtractDir string `json:"extract_dir"`
 }
 
-// packages reads Formula/besfort.rb and bucket/besfort.json. It fails unless both name the same release
+// packages reads Formula/besfort.rb and bucket/besfort.json below root. It fails unless both name the same release
 // and have sums and a commit in the right form.
-func packages(t *testing.T) (number, commit string, zips []scoopZip) {
+func packages(t *testing.T, root string) (number, commit string, zips []scoopZip) {
 	t.Helper()
-	formula, err := os.ReadFile("../../Formula/besfort.rb")
+	formula, err := os.ReadFile(filepath.Join(root, "Formula/besfort.rb"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +43,7 @@ func packages(t *testing.T) (number, commit string, zips []scoopZip) {
 	}
 	number, commit = m[1], m[2]
 
-	text, err := os.ReadFile("../../bucket/besfort.json")
+	text, err := os.ReadFile(filepath.Join(root, "bucket/besfort.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +76,7 @@ func packages(t *testing.T) (number, commit string, zips []scoopZip) {
 
 // Homebrew and Scoop can be behind the newest release that the README names, but never ahead of it.
 func TestHomebrewAndScoopNameOneRelease(t *testing.T) {
-	number, _, _ := packages(t)
+	number, _, _ := packages(t, "../..")
 	if newest := newestRelease(t); slices.Compare(releaseParts(t, number), releaseParts(t, newest)) > 0 {
 		t.Errorf("Homebrew and Scoop install %s, but the README names %s as the newest release", number, newest)
 	}
@@ -96,7 +97,7 @@ func TestHomebrewAndScoopFilesArePublished(t *testing.T) {
 	if testing.Short() {
 		t.Skip("asks github.com")
 	}
-	number, commit, zips := packages(t)
+	number, commit, zips := packages(t, "../..")
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Minute)
 	defer cancel()
 	fetch := func(address string) []byte {
