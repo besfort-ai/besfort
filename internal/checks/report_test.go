@@ -72,3 +72,25 @@ func TestInMarkdown(t *testing.T) {
 		}
 	}
 }
+
+// A UNC path reads the same in a terminal and where Markdown is shown: as it is, in a code span.
+func TestInMarkdownUNCPaths(t *testing.T) {
+	for in, want := range map[string]string{
+		`\\fileserver\share`:                             "`\\\\fileserver\\share`",
+		`Jobs write to \\fileserver\share.`:              "Jobs write to `\\\\fileserver\\share`.",
+		`(\\nas\c$\Büro_1\), \\nas\www.old`:              "(`\\\\nas\\c$\\Büro_1\\`), `\\\\nas\\www.old`",
+		`\\nas\a<b> \\nas\x|y \\nas\q` + "`z":            "`\\\\nas\\a`&lt;b> `\\\\nas\\x`|y `\\\\nas\\q`&#96;z",
+		`\\nas\share\Backup(1)`:                          "`\\\\nas\\share\\Backup(1)`",
+		`(\\nas\share\Backup(1))`:                        "(`\\\\nas\\share\\Backup(1)`)",
+		`(see \\nas\share\Backup(1).), \\nas\a(b)\c).`:   "(see `\\\\nas\\share\\Backup(1)`.), `\\\\nas\\a(b)\\c`).",
+		`[\\nas\share], {\\nas\share}, ([\\nas\share]).`: "[`\\\\nas\\share`], {`\\\\nas\\share`}, ([`\\\\nas\\share`]).",
+		`[\\nas\share\Backup[1]] {\\nas\share\{a}}`:      "[`\\\\nas\\share\\Backup[1]`] {`\\\\nas\\share\\{a}`}",
+		`“\\nas\share”, „\\nas\share“, ‘\\nas\share’`:    "“`\\\\nas\\share`”, „`\\\\nas\\share`“, ‘`\\\\nas\\share`’",
+		`«\\nas\share», »\\nas\share«, ‹\\nas\share›`:    "«`\\\\nas\\share`», »`\\\\nas\\share`«, ‹`\\\\nas\\share`›",
+		`a\\b\c and C:\\temp\\x are not such paths`:      "a&#92;\\b\\c and C:&#92;\\temp&#92;\\x are not such paths",
+	} {
+		if got := checks.InMarkdown(in); got != want {
+			t.Errorf("%q is %q and not %q", in, got, want)
+		}
+	}
+}
