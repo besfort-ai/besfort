@@ -108,8 +108,9 @@ When a domain controller refuses the account, the relay does not go on every min
 itself, because a domain can lock it after some wrong tries. At Microsoft Entra and Azure it does the same. At a Veeam
 backup server it tries again after 5 minutes, and then less and less often, down to once an hour.
 
-**An AI often asks more than one question** before it answers you. The relay lets 60 of them through in a minute, or more
-when it has many devices. Another number goes into [`calls_per_minute`](problems.md#the-answers-look-odd) in the config.
+**An AI often asks more than one question** before it answers you. The relay lets 60 of them through in a minute for one
+person or one device, and 300 in all (60 in all in v0.12.0 and older). It is more when it has many devices. People who ask the
+same device share its 60. Another number goes into [`calls_per_minute`](problems.md#the-answers-look-odd) in the config.
 
 A device can need a few more requests, for example when it has several pages of addresses.
 

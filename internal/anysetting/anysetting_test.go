@@ -136,8 +136,8 @@ func TestPeople(t *testing.T) {
 
 type partialSource struct{}
 
-func (partialSource) Name() string                           { return "box" }
-func (partialSource) Kinds() []string                        { return []string{"items"} }
+func (partialSource) Name() string                                { return "box" }
+func (partialSource) Kinds() []string                             { return []string{"items"} }
 func (partialSource) VersionNote(context.Context) (string, error) { return "", nil }
 func (partialSource) Describe(context.Context, string) (*Kind, error) {
 	return &Kind{Name: "items", Key: "name", Fields: []Field{{Name: "name", Type: "string"}}}, nil

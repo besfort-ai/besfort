@@ -426,23 +426,28 @@ func TestSites(t *testing.T) {
 		}
 	}
 	var many list
-	for n := range 51 {
+	for n := range 501 {
 		many = append(many, object{"id": mock.ID(100 + n), "name": fmt.Sprintf("Branch %d", n)})
 		sim.Answers["sites/"+mock.ID(100+n)+"/networks"] = list{}
 		sim.Answers["sites/"+mock.ID(100+n)+"/devices"] = list{}
 	}
 	sim.Answers["sites"] = many
-	if _, err := call(t, c, "list_vlans", `{}`); err == nil || !strings.Contains(err.Error(), "this console has 51 sites, and one answer is for at most 50: pass site") {
+	if _, err := call(t, c, "list_vlans", `{}`); err == nil || !strings.Contains(err.Error(), "this console has 501 sites, and one answer is for at most 500: pass site") {
 		t.Errorf("many sites: %v", err)
 	}
-	if _, err := call(t, c, "list_vlans", `{"site":"Attic"}`); err == nil || !strings.HasSuffix(err.Error(), ", Branch 49 and 1 more") {
+	if _, err := call(t, c, "list_vlans", `{"site":"Attic"}`); err == nil || !strings.HasSuffix(err.Error(), ", Branch 49 and 451 more") {
 		t.Errorf("more names than fit: %v", err)
 	}
-	if got, err := call(t, c, "list_vlans", `{"site":"Branch 50"}`); err != nil || !strings.Contains(got, `"total":0`) {
+	if got, err := call(t, c, "list_vlans", `{"site":"Branch 500"}`); err != nil || !strings.Contains(got, `"total":0`) {
 		t.Errorf("one of many: %s %v", got, err)
 	}
 
-	if version, sites, _, err := c.Try(t.Context(), ""); err != nil || version != "10.1.84" || sites != 51 {
+	sim.Answers["sites"] = many[:500]
+	if got, err := call(t, c, "list_vlans", `{}`); err != nil || !strings.Contains(got, `"total":0`) {
+		t.Errorf("as many as one answer is for: %s %v", got, err)
+	}
+	sim.Answers["sites"] = many
+	if version, sites, _, err := c.Try(t.Context(), ""); err != nil || version != "10.1.84" || sites != 501 {
 		t.Errorf("a try: %s %d %v", version, sites, err)
 	}
 	sim.Answers["sites"] = many[:50]

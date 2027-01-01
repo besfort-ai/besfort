@@ -1050,7 +1050,7 @@ func (c changer) status(ctx context.Context, in changeArgs) (any, error) {
 	if err != nil || s.For.ID != who.ID || in.Device != "" && s.Device != in.Device {
 		return nil, errors.New("you have no change with this number")
 	}
-	sdk.Asks(ctx, s.Device)
+	mcpserver.About(ctx, s.Device)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -1079,6 +1079,8 @@ type listed struct {
 	Ended  string `json:"ended_at,omitempty"`
 	Text   string `json:"text,omitempty"`
 	What   string `json:"what,omitempty"`
+
+	whole string // the text, while it is not known yet whether the answer has room for it
 }
 
 // listedOf is this change as it stands in the list.
@@ -1115,59 +1117,113 @@ func what(steps []change.Step) string {
 }
 
 type changeList struct {
-	Waiting []listed `json:"waiting"`
-	Others  []listed `json:"others"`
-	Left    int      `json:"others_left_out,omitempty"`
-	Next    string   `json:"next"`
+	Waiting     []listed `json:"waiting"`
+	WaitingLeft int      `json:"waiting_left_out,omitempty"`
+	Others      []listed `json:"others"`
+	Left        int      `json:"others_left_out,omitempty"`
+	Next        string   `json:"next"`
 }
 
-const mostListed = 20 // of those that don't wait any more
+const (
+	mostListed = 20      // of those that don't wait any more
+	aroundList = 1 << 10 // bytes for what stands around the changes in the list, mostly next
+	besides    = 72      // bytes for the name of a field, and for a mark of the relay that is longer than the name it stands for
+)
+
+// room is how many bytes an answer still has.
+type room int
+
+// has takes the room for v, times over, when there is enough.
+func (r *room) has(v any, times int) bool {
+	raw, err := json.Marshal(v)
+	size := room(times*len(raw) + besides)
+	if err != nil || size > *r {
+		return false
+	}
+	*r -= size
+	return true
+}
+
+// addTexts gives the changes their text in place of the short form, from the first one on, until one doesn't fit any more.
+func (r *room) addTexts(some []listed) {
+	for i := range some {
+		one := &some[i]
+		if one.whole == "" {
+			continue
+		}
+		if !r.has(one.whole, 2) { // twice, because the check of the answer can put something longer in place of a word
+			return
+		}
+		one.Text, one.What = one.whole, ""
+	}
+}
 
 func (c changer) list(ctx context.Context, device string, who audit.Party) (any, error) {
+	shows := func(one string) bool { return (device == "" || one == device) && mcpserver.MayRead(ctx, one) }
 	waiting, others, err := c.relay.Of(who.ID)
-	if err == nil && slices.ContainsFunc(others, func(s change.State) bool { return s.Where == change.Started }) && c.relay.Finish(ctx) == nil {
+	open := map[string]bool{} // devices of which the list has a change without a known end
+	for _, s := range others {
+		if s.Where == change.Started && shows(s.Device) {
+			open[s.Device] = true
+		}
+	}
+	// A busy device isn't asked: the list comes without a new look at it.
+	if err == nil && len(open) > 0 && c.relay.FinishOn(ctx, func(one string) bool { return open[one] && mcpserver.MayAsk(ctx, one) }) == nil {
 		waiting, others, err = c.relay.Of(who.ID)
 	}
 	if err != nil {
 		return nil, err
 	}
 	a := changeList{Waiting: []listed{}, Others: []listed{}, Next: "Nothing waits for an approval."}
-	add := func(to *[]listed, s change.State) {
-		if device != "" && s.Device != device || !mcpserver.MayRead(ctx, s.Device) {
-			return
+	left := room(mcpserver.MostBytes(ctx) - aroundList)
+	add := func(to *[]listed, leftOut *int, most int, some []change.State) {
+		for _, s := range some {
+			if !shows(s.Device) {
+				continue
+			}
+			one := listedOf(s)
+			one.whole, one.Text, one.What = one.Text, "", what(s.Steps)
+			if s.Where == change.Prepared {
+				one.Signs, _ = c.whoSigns(s)
+			}
+			if *leftOut > 0 || len(*to) == most || !left.has(one, 1) {
+				*leftOut++
+				continue
+			}
+			mcpserver.About(ctx, s.Device)
+			*to = append(*to, one)
 		}
-		if s.Where != change.Prepared && len(*to) == mostListed {
-			a.Left++
-			return
-		}
-		sdk.Asks(ctx, s.Device)
-		one := listedOf(s)
-		if s.Where == change.Prepared {
-			one.Signs, _ = c.whoSigns(s)
-		}
-		*to = append(*to, one)
 	}
-	for _, s := range waiting {
-		add(&a.Waiting, s)
-	}
-	for _, s := range others {
-		add(&a.Others, s)
-	}
-	if len(a.Waiting) != 0 {
+	// First each one in short, so that none is missing because of the text of another one.
+	add(&a.Waiting, &a.WaitingLeft, len(waiting), waiting)
+	add(&a.Others, &a.Left, mostListed, others)
+	left.addTexts(a.Others) // of these, somebody has to look at the device
+	left.addTexts(a.Waiting)
+	if len(a.Waiting)+a.WaitingLeft != 0 {
 		a.Next = "The user reads and approves each one that waits by themselves. Ask change_status with its number: next says where."
 	}
 	if slices.ContainsFunc(a.Waiting, func(one listed) bool { return one.Signs != "" }) {
 		a.Next = "People read and approve each one that waits. has_to_sign says who still has to. Where it is missing, the user alone is enough. Ask change_status with its number: next says where, or why nobody can approve it now."
 	}
-	if slices.ContainsFunc(a.Others, func(one listed) bool { return one.Text == "" }) {
+	if slices.ContainsFunc(a.Others, func(one listed) bool { return one.whole == "" }) {
 		a.Next += " A finished change stands here in short: change_status with its number also gives its text, its steps and when it was prepared."
+	}
+	if slices.ContainsFunc(slices.Concat(a.Waiting, a.Others), func(one listed) bool { return one.Text != one.whole }) {
+		a.Next += " Not all texts fit into one answer. Where text is missing, change_status with the number gives it."
+	}
+	if a.WaitingLeft > 0 {
+		a.Next += " More changes wait than fit into one answer: waiting_left_out says how many newer ones are missing here. Tell the user. change_status with a device lists only those of this device."
 	}
 	return a, ctx.Err()
 }
 
-// again looks at the device once more when nobody knows yet how the change ended, or whether the device does it.
+// again looks at the device once more when nobody knows yet how the change ended, or whether the device does it. While the
+// device is busy, the change stays as the relay knows it.
 func (c changer) again(ctx context.Context, s change.State) (change.State, error) {
-	if (s.Where == change.Started || s.Where == change.Done && s.InUse == "") && c.relay.Finish(ctx) == nil {
+	if s.Where != change.Started && (s.Where != change.Done || s.InUse != "") {
+		return s, nil
+	}
+	if c.relay.FinishOn(ctx, func(one string) bool { return one == s.Device && mcpserver.MayAsk(ctx, one) }) == nil {
 		return c.relay.State(s.ID)
 	}
 	return s, nil

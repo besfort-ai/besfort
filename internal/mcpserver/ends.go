@@ -51,6 +51,9 @@ type endDates struct {
 	Notes        []string     `json:"notes"`
 }
 
+// errBusy is the reason for a device that had no call left.
+var errBusy = errors.New("the relay did not ask this device, because it got too many calls in a short time. Wait a minute and ask again")
+
 var errNoEnd = errors.New("the relay knows no such date for this kind of device")
 
 // listEndDates is the tool that asks every device when its certificate ends, all at the same time.
@@ -64,7 +67,7 @@ func (ts *Tools) listEndDates() *sdk.Tool {
 			for _, c := range ts.devices.listers {
 				for _, d := range c.Devices() {
 					if only.has(d.Name) {
-						sdk.Asks(ctx, d.Name) // also so that what one of them hides stays hidden in the whole answer
+						About(ctx, d.Name) // also so that what one of them hides stays hidden in the whole answer
 						all = append(all, d)
 					}
 				}
@@ -75,6 +78,10 @@ func (ts *Tools) listEndDates() *sdk.Tool {
 			places := make(chan struct{}, checksAtOnce)
 			var wg sync.WaitGroup
 			for i, d := range all {
+				if !MayAsk(ctx, d.Name) { // the others still have their day
+					failed[i] = errBusy
+					continue
+				}
 				places <- struct{}{}
 				wg.Go(func() {
 					defer func() { <-places }()
