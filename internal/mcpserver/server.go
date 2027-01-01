@@ -24,7 +24,6 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"golang.org/x/time/rate"
 
 	"github.com/besfort-ai/besfort/internal/audit"
 	"github.com/besfort-ai/besfort/internal/crash"
@@ -43,7 +42,7 @@ type Options struct {
 	Version        string
 	Audit          Auditor
 	MaxResultBytes int
-	CallsPerMinute int           // 0 means 60, or more with many devices
+	CallsPerMinute int           // 0 means 300 in all, and 60 for one person or device, both more with many devices. A number counts for all together
 	CallTime       time.Duration // for a whole call on this computer, [link.MaxLimit] if not set
 	CheckTime      time.Duration // to look for secrets in one result, a minute if not set
 	Logger         *slog.Logger
@@ -93,11 +92,10 @@ func (ts *Tools) instructions() string {
 // Tools are the tools of all connectors. Both ways to call them share the rate limit
 // and the audit log.
 type Tools struct {
-	opts    Options
-	limiter *rate.Limiter
-	turns   sync.Mutex // so that no other call takes a turn before one that came too early gave its turn back
-	rooms   chan struct{}
-	list    []*tool
+	opts   Options
+	limits *limits
+	rooms  chan struct{}
+	list   []*tool
 	// unlisted are calls that only the Besfort server makes.
 	unlisted map[string]*tool
 	denied   denied
@@ -150,9 +148,6 @@ func (ts *Tools) leave(r *room) {
 	}
 }
 
-// atOnce is the part of the calls of a minute that can come at the same time: a sixth.
-const atOnce = 6
-
 // NewTools checks and collects the tools of the connectors.
 func NewTools(opts Options, connectors ...sdk.Connector) (*Tools, error) {
 	if opts.Audit == nil {
@@ -194,11 +189,7 @@ func NewTools(opts Options, connectors ...sdk.Connector) (*Tools, error) {
 		own = append(own, ts.listEndDates())
 	}
 	own = append(own, across...)
-	perMinute := opts.CallsPerMinute
-	if perMinute <= 0 {
-		perMinute = min(max(60, count*atOnce), 600) // so that one question to every device fits
-	}
-	ts.limiter = rate.NewLimiter(rate.Limit(float64(perMinute)/60), max(1, perMinute/atOnce))
+	ts.limits = newLimits(opts.CallsPerMinute, count)
 	var err error
 	if ts.list, err = collect(own, useful); err != nil {
 		return nil, err
@@ -325,18 +316,86 @@ func boolPtr(b bool) *bool { return &b }
 type asked struct {
 	mu      sync.Mutex // a tool may work on several things at once
 	devices []string
+	counted []string        // those that the call really asks
 	removed []guard.Warning // what a tool took out itself, because its answer is about several devices
 }
 
 // askedKey is for the *asked of a call.
 type askedKey struct{}
 
+// note keeps the device.
 func (a *asked) note(device string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if !slices.Contains(a.devices, device) {
 		a.devices = append(a.devices, device)
 	}
+}
+
+// counts says whether the call asks this device for the first time.
+func (a *asked) counts(device string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if slices.Contains(a.counted, device) {
+		return false
+	}
+	a.counted = append(a.counted, device)
+	return true
+}
+
+// takes says whether the call may ask this device: it does so already, or place has one for it.
+func (a *asked) takes(device string, place func() bool) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if slices.Contains(a.counted, device) {
+		return true
+	}
+	if !place() {
+		return false
+	}
+	a.counted = append(a.counted, device)
+	return true
+}
+
+type mayAskKey struct{}
+
+// MayAsk says whether a tool may ask this device now, and counts that like [sdk.Asks]. It is for an answer that is useful
+// without the device, too: when the device has no call left, it says no at once, and the call goes on.
+func MayAsk(ctx context.Context, device string) bool {
+	may, ok := ctx.Value(mayAskKey{}).(func(string) bool)
+	return !ok || may(device)
+}
+
+type aboutKey struct{}
+
+// About says that an answer is about this device, for the audit line, when the tool has it from the relay's own files. Unlike
+// [sdk.Asks] it takes nothing from the calls that the device gets in a minute.
+func About(ctx context.Context, device string) {
+	if note, ok := ctx.Value(aboutKey{}).(func(string) bool); ok {
+		note(device)
+	}
+}
+
+type mostKey struct{}
+
+// MostBytes is how large the answer to this call can be. A larger one never gets to the AI client.
+func MostBytes(ctx context.Context) int {
+	if most, ok := ctx.Value(mostKey{}).(int); ok && most > 0 {
+		return most
+	}
+	return guard.DefaultMaxBytes
+}
+
+// asker is whose calls count together: the person, or else the connection of the server. AI clients that share this
+// relay on its computer count as one, because the relay can't tell who is behind them.
+func asker(ev audit.Event) string {
+	switch {
+	case ev.Person != nil && ev.Person.ID != "":
+		return "person " + ev.Person.ID
+	case ev.Connection != nil:
+		return "connection " + ev.Connection.ID
+	}
+	return ""
 }
 
 func (a *asked) device() string {
@@ -378,10 +437,32 @@ func (ts *Tools) call(ctx context.Context, t *tool, args json.RawMessage, only o
 	ctx, stop := context.WithCancel(context.WithValue(context.WithValue(ctx, onlyKey{}, only), askedKey{}, &about))
 	defer stop() // before leave, so that nobody waits for a place any more then
 	ctx = context.WithValue(ctx, personKey{}, ev.Person)
-	ctx = sdk.OnAsks(guard.WithStandIns(ctx, ts.standIns), func(device string) {
+	ctx = context.WithValue(ctx, mostKey{}, maxBytes)
+	var busy atomic.Bool
+	note := func(device string) bool {
 		about.note(device)
 		if !only.has(device) { // before the connector asks it
 			outside.Store(true)
+			stop()
+			return false
+		}
+		return true
+	}
+	ctx = context.WithValue(ctx, aboutKey{}, note)
+	ctx = context.WithValue(ctx, mayAskKey{}, func(device string) bool {
+		if !only.has(device) || ctx.Err() != nil || !about.takes(device, func() bool { return ts.limits.now(ts.limits.of(ts.limits.device, device)) }) {
+			return false
+		}
+		about.note(device)
+		return true
+	})
+	ctx = sdk.OnAsks(guard.WithStandIns(ctx, ts.standIns), func(device string) {
+		// A tool for several devices goes on with its list after the call was stopped. It asks none of them any more.
+		if !note(device) || ctx.Err() != nil || !about.counts(device) {
+			return
+		}
+		if !ts.limits.turn(ctx, ts.limits.of(ts.limits.device, device)) && ctx.Err() == nil { // also before
+			busy.Store(true)
 			stop()
 		}
 	})
@@ -409,7 +490,8 @@ func (ts *Tools) call(ctx context.Context, t *tool, args json.RawMessage, only o
 		ev.Decision, ev.Reason, ev.Outcome = audit.Denied, "write tools are blocked", audit.Failed
 		return finish(true, ErrWriteBlocked.Error())
 	}
-	if !ts.turn(ctx) {
+	person := ts.limits.of(ts.limits.persons, asker(ev))
+	if !ts.limits.turn(ctx, person, ts.limits.total) {
 		ev.Decision, ev.Reason, ev.Outcome = audit.Denied, "rate limit", audit.Failed
 		if errors.Is(ctx.Err(), context.Canceled) {
 			// It ended while it waited, and not because of the limit.
@@ -450,6 +532,10 @@ func (ts *Tools) call(ctx context.Context, t *tool, args json.RawMessage, only o
 		ts.opts.Logger.Error("a tool asked a device that the call was not allowed to read, so the relay withheld the result", "tool", t.Name)
 		ev.Outcome, ev.Reason = audit.Failed, "a device that this AI client may not read"
 		return finish(true, "The relay withheld this result: it is about a device that this AI client may not read.")
+	}
+	if busy.Load() {
+		ev.Outcome, ev.Reason = audit.Failed, "rate limit of a device"
+		return finish(true, "Too many calls in a short time for one device. Wait a minute and try again with fewer calls.")
 	}
 	if errors.Is(ctx.Err(), context.Canceled) {
 		// Nobody waits for the result any more, whether there is one or not.
@@ -510,33 +596,6 @@ func (ts *Tools) call(ctx context.Context, t *tool, args json.RawMessage, only o
 		texts = append(texts, hiddenNotice)
 	}
 	return finish(false, texts...)
-}
-
-// patience is the longest that a call waits for its turn.
-const patience = 10 * time.Second
-
-// turn counts a call. An AI client often asks many things at the same moment, so a call that is only a little too early
-// waits. It returns false when the wait would be too long, or when nobody waits for the call any more.
-func (ts *Tools) turn(ctx context.Context) bool {
-	ts.turns.Lock()
-	place := ts.limiter.Reserve()
-	wait := place.Delay()
-	if wait > patience {
-		place.Cancel()
-	}
-	ts.turns.Unlock()
-	if wait == 0 || wait > patience {
-		return wait == 0
-	}
-	select {
-	case <-time.After(wait):
-		return ctx.Err() == nil // both can come at the same moment
-	case <-ctx.Done():
-		ts.turns.Lock()
-		defer ts.turns.Unlock()
-		place.Cancel() // gives back what no later call counts on
-		return false
-	}
 }
 
 // run calls the tool and checks what it returns. withheld says that there is a result, but

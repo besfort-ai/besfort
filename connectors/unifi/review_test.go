@@ -295,16 +295,16 @@ func TestReviewWithGaps(t *testing.T) {
 	// More sites than one review looks at.
 	sim, c, _, _ := start(t, nil)
 	var sites list
-	for i := range 52 {
-		id := mock.ID(500 + i)
+	for i := range 502 {
+		id := mock.ID(1000 + i)
 		sites = append(sites, object{"id": id, "name": fmt.Sprintf("Site %d", i)})
 		for _, p := range []string{"devices", "networks", "wifi/broadcasts"} {
 			sim.Answers["sites/"+id+"/"+p] = sim.Answers[shop+p]
 		}
 	}
 	sim.Answers["sites"] = sites
-	if r, _ := reviewed(t, c, `{}`); r.Sites != 50 || *r.Devices != 50 || len(r.NotChecked) != 5 || r.NotChecked[0].Reason != "Only in part: the review looks at the first 50 sites, and 2 more are not in it." {
-		t.Errorf("52 sites: %d %d %q", r.Sites, *r.Devices, gaps(r))
+	if r, _ := reviewed(t, c, `{}`); r.Sites != 500 || *r.Devices != 500 || len(r.NotChecked) != 5 || r.NotChecked[0].Reason != "Only in part: the review looks at the first 500 sites, and 2 more are not in it." {
+		t.Errorf("502 sites: %d %d %q", r.Sites, *r.Devices, gaps(r))
 	}
 }
 

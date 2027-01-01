@@ -46,8 +46,8 @@ var (
 	errGate = errors.New("only GET to the one address in the config is allowed (read-only connector)")
 	// ErrRefused means that the device refused the key. The relay doesn't try it again, because some devices lock an account.
 	ErrRefused = errors.New("the device refused the key, so the relay doesn't use the key again until it starts again. Tell the user to look at the key and its rights, and then to start the relay again")
-	errPublic = errors.New("the address is on the internet. The relay reads such a device only in the own network")
-	errTries  = fmt.Errorf("%d new paths were tried and gave nothing. Tell the user what you tried, and ask which paths the device's own documentation names. The relay tries new ones again after a minute without a try", tries)
+	errPublic  = errors.New("the address is on the internet. The relay reads such a device only in the own network")
+	errTries   = fmt.Errorf("%d new paths were tried and gave nothing. Tell the user what you tried, and ask which paths the device's own documentation names. The relay tries new ones again after a minute without a try", tries)
 )
 
 const readerNote = "The relay has a reader of its own for this kind of device, which knows what in its answers is secret and explains more. Set it up with that one instead."

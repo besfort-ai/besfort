@@ -395,7 +395,7 @@ type Wish struct {
 
 const (
 	mostSteps = 10
-	mostWait  = 20 // changes of one person at the same time
+	mostWait  = 100 // changes of one person at the same time
 )
 
 // Prepare reads what the change is about and makes a preview. It changes nothing on the device. Several can wait, also
@@ -1235,8 +1235,16 @@ func (r *Relay) tidy() error {
 
 // Finish looks at the changes that began and have no end, for example after the computer stopped. It sends nothing.
 func (r *Relay) Finish(ctx context.Context) error {
+	return r.FinishOn(ctx, func(string) bool { return true })
+}
+
+// FinishOn is Finish only for the devices for which may says yes. It asks may right before the relay asks the device about
+// a change, so may can count that. That is a change without a known end, or a finished one of a device that shows only later whether it
+// does it. Now and then the relay finds the answer without the device, and it counts all the same. The changes of the other
+// devices stay as they are.
+func (r *Relay) FinishOn(ctx context.Context, may func(device string) bool) error {
 	// Two that look at the same time would both write the end.
-	return r.alone(func() error { return errors.Join(r.finish(ctx), r.tidy()) })
+	return r.alone(func() error { return errors.Join(r.finish(ctx, may), r.tidy()) })
 }
 
 // alone runs do while no other call and no other relay program does something here.
@@ -1253,7 +1261,7 @@ func (r *Relay) alone(do func() error) error {
 	return errors.Join(audit.Alone(f, do), f.Close())
 }
 
-func (r *Relay) finish(ctx context.Context) error {
+func (r *Relay) finish(ctx context.Context, may func(device string) bool) error {
 	all, err := r.all()
 	if err != nil {
 		return err
@@ -1261,7 +1269,7 @@ func (r *Relay) finish(ctx context.Context) error {
 	var bad []error
 	for _, s := range all {
 		switch _, claimed := os.Stat(r.path(s.ID, used)); {
-		case s.Where == Done && s.InUse == "" && r.Devices[s.Device] != nil && r.Devices[s.Device].Slow() > 0 && r.Now().Sub(s.Sent) >= r.Devices[s.Device].Slow():
+		case s.Where == Done && s.InUse == "" && r.Devices[s.Device] != nil && r.Devices[s.Device].Slow() > 0 && r.Now().Sub(s.Sent) >= r.Devices[s.Device].Slow() && may(s.Device):
 			if err := r.use(ctx, r.Devices[s.Device], s, all); err != nil {
 				bad = append(bad, fmt.Errorf("change %s: %w", s.ID, err))
 			}
@@ -1271,7 +1279,7 @@ func (r *Relay) finish(ctx context.Context) error {
 				bad = append(bad, fmt.Errorf("change %s has no end, and its device is not in the config", s.ID))
 				continue
 			}
-			if r.Now().Sub(s.Sent) < d.Slow() {
+			if r.Now().Sub(s.Sent) < d.Slow() || !may(s.Device) {
 				continue
 			}
 			where, each, err := r.look(ctx, d, &s, false)

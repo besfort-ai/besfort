@@ -183,10 +183,21 @@ client sees the names and says which one it asks.
 - `besfort check` asks up to 50 at the same time and lists them in the order of the config. At the end it names the
   ones that failed.
 - One that hangs or is gone takes nothing from the others, and the start of the relay waits for none of them.
-- All of them together share one limit: 60 calls a minute, at most 10 at once. From 11 FortiGates on it
-  grows, so that one question to each of them fits: with 50 it is 300 a minute, 50 at once. It never grows over 600 a
-  minute, 100 at once. `calls_per_minute` at the top of the config sets another number. Through a Besfort
-  server it stays at 16 at once, together with the calls that wait for their turn.
+- All of them together share one limit: 300 calls a minute, at most 50 at once. One person and one FortiGate each get
+  60 calls a minute, at most 10 at once. In v0.12.0 and older, there is only one limit for all together: 60 calls a
+  minute, or more with over 10 FortiGates.
+- From 11 FortiGates on, the limit for one person and one FortiGate grows, so that one question to each of them fits: with
+  50 it is 300 a minute, 50 at once. It never grows over 600 a minute, 100 at once. The limit for all together is always at
+  least twice as much: with 50 FortiGates 600 a minute, and never over 1,200.
+- So one busy person leaves enough calls for a second one, as long as they ask different FortiGates. **People who ask the same
+  FortiGate share its limit.** With only one in the config, one person can use up its calls, and the others have to wait.
+- A person is who your Besfort server names. AI clients that share one relay on its own computer count as one person,
+  because the relay can't tell who is behind them.
+- `calls_per_minute` at the top of the config sets another number, up to 600. It is then the limit for all together, and one
+  person can use it up. Leave it out when several people use the relay.
+- Through a Besfort server at most 16 calls run at once, together with those that wait for their turn. All people share these 16
+  places. So one person who sends many calls at the same moment can take them all for a short time, also with few FortiGates.
+  The next call then gets `too many calls at the same time`. Try again in a moment.
 
 ### How much computer it needs
 

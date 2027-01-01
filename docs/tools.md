@@ -468,8 +468,8 @@ time it connects. `get_device_status`, for a domain `get_directory_domain`, give
 relay asks the device nothing more for it.
 
 **For all devices at once,** `list_end_dates` asks each one and lists the days, the first one on top. For Microsoft Entra ID and Azure it is the
-certificate with which the relay signs in, and the relay asks nobody for that. A device that doesn't answer, and a switch, stand under
-`not_known` with the reason. **Look at each reason:** when the relay knows a device by `ca_file` and its certificate has ended, the relay
+certificate with which the relay signs in, and the relay asks nobody for that. A device that doesn't answer, a switch, and a
+device that has no call left in this minute stand under `not_known` with the reason (in v0.12.0 and older, the limit is only for all devices together). **Look at each reason:** when the relay knows a device by `ca_file` and its certificate has ended, the relay
 can't connect any more. Then the reason says so, with the day. A relay with nothing but switches doesn't have this tool.
 
 When 30 days or less are left, `certificate_note` and `besfort check` say so. For a certificate that is made for less than
@@ -575,7 +575,7 @@ Only there when an administrator [turned it on](change-rules.md).
 |---|---|---|
 | `change_options` | nothing | What can be changed on this device: the actions, and each field with what it takes |
 | `prepare_change` | the rules, the aliases of an OPNsense, and the addresses and services of a FortiGate. Not in v0.12.0 and older: [any other setting](change-rules.md#change-any-other-setting) of a FortiGate that is there, when that is switched on | Prepares one change, or undoes one that is done, and gives back its text and its number. It can also end one that waits. In place of the number of a rule it takes the name, when only one rule on the device has it, also counting those that the relay can't change, and one word where a list is expected. The text to approve always has the number. It changes nothing |
-| `change_status` | the relay's own files | What became of this change? Without a number: which of my changes wait, and what became of the others in the last 7 days. A change that waits stands there in full, with who still has to sign it when two people have to, and so does one of which nobody knows for sure how it ended. A finished one stands there in short: what, which device, how it ended and why. With its number come also its text, its steps and when it was prepared |
+| `change_status` | the relay's own files, and the device in two cases. First: nobody knows yet how a change ended. Second: a change of an OPNsense is done, and the relay doesn't know yet whether the firewall really does it. OPNsense shows that only some 5 minutes later. In the second case the relay asks only when you give the number of a change, or when the list also has a change of this device without a known end. Each such look counts as a call for the device. A busy device isn't asked, and the change stays as the relay knows it | What became of this change? Without a number: which of my changes wait, and what became of the others in the last 7 days. A change that waits stands there in full, with who still has to sign it when two people have to, and so does one of which nobody knows for sure how it ended. When so many changes wait that their texts don't fit into one answer, the later ones stand there in short. With a small `max_result_kb` even that can be too much: then `waiting_left_out` says how many are missing. A finished one stands there in short: what, which device, how it ended and why. With its number come also its text, its steps and when it was prepared |
 
 With changes on, some findings of `review_firewall` have one more field. `prepare_change` has the exact values for the tool with this name, for the one change that
 repairs the finding. `question` stands there instead when only a person can know what is right. [Which findings have it](change-rules.md#4-ask)
@@ -615,6 +615,6 @@ repairs the finding. `question` stands there instead when only a person can know
   has a line too, with the outcome `canceled`, also when its question to a FortiGate still goes on. The decision `denied`
   says that the call never reached its tool. In one minute, 20 denied calls get their own line.
   The others are counted, and a line with `left_out` gives their number.
-- **Rate limit.** 60 calls a minute by default, and more with over [10 devices](fortigate-setup.md#several-fortigates).
+- **Rate limit.** 300 calls a minute by default, and 60 for one person or one device (in v0.12.0 and older, 60 in all). People who ask the same device share its limit. It is more with over [10 devices](fortigate-setup.md#several-fortigates).
 
 All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.
