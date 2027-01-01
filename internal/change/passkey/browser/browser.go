@@ -10,6 +10,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
+	"encoding/asn1"
 	"encoding/base64"
 	"fmt"
 	"net/url"
@@ -34,6 +35,18 @@ func (b *Browser) Public() string {
 	der, err := x509.MarshalPKIXPublicKey(b.Key.Public())
 	if err != nil {
 		panic(err)
+	}
+	return text(der)
+}
+
+// Rewritten is the same public key in another form that can be read, too: with one more part at its end.
+func Rewritten(public string) string {
+	der, e1 := base64.RawURLEncoding.DecodeString(public)
+	var all asn1.RawValue
+	_, e2 := asn1.Unmarshal(der, &all)
+	der, e3 := asn1.Marshal(asn1.RawValue{Tag: all.Tag, IsCompound: true, Bytes: append(all.Bytes, asn1.NullBytes...)})
+	if e1 != nil || e2 != nil || e3 != nil {
+		panic(fmt.Sprint(e1, e2, e3))
 	}
 	return text(der)
 }

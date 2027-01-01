@@ -152,6 +152,45 @@ func TestParse(t *testing.T) {
 	}
 }
 
+// A key is the same one under another ID, on another page and in another form. Another key is not, also under the same ID.
+func TestSame(t *testing.T) {
+	var all []passkey.Key
+	for range 2 {
+		ec, e1 := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		rs, e2 := rsa.GenerateKey(rand.Reader, 2048)
+		_, ed, e3 := ed25519.GenerateKey(rand.Reader)
+		if e1 != nil || e2 != nil || e3 != nil {
+			t.Fatal(e1, e2, e3)
+		}
+		for _, private := range []crypto.Signer{ec, rs, ed} {
+			public := (&browser.Browser{Key: private}).Public()
+			k, err := passkey.Parse(strings.Repeat("A", 22), public)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, form := range []string{public, public[:9] + "\n" + public[9:], browser.Rewritten(public)} {
+				other, err := passkey.Parse(strings.Repeat("B", 21)+"A", form)
+				if err != nil {
+					t.Fatalf("%T: %q: %v", private, form, err)
+				}
+				other.Page = "https://approve.example.com"
+				if !k.Same(other) || !other.Same(k) {
+					t.Errorf("%T: %q is another key", private, form)
+				}
+			}
+			for _, other := range all {
+				if k.Same(other) || other.Same(k) {
+					t.Errorf("%T: another key is the same", private)
+				}
+			}
+			all = append(all, k)
+		}
+	}
+	if none := (passkey.Key{}); none.Same(none) || none.Same(all[0]) || all[0].Same(none) {
+		t.Error("no key is the same as another one")
+	}
+}
+
 // An address is taken as a browser writes it: in small letters, and without the port that https has anyway.
 func TestPage(t *testing.T) {
 	const page = "https://approve.example.com"

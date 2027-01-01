@@ -127,6 +127,7 @@ func (c changesConfig) approvers() (who change.Approvers, err error) {
 	if who.AppEnds, err = c.appEnds(); err != nil {
 		return who, unreadError(fmt.Sprintf("changes.json: %v", err))
 	}
+	var keys []passkey.Key
 	for i, p := range c.Passkeys {
 		key, err := passkey.Parse(p.ID, p.PublicKey)
 		if err != nil || p.Person == "" {
@@ -137,9 +138,28 @@ func (c changesConfig) approvers() (who change.Approvers, err error) {
 				return who, unreadError(fmt.Sprintf("changes.json: passkey %d: %v", i+1, err))
 			}
 		}
-		who.Passkeys[p.Person] = append(who.Passkeys[p.Person], key)
+		// Nobody can say whose key it is then, so the relay takes neither of the two.
+		if other := slices.IndexFunc(keys, key.Same); other >= 0 && c.Passkeys[other].Person != p.Person {
+			return change.Approvers{}, unreadError(fmt.Sprintf("changes.json: passkey %d and passkey %d are the same key under two people. One passkey counts for one person only. Take out the one that is wrong", other+1, i+1))
+		}
+		keys = append(keys, key)
+		if !slices.ContainsFunc(who.Passkeys[p.Person], func(k passkey.Key) bool { return k.Same(key) && k.ID == key.ID && k.Page == key.Page }) {
+			who.Passkeys[p.Person] = append(who.Passkeys[p.Person], key)
+		}
 	}
 	return who, nil
+}
+
+// ofAnother is the number of the passkey in the file that is the same key under another person, or 0.
+func (c changesConfig) ofAnother(o change.Offer) int {
+	key, err := passkey.Parse(o.ID, o.Public)
+	if err != nil {
+		return 0 // no offer that waits is such a one
+	}
+	return 1 + slices.IndexFunc(c.Passkeys, func(p passkeyConfig) bool {
+		known, err := passkey.Parse(p.ID, p.PublicKey)
+		return err == nil && p.Person != o.For.ID && key.Same(known)
+	})
 }
 
 // text is the file as it is written. settings are those of the check that this build adds.

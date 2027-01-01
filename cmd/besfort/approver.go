@@ -109,7 +109,7 @@ func cmdApprover(ctx context.Context, cfgPath string, args []string, stdin io.Re
 		return err
 	}
 	all = slices.DeleteFunc(all, func(o change.Offer) bool {
-		return !file.takes(o.App, page) || slices.ContainsFunc(file.Passkeys, func(p passkeyConfig) bool { return p.ID == o.ID })
+		return !file.takes(o.App, page) || file.ofAnother(o) == 0 && slices.ContainsFunc(file.Passkeys, func(p passkeyConfig) bool { return p.ID == o.ID })
 	})
 	if len(all) == 0 && page != "" {
 		return openPage(path, page, stdin, stdout)
@@ -155,6 +155,9 @@ Then type the first 4 characters of it. Anything else does nothing: `)
 		return nil
 	}
 	o := all[0]
+	if n := file.ofAnother(o); n != 0 {
+		return fmt.Errorf("another person already has this passkey: it is passkey %d in changes.json. One passkey counts for one person only, so %q needs one of their own. Nothing was added", n, o.For.Name)
+	}
 	theirs := func(p passkeyConfig) bool { return p.Person == o.For.ID }
 	left, replaced := slices.DeleteFunc(slices.Clone(file.Passkeys), theirs), ""
 	if old := len(file.Passkeys) - len(left); old > 0 {
