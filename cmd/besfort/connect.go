@@ -284,12 +284,13 @@ func cmdConnect(ctx context.Context, cfgPath string, args []string, stdin io.Rea
 	if err := replaceFile(connectionPath(cfgPath), c); err != nil {
 		return errors.Join(fmt.Errorf("the connection could not be kept, so get a new code: %w", err), store.Delete(ctx, key))
 	}
-	fmt.Fprintf(stdout, "This relay is now known to %s as %q.\nStart it with besfort run, or restart its service.\n", address, *name)
-	if *inFile {
-		fmt.Fprintf(stdout, "Its key is in the file %s, and nothing encrypts it. Give nobody else access to this file or to a backup of it. From now on the relay only reads there, so mount the folder read-only.\n", filepath.Join(secrets.FileFolder(), key))
-	}
+	fmt.Fprintf(stdout, "This relay is now known to %s as %q.\n", address, *name)
 	if backend == "systemd" && key != secrets.RelayKey {
 		fmt.Fprintf(stdout, "Its service needs the line LoadCredentialEncrypted=%s, because %s is taken.\n", key, secrets.RelayKey)
+	}
+	fmt.Fprintln(stdout, nextStep(backend, cfgPath, key))
+	if *inFile {
+		fmt.Fprintf(stdout, "Its key is in the file %s, and nothing encrypts it. Give nobody else access to this file or to a backup of it. From now on the relay only reads there, so mount the folder read-only.\n", filepath.Join(secrets.FileFolder(), key))
 	}
 	return nil
 }
