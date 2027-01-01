@@ -85,6 +85,7 @@ Changes, which are off until an administrator turns them on:
   changes on|off       turn changes on for a FortiGate, or off for a device
   approve [NUMBER]     show what waits, approve a change, or take it back
   approver add         add the passkey of a person
+  approver check       say whether a passkey signed a text, both as JSON on stdin
 
 With a Besfort server:
   connect SERVER CODE  connect this relay, with a one-time code from there
