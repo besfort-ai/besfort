@@ -15,7 +15,7 @@ import (
 	"github.com/besfort-ai/besfort/internal/change/passkey"
 )
 
-// Addition is a check of its own that a build of the relay can add after the check of the passkey. This program has none.
+// Addition is a check that the program can add after the check of the passkey. The relay has one: see the package second.
 type Addition struct {
 	// Setting is the name of its part in changes.json. A relay without this check refuses a file that has it.
 	Setting string
@@ -34,13 +34,16 @@ type Added struct {
 	// Check runs after the check of the passkey, and before anything starts. An error says no. Without start, the change waits on.
 	// known is the relay's own check of a passkey for this text. kept stays with the change.
 	Check func(s State, person string, signed passkey.Signed, known func(string, passkey.Signed) error) (kept json.RawMessage, start bool, err error)
+	// Missing says who still has to sign a change that waits: the one who asked, or another person. With neither, enough people signed,
+	// and it did not start. known is as for Check. Without this function, it is the one who asked. An error says why nobody can now.
+	Missing func(s State, known func(string, passkey.Signed) error) (asker, another bool, err error)
 	// Here says whether a command at the relay's own computer can approve this change, without Check. Without this function, none can.
 	Here func(State) error
 	// Page is what the page of the app gets to know about it.
 	Page func(State) any
 }
 
-// Extra is the check that this build adds. Without one, it is nil.
+// Extra is the check that the program adds, before it reads changes.json. Without one, it is nil.
 var Extra *Addition
 
 func (r *Relay) valid() time.Duration {
@@ -120,7 +123,7 @@ func (r *Relay) known(s State, person string, signed passkey.Signed) error {
 		return errors.New("the last day of this passkey is over")
 	}
 	if i < 0 {
-		return errors.New("the relay doesn't know this passkey for the person who asked")
+		return errors.New("the relay doesn't know this passkey for this person")
 	}
 	sum := sha256.Sum256([]byte(s.Text()))
 	return keys[i].Verify(cmp.Or(keys[i].Page, who.App), sum[:], signed)
@@ -139,7 +142,7 @@ func (r *Relay) Sign(ctx context.Context, id, person string, signed passkey.Sign
 		return s, errors.New("this change can only be approved at the relay's own computer")
 	}
 	if !r.Shows(s.Preview, person) {
-		return s, errors.New("the relay doesn't know this passkey for the person who asked")
+		return s, errors.New("the relay doesn't know this passkey for this person")
 	}
 	if err := r.known(s, person, signed); err != nil {
 		return s, err
@@ -175,6 +178,17 @@ func (r *Relay) Sign(ctx context.Context, id, person string, signed passkey.Sign
 		}
 	}
 	return r.start(ctx, id, hash, "passkey:"+person)
+}
+
+// Missing says who still has to sign a change that waits, as in Added. The error says why nobody can approve it now.
+func (r *Relay) Missing(s State) (asker, another bool, err error) {
+	if err := r.sameRules(s); err != nil {
+		return false, false, err
+	}
+	if r.Added == nil || r.Added.Missing == nil {
+		return true, false, nil
+	}
+	return r.Added.Missing(s, func(person string, signed passkey.Signed) error { return r.known(s, person, signed) })
 }
 
 func (r *Relay) sameRules(s State) error {

@@ -802,8 +802,9 @@ func TestMistakesInTheSettings(t *testing.T) {
 	}
 
 	// With the settings of an added check in it, the lines are still those of the file.
+	was := change.Extra
+	t.Cleanup(func() { change.Extra = was })
 	change.Extra = &change.Addition{Setting: "own_part", New: func(json.RawMessage) (*change.Added, error) { return nil, nil }}
-	t.Cleanup(func() { change.Extra = nil })
 	own := "{\n \"own_part\": {\"a\": \"" + marker + "\"},\n "
 	check(own+"\"app\": "+number+"}", "line 3: app needs a text in quotation marks")
 	check(own+"\"app\": "+marker+"}", "line 3, column 9: this is no JSON")

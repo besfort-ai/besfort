@@ -141,6 +141,9 @@ Linux computer not get the key? Then do it [as in step 1](#1-get-the-new-version
 | Linux and macOS | `tar -xzf FOLDER.tar.gz`, then `sudo install -m 755 FOLDER/besfort /usr/local/bin/besfort-old`. macOS may stop its first start: [step 2 of the start guide](start.md#2-unpack) says what to do |
 | Windows, as Administrator | Tick Unblock in the properties of the zip. Then, in the folder of the download, `Expand-Archive -Force FOLDER.zip -DestinationPath .` and `Copy-Item .\FOLDER\besfort.exe "C:\Program Files\Besfort\besfort-old.exe"` |
 
+**Back to v0.12.0 or older?** It doesn't know `signatures` in `changes.json`. With this line, it changes nothing and goes on reading,
+and v0.9.2 or older doesn't start. Without the line, one person is enough for a change. So take it out only when you want that.
+
 **Back to v0.9.2 or older?** It doesn't know `page` and `app_passkeys_until` in `changes.json`, and doesn't start when it finds one of
 them. Most files have neither. If yours has one, take out the line `app_passkeys_until` and each passkey with a `page` before you go
 back, and keep a copy for later. There, a passkey only counts on the app, so add one that was made there. Without the last day, the

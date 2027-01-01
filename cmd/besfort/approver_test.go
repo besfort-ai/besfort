@@ -629,13 +629,14 @@ func TestAnUnknownPartOfTheSettings(t *testing.T) {
 	// With an added check that has this part, the check gets its settings, and adding a passkey keeps them.
 	var got string
 	refuse := true
+	was := change.Extra
+	t.Cleanup(func() { change.Extra = was })
 	change.Extra = &change.Addition{Setting: "own_part", New: func(b json.RawMessage) (*change.Added, error) {
 		if got = string(b); refuse {
 			return nil, errors.New("not like this")
 		}
 		return &change.Added{Page: func(change.State) any { return "from the check" }, Shows: func(change.Preview, string) bool { return true }}, nil
 	}}
-	t.Cleanup(func() { change.Extra = nil })
 	ask = serverAsks(t, cfg)
 	if failed, out := ask("ann", "prepare_change", wishFor5, nil); !failed {
 		t.Errorf("the check refuses its settings: %s", out)

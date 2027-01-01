@@ -173,6 +173,31 @@ when you type `yes`.
 The person makes the passkey on the page "Changes" of the Besfort server, which leads to this address. No published version of the
 server leads there.
 
+### Let two people sign
+
+**Not in v0.12.0.** With `"signatures": 2` in `changes.json`, a change starts only after two people signed it with their passkeys: the one who
+asked, and another one. Each signs the same text, in any order. Taking a change back needs both, too.
+
+1. Add a passkey for each of them, as above. One person with two passkeys is still one person.
+2. As root, write the line into `changes.json`, next to what stands there, and restart the relay:
+
+```json
+"signatures": 2
+```
+
+- **The relay checks both signatures itself,** with the passkeys in its own file. No Besfort server can leave out the second person.
+- **The relay asks nobody.** It only checks. Showing a waiting change to the second person is part of [Besfort Cloud](https://besfort.ai).
+- **Everybody with a passkey in this file can open each change** on the page, when they have its number, and can also end it while it waits.
+- **Both have 10 days,** and not 24 hours. Right before the change, the relay still reads everything again, and changes nothing when something is different.
+- **An administrator at the relay's own computer can approve a change alone,** for example when the other person is ill. The text of each
+  change says so, and the record names who did it.
+- **With `"only_at_the_relay": true` in the same file, no second person is needed.** The relay then refuses every passkey, and one administrator
+  approves each change alone, at the relay's own computer. So leave that line out when two people have to sign.
+- **With another number of signatures, nobody can approve what waits already.** These changes don't end: they stay in the list until their time
+  is over, and count toward the 20 that can wait for each person. Put the number back within that time and restart the relay, and they can be
+  approved again. A signature that was there still counts. If you don't want that, end them, and ask for them again. `1` is the same as no such line.
+- **Ask your AI client who still has to sign.** The answer names the user, another person, or both.
+
 ## 4. Ask
 
 - "Log rule 5 on fw1."
@@ -243,7 +268,7 @@ On a FortiGate, what belongs to the FortiGate itself, such as `all`, stays as it
 comment of an address or a service that something other than rules and groups may use, such as a VPN, of an address that routes may use
 (`allow-routing`), and of one in another form, such as an address with a name of the DNS.
 
-A change can be approved for 24 hours, and once. It also waits while the relay starts again or gets an update.
+A change can be approved for 24 hours, and once. With [two signatures](#let-two-people-sign), it is 10 days. It also waits while the relay starts again or gets an update.
 
 Right before the change, the relay reads everything again: the rule, its place, and the interfaces, addresses, services, schedules or
 aliases that it uses, with what is in them. If one of them is different, the relay changes nothing and names it. Then ask the assistant to
@@ -289,6 +314,12 @@ By hand: `approve --show NUMBER` says what the value was before and where the ba
 | `the last day of the passkeys without a page of their own is over ...` | No passkey was added. Take the line `app_passkeys_until` out of `changes.json`, restart the relay, and start `approver add` again. If no passkey waits then, make a new one first. Without this line, all older passkeys without a `page` count again. Take out those that you don't want |
 | `another person already has this passkey ...` | No passkey was added. One passkey counts for one person only. This person makes one of their own on the page "Changes", then start `approver add` again |
 | `passkey ... and passkey ... are the same key under two people ...` | Changes are off until you repair `changes.json`. The numbers count the entries in `passkeys` from the top. Take out the one that is wrong, then restart the relay if it started with this file |
+| `the relay doesn't know this passkey for this person` | Nothing was changed. Add the passkey of whoever signs, [as above](#3-add-your-passkey) |
+| `this person signed already. Now another one has to` | Nothing was changed yet. [A second person](#let-two-people-sign) signs the change with their own passkey |
+| `another person signed already. Now the one who asked has to` | Nothing was changed yet. The person who asked for the change signs it |
+| `the other person signed with this very passkey ...` | Nothing was changed. Each of the two needs a passkey of their own |
+| `the settings of the relay changed since the preview ...` | Nothing was changed. End this change and ask for it again. Or put the [number of signatures](#let-two-people-sign) back as it was, and restart the relay |
+| `changes.json: signatures: it has to be 1 or 2` | Changes are off. Repair this line, then restart the relay |
 | `the passkey was used on a page with another address` | Nothing was changed. Approve on the page "Changes" of the server whose address is `app` in `changes.json`. Most passkeys have no `page` in this file. One that has it counts only at the address in `page`, and not at `app` |
 | `different` | Look at the device: what the change touches is neither as before nor as approved |
 | `this rule could let the relay itself in` | Change this rule on the device. The relay leaves it alone, because it could lock itself out |

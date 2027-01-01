@@ -178,7 +178,7 @@ func turnOff(d dialog, cfgPath, device string, person bool) error {
 	})
 	switch {
 	case err != nil && !errors.Is(err, fs.ErrNotExist): // without the folder, there never was a change
-		fmt.Fprintln(d.out, "note: the changes that wait could not be ended, so they can be approved when somebody turns changes on again within 24 hours:", shownError(err))
+		fmt.Fprintln(d.out, "note: the changes that wait could not be ended. When somebody turns changes on again, each of them can still be approved until the time that stands in its text after \"Valid to\":", shownError(err))
 	case ended != 0:
 		fmt.Fprintf(d.out, "Changes that waited and are ended now: %d.\n", ended)
 	}
