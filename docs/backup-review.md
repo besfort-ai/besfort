@@ -116,6 +116,30 @@ the review goes on without them, and says so if a policy needs them: it reads up
 or groups of a kind, and 500,000 names in the groups. A review of
 20,000 policies can take minutes. Ctrl-C stops it within seconds.
 
+## In a web page
+
+**Not in v0.12.0.** `cmd/besfort-wasm` runs the same checks as WebAssembly, for a page that does the review in the
+browser. Build it, and take the file that loads it from the same Go installation:
+
+```bash
+GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o besfort-check.wasm ./cmd/besfort-wasm
+cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" .
+```
+
+Once it runs, `besfortCheckBackup(confText, filename)` returns JSON with `ok`, `firmware`, `policies_reviewed`,
+`policies_enabled`, `counts`, `findings`, `not_checked` and `version_note`. Two of them can be missing:
+`policies_enabled` when the number isn't known, and `version_note` when there is nothing to say about the version. When
+there is no report, the JSON has only `ok` and `error`.
+
+It has less than the report of `besfort review --backup`. These parts are left out:
+
+- the list of what is open to the internet, which step 2 tells you to look at first
+- the list of admins
+- the host name, the summary, the notes and the explanation of each check
+
+So a page should tell its readers to run the command for the whole report. The function connects to nothing, so it also
+works without a network. What the page does with the file and the result is up to the page.
+
 ## Scope notes
 
 A backup is a point-in-time snapshot and does not include usage counters (`FGT-007`, `FGT-008` are reported as not checked). Default FortiOS 7.4 values apply where omitted from the export. `FGT-012` is not checked on single-VDOM exports.
