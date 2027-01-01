@@ -220,7 +220,9 @@ func TestDomain(t *testing.T) {
 	}
 	l.dir.Set(directory.Base, "minPwdAge", "0")
 	l.dir.Set(directory.Base, "lockoutDuration", "0")
-	if d := fmt.Sprint(must(l.conn.Overview(t.Context(), ""))); strings.Contains(d, "-0") {
+	zero := *must(l.conn.Overview(t.Context(), ""))
+	zero.Certificate = devicetls.Certificate{} // its date can have a -0 in it, as in 2027-01-01
+	if d := fmt.Sprint(zero); strings.Contains(d, "-0") {
 		t.Errorf("0 has a minus sign: %s", d)
 	}
 	l.dir.Set(directory.Base, "maxPwdAge")
