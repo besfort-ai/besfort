@@ -4,8 +4,11 @@
 package opnsense_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
+
+	"github.com/besfort-ai/besfort/connectors/opnsense"
 )
 
 func TestReadSettings(t *testing.T) {
@@ -64,5 +67,33 @@ func TestReadSettings(t *testing.T) {
 	}
 	if out, err := call(t, c, "list_settings", `{"search":"dhcpv4"}`); err != nil || !strings.Contains(out, `"kea/dhcpv4/reservation"`) || strings.Contains(out, "cron") {
 		t.Errorf("%v %s", err, out)
+	}
+}
+
+// A cut list in read_settings returns the entries that arrived with a note first;
+// other tools still fail closed with ErrIncomplete.
+func TestReadSettingsPartialList(t *testing.T) {
+	m, c, _, _ := start(t, 0, nil)
+	m.Answers["cron/settings/search_jobs"] = object{
+		"total": 5,
+		"rows":  []any{object{"uuid": "u-1", "enabled": "1", "hours": "3", "description": "nightly"}},
+	}
+	m.Answers["interfaces/overview/interfaces_info"] = object{
+		"total": 5,
+		"rows":  []any{object{"identifier": "wan", "device": "vtnet0"}},
+	}
+	out, err := call(t, c, "read_settings", `{"kind":"cron/job"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantPrefix := `{"note":"1 of 5, this key may not see the rest",`
+	if !strings.HasPrefix(out, wantPrefix) {
+		t.Errorf("got %s, want prefix %s", out, wantPrefix)
+	}
+	if !strings.Contains(out, `"nightly"`) {
+		t.Errorf("missing entry in %s", out)
+	}
+	if _, err := call(t, c, "list_interfaces", `{}`); !errors.Is(err, opnsense.ErrIncomplete) {
+		t.Errorf("list_interfaces err = %v, want %v", err, opnsense.ErrIncomplete)
 	}
 }

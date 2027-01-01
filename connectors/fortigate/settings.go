@@ -20,6 +20,9 @@ import (
 // describeKey marks a question for the description of a table, in place of its entries.
 type describeKey struct{}
 
+// partialKey marks a read_settings list request that may return a partial list with anysetting.Partial.
+type partialKey struct{}
+
 // kindRE is the name of a table, and nothing that could lead to another place.
 var kindRE = regexp.MustCompile(`^[a-z][a-z0-9+-]*(\.[a-z0-9][a-z0-9+-]*)*/[A-Za-z0-9][A-Za-z0-9+-]*$`)
 
@@ -183,12 +186,16 @@ func (s settingsOf) Read(ctx context.Context, kind *anysetting.Kind) ([]map[stri
 		return []map[string]any{one}, nil
 	}
 	var all []numbers
-	if _, err := s.get(ctx, cmdb+kind.Name, &all); err != nil {
+	env, err := s.get(context.WithValue(ctx, partialKey{}, true), cmdb+kind.Name, &all)
+	if err != nil {
 		return nil, err
 	}
 	out := make([]map[string]any, len(all))
 	for i, one := range all {
 		out[i] = one
+	}
+	if env.Size.n != nil && *env.Size.n > int64(len(out)) {
+		return out, anysetting.Partial{Of: int(*env.Size.n)}
 	}
 	return out, nil
 }

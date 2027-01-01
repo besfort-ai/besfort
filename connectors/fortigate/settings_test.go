@@ -4,8 +4,12 @@
 package fortigate_test
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -115,6 +119,52 @@ func TestSettingsWithPeople(t *testing.T) {
 		if got := err != nil && strings.Contains(err.Error(), "about people"); got != stays {
 			t.Errorf("%s: %v", kind, err)
 		}
+	}
+}
+
+// A cut list in read_settings returns the entries that arrived with a note first;
+// other tools still fail closed with ErrIncomplete.
+func TestReadSettingsPartialList(t *testing.T) {
+	t.Parallel()
+	m, err := fortios.New(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/api/v2/cmdb/router/static" && r.URL.Query().Get("action") == "":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"status":"success","vdom":"root","size":5,"results":[{"seq-num":1,"dst":"10.20.0.0 255.255.0.0","gateway":"192.0.2.1","comment":"old office"}]}`))
+		case r.URL.Path == "/api/v2/cmdb/firewall/policy" && r.URL.Query().Get("action") == "":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"status":"success","vdom":"root","size":5,"results":[{"policyid":1,"name":"allow"}]}`))
+		default:
+			m.ServeHTTP(w, r)
+		}
+	}))
+	t.Cleanup(ts.Close)
+	sum := sha256.Sum256(ts.Certificate().Raw)
+	c, err := fortigate.NewClient(fortigate.DeviceConfig{Name: "lab", URL: ts.URL, VDOM: "root", Token: token, PinSHA256: hex.EncodeToString(sum[:])})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := fortigate.New(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := askSettings(t, conn, "read_settings", `{"kind":"router/static"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantPrefix := `{"note":"1 of 5, this key may not see the rest",`
+	if !strings.HasPrefix(out, wantPrefix) {
+		t.Errorf("got %s, want prefix %s", out, wantPrefix)
+	}
+	if !strings.Contains(out, `"old office"`) {
+		t.Errorf("missing entry in %s", out)
+	}
+	if _, err := askSettings(t, conn, "list_firewall_rules", `{}`); !errors.Is(err, fortigate.ErrIncomplete) {
+		t.Errorf("list_firewall_rules err = %v, want %v", err, fortigate.ErrIncomplete)
 	}
 }
 

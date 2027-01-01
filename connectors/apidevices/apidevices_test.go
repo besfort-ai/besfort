@@ -313,11 +313,29 @@ func TestOtherAnswers(t *testing.T) {
 	}
 }
 
-func TestParse(t *testing.T) {
-	for _, good := range []string{"/", "/api/v1/status", "/api/v1/ports?limit=50&offset=0", "/rest/interfaces/Gi1:0:1", "/api?format=json", "/api/settings", "/api/updates", "/api/address", "/odata/x?$top=5", "/a?filter=name%20eq%201", "/api/v2.0/pool/id/tank/", "/redfish/v1/Systems/1", "/api/startup-status", "/api/config/ports", "/openapi.json", "/api/online", "/api/ONline", "/api/OFFline", "/api/VMStatus", "/api/VMstatus", "/api/IPAddress", "/a,b;c=d/$x/@y/~z/k:v+1",
-		"/api/ports?start=0&limit=50", "/api/ports?format=json&start=100", "/api/setpoint", "/api/setup", "/api/started", "/api/stopped", "/api/addresses", "/api/addons", "/api/additional", "/api/delay", "/api/delta", "/api/clearance", "/api/running", "/api/runtime",
-		"/api/version", "/api/position", "/api/confidence", "/config/all/ports", "/api/all", "/config-ports", "/api/active", "/api/monkey",
-		"/api/addressbook", "/api/addressgroup", "/api/startupstatus", "/api/stats?start=2026-12-28", "/api/updated", "/api/enabled", "/api/disabled", "/api/installed", "/api/applied", "/api/saved", "/api/openapi", "/api/changes", "/api/triggers", "/api/created", "/api/raw", "/x?during=1", "/x?security=1&hourly=true", "/api/config/ports/all"} {
+func TestPathsThatAreAllowed(t *testing.T) {
+	for _, good := range []string{
+		"/", "/api/v1/status", "/api/v1/ports?limit=50&offset=0", "/rest/interfaces/Gi1:0:1", "/api?format=json",
+		"/api/settings", "/api/updates", "/api/address", "/odata/x?$top=5", "/a?filter=name%20eq%201",
+		"/api/v2.0/pool/id/tank/", "/redfish/v1/Systems/1", "/api/startup-status", "/api/config/ports",
+		"/openapi.json", "/api/online", "/api/ONline", "/api/OFFline", "/api/VMStatus", "/api/VMstatus",
+		"/api/IPAddress", "/a,b;c=d/$x/@y/~z/k:v+1",
+		"/api/ports?start=0&limit=50", "/api/ports?format=json&start=100", "/api/setpoint", "/api/setup",
+		"/api/started", "/api/stopped", "/api/addresses", "/api/addons", "/api/additional", "/api/delay",
+		"/api/delta", "/api/clearance", "/api/running", "/api/runtime",
+		"/api/version", "/api/position", "/api/confidence", "/config/all/ports", "/api/all", "/config-ports",
+		"/api/active", "/api/monkey",
+		"/api/addressbook", "/api/addressgroup", "/api/startupstatus", "/api/stats?start=2026-12-28",
+		"/api/updated", "/api/enabled", "/api/disabled", "/api/installed", "/api/applied", "/api/saved",
+		"/api/openapi", "/api/changes", "/api/triggers", "/api/created", "/api/raw", "/x?during=1",
+		"/x?security=1&hourly=true", "/api/config/ports/all",
+		// Reading names that contain an event word in a before/after position, or secret-adjacent names scrubbed by guard.
+		"/api/last-reboot-time", "/api/pending-reboot", "/api/scheduled-reboot", "/api/last-backup",
+		"/api/backups", "/api/config/backups", "/api/backup-status", "/api/backups/status",
+		"/api/update-status", "/api/update-history", "/api/test-results", "/api/scan-report",
+		"/api/login-history", "/api/blocklist", "/api/get-last-reboot", "/api/show-pending-reboot",
+		"/api/password-policy", "/api/users/1/password", "/api/keys", "/api/token",
+	} {
 		to, err := apidevices.Parse(good)
 		if err != nil {
 			t.Errorf("%s: %v", good, err)
@@ -325,19 +343,51 @@ func TestParse(t *testing.T) {
 			t.Errorf("%s goes out as %s: %v", good, to.RequestURI(), err)
 		}
 	}
+}
+
+func TestPathsThatAreRefused(t *testing.T) {
 	for _, bad := range []string{
-		"", "api", "//other.example.com/x", "https://other.example.com/", "/a/../b", "/./a", "/..", "/a\\b", "/a b", "/a#b", "/a%2e%2e/b", "/%72eboot", "/a\r\nHost: b", "/ä", "/a?b=%zz", "/a?b=%0d%0a", "/a?b=%2572eboot", "/a?b=%c3%a4", "/a@b/../c", "/" + strings.Repeat("a", 500),
-		"/api/reboot", "/api/system/Restart", "/api/factoryReset", "/api/setConfig?x=1", "/api/config/save", "/api?cmd=show", "/api?action=x", "/api?do=%72eboot", "/api/re-boot", "/api/re.boot", "/api/users/1/password", "/api/config/backup", "/api/export", "/api/v1/delete_user", "/api/port/1/off", "/cgi-bin/luci/admin/system/flashops/reset", "/api/clearCounters",
-		"/api/v1/privateKey", "/api/API_KEY", "/api/format", "/api?format=disk", "/api?a=1&format=json&format=x", "/api/SHUTDOWN", "/api/logout", "/api/token",
-		"/api/VMStop", "/api/LEDOn", "/api/DNSUpdate", "/api/WOLSend", "/api/APReload", "/api/STOPnow", "/api/door/1/open", "/door/close", "/door/lock", "/control?turn=1", "/turnoff", "/powerdown", "/coldstart", "/cm?cmnd=x", "/api/keys", "/api/?type=keygen", "/api/pre-shared-key", "/snmp/community",
-		"/api/v1/config", "/config.json", "/config/", "/Configuration.xml", "/running-config", "/startup-config", "/flash/box.cfg", "/things(1)", "/things*", "/..;/admin", "/.;x/admin", "/;../admin", "/a;./admin", "/api/VMstop", "/api/DNSflush",
-		"/config//", "/config;x", "/config/;", "/config,x", "/config@x", "/config+x", "/config:all", "/config/all", "/config/full", "/config-all", "/getconfig", "/showconfig", "/api/allconfig", "/conf/all.xml", "/config.json.gz", "/config/all;x", "/Config2", "/config/running/", "/x,config",
-		"/setrelay?gpio=1", "/do/setpower", "/api/startvm", "/api/stopvm", "/api/killall", "/api/lightoff", "/api/lighton", "/api/adduser", "/api/deluser", "/api/clearlogs", "/api/runjob", "/api/addrule", "/api/addentry", "/api/dellink", "/api/startupload", "/api/SETRELAY", "/api/ports?start=now", "/api/start?start=1",
-		"/api/vm/suspend", "/api/vm/resume", "/api/pause", "/api/alarm/ack", "/api/clone", "/api/snapshot", "/api/wol", "/api/logon", "/api/blink", "/api/user/block",
-		"/x?url=http://1.2.3.4/", "/x?url=//evil", "/x?url=evil", "/x?to=http:/evil", "/x?to=%2f%2fevil", "/x?name=../../etc/hosts", "/x?name=%2e%2e/a", "/api/proxy/http://1.2.3.4", "/api/proxy/http:/1.2.3.4", "/etc/shadow", "/api/psks", "/api/wpa_key", "/api/certificate/key", "/x?include=key", "/api/otp",
-		"/config/running/all", "/config/all/full", "/config/all/;x", "/config/-", "/config/raw", "/config/text", "/config/json", "/config/view", "/config/everything", "/dumpconfig", "/tech-support", "/techsupport",
-		"/api/createuser", "/api/updatefw", "/api/writemem", "/api/savecfg", "/api/applyall", "/api/enableport", "/api/disableport", "/api/unlockdoor", "/api/opendoor", "/api/togglerelay", "/api/triggeralarm", "/api/installpkg", "/api/execcmd", "/api/sendmail", "/api/upgradefw", "/api/changepw", "/api/kick", "/api/deauth", "/api/ban", "/api/bounce", "/api/approve", "/api/grant", "/api/gpioon",
-		"/x?imageurl=a", "/x?image_url=a", "/x?urls=a", "/x?url[0]=a", "/x?uri[]=a", "/x?a=1;url=a", "/api/sshkey", "/api/sshkeys", "/api/wpakey", "/api/privkey", "/api/private", "/api/keytab", "/api/pwd", "/api/totp", "/api/jwt", "/api/cred", "/api/ovpn",
+		"", "api", "//other.example.com/x", "https://other.example.com/", "/a/../b", "/./a", "/..", "/a\\b", "/a b", "/a#b",
+		"/a%2e%2e/b", "/%72eboot", "/a\r\nHost: b", "/ä", "/a?b=%zz", "/a?b=%0d%0a", "/a?b=%2572eboot", "/a?b=%c3%a4",
+		"/a@b/../c", "/" + strings.Repeat("a", 500),
+		"/api/reboot", "/api/system/Restart", "/api/factoryReset", "/api/setConfig?x=1", "/api/config/save",
+		"/api?cmd=show", "/api?action=x", "/api?do=%72eboot", "/api/re-boot", "/api/re.boot", "/api/config/backup",
+		"/api/export", "/api/v1/delete_user", "/api/port/1/off", "/cgi-bin/luci/admin/system/flashops/reset",
+		"/api/clearCounters", "/api/format", "/api?format=disk", "/api?a=1&format=json&format=x", "/api/SHUTDOWN",
+		"/api/logout", "/api/VMStop", "/api/LEDOn", "/api/DNSUpdate", "/api/WOLSend", "/api/APReload", "/api/STOPnow",
+		"/api/door/1/open", "/door/close", "/door/lock", "/control?turn=1", "/turnoff", "/powerdown", "/coldstart",
+		"/cm?cmnd=x", "/api/?type=keygen",
+		"/api/v1/config", "/config.json", "/config/", "/Configuration.xml", "/running-config", "/startup-config",
+		"/flash/box.cfg", "/things(1)", "/things*", "/..;/admin", "/.;x/admin", "/;../admin", "/a;./admin",
+		"/api/VMstop", "/api/DNSflush",
+		"/config//", "/config;x", "/config/;", "/config,x", "/config@x", "/config+x", "/config:all", "/config/all",
+		"/config/full", "/config-all", "/getconfig", "/showconfig", "/api/allconfig", "/conf/all.xml", "/config.json.gz",
+		"/config/all;x", "/Config2", "/config/running/", "/x,config",
+		"/setrelay?gpio=1", "/do/setpower", "/api/startvm", "/api/stopvm", "/api/killall", "/api/lightoff",
+		"/api/lighton", "/api/adduser", "/api/deluser", "/api/clearlogs", "/api/runjob", "/api/addrule", "/api/addentry",
+		"/api/dellink", "/api/startupload", "/api/SETRELAY", "/api/ports?start=now", "/api/start?start=1",
+		"/api/vm/suspend", "/api/vm/resume", "/api/pause", "/api/alarm/ack", "/api/clone", "/api/snapshot", "/api/wol",
+		"/api/logon", "/api/blink", "/api/user/block",
+		"/x?url=http://1.2.3.4/", "/x?url=//evil", "/x?url=evil", "/x?to=http:/evil", "/x?to=%2f%2fevil",
+		"/x?name=../../etc/hosts", "/x?name=%2e%2e/a", "/api/proxy/http://1.2.3.4", "/api/proxy/http:/1.2.3.4",
+		"/config/running/all", "/config/all/full", "/config/all/;x", "/config/-", "/config/raw", "/config/text",
+		"/config/json", "/config/view", "/config/everything", "/dumpconfig", "/tech-support", "/techsupport",
+		"/api/createuser", "/api/updatefw", "/api/writemem", "/api/savecfg", "/api/applyall", "/api/enableport",
+		"/api/disableport", "/api/unlockdoor", "/api/opendoor", "/api/togglerelay", "/api/triggeralarm",
+		"/api/installpkg", "/api/execcmd", "/api/sendmail", "/api/upgradefw", "/api/changepw", "/api/kick",
+		"/api/deauth", "/api/ban", "/api/bounce", "/api/approve", "/api/grant", "/api/gpioon",
+		"/x?imageurl=a", "/x?image_url=a", "/x?urls=a", "/x?url[0]=a", "/x?uri[]=a", "/x?a=1;url=a",
+		// Whole-configuration words in query parameter names and values.
+		"/api/show?file=running-config", "/api/x?name=startup-config", "/api/x?type=full_config", "/api/x?running-config=1",
+		// Saved configuration entries addressed by segment, attached ID, or query parameter.
+		"/api/config/backups/12", "/api/config/backups?id=12", "/api/config/backups-12", "/api/config/backups:12",
+		"/api/x?path=config/backups/12", "/api/snapshots/3", "/api/snapshots?name=daily",
+		// Configuration, backup, certificate and key files in path or query values.
+		"/files/box.bak", "/files/server.key", "/files/ca.pem", "/files?name=box.bak", "/files?name=server.key", "/files?file=cert.p12",
+		// Mutating or unclear verbs in front of before-words or plurals.
+		"/api/force-pending-reboot", "/api/do-pending-reboot", "/api/recover-last-backup",
+		"/api/perform-backups", "/api/force-updates",
+		"/api/update-config", "/api/clear-logs", "/api/delete-rules", "/api/reset-stats",
 	} {
 		if _, err := apidevices.Parse(bad); err == nil {
 			t.Errorf("%q goes out", bad)
@@ -405,7 +455,8 @@ func TestNewClient(t *testing.T) {
 	}
 }
 
-// The certificate of a FortiGate, an OPNsense, a UniFi console or a Veeam server ends the connection before the key goes out.
+// The certificate of a FortiGate, an OPNsense, a UniFi console or a Veeam server is still read,
+// and the answer carries a note pointing to the device's own reader.
 func TestOwnReader(t *testing.T) {
 	for name, subject := range map[string]pkix.Name{
 		"FortiGate": {CommonName: "FGT60F0000000000", Organization: []string{"Fortinet"}, OrganizationalUnit: []string{"FortiGate"}},
@@ -432,9 +483,20 @@ func TestOwnReader(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = cl.Get(t.Context(), status)
-		if refused := err != nil && strings.Contains(err.Error(), "its own reader"); refused != (name != "") || asked.Load() != map[bool]int64{true: 0, false: 1}[refused] {
+		ans, err := cl.Get(t.Context(), status)
+		if err != nil || asked.Load() != 1 {
 			t.Errorf("%s: %v, %d requests", name, err, asked.Load())
+			continue
+		}
+		hasNote := strings.Contains(ans.Note, "a reader of its own")
+		if (name != "") != hasNote {
+			t.Errorf("%s: note = %q", name, ans.Note)
+		}
+		reachNote, err := cl.Reach(t.Context())
+		if err != nil {
+			t.Errorf("%s reach: %v", name, err)
+		} else if reachNote != ans.Note {
+			t.Errorf("%s reach note = %q, want %q", name, reachNote, ans.Note)
 		}
 	}
 }

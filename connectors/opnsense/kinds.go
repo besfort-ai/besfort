@@ -7,6 +7,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -109,8 +110,10 @@ func (s settingsOf) Read(ctx context.Context, kind *anysetting.Kind) ([]map[stri
 		}
 		return []map[string]any{flat(page)}, nil
 	}
-	rows, err := list[map[string]any](ctx, s.Client, k.path)
-	if err != nil {
+	rows, err := list[map[string]any](context.WithValue(ctx, partialKey{}, true), s.Client, k.path)
+	var partial anysetting.Partial
+	isPartial := errors.As(err, &partial)
+	if err != nil && !isPartial {
 		return nil, err
 	}
 	for i, row := range rows {
@@ -120,6 +123,9 @@ func (s settingsOf) Read(ctx context.Context, kind *anysetting.Kind) ([]map[stri
 			}
 		}
 		rows[i] = flat(row)
+	}
+	if isPartial {
+		return rows, partial
 	}
 	return rows, nil
 }

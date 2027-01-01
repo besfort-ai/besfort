@@ -8,7 +8,6 @@ package apidevices
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
@@ -47,10 +46,11 @@ var (
 	errGate = errors.New("only GET to the one address in the config is allowed (read-only connector)")
 	// ErrRefused means that the device refused the key. The relay doesn't try it again, because some devices lock an account.
 	ErrRefused = errors.New("the device refused the key, so the relay doesn't use the key again until it starts again. Tell the user to look at the key and its rights, and then to start the relay again")
-	errPublic  = errors.New("the address is on the internet. The relay reads such a device only in the own network")
-	errReader  = errors.New("the relay has its own reader for this device, which knows what in its answers is secret. Set it up with that one instead")
-	errTries   = fmt.Errorf("%d new paths were tried and gave nothing. Tell the user what you tried, and ask which paths the device's own documentation names. The relay tries new ones again after a minute without a try", tries)
+	errPublic = errors.New("the address is on the internet. The relay reads such a device only in the own network")
+	errTries  = fmt.Errorf("%d new paths were tried and gave nothing. Tell the user what you tried, and ask which paths the device's own documentation names. The relay tries new ones again after a minute without a try", tries)
 )
+
+const readerNote = "The relay has a reader of its own for this kind of device, which knows what in its answers is secret and explains more. Set it up with that one instead."
 
 // gate refuses every request that isn't a plain GET to the one address, before anything is sent.
 type gate struct {
@@ -132,18 +132,6 @@ func NewClient(cfg DeviceConfig) (*Client, error) {
 	if err != nil {
 		return fail(err)
 	}
-	right := tlsCfg.VerifyConnection
-	tlsCfg.VerifyConnection = func(cs tls.ConnectionState) error { // before the key goes out
-		if right != nil {
-			if err := right(cs); err != nil {
-				return err
-			}
-		}
-		if len(cs.PeerCertificates) == 0 || hasReader(cs.PeerCertificates[0]) {
-			return errReader
-		}
-		return nil
-	}
 	if cfg.Timeout == 0 {
 		cfg.Timeout = 20 * time.Second
 	}
@@ -191,6 +179,7 @@ func hasReader(c *x509.Certificate) bool { return search.HasReader(c) }
 type Answer struct {
 	Device  string `json:"device"`
 	Support string `json:"support"`
+	Note    string `json:"note,omitempty"`
 	Path    string `json:"path"`
 	Answer  any    `json:"answer"`
 }
@@ -215,7 +204,7 @@ func (c *Client) Get(ctx context.Context, text string) (*Answer, error) {
 	if err := c.may(to.RequestURI()); err != nil {
 		return nil, c.failed(err)
 	}
-	answer, err := c.ask(ctx, to)
+	answer, note, err := c.ask(ctx, to)
 	if err != nil {
 		if _, known := c.known[to.RequestURI()]; !known && c.left > 0 && !c.refused {
 			err = fmt.Errorf("%w. New paths left to try: %d", err, c.left)
@@ -229,7 +218,7 @@ func (c *Client) Get(ctx context.Context, text string) (*Answer, error) {
 	if len(c.known) < mostKnown {
 		c.known[to.RequestURI()] = fields(answer)
 	}
-	return &Answer{c.name, GeneralSupport, to.RequestURI(), answer}, nil
+	return &Answer{c.name, GeneralSupport, note, to.RequestURI(), answer}, nil
 }
 
 // may says whether the relay asks now, and counts the try.
@@ -255,52 +244,56 @@ func (c *Client) may(path string) error {
 	return nil
 }
 
-func (c *Client) ask(ctx context.Context, to *url.URL) (any, error) {
+func (c *Client) ask(ctx context.Context, to *url.URL) (any, string, error) {
 	whole := url.URL{Scheme: "https", Host: c.host, Path: to.Path, RawQuery: to.RawQuery}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, whole.String(), nil)
 	if err != nil {
-		return nil, errGate
+		return nil, "", errGate
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set(c.header, c.value)
 	res, err := c.http.Do(req)
 	if err != nil {
-		return nil, devicetls.Error(err, errGate, errPublic, errReader)
+		return nil, "", devicetls.Error(err, errGate, errPublic)
 	}
 	defer func() { _ = res.Body.Close() }()
 	devicetls.Saw(ctx, res.TLS)
+	note := ""
+	if res.TLS != nil && len(res.TLS.PeerCertificates) > 0 && hasReader(res.TLS.PeerCertificates[0]) {
+		note = readerNote
+	}
 	switch s := res.StatusCode; {
 	case s == http.StatusUnauthorized, s == http.StatusForbidden && !c.worked:
 		c.refused = true
-		return nil, ErrRefused
+		return nil, "", ErrRefused
 	case s == http.StatusForbidden:
-		return nil, errors.New("HTTP 403: the key may not read this path")
+		return nil, "", errors.New("HTTP 403: the key may not read this path")
 	case s == http.StatusTooManyRequests, s == http.StatusServiceUnavailable:
 		c.wait = c.now().Add(pause(res.Header.Get("Retry-After")))
-		return nil, fmt.Errorf("HTTP %d: the device is too busy. Don't ask it again now", s)
+		return nil, "", fmt.Errorf("HTTP %d: the device is too busy. Don't ask it again now", s)
 	case s >= 300 && s < 400:
-		return nil, fmt.Errorf("HTTP %d: the device sends to another address, and the relay doesn't follow it", s)
+		return nil, "", fmt.Errorf("HTTP %d: the device sends to another address, and the relay doesn't follow it", s)
 	case s == http.StatusNotFound:
-		return nil, errors.New("HTTP 404: the device doesn't know this path")
+		return nil, "", errors.New("HTTP 404: the device doesn't know this path")
 	case s >= 500:
-		return nil, fmt.Errorf("HTTP %d: the device has a problem of its own; try again later, and look at the device's own page if it happens again", s)
+		return nil, "", fmt.Errorf("HTTP %d: the device has a problem of its own; try again later, and look at the device's own page if it happens again", s)
 	case s != http.StatusOK:
-		return nil, fmt.Errorf("HTTP %d: the device doesn't take this request. Look for another path in the device's own documentation", s)
+		return nil, "", fmt.Errorf("HTTP %d: the device doesn't take this request. Look for another path in the device's own documentation", s)
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer+1))
 	switch {
 	case err != nil:
-		return nil, fmt.Errorf("the answer is not complete: %w", devicetls.Error(err))
+		return nil, "", fmt.Errorf("the answer is not complete: %w", devicetls.Error(err))
 	case len(body) > maxAnswer:
-		return nil, fmt.Errorf("the answer is larger than %d MB, %s. Look for a path that gives less", maxAnswer>>20, devicejson.TheMost)
+		return nil, "", fmt.Errorf("the answer is larger than %d MB, %s. Look for a path that gives less", maxAnswer>>20, devicejson.TheMost)
 	}
 	var answer exact
 	if err := devicejson.Read(ctx, body, &answer); errors.Is(err, devicejson.ErrForm) {
-		return nil, errors.New("the answer isn't JSON, and the relay reads nothing else. Many devices show a page for people at such a path")
+		return nil, "", errors.New("the answer isn't JSON, and the relay reads nothing else. Many devices show a page for people at such a path")
 	} else if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return guard.Unknown(answer.any), nil
+	return guard.Unknown(answer.any), note, nil
 }
 
 // exact is any JSON, with each number as the device wrote it. A serial number can have more digits than a float64.
@@ -334,10 +327,14 @@ func (c *Client) Reach(ctx context.Context) (string, error) {
 	}
 	res, err := c.http.Do(req)
 	if err != nil {
-		return "", c.failed(devicetls.Error(err, errGate, errPublic, errReader))
+		return "", c.failed(devicetls.Error(err, errGate, errPublic))
 	}
 	devicetls.Saw(ctx, res.TLS)
-	return "", res.Body.Close()
+	note := ""
+	if res.TLS != nil && len(res.TLS.PeerCertificates) > 0 && hasReader(res.TLS.PeerCertificates[0]) {
+		note = readerNote
+	}
+	return note, res.Body.Close()
 }
 
 // fields are the names at the top of an answer, or of the first entry in a list.

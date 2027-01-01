@@ -19,6 +19,10 @@ see them.
 **Not in v0.12.0 and older:** on a FortiGate, the relay can also [change such a setting](change-rules.md#change-any-other-setting) after you
 approved it. This is off until you switch it on.
 
+**Not in v0.12.0 and older:** when the firewall sends only part of a list (for example because the key may not see every entry),
+`read_settings` still returns the entries that arrived and puts a `note` at the top saying how many came out of how many.
+Security checks and the other tools still refuse a cut list.
+
 ## What the relay leaves out
 
 - **Passwords and keys that the relay recognizes.** In their place stands "(secret, not shown)". That also happens to a value whose name only sounds like a secret.

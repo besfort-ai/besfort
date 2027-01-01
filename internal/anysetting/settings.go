@@ -302,3 +302,14 @@ func set(all []string) map[string]bool {
 
 // ErrPeople is for a kind that is about people, on a device whose people are to stay in the relay.
 var ErrPeople = errors.New("this kind of setting is about people, and hide_users_and_public_addresses is on for this device, so the relay doesn't read it this way")
+
+// Partial means the device has more entries than it sent, for example because the key may not see the rest.
+// Read returns the entries that came together with this error so read_settings can show them with a note,
+// while callers that need the whole list still see an error.
+type Partial struct {
+	Of int
+}
+
+func (p Partial) Error() string {
+	return fmt.Sprintf("the device has %d entries and sent fewer", p.Of)
+}
