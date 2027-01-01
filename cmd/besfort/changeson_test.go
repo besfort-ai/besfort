@@ -277,6 +277,23 @@ func TestTheRestOfTheFileStays(t *testing.T) {
 	}
 }
 
+// Who stores a new key for a device needs any_setting again, and the command says so. Another device keeps it.
+func TestANewKeyTakesAnySettingOut(t *testing.T) {
+	cfg, fgt, _ := changeable(t)
+	l := newLab(t, cfg)
+	fgt.Reads = rulesOnly
+	const other = `{"name":"other","credential":"env:FGT_CHANGE","any_setting":true}`
+	l.write("changes.json", `{"fortigate":[{"name":"edge","credential":"env:FGT_CHANGE","any_setting":true},`+other+`]}`)
+	code, out := l.changes("1\n"+typedKey+"\nyes\nno\n", "on", "edge")
+	var got bytes.Buffer
+	if err := json.Compact(&got, []byte(l.read("changes.json"))); err != nil || got.String() != `{"fortigate":[`+other+`,{"name":"edge","credential":"systemd:edge-change"}]}` {
+		t.Errorf("%v %s", err, &got)
+	}
+	if code != 0 || !strings.Contains(out, "any_setting goes out of changes.json for edge") {
+		t.Errorf("%d %s", code, out)
+	}
+}
+
 // Only root turns changes on, in a terminal. A broken file stays when somebody turns them off.
 func TestWhoTurnsChangesOn(t *testing.T) {
 	cfg, _, _ := changeable(t)

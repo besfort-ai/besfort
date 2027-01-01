@@ -378,6 +378,9 @@ func known(r *http.Request, body []byte) bool {
 	if err != nil || len(q["vdom"]) != 1 {
 		return false
 	}
+	if one, ok := r.Context().Value(settingKey{}).(setting); ok {
+		return len(q) == 1 && one.allows(r, body)
+	}
 	delete(q, "vdom")
 	object, id := "", ""
 	for kind, path := range paths {
@@ -444,6 +447,9 @@ func (c *Client) RuleNames(ctx context.Context) ([]change.RuleName, error) {
 func (c *Client) Do(ctx context.Context, s change.Step) (string, []change.Exchange, error) {
 	refuse := func(err error) (string, []change.Exchange, error) {
 		return "", nil, fmt.Errorf("%w: %w", change.ErrRefused, err)
+	}
+	if change.IsSetting(s.Object) {
+		return c.sendSetting(ctx, s)
 	}
 	if _, ok := table[s.Object]; !ok || s.Action != change.Add && !isID(s.Object, s.ID) {
 		return refuse(errOther)

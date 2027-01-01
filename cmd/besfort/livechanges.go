@@ -67,6 +67,25 @@ func (l liveChanges) on(device string) error {
 	return nil
 }
 
+// anySetting says why no setting besides rules, addresses and services may be changed on this device now. It has to be on in the file
+// now, and when the relay started.
+func (l liveChanges) anySetting(device string) error {
+	file, _, err := l.look()
+	if err != nil {
+		return err
+	}
+	on := func(c changesConfig) bool {
+		return slices.ContainsFunc(c.FortiGate, func(f fortiKey) bool { return f.Name == device && f.Any })
+	}
+	switch {
+	case !on(file):
+		return errors.New("only rules, addresses and services can be changed on this device. An administrator of the relay's computer can allow its other settings with any_setting in changes.json. How: " + docs + "change-rules.md#change-any-other-setting")
+	case !on(l.file):
+		return errors.New("any_setting is new in changes.json since the relay started. Restart the relay. Nothing was done")
+	}
+	return nil
+}
+
 func (l liveChanges) approvers() change.Approvers {
 	_, who, _ := l.look()
 	return who

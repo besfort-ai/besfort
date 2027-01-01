@@ -67,6 +67,7 @@ func (s settingsOf) Kinds() []string { return tables }
 type table struct {
 	Category string `json:"category"`
 	Key      string `json:"mkey"`
+	Access   string `json:"access_group"`
 	Children fields `json:"children"`
 }
 
@@ -104,8 +105,40 @@ func (s settingsOf) Describe(ctx context.Context, kind string) (*anysetting.Kind
 	if len(t.Children) == 0 {
 		return nil, fmt.Errorf("FortiGate %s doesn't describe %s, so the relay can't tell which values are secret and doesn't read it", s.name, kind)
 	}
-	return &anysetting.Kind{Name: kind, Single: t.Category != "table", Key: t.Key, Fields: t.Children.of(kind, "", s.hide != nil)}, nil
+	return &anysetting.Kind{Name: kind, Single: t.Category != "table", Key: t.Key, Fields: t.Children.of(kind, "", s.hide != nil), Right: rightName(t.Access)}, nil
 }
+
+// rightNames are the rights of an admin profile as its page shows them, by the word that a table has for its own.
+var rightNames = map[string]string{
+	"sysgrp": "System", "netgrp": "Network", "loggrp": "Log & Report", "vpngrp": "VPN", "authgrp": "User & Device", "utmgrp": "Security Profile", "wifi": "WiFi & Switch",
+	"secfabgrp": "Security Fabric", "wanoptgrp": "WAN Opt & Cache", "fwgrp": "Firewall", "fwgrp.policy": "Firewall: Policy", "fwgrp.address": "Firewall: Address", "fwgrp.service": "Firewall: Service",
+	"fwgrp.schedule": "Firewall: Schedule", "fwgrp.others": "Firewall: Others",
+}
+
+// rightName is the name of a right. Of one that the list doesn't have, such as sysgrp.cfg, it is the name of the area.
+func rightName(access string) string {
+	if name := rightNames[access]; name != "" {
+		return name
+	}
+	area, _, _ := strings.Cut(access, ".")
+	return rightNames[area]
+}
+
+// Settings reads any table of this FortiGate. Nothing of an entry may go anywhere before [anysetting.Kind.Show].
+func (c *Client) Settings() anysetting.Source { return settingsOf{c} }
+
+// Version is the FortiOS version in the last answer. Before the first one, it is empty.
+func (c *Client) Version() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.version
+}
+
+// TableName says whether this is the name of a table, and nothing that could lead to another place.
+func TableName(name string) bool { return len(name) <= 100 && kindRE.MatchString(name) }
+
+// AboutPeople says whether a table is about accounts or how people sign in.
+func AboutPeople(name string) bool { return aboutPeople.MatchString(name) }
 
 const cmdb = "/api/v2/cmdb/"
 

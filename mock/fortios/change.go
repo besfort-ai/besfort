@@ -5,6 +5,7 @@ package fortios
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -46,6 +47,79 @@ type Changeable struct {
 	Objects map[string]map[string]map[string]any
 	// Elsewhere is how often something else than a rule or a group uses an object, such as a VPN, by its name.
 	Elsewhere map[string]int
+	// Cut says whether the line to the FortiGate is down now. Then no request gets there.
+	Cut func() bool
+	// Also is what a change of a table besides these sets in the entry, too, as FortiOS does with fields that depend on each other.
+	Also map[string]any
+	// Says is what the answer to a change of a table has besides, done or refused, such as a value of the entry.
+	Says map[string]any
+}
+
+// SetEntry changes an entry of any table, or its only page, as another admin would. id is the value of the field that names it.
+func (c *Changeable) SetEntry(table, id string, fields map[string]any) bool {
+	c.Server.mu.Lock()
+	defer c.Server.mu.Unlock()
+	path := "/api/v2/cmdb/" + table
+	var about struct{ Mkey string }
+	_ = json.Unmarshal([]byte(descriptions[path]), &about)
+	var page map[string]any
+	if about.Mkey == "" && id == "" && json.Unmarshal(c.results[path], &page) == nil {
+		maps.Copy(page, fields)
+		c.results[path], _ = json.Marshal(page)
+		return true
+	}
+	var list []map[string]any
+	_ = json.Unmarshal(c.results[path], &list)
+	for _, one := range list {
+		if fmt.Sprint(one[about.Mkey]) == id && id != "" {
+			maps.Copy(one, fields)
+			c.results[path], _ = json.Marshal(list)
+			return true
+		}
+	}
+	return false
+}
+
+// Entries are the entries of any table as they are now, as JSON.
+func (c *Changeable) Entries(table string) string {
+	c.Server.mu.Lock()
+	defer c.Server.mu.Unlock()
+	return string(c.results["/api/v2/cmdb/"+table])
+}
+
+// changeEntry changes one of the tables that the mock describes.
+func (c *Changeable) changeEntry(w http.ResponseWriter, r *http.Request) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	b, _ := io.ReadAll(r.Body)
+	c.Puts = append(c.Puts, string(b))
+	answer := func(code int, all map[string]any) {
+		maps.Copy(all, c.Says)
+		all["http_status"] = code
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(code)
+		_ = json.NewEncoder(w).Encode(all)
+	}
+	if c.Refuse != 0 {
+		answer(c.Refuse, map[string]any{"status": "error"})
+		return
+	}
+	parts := append(strings.SplitN(strings.TrimPrefix(r.URL.Path, "/api/v2/cmdb/"), "/", 3), "", "") // the area, the table, the entry
+	id := parts[2]
+	var fields map[string]any
+	if json.Unmarshal(b, &fields) != nil {
+		writeStatus(w, http.StatusBadRequest)
+		return
+	}
+	maps.Copy(fields, c.Also)
+	if !c.SetEntry(parts[0]+"/"+parts[1], id, fields) {
+		writeStatus(w, http.StatusNotFound)
+		return
+	}
+	if c.After != nil && !c.After() {
+		panic(http.ErrAbortHandler)
+	}
+	answer(http.StatusOK, map[string]any{"http_method": r.Method, "mkey": id, "status": "success", "vdom": r.URL.Query().Get("vdom"), "version": c.Version})
 }
 
 // The lists of Objects, each with the fields of its own list and of the rules that can name an entry.
@@ -382,7 +456,14 @@ func (c *Changeable) Changes() []string {
 
 // ServeHTTP implements http.Handler.
 func (c *Changeable) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if c.Cut != nil && c.Cut() {
+		panic(http.ErrAbortHandler)
+	}
 	list, id, one, ok := at(r)
+	if !ok && r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/api/v2/cmdb/") && r.Header.Get("Authorization") == "Bearer "+c.Key {
+		c.changeEntry(w, r)
+		return
+	}
 	if ok && c.Before != nil && !c.Before(r) {
 		panic(http.ErrAbortHandler)
 	}

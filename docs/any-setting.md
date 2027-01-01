@@ -16,6 +16,9 @@ FortiGate or an OPNsense there are two general ones. Ask your AI client, for exa
 Both only read. The answers have the words of the firewall, not ours. Fields of a FortiGate that have their default value are left out and counted. Ask for them if you want to
 see them.
 
+**Not in v0.12.0 and older:** on a FortiGate, the relay can also [change such a setting](change-rules.md#change-any-other-setting) after you
+approved it. This is off until you switch it on.
+
 ## What the relay leaves out
 
 - **Passwords and keys that the relay recognizes.** In their place stands "(secret, not shown)". That also happens to a value whose name only sounds like a secret.

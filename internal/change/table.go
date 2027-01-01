@@ -50,6 +50,8 @@ type Object struct {
 	// Off is the value of an object that does nothing, such as a rule that is switched off. Before and after a step like this,
 	// no traffic changes.
 	Off Value
+	// First are the sentences that the text of a change begins with.
+	First []string
 }
 
 // Return is no action: a deleted object comes back with Add, whole as it was.
@@ -73,6 +75,10 @@ type Field struct {
 	Whole bool
 	// Effect is a sentence for the person who approves. Without one, the text shows only before and after.
 	Effect func(before, after []string) string
+	// No says why the relay never changes this field.
+	No string
+	// Fits says why an Own field doesn't take these values.
+	Fits func(values []string) error
 }
 
 // What a field takes.
@@ -110,6 +116,10 @@ type Step struct {
 	WasName  string   `json:"was_name,omitempty"`
 	// All is the whole object of a delete, and of the add that undoes it. Whole is its hash.
 	All map[string]any `json:"all,omitempty"`
+
+	First []string          `json:"first,omitempty"` // what the text begins with
+	Final bool              `json:"final,omitempty"` // it can't be taken back
+	Each  map[string]string `json:"each,omitempty"`  // a hash for each field of a setting before
 }
 
 // back is the step that undoes this one.
@@ -195,6 +205,9 @@ func written(ctx context.Context, s string) error {
 
 // Takes says why the relay doesn't write these values into the field.
 func (f Field) Takes(ctx context.Context, all []string) error {
+	if f.No != "" {
+		return errors.New(f.No)
+	}
 	if (f.Is == Words || f.Is == Choice) && len(all) != 1 {
 		return errors.New("it takes one value")
 	}
@@ -213,7 +226,7 @@ func (f Field) Takes(ctx context.Context, all []string) error {
 		}
 		ok := false
 		switch f.Is {
-		case Words:
+		case Words, Own:
 			ok = true
 		case Choice:
 			ok = slices.Contains(f.Of, v)
@@ -229,6 +242,9 @@ func (f Field) Takes(ctx context.Context, all []string) error {
 		if !ok {
 			return errors.New("the relay doesn't know this value for it")
 		}
+	}
+	if f.Is == Own {
+		return f.Fits(all)
 	}
 	return nil
 }

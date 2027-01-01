@@ -195,6 +195,11 @@ type Preview struct {
 func (p Preview) Text() string {
 	var b strings.Builder
 	line := func(name, value string) { fmt.Fprintf(&b, "%-10s%s\n", name+":", value) }
+	for _, s := range p.Steps {
+		for _, one := range s.First {
+			b.WriteString(one + ".\n")
+		}
+	}
 	line("Relay", strings.TrimSpace(strconv.Quote(p.Relay)+" "+p.RelayID))
 	line("Device", strconv.Quote(p.Device))
 	for i, s := range p.Steps {
@@ -209,8 +214,18 @@ func (p Preview) Text() string {
 		case s.ID == s.Name:
 			what = strconv.Quote(s.Name)
 		}
-		line("Change", which+s.Action+" one "+s.Object)
-		line(strings.ToUpper(s.Object[:1])+s.Object[1:], what)
+		switch {
+		case !IsSetting(s.Object):
+			line("Change", which+s.Action+" one "+s.Object)
+			line(strings.ToUpper(s.Object[:1])+s.Object[1:], what)
+		case s.ID == s.Object:
+			line("Change", which+s.Action+" a page of settings")
+			line("Page", s.Object)
+		default:
+			line("Change", which+s.Action+" one entry of a table")
+			line("Table", s.Object)
+			line("Entry", what)
+		}
 		for _, e := range s.Effects {
 			line("Effect", e)
 		}
@@ -297,6 +312,7 @@ type State struct {
 	Where    string    `json:"where"`
 	Why      string    `json:"why,omitempty"`
 	Advice   string    `json:"advice,omitempty"` // what a person can do after the device refused
+	Also     string    `json:"also,omitempty"`   // which fields of a setting are different from what was approved
 	Approver string    `json:"approver,omitempty"`
 	At       time.Time `json:"at,omitzero"` // when it was approved
 	Ended    time.Time `json:"ended,omitzero"`
@@ -355,6 +371,8 @@ type Relay struct {
 	On func(device string) error
 	// Current takes the place of App, Passkeys and AppEnds, for settings that somebody can change while the relay runs. It can be nil.
 	Current func() Approvers
+	// Settings says why no setting besides the objects of the table may be changed on this device now. Without it, none may.
+	Settings func(device string) error
 
 	mu    sync.Mutex   // the lock of the file is for other programs
 	files sync.RWMutex // Windows doesn't replace a file that somebody reads
@@ -407,6 +425,9 @@ func (r *Relay) TakeBack(ctx context.Context, id string, who audit.Party) (Previ
 	if s.Where != Done {
 		return Preview{}, fmt.Errorf("change %s is %s, so there is nothing to take back", id, s.Where)
 	}
+	if slices.ContainsFunc(s.Steps, func(st Step) bool { return st.Final }) {
+		return Preview{}, errors.New("this change can't be taken back. Its text says why")
+	}
 	w := Wish{Device: s.Device, Kind: s.Kind, For: who}
 	for i := range slices.Backward(s.Steps) {
 		w.Steps = append(w.Steps, s.back(i))
@@ -435,7 +456,7 @@ func (r *Relay) prepare(ctx context.Context, w Wish, undo *State) (Preview, erro
 	case len(w.Steps) > mostSteps:
 		return Preview{}, fmt.Errorf("a change has at most %d steps", mostSteps)
 	}
-	if err := r.on(w.Device); err != nil {
+	if err := cmp.Or(r.on(w.Device), r.setting(w.Device, w.Steps)); err != nil {
 		return Preview{}, err
 	}
 	if err := r.keeps(d, w.Steps); err != nil {
@@ -603,11 +624,16 @@ func (r *Relay) keeps(d Device, steps []Step) error {
 // fill reads the object of a step and writes down how it is now. was is the step that this one undoes, and got what the
 // device had after it.
 func (r *Relay) fill(ctx context.Context, d Device, s Step, lists map[string][]Thing, was *Step, got Got) (Step, error) {
-	o, ok := d.Table()[s.Object]
-	if !ok || !slices.Contains(o.Actions, s.Action) {
+	o, err := objectOf(ctx, d, s.Object)
+	if err != nil {
+		return s, err
+	}
+	if !slices.Contains(o.Actions, s.Action) {
 		return s, errors.New("the relay knows no such change")
 	}
+	table := Table{s.Object: o}
 	s.Values = slices.Clone(s.Values)
+	s.First, s.Final, s.Each = slices.Clone(o.First), false, nil
 	s.Effects, s.Placed = nil, o.Ordered && s.Action != Edit
 	if s.Action != Edit {
 		if _, ok := lists[s.Object]; !ok {
@@ -632,6 +658,14 @@ func (r *Relay) fill(ctx context.Context, d Device, s Step, lists map[string][]T
 		}
 		if err := s.now(ctx, o, t, was != nil); err != nil {
 			return s, err
+		}
+		if IsSetting(s.Object) {
+			if shown(ctx, s.ID) != nil {
+				return s, errors.New("the name of this entry can't be shown, so nobody could read what the change is about. Change it on the device")
+			}
+			if s.Each, err = eachOf(t.Fields); err != nil {
+				return s, err
+			}
 		}
 		if err := unchanged(o, t, was, got); err != nil {
 			return s, err
@@ -667,7 +701,7 @@ func (r *Relay) fill(ctx context.Context, d Device, s Step, lists map[string][]T
 	}
 	if off {
 		s.Effects = []string{offEffect}
-		return s, d.Table().check(ctx, s)
+		return s, table.check(ctx, s)
 	}
 	for _, v := range s.Values {
 		if e := o.Fields[v.Field].Effect; e != nil && s.Action == Edit {
@@ -681,7 +715,7 @@ func (r *Relay) fill(ctx context.Context, d Device, s Step, lists map[string][]T
 	if e := o.Effects[says]; e != "" {
 		s.Effects = append(s.Effects, e)
 	}
-	return s, d.Table().check(ctx, s)
+	return s, table.check(ctx, s)
 }
 
 // now writes down how the object is and refuses what changes nothing or what can't be put back.
@@ -691,6 +725,9 @@ func (s *Step) now(ctx context.Context, o Object, t Thing, undo bool) (err error
 			break
 		}
 		f, ok := o.Fields[v.Field]
+		if !ok && IsSetting(s.Object) {
+			return errNoField
+		}
 		if !ok {
 			return errors.New("the relay knows no such change")
 		}
@@ -707,7 +744,9 @@ func (s *Step) now(ctx context.Context, o Object, t Thing, undo bool) (err error
 		if slices.Equal(before, v.After) {
 			return fmt.Errorf("the %s of this %s is like this already", v.Field, s.Object)
 		}
-		if err := f.Takes(ctx, before); err != nil {
+		if f.Fits != nil && f.Fits(before) != nil && !slices.ContainsFunc(before, func(one string) bool { return written(ctx, one) != nil }) {
+			s.First, s.Final = append(s.First, "Can't be taken back, because the device has a value in "+v.Field+" now that it doesn't name among those that the field takes"), true
+		} else if err := f.Takes(ctx, before); err != nil {
 			return fmt.Errorf("the %s as it is now: %w", v.Field, err)
 		}
 		s.Values[i].Before = before
@@ -851,6 +890,8 @@ func (r *Relay) Approve(ctx context.Context, id, hash, approver string) (State, 
 	return r.start(ctx, id, hash, approver)
 }
 
+var errNoField = errors.New("this table has no such field. read_settings with describe names those that it has")
+
 var errOther = errors.New("what was approved is not what the relay prepared. Nothing was done")
 
 func (r *Relay) start(ctx context.Context, id, hash, approver string) (State, error) {
@@ -897,7 +938,7 @@ func (r *Relay) approve(ctx context.Context, id, hash, approver string) (State, 
 		if err := oneAtATime(all, s.Preview); err != nil {
 			return err
 		}
-		if err := r.on(s.Device); err != nil { // here, because TurnedOff waits until this is done
+		if err := cmp.Or(r.on(s.Device), r.setting(s.Device, s.Steps)); err != nil { // here, because TurnedOff waits until this is done
 			return err
 		}
 		if err := r.claim(id); err != nil {
@@ -920,7 +961,14 @@ func (r *Relay) approve(ctx context.Context, id, hash, approver string) (State, 
 
 	lists := map[string][]Thing{}
 	for _, st := range s.Steps {
-		if err := d.Table().check(ctx, st); err != nil {
+		o, err := objectOf(ctx, d, st.Object)
+		if err == nil {
+			err = Table{st.Object: o}.check(ctx, st)
+		}
+		if err == nil && slices.ContainsFunc(o.First, func(one string) bool { return !slices.Contains(st.First, one) }) {
+			return r.end(ctx, s, NotDone, "What the relay has to say about this change is different since the preview.")
+		}
+		if err != nil {
 			return r.end(ctx, s, NotDone, "It can't be done any more: "+text(err)+".")
 		}
 		if _, ok := lists[st.Object]; st.Action != Edit && !ok {
@@ -1027,7 +1075,9 @@ func (r *Relay) approve(ctx context.Context, id, hash, approver string) (State, 
 }
 
 // Reason is why the change ended as it did, and what a person can do about it.
-func (s State) Reason() string { return strings.TrimSpace(s.Why + " " + s.Advice) }
+func (s State) Reason() string {
+	return strings.TrimSpace(strings.TrimSpace(s.Why+" "+s.Also) + " " + s.Advice)
+}
 
 // send does the steps one after the other until one goes wrong, and says how many it tried. Only when all are right, the
 // device puts them into use. When the relay takes a change back by itself, first is false. Then an object that has to stay holds
@@ -1303,9 +1353,9 @@ func (r *Relay) look(ctx context.Context, d Device, s *State, sure bool) (where 
 	}
 	lists, taken := map[string][]Thing{}, map[string][]string{} // two kinds can have the same ID
 	for i, st := range s.Steps {
-		o, ok := d.Table()[st.Object]
-		if !ok {
-			return "", nil, errors.New("the relay no longer knows this change")
+		o, err := objectOf(ctx, d, st.Object)
+		if err != nil {
+			return "", nil, fmt.Errorf("the relay can't look at this change any more: %w", err)
 		}
 		if _, ok := lists[st.Object]; st.Action != Edit && !ok {
 			if lists[st.Object], err = d.List(ctx, st.Object); err != nil {
@@ -1352,6 +1402,7 @@ func (r *Relay) look(ctx context.Context, d Device, s *State, sure bool) (where 
 func (s *State) step(ctx context.Context, d Device, o Object, i int, all []Thing, taken map[string][]string) (string, *Thing, error) {
 	st := s.Steps[i]
 	if st.Action == Edit {
+		s.Also = ""
 		t, err := d.Read(ctx, st.Object, st.ID)
 		if err != nil {
 			return "", nil, err
@@ -1365,6 +1416,7 @@ func (s *State) step(ctx context.Context, d Device, o Object, i int, all []Thing
 		case same && t.has(st.back().Values):
 			return NotDone, &t, nil
 		}
+		s.Also = st.others(ctx, t)
 		return Different, &t, nil
 	}
 	if st.Action == Add {
@@ -1457,12 +1509,15 @@ func (r *Relay) end(ctx context.Context, s State, where, why string) (State, err
 func (r *Relay) record(s State, what string) error {
 	steps := slices.Clone(s.Steps)
 	for i := range steps {
-		steps[i].All = nil // the backup has it, and the hash is here
+		steps[i].All, steps[i].Each = nil, nil // the backup has it, and the hash is here
 	}
 	all := map[string]any{"change": s.ID, "kind": s.Kind, "steps": steps, "got": s.Got, "approved": s.Hash(), "approver": s.Approver, "state": what, "takes_back": s.TakesBack,
 		"finding": s.Finding, "finding_gone": s.Gone, "in_use": s.InUse, "backup_sha256": s.Backup, "exchanges": s.Exchanges}
 	if s.Kept != nil {
 		all["kept"] = s.Kept
+	}
+	if s.Also != "" {
+		all["also"] = s.Also
 	}
 	args, err := json.Marshal(all)
 	if err != nil {
