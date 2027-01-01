@@ -31,3 +31,18 @@ func TestSummary(t *testing.T) {
 		t.Errorf("Summary has %d characters: %q", len(got), got)
 	}
 }
+
+func TestSummaryWithSkipped(t *testing.T) {
+	t.Parallel()
+	all := []*Check{{ID: "X-1", Title: "Open"}}
+	findings := []Finding{{ID: "X-1", Severity: High}}
+	for want, got := range map[string]string{
+		"1 high findings, 0 checks not run completely.":                 SummaryWithSkipped(all, nil, findings, 0),
+		"1 high findings, 1 check not run completely.":                  SummaryWithSkipped(all, []string{"Logs"}, findings, 1),
+		"No findings in what was checked, 5 checks not run completely.": SummaryWithSkipped(all, []string{"Logs"}, nil, 5),
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("%q lacks %q", got, want)
+		}
+	}
+}

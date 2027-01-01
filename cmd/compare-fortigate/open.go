@@ -59,6 +59,10 @@ func (r *report) open(ctx context.Context, before map[string]*reading, pages []s
 		}
 		policies[said(label)] = e
 	}
+	noneWAN := "no interface has the role WAN"
+	if slices.ContainsFunc(before["cmdb/system/interface"].entries, func(o object) bool { return o["role"] == nil }) {
+		noneWAN = "no interface is known to have the role WAN"
+	}
 	for _, page := range pages {
 		var got struct {
 			Offset int
@@ -112,7 +116,7 @@ func (r *report) open(ctx context.Context, before map[string]*reading, pages []s
 		if got.More != 0 && (got.More < 0 || len(*got.List) != 20 && len(quote(*got.List)) < 8<<10) {
 			r.differ("%s: %d more are open to the internet, but the list has %d", review, got.More, len(*got.List))
 		}
-		if !noteFits(got.Note, len(*got.List)+got.More > 0, policies) {
+		if !noteFits(got.Note, len(*got.List)+got.More > 0, policies, defaultWay(before), noneWAN) {
 			r.differ("%s: the note about what is open to the internet is %s", review, quote(got.Note))
 		}
 		fmt.Fprintf(r.out, "%s: %d open to the internet, and %d more. Nothing says whether one is missing\n", review, len(*got.List), got.More)
@@ -264,24 +268,29 @@ func addressOf(e entry) (text string, known bool) {
 }
 
 // noteFits reports whether the note has only the sentences that belong there, about policies that are there.
-func noteFits(note string, some bool, policies map[string]entry) bool {
+func noteFits(note string, some bool, policies map[string]entry, byRoute, noneWAN string) bool {
 	const (
 		open = "The policies let everybody on the internet through to these. That doesn't say whether anything answers there. The relay didn't look at what a virtual IP limits itself, and an earlier policy can still block some sources, such as a country. " +
 			"This is no list of open work: it stays the same when somebody accepted a finding in Besfort. Before you say what to fix first, look at what these machines are, for example their system in the domain: an old one comes before everything else."
-		nothing = "The relay found nothing behind the firewall that the policies surely open to everybody on the internet."
-		unnamed = "The relay can't name anything behind the firewall that the policies surely open to everybody on the internet."
-		scope   = " Only interfaces with the role WAN and SD-WAN count, and the firewall itself is not in the list, so not its admin access and not its VPN."
-		blocked = " FGT-003 also names a policy when earlier ones block all of its traffic. Such a policy is not in the list."
-		partly  = " This list is not complete."
-		doubt   = " The relay can't tell for sure what these open, because that depends on something like a schedule, users, an earlier one that can block them, what is behind another line to the internet or a list that it could not read: "
-		unasked = " See also what was not checked for FGT-003."
+		nothing  = "The relay found nothing behind the firewall that the policies surely open to everybody on the internet."
+		unnamed  = "The relay can't name anything behind the firewall that the policies surely open to everybody on the internet."
+		scope    = " Only interfaces with the role WAN and SD-WAN count, and the firewall itself is not in the list, so not its admin access and not its VPN."
+		blocked  = " FGT-003 also names a policy when earlier ones block all of its traffic. Such a policy is not in the list."
+		inferred = " Only %[1]s and SD-WAN count, because %[2]s and the default route leads out of %[1]s (inferred). The firewall itself is not in the list, so not its admin access and not its VPN."
+		partly   = " This list is not complete."
+		doubt    = " The relay can't tell for sure what these open, because that depends on something like a schedule, users, an earlier one that can block them, what is behind another line to the internet or a list that it could not read: "
+		unasked  = " See also what was not checked for FGT-003."
 	)
-	left, ok := strings.CutPrefix(note, map[bool]string{true: open, false: nothing}[some]+scope)
+	counted := scope
+	if byRoute != "" {
+		counted = fmt.Sprintf(inferred, cleaned(byRoute), noneWAN)
+	}
+	left, ok := strings.CutPrefix(note, map[bool]string{true: open, false: nothing}[some]+counted)
 	if !some && ok && strings.Contains(left, doubt) {
 		return false // it has a policy to name
 	}
 	if !some && !ok {
-		if left, ok = strings.CutPrefix(note, unnamed+scope); ok {
+		if left, ok = strings.CutPrefix(note, unnamed+counted); ok {
 			var named bool
 			if left, named = strings.CutPrefix(left, blocked); !named && !strings.Contains(left, doubt) {
 				return false

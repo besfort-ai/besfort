@@ -93,6 +93,9 @@ func (r *Report) alsoGap(reason string, c *checks.Check) {
 	r.gap(reason, c)
 }
 
+// needInternet are the checks that depend on which interfaces lead to the internet.
+var needInternet = []string{allowsAllOutbound.ID, opensService.ID, notInspected.ID, unprotected.ID, adminFromInternet.ID}
+
 // forAdmins are the services for admins that should not be open to the internet.
 var forAdmins = []string{"http", "https", "snmp", "ssh", "telnet"}
 
@@ -181,6 +184,11 @@ type ReviewInput struct {
 	// InterfacesUnread is true when the key may not read them.
 	InterfacesUnread bool
 	Zones            map[string][]string // the interfaces in each zone
+	// DefaultRoute is the interface that the default route leads out of. It counts as the internet when no interface
+	// has the role WAN. Empty when it is not known.
+	DefaultRoute string
+	// DefaultRouteUnused says why it shows no way to the internet, when the review needed it.
+	DefaultRouteUnused error
 	// ZonesUnread, SDWANUnread, HitsUnread and ServicesUnread say why the zones, those of SD-WAN,
 	// the hit counters or the services could not be read.
 	ZonesUnread, SDWANUnread, HitsUnread, ServicesUnread error
@@ -236,6 +244,20 @@ func review(ctx context.Context, in ReviewInput) (*Report, error) {
 		r.Hostname = checks.Field(in.Status.Hostname)
 		r.Firmware = in.Status.Firmware
 		r.VersionNote = in.Status.VersionNote
+	}
+
+	inferred := "" // the interface that counts as one with the role WAN because of the default route
+	noneWAN, roleLeftOut := "no interface has the role WAN", false
+	if slices.ContainsFunc(in.Interfaces, func(i Interface) bool { return slices.Contains(i.NotSent, "role") }) {
+		noneWAN = "no interface is known to have the role WAN"
+	}
+	if in.DefaultRoute != "" && !slices.ContainsFunc(in.Interfaces, func(i Interface) bool { return i.Role == "wan" }) {
+		if at := slices.IndexFunc(in.Interfaces, func(i Interface) bool { return i.Name == in.DefaultRoute }); at >= 0 {
+			inferred, roleLeftOut = in.DefaultRoute, slices.Contains(in.Interfaces[at].NotSent, "role")
+			in.Interfaces = slices.Clone(in.Interfaces)
+			in.Interfaces[at].Role = "wan"
+			in.Interfaces[at].NotSent = slices.DeleteFunc(slices.Clone(in.Interfaces[at].NotSent), func(f string) bool { return f == "role" })
+		}
 	}
 
 	// Without its role an interface can be one to the internet. Without its name, every name that
@@ -630,13 +652,32 @@ func review(ctx context.Context, in ReviewInput) (*Report, error) {
 	if in.FromBackup {
 		what = "Review of a backup file: it shows the settings when the backup was saved, and not how they are used. The FortiGate itself was not asked."
 	}
+	counts := "Interfaces count as internet-facing when their role is WAN or they are the SD-WAN zone virtual-wan-link."
+	if inferred != "" {
+		counts = "Interfaces count as internet-facing when their role is WAN, they are the SD-WAN zone virtual-wan-link, or, as here, when " + noneWAN + " and the default route leads out of them."
+	}
 	r.Notes = append([]string{
 		what,
 		"Shadow checks compare object names, \"all\" and \"ALL\"; overlaps between different address objects are not checked.",
-		"Interfaces count as internet-facing when their role is WAN or they are the SD-WAN zone virtual-wan-link.",
+		counts,
 	}, r.Notes...)
 	if r.Admins = in.Admins; in.FromBackup && r.Admins == nil {
 		r.Notes = append(r.Notes, "The backup says nothing about the admins of the FortiGate. That is normal for the backup of a single VDOM, because they belong to the whole FortiGate.")
+	}
+	listed := openWords
+	if inferred != "" {
+		name := checks.Name(inferred)
+		says := "The interface " + name + " counts as the internet although it does not have the role WAN: the default route leads out of it (inferred)."
+		if roleLeftOut {
+			says = "The FortiGate left out the role of " + name + ". It counts as the internet because the default route leads out of it (inferred)."
+		}
+		r.Notes = append(r.Notes, says+" Another line to the internet is not found this way. Give each one the role WAN on the FortiGate.")
+		listed.Scope = "Only " + name + " and SD-WAN count, because " + noneWAN + " and the default route leads out of " + name + " (inferred). The firewall itself is not in the list, so not its admin access and not its VPN."
+		for i, f := range r.Findings {
+			if slices.Contains(needInternet, f.ID) {
+				r.Findings[i].Detail += " " + says
+			}
+		}
 	}
 	if note := in.otherVDOMs(); note != "" {
 		r.Notes = append(r.Notes, note)
@@ -777,6 +818,9 @@ func review(ctx context.Context, in ReviewInput) (*Report, error) {
 		r.Notes = append(r.Notes, why+", so the review doesn't know which ones face the internet. "+admin+
 			"Findings about services open to the internet and about internet traffic that is not inspected can be missing, "+
 			"and an outbound policy that allows everything can be rated too high. "+step)
+		if in.DefaultRouteUnused != nil {
+			r.Notes = append(r.Notes, "The default route doesn't show which interface faces the internet either. The reason: "+in.DefaultRouteUnused.Error()+".")
+		}
 	}
 	if look.PortsUnread { // after the reasons why a check was not done at all
 		for _, c := range []*checks.Check{allowsEverything, allowsAllOutbound} {
@@ -873,7 +917,7 @@ func review(ctx context.Context, in ReviewInput) (*Report, error) {
 	if err != nil {
 		return nil, err
 	}
-	r.OpenList = open.List(ctx, openWords, checks.GapsOf(r.NotChecked, func(g Gap) string { return g.ID }, opensService))
+	r.OpenList = open.List(ctx, listed, checks.GapsOf(r.NotChecked, func(g Gap) string { return g.ID }, opensService))
 	for i, f := range r.Findings {
 		r.Findings[i].Object, r.Findings[i].Title, r.Findings[i].Detail = checks.Sentence(ctx, f.Object), checks.Sentence(ctx, f.Title), checks.Sentence(ctx, f.Detail)
 	}
@@ -903,7 +947,7 @@ func review(ctx context.Context, in ReviewInput) (*Report, error) {
 	for i, f := range r.Findings {
 		found[i] = f.Finding
 	}
-	r.Summary = checks.Summary(r.Checks, missing, found)
+	r.Summary = checks.SummaryWithSkipped(r.Checks, missing, found, len(r.NotChecked))
 	return r, nil
 }
 
@@ -1151,7 +1195,7 @@ func (r *Report) Markdown() string {
 	if r.VersionNote != "" {
 		fmt.Fprintf(&b, "**Read this first:** %s\n\n", r.VersionNote)
 	}
-	fmt.Fprintf(&b, "| High | Medium | Low | Info |\n|---|---|---|---|\n| %d | %d | %d | %d |\n\n", r.Counts["high"], r.Counts["medium"], r.Counts["low"], r.Counts["info"])
+	fmt.Fprintf(&b, "| High | Medium | Low | Info | Checks not run completely |\n|---|---|---|---|---|\n| %d | %d | %d | %d | %d |\n\n", r.Counts["high"], r.Counts["medium"], r.Counts["low"], r.Counts["info"], len(r.NotChecked))
 	b.WriteString(r.OpenList.Markdown())
 	if len(r.Findings) == 0 {
 		b.WriteString("No findings.")

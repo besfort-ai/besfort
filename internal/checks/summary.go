@@ -14,6 +14,21 @@ const MaxSummary = 400
 // Summary says in a few sentences how bad it is. It begins with what could not be checked, so nobody takes a review with
 // gaps for a good result. notChecked names those checks, or what could not be read. Only words of the relay are in it, no names from a device.
 func Summary(all []*Check, notChecked []string, findings []Finding) string {
+	return summary(all, notChecked, findings, "")
+}
+
+// SummaryWithSkipped is Summary with the number of checks that did not run completely right after the counts by
+// severity, so nobody reads the counts as the whole picture.
+func SummaryWithSkipped(all []*Check, notChecked []string, findings []Finding, skipped int) string {
+	checks := "checks"
+	if skipped == 1 {
+		checks = "check"
+	}
+	return summary(all, notChecked, findings, fmt.Sprintf(", %d %s not run completely", skipped, checks))
+}
+
+// summary writes skipped after the counts.
+func summary(all []*Check, notChecked []string, findings []Finding, skipped string) string {
 	var b strings.Builder
 	// add appends a sentence if it still fits.
 	add := func(sentence string) bool {
@@ -64,11 +79,11 @@ func Summary(all []*Check, notChecked []string, findings []Finding) string {
 	}
 	switch {
 	case len(findings) > 0:
-		add(strings.Join(counts, ", ") + " findings.")
+		add(strings.Join(counts, ", ") + " findings" + skipped + ".")
 	case len(notChecked) > 0:
-		add("No findings in what was checked.")
+		add("No findings in what was checked" + skipped + ".")
 	default:
-		add("No findings. That does not prove that everything is fine.")
+		add("No findings" + skipped + ". That does not prove that everything is fine.")
 	}
 	// As many of the most severe ones as fit.
 	for n := min(len(worst), 3); n > 0; n-- {

@@ -742,6 +742,39 @@ func (c *Client) route(ctx context.Context, ip netip.Addr, net network) (string,
 	return r.Interface, nil
 }
 
+// anyPublic is an address of the internet that is in no network of a company, so its route is the default route.
+var anyPublic = netip.AddrFrom4([4]byte{8, 8, 8, 8})
+
+// defaultRoute is the interface that the default route leads out of. It only asks the FortiGate to calculate a route.
+// Nothing is sent to the address. The error says why no interface counts as the internet because of it.
+func (c *Client) defaultRoute(ctx context.Context, interfaces []Interface, vdom string) (string, error) {
+	var r struct {
+		Success   *bool  `json:"success"`
+		Interface string `json:"interface"`
+		Network   string `json:"network"`
+	}
+	env, err := c.getAbout(ctx, PathRoute, anyPublic.String(), &r)
+	switch {
+	case err != nil:
+		return "", err
+	case vdom != "" && env.VDOM != "" && env.VDOM != vdom:
+		return "", errors.New("the FortiGate answered about another VDOM")
+	case r.Success != nil && !*r.Success, r.Interface == "":
+		return "", errors.New("the FortiGate names no route to the internet")
+	case r.Network == "":
+		return "", errors.New("the FortiGate didn't say whether its route to the internet is the default route")
+	case r.Network != "0.0.0.0/0":
+		return "", errors.New("the FortiGate answered with another route than the default one")
+	}
+	// Behind a tunnel, such as to a head office, is not the internet itself. Without the type or the status, nobody knows.
+	if !slices.ContainsFunc(interfaces, func(i Interface) bool {
+		return i.Name == r.Interface && i.Status == "up" && (vdom == "" || i.VDOM == "" || i.VDOM == vdom) && !slices.Contains([]string{"", "tunnel", "loopback", "vdom-link"}, i.Type)
+	}) {
+		return "", errors.New("it leads to an interface that the relay doesn't count as the internet, because it is a tunnel, a loopback or a link between VDOMs, is not up, is in another VDOM, or is not clear from the list of interfaces")
+	}
+	return r.Interface, nil
+}
+
 // named is the real name of an interface or a zone that somebody gives as an answer showed it. When that isn't clear,
 // the questions about the rules say so.
 func (n network) named(h *guard.Hide, asked string) string {

@@ -405,7 +405,22 @@ func (c *Connector) Review(ctx context.Context, d *Client) (*Report, error) {
 	if aerr[0] != nil {
 		read(1)
 	}
+	// Without the role WAN anywhere, and without a member of SD-WAN, the default route shows the way to the internet.
+	// When nobody knows whether SD-WAN has members, one interface could hide that the others were not looked at.
+	way, members := "", 0
+	var werr error
+	for _, m := range sdwan {
+		members += len(m)
+	}
+	if d.backup == nil && members == 0 && len(interfaces) > 0 && !slices.ContainsFunc(interfaces, func(i Interface) bool { return i.Role == "wan" }) {
+		if serr != nil {
+			werr = errors.New("the relay could not read whether SD-WAN has members, so it did not ask for the default route")
+		} else {
+			way, werr = d.defaultRoute(ctx, interfaces, vdom)
+		}
+	}
 	in := ReviewInput{
+		DefaultRoute: way, DefaultRouteUnused: werr,
 		VDOM: d.vdom, readVDOM: vdom, FromBackup: d.backup != nil, Admins: d.admins,
 		Addresses: addresses[0], Addresses6: addresses[1], AddressesUnread: aerr[0], Addresses6Unread: aerr[1],
 		Device: d.Name(), Status: status, Policies: policies, Services: services, ServicesUnread: verr, Hits: hits,
