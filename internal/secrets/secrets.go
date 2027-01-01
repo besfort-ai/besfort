@@ -23,6 +23,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/besfort-ai/besfort/internal/guard"
@@ -84,7 +85,16 @@ func ForDevice(ref string) error {
 
 // Resolver maps backend names to stores.
 type Resolver struct {
-	stores map[string]Store
+	stores   map[string]Store
+	mu       sync.Mutex
+	tooShort int
+}
+
+// TooShort returns how many resolved secrets were too short or too simple for the guard to look for.
+func (r *Resolver) TooShort() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.tooShort
 }
 
 // NewResolver returns a resolver with the backends of this operating system.
@@ -181,7 +191,11 @@ func (r *Resolver) Resolve(ctx context.Context, ref string) (string, error) {
 		}
 		return "", fmt.Errorf("credential in %s: the secret is empty: store the key once more", backend)
 	}
-	guard.Own(v) // so it never gets into an answer, an error or the audit file
+	if !guard.Own(v) { // so it never gets into an answer, an error or the audit file
+		r.mu.Lock()
+		r.tooShort++
+		r.mu.Unlock()
+	}
 	return v, nil
 }
 

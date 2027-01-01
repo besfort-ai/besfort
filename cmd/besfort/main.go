@@ -443,6 +443,7 @@ type devices struct {
 	entra     *entra.Connector
 	azure     *azure.Connector
 	broken    []notSetUp
+	shortKeys int
 }
 
 func (d devices) all() []sdk.Connector {
@@ -506,7 +507,7 @@ func setUp(ctx context.Context, cfgPath string, cfg *config.Config) (devices, er
 	if err != nil {
 		return devices{}, err
 	}
-	return devices{firewalls, sw, anySNMP, domains, others, backups, consoles, anyAPI, tenants, clouds, broken}, nil
+	return devices{firewalls, sw, anySNMP, domains, others, backups, consoles, anyAPI, tenants, clouds, broken, res.TooShort()}, nil
 }
 
 // notSetUp is a device that the relay can't ask, for example because its password is missing. The
@@ -539,6 +540,9 @@ func (d devices) serve(cfg *config.Config, logger *slog.Logger) error {
 	}
 	for _, b := range d.broken {
 		logger.Error("this device is not set up, the others are", "device", b.device, "error", shownError(b.why).Error())
+	}
+	if d.shortKeys > 0 {
+		logger.Warn("one or more keys are too short or too simple for the relay to look for in answers; use at least 8 characters, not one character repeated", "count", d.shortKeys)
 	}
 	return nil
 }
@@ -1202,6 +1206,9 @@ func cmdCheck(ctx context.Context, cfgPath string, stdout io.Writer) error {
 	}
 	if cfg.Devices() == 0 {
 		fmt.Fprintln(stdout, "  No device is configured yet, so the relay offers no tools. Write one into the config, as the guide of the device shows, then run besfort check again.")
+	}
+	if conn.shortKeys > 0 {
+		fmt.Fprintf(stdout, "  Warning: %d key(s) are too short or too simple for the relay to look for in answers (use at least 8 characters, not one character repeated).\n", conn.shortKeys)
 	}
 	res := openStores()
 	// age is the line for what the relay signs in with, as pairs of name and credential. The oldest of them counts.

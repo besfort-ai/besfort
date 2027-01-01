@@ -23,7 +23,7 @@ func forgetOwn(t *testing.T) {
 	forget := func() {
 		own.mu.Lock()
 		defer own.mu.Unlock()
-		own.pieces, own.lengths, own.tokens = nil, nil, nil
+		own.pieces, own.lengths, own.whole, own.tokens = nil, nil, nil, nil
 	}
 	forget()
 	t.Cleanup(forget)
@@ -59,9 +59,12 @@ func TestOwnKeyNeverPasses(t *testing.T) {
 		"for a web page":     each("&#%d;"),
 		"the same in hex":    each("&#x%02X;"),
 		"base64 for the web": base64.URLEncoding.EncodeToString([]byte(ownKey)),
+		"UTF-16LE hex":       hex.EncodeToString(utf16LE(ownKey)),
+		"UTF-16LE base64":    base64.StdEncoding.EncodeToString(utf16LE(ownKey)),
 	}
 	for before := range 4 {
 		forms[fmt.Sprintf("base64 behind %d signs", before)] = base64.StdEncoding.EncodeToString([]byte("abc:"[:before] + ownKey + " and more"))
+		forms[fmt.Sprintf("UTF-16LE base64 behind %d signs", before)] = base64.StdEncoding.EncodeToString(append([]byte("abc:"[:before]), utf16LE(ownKey+" and more")...))
 	}
 	neverPasses(t, forms)
 }
@@ -97,6 +100,9 @@ func TestOwnKeyInOtherLettersNeverPasses(t *testing.T) {
 	}
 	cyrillic := strings.NewReplacer("a", "\u0430", "e", "\u0435", "o", "\u043e", "H", "\u041d", "T", "\u0422").Replace(ownKey)
 	greek := strings.NewReplacer("a", "\u03b1", "o", "\u03bf", "i", "\u03b9", "H", "\u0397", "T", "\u03a4").Replace(ownKey)
+	armenian := strings.NewReplacer("o", "\u0585", "O", "\u0555", "h", "\u0570", "n", "\u0578", "u", "\u057d").Replace(ownKey)
+	smallCaps := strings.NewReplacer("a", "ᴀ", "e", "ᴇ", "n", "ɴ", "o", "ᴏ", "r", "ʀ", "s", "ꜱ").Replace(ownKey)
+	combining := strings.NewReplacer("e", "e\u0301", "o", "o\u0303", "a", "a\u0308").Replace(ownKey)
 	neverPasses(t, map[string]string{
 		"wide":                            wide(ownKey),
 		"wide in a sentence":              "the device said " + wide(ownKey) + ", and more",
@@ -120,6 +126,9 @@ func TestOwnKeyInOtherLettersNeverPasses(t *testing.T) {
 		"Cyrillic and wide":               wide(cyrillic),
 		"Greek":                           greek,
 		"Greek for a web page":            each("&#x%X;", greek),
+		"Armenian":                        armenian,
+		"small capitals":                  smallCaps,
+		"combining marks":                 combining,
 	})
 }
 
@@ -169,14 +178,49 @@ func neverPasses(t *testing.T, forms map[string]string) {
 
 func TestOwnKeyLeavesOtherTextAlone(t *testing.T) {
 	forgetOwn(t)
-	texts := []string{"Green House", "Window and Garden Table", "a green house with a window", "lab-token", "fw1", "%zz 100% \\x",
+	texts := []string{"Green House", "Window and Garden Table", "a green house with a window", "fw1-key", "aaaaaaaaaa", "fw1", "%zz 100% \\x",
 		"\uff27\uff52\uff45\uff45\uff4e \uff28\uff4f\uff55\uff53\uff45", "\u041e\u043a\u043d\u043e \u0432 \u0441\u0430\u0434"}
-	Own("lab-token") // too short to look for
-	Own("")
-	Own(ownKey)
+	if Own("fw1-key") {
+		t.Error("a 7-character key should not be watched")
+	}
+	if Own("aaaaaaaaaa") {
+		t.Error("a repeated single character should not be watched")
+	}
+	if Own("") {
+		t.Error("an empty key should not be watched")
+	}
+	if !Own(ownKey) {
+		t.Error("long key should be watched")
+	}
 	for _, text := range texts {
 		if clean, reason := Text(t.Context(), text); clean != text || reason != "" {
 			t.Errorf("%q became %q", text, clean)
+		}
+	}
+}
+
+func TestShortOwnKeyMatchedAsWhole(t *testing.T) {
+	forgetOwn(t)
+	short := "lab-token" // 9 chars, under 16 letters and digits
+	if !Own(short) {
+		t.Fatal("9-character varied key should be watched")
+	}
+	for name, text := range map[string]string{
+		"as it is":        "device said " + short + " here",
+		"other case":      "device said " + strings.ToUpper(short) + " here",
+		"hex":             hex.EncodeToString([]byte(short)),
+		"base64":          base64.StdEncoding.EncodeToString([]byte(short)),
+		"UTF-16LE hex":    hex.EncodeToString(utf16LE(short)),
+		"UTF-16LE base64": base64.StdEncoding.EncodeToString(utf16LE(short)),
+	} {
+		if clean, reason := Text(t.Context(), text); clean != removedSecret || reason != "secret" {
+			t.Errorf("%s: got %q (%q)", name, clean, reason)
+		}
+	}
+	// Substrings of the short key do not trigger false positives.
+	for _, safe := range []string{"lab", "token", "lab-tok", "ab-token"} {
+		if clean, reason := Text(t.Context(), safe); clean != safe || reason != "" {
+			t.Errorf("safe text %q became %q", safe, clean)
 		}
 	}
 }
@@ -214,7 +258,7 @@ func TestVeryLongKey(t *testing.T) {
 	}
 	long := b.String()
 	Own(long)
-	if !holdsOwn(t.Context(), long[:100]) || len(own.pieces) > 8*LongestKey {
+	if !holdsOwn(t.Context(), long[:100]) || len(own.pieces) > 24*LongestKey {
 		t.Errorf("%d pieces", len(own.pieces))
 	}
 }

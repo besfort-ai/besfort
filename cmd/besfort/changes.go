@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
@@ -126,7 +127,40 @@ func readChanges(b []byte) (file changesConfig, settings json.RawMessage, err er
 	if d.Decode(new(json.RawMessage)) != io.EOF { // what stands behind the last bracket could be a part, too
 		return file, nil, mistake(text)
 	}
+	if err := nullSetting(b); err != nil {
+		return file, nil, err
+	}
 	return file, settings, nil
+}
+
+// nullSetting refuses JSON null for settings where null would silently turn a restriction off.
+func nullSetting(b []byte) error {
+	var top map[string]json.RawMessage
+	if json.Unmarshal(b, &top) != nil {
+		return nil
+	}
+	isNull := func(v json.RawMessage) bool { return string(bytes.TrimSpace(v)) == "null" }
+	for k, v := range top {
+		switch {
+		case strings.EqualFold(k, "only_at_the_relay") && isNull(v):
+			return errors.New("only_at_the_relay has no value")
+		case strings.EqualFold(k, "app_passkeys_until") && isNull(v):
+			return errors.New("app_passkeys_until has no value")
+		case strings.EqualFold(k, "passkeys"):
+			var list []map[string]json.RawMessage
+			if json.Unmarshal(v, &list) != nil {
+				continue
+			}
+			for i, p := range list {
+				for pk, pv := range p {
+					if strings.EqualFold(pk, "page") && isNull(pv) {
+						return fmt.Errorf("passkeys number %d: page has no value", i+1)
+					}
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // mistake says what is wrong in a changes.json that can't be read, and where. It shows nothing that stands there, also no
@@ -223,9 +257,13 @@ func loadChanges(ctx context.Context, cfgPath string, cfg *config.Config, log *a
 		return nil, err
 	}
 	own, server := "", ""
-	if c, err := loadConnection(cfgPath); err == nil && c.Name != "" {
-		name, own = c.Name, c.Relay // as people see it on the page
-		server = c.Server
+	if c, err := loadConnection(cfgPath); err == nil {
+		if c.Name != "" {
+			name = c.Name // as people see it on the page
+		}
+		own, server = c.Relay, c.Server
+	} else if !errors.Is(err, errNotConnected) && !errors.Is(err, os.ErrNotExist) {
+		return nil, unreadError(fmt.Sprintf("server.json can't be read: %v", err))
 	}
 	live := liveChanges{cfgPath, file, settings}
 	r := &change.Relay{Name: name, ID: own, Here: live.here, On: live.on, Current: live.approvers, Version: version, Dir: changesDir(cfg), Log: log, Devices: map[string]change.Device{}, Now: func() time.Time { return changeClock() }}
@@ -248,7 +286,7 @@ func loadChanges(ctx context.Context, cfgPath string, cfg *config.Config, log *a
 		return nil, err
 	}
 	r.Expected = func() string { return expectedPage(folder) }
-	var same []string // the FortiGates that have one key for both
+	var same, short []string // the FortiGates that have one key for both, or devices with a key too short to look for
 	for _, c := range file.FortiGate {
 		i := slices.IndexFunc(cfg.FortiGate, func(f config.FortiGate) bool { return f.Name == c.Name })
 		if i < 0 {
@@ -268,6 +306,10 @@ func loadChanges(ctx context.Context, cfgPath string, cfg *config.Config, log *a
 		}
 		if fortichange.SameKey(reads, key) {
 			same = append(same, fmt.Sprintf("changes.json: %s has the same key for reading and for changes. Changes are off until it has a second one.", c.Name))
+			continue
+		}
+		if !guard.Watchable(key) || !guard.Watchable(reads) {
+			short = append(short, fmt.Sprintf("changes.json: %s has a key that is too short or too simple for the relay to look for (at least 8 characters, not one character repeated). Changes are off until it has a longer one.", c.Name))
 			continue
 		}
 		reader, err := changeReader(f, reads)
@@ -298,6 +340,10 @@ func loadChanges(ctx context.Context, cfgPath string, cfg *config.Config, log *a
 		if err != nil {
 			return nil, err
 		}
+		if !guard.Watchable(reads) || !guard.Watchable(secret) {
+			short = append(short, fmt.Sprintf("changes.json: %s has a key that is too short or too simple for the relay to look for (at least 8 characters, not one character repeated). Changes are off until it has a longer one.", c.Name))
+			continue
+		}
 		client, err := opnsense.NewClient(opnSense(o, reads))
 		if err != nil {
 			return nil, err
@@ -315,6 +361,12 @@ func loadChanges(ctx context.Context, cfgPath string, cfg *config.Config, log *a
 	if len(same) != 0 {
 		return nil, unreadError(strings.Join(same, " "))
 	}
+	if len(short) != 0 {
+		return nil, unreadError(strings.Join(short, " "))
+	}
+	if stores.TooShort() > 0 {
+		return nil, unreadError("the relay's own sign-in secret for OpenBao or Infisical is too short or too simple for the relay to look for (at least 8 characters, not one character repeated). Changes are off until it has a longer one.")
+	}
 	r.Finds = func(ctx context.Context, device, rule string) ([]string, error) {
 		if c := readers[device]; c != nil {
 			return c.Found(ctx, device, rule)
@@ -328,6 +380,11 @@ func loadChanges(ctx context.Context, cfgPath string, cfg *config.Config, log *a
 var atTerminal = func(r io.Reader) bool {
 	f, ok := r.(*os.File)
 	return ok && term.IsTerminal(int(f.Fd()))
+}
+
+// approvalCode makes a fresh confirmation code for one terminal approval. Another one in tests.
+var approvalCode = func() string {
+	return strings.ToLower(rand.Text()[:8])
 }
 
 // cmdApprove shows the relay's own text of a change and starts the change after the person typed the number of the rule.
@@ -387,16 +444,15 @@ func cmdApprove(ctx context.Context, cfgPath string, args []string, stdin io.Rea
 		fmt.Fprintf(stdout, "Change %s: %s. %s\n", s.ID, s.Where, s.Reason())
 		return nil
 	}
-	word, what := s.ID, "the number of the change" // for a new object, one that has only a name, or more than one
-	if len(s.Steps) == 1 && s.Steps[0].ID != "" && s.Steps[0].ID != s.Steps[0].Name {
-		word, what = s.Steps[0].ID, "the number of the "+s.Steps[0].Object
+	if f, ok := stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
+		if err := flushTerminal(f); err != nil {
+			return errors.New("could not clear pending terminal input. Nothing was done")
+		}
 	}
-	if len(word) > 8 {
-		word, what = word[:8], "the first 8 characters of "+strings.Replace(what, "number", "ID", 1)
-	}
-	fmt.Fprintf(stdout, "%s\nTo do this, type %s. Anything else does nothing: ", s.Text(), what)
+	code := approvalCode()
+	fmt.Fprintf(stdout, "%s\nTo do this, type %s. Anything else does nothing: ", s.Text(), code)
 	line, _ := unlessStopped(ctx, func() (string, error) { return bufio.NewReader(stdin).ReadString('\n') })
-	if strings.TrimSpace(line) != word || ctx.Err() != nil {
+	if strings.TrimSpace(line) != code || ctx.Err() != nil {
 		fmt.Fprintln(stdout, "\nNothing was done.")
 		return nil
 	}

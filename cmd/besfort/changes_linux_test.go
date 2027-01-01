@@ -4,7 +4,9 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -112,21 +114,48 @@ func TestAnotherUserOfThisComputer(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// as starts a program as this user, at a terminal of its own, and types the number of the rule.
+	// as starts a program as this user, at a terminal of its own, and types the code shown at the prompt.
 	as := func(uid uint32, args ...string) (int, string) {
 		t.Helper()
 		screen, tty := terminal(t)
 		cmd := exec.CommandContext(t.Context(), args[0], args[1:]...)
 		cmd.Dir, cmd.Env = "/", []string{"CREDENTIALS_DIRECTORY=/run/keys", "HOME=/home/ann"}
 		cmd.Stdin = tty
-		var out strings.Builder
-		cmd.Stdout, cmd.Stderr = &out, &out
-		cmd.SysProcAttr = &syscall.SysProcAttr{Chroot: root, Credential: &syscall.Credential{Uid: uid, Gid: uid}}
-		cmd.WaitDelay = 30 * time.Second
-		if _, err := screen.WriteString("5\n"); err != nil {
+		pr, pw, err := os.Pipe()
+		if err != nil {
 			t.Fatal(err)
 		}
-		err := cmd.Run()
+		cmd.Stdout, cmd.Stderr = pw, pw
+		cmd.SysProcAttr = &syscall.SysProcAttr{Chroot: root, Credential: &syscall.Credential{Uid: uid, Gid: uid}}
+		cmd.WaitDelay = 30 * time.Second
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		_ = pw.Close()
+		var out bytes.Buffer
+		tmp := make([]byte, 256)
+		var typed bool
+		for {
+			n, rerr := pr.Read(tmp)
+			if n > 0 {
+				out.Write(tmp[:n])
+				if !typed {
+					if _, rest, ok := strings.Cut(out.String(), "To do this, type "); ok {
+						if code, _, ok := strings.Cut(rest, ". Anything else"); ok {
+							typed = true
+							if _, werr := screen.WriteString(code + "\n"); werr != nil {
+								t.Fatal(werr)
+							}
+						}
+					}
+				}
+			}
+			if rerr != nil {
+				break
+			}
+		}
+		_ = pr.Close()
+		err = cmd.Wait()
 		if cmd.ProcessState == nil {
 			t.Fatal(err)
 		}
@@ -188,4 +217,49 @@ func terminal(t *testing.T) (screen, tty *os.File) {
 	}
 	t.Cleanup(func() { _ = tty.Close() })
 	return screen, tty
+}
+
+// Text queued on a terminal before the prompt is discarded by flushTerminal.
+func TestApproveFlushesTerminal(t *testing.T) {
+	wasCode := approvalCode
+	approvalCode = func() string { return testApprovalCode }
+	t.Cleanup(func() { approvalCode = wasCode })
+	cfg, fgt, prepare := changeable(t)
+	p := prepare("new text")
+	screen, tty := terminal(t)
+	if _, err := screen.WriteString(testApprovalCode + "\n"); err != nil {
+		t.Fatal(err)
+	}
+	outR, outW := io.Pipe()
+	done := make(chan int, 1)
+	go func() {
+		defer outW.Close()
+		done <- run([]string{"--config", cfg, "approve", p.ID}, tty, outW, outW)
+	}()
+	var buf bytes.Buffer
+	tmp := make([]byte, 256)
+	var prompted bool
+	for {
+		n, err := outR.Read(tmp)
+		if n > 0 {
+			buf.Write(tmp[:n])
+			if !prompted && strings.Contains(buf.String(), ". Anything else does nothing: ") {
+				prompted = true
+				select {
+				case code := <-done:
+					t.Fatalf("approved from pre-buffered input: %d %s", code, buf.String())
+				case <-time.After(100 * time.Millisecond):
+				}
+				if _, werr := screen.WriteString("no\n"); werr != nil {
+					t.Fatal(werr)
+				}
+			}
+		}
+		if err != nil {
+			break
+		}
+	}
+	if code := <-done; code != 0 || !strings.Contains(buf.String(), "Nothing was done.") || len(fgt.Changes()) != 0 {
+		t.Fatalf("%d %s", code, buf.String())
+	}
 }

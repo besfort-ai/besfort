@@ -273,6 +273,7 @@ func (h *Hide) walk(ctx context.Context, v any, path string, users bool, res *Re
 	case map[string]any:
 		out := make(map[string]any, len(t))
 		used, labeled := map[string]int{}, hasLabel(ctx, t, func(k string) bool { return res.kindOf(k).label })
+		cols := tableColumns(ctx, t, res.kindOf)
 		for _, k := range slices.Sorted(maps.Keys(t)) {
 			if ctx.Err() != nil {
 				return nil
@@ -296,6 +297,12 @@ func (h *Hide) walk(ctx context.Context, v any, path string, users bool, res *Re
 				out[name] = removedSecret
 				res.Warnings = append(res.Warnings, Warning{Path: p, Reason: "secret"})
 				continue
+			}
+			if len(cols) > 0 && kind.rows {
+				if rows, ok := t[k].([]any); ok {
+					out[name] = h.walkRows(ctx, rows, p, cols, res)
+					continue
+				}
 			}
 			out[name] = h.walk(ctx, t[k], p, h != nil && slices.Contains(h.Users, k), res)
 		}
@@ -343,6 +350,7 @@ func (h *Hide) walk(ctx context.Context, v any, path string, users bool, res *Re
 type fieldKind struct {
 	secret, label, value bool // it names a secret, it is a name or a key itself, or the value of one
 	key                  bool // it is only called "key"
+	columns, rows        bool // a table split into column names and row lists
 	marked               bool // a mark of the relay stands in the name as it came
 
 	looked        bool // the next two are known. A stand-in gets its number then, so this follows the order of the fields.
@@ -357,7 +365,15 @@ func (r *Result) kindOf(k string) *fieldKind {
 	if kind := r.names[k]; kind != nil {
 		return kind
 	}
-	kind := &fieldKind{secret: len(k) > maxName || anyReading(k, secret.Field), label: isLabel(k), value: called(k, "value"), key: called(k, "key", "keys"), marked: hasOwnMark(k)}
+	kind := &fieldKind{
+		secret:  len(k) > maxName || anyReading(k, secret.Field),
+		label:   isLabel(k),
+		value:   isValue(k),
+		key:     called(k, "key", "keys"),
+		columns: called(k, "columns"),
+		rows:    called(k, "rows"),
+		marked:  hasOwnMark(k),
+	}
 	if len(k) <= keptName && len(r.names) < keptNames {
 		if r.names == nil {
 			r.names = map[string]*fieldKind{}
@@ -365,6 +381,91 @@ func (r *Result) kindOf(k string) *fieldKind {
 		r.names[k] = kind
 	}
 	return kind
+}
+
+// tableColumns returns the fieldKind of each column when fields holds a "columns" list of names.
+func tableColumns(ctx context.Context, fields map[string]any, kindOf func(string) *fieldKind) []*fieldKind {
+	for k, v := range fields {
+		if ctx.Err() != nil {
+			return nil
+		}
+		if !kindOf(k).columns {
+			continue
+		}
+		list, ok := v.([]any)
+		if !ok || len(list) == 0 {
+			continue
+		}
+		cols := make([]*fieldKind, len(list))
+		hasNamed := false
+		for i, item := range list {
+			if ctx.Err() != nil {
+				return nil
+			}
+			if name, ok := item.(string); ok {
+				cols[i] = kindOf(name)
+				hasNamed = true
+			}
+		}
+		if hasNamed {
+			return cols
+		}
+	}
+	return nil
+}
+
+// walkRows cleans the rows of a table whose column names are in cols.
+func (h *Hide) walkRows(ctx context.Context, rows []any, path string, cols []*fieldKind, res *Result) []any {
+	for i, child := range rows {
+		if ctx.Err() != nil {
+			return nil
+		}
+		rowPath := path + "[" + strconv.Itoa(i) + "]"
+		row, ok := child.([]any)
+		if !ok {
+			rows[i] = h.walk(ctx, child, rowPath, false, res)
+			continue
+		}
+		rowLabeled := rowHasLabel(ctx, row, cols)
+		var key secret.KeyLines
+		for j, cell := range row {
+			if ctx.Err() != nil {
+				return nil
+			}
+			p := rowPath + "[" + strconv.Itoa(j) + "]"
+			text, isStr := cell.(string)
+			if j < len(cols) && cols[j] != nil {
+				ck := cols[j]
+				if (ck.secret || rowLabeled && ck.value || ck.key && secret.LikeKey("key", text)) && !isEmpty(cell) {
+					row[j] = removedSecret
+					res.Warnings = append(res.Warnings, Warning{Path: p, Reason: "secret"})
+					continue
+				}
+			}
+			if isStr && key.Next(Visible(text)) && !isEmpty(text) {
+				row[j] = removedSecret
+				res.Warnings = append(res.Warnings, Warning{Path: p, Reason: "secret"})
+				continue
+			}
+			row[j] = h.walk(ctx, cell, p, false, res)
+		}
+		rows[i] = row
+	}
+	return rows
+}
+
+func rowHasLabel(ctx context.Context, row []any, cols []*fieldKind) bool {
+	for j, cell := range row {
+		if ctx.Err() != nil {
+			return false
+		}
+		if j < len(cols) && cols[j] != nil && cols[j].label {
+			if text, ok := cell.(string); ok && (len(text) > maxName || anyReading(text, secret.Field)) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (h *Hide) cleanName(ctx context.Context, s string) (clean, reason string) {
@@ -675,10 +776,22 @@ func withoutSecrets(v any) (out any, found bool) {
 		clean := make(map[string]any, len(t))
 		used := 0                                             // the names without a secret so far
 		labeled := hasLabel(context.Background(), t, isLabel) // the arguments are short
+		var tmp Result
+		cols := tableColumns(context.Background(), t, tmp.kindOf)
 		for _, k := range slices.Sorted(maps.Keys(t)) {
 			name, inName := withoutSecrets(k)
-			value, inValue := withoutSecrets(t[k])
-			if (anyReading(k, secret.Field) || labeled && called(k, "value")) && !isEmpty(t[k]) {
+			var value any
+			var inValue bool
+			if len(cols) > 0 && tmp.kindOf(k).rows {
+				if rows, ok := t[k].([]any); ok {
+					value, inValue = rowsWithoutSecrets(rows, cols)
+				} else {
+					value, inValue = withoutSecrets(t[k])
+				}
+			} else {
+				value, inValue = withoutSecrets(t[k])
+			}
+			if (anyReading(k, secret.Field) || labeled && isValue(k)) && !isEmpty(t[k]) {
 				value, inValue = removedSecret, true
 			}
 			field := name.(string)
@@ -714,6 +827,37 @@ func withoutSecrets(v any) (out any, found bool) {
 	return v, false
 }
 
+func rowsWithoutSecrets(rows []any, cols []*fieldKind) (out []any, found bool) {
+	for i := range rows {
+		row, ok := rows[i].([]any)
+		if !ok {
+			clean, in := withoutSecrets(rows[i])
+			rows[i], found = clean, found || in
+			continue
+		}
+		rowLabeled := rowHasLabel(context.Background(), row, cols)
+		var key secret.KeyLines
+		for j := range row {
+			text, isStr := row[j].(string)
+			if j < len(cols) && cols[j] != nil {
+				ck := cols[j]
+				if (ck.secret || rowLabeled && ck.value || ck.key && secret.LikeKey("key", text)) && !isEmpty(row[j]) {
+					row[j], found = removedSecret, true
+					continue
+				}
+			}
+			if isStr && key.Next(Visible(text)) {
+				row[j], found = removedSecret, true
+				continue
+			}
+			clean, in := withoutSecrets(row[j])
+			row[j], found = clean, found || in
+		}
+		rows[i] = row
+	}
+	return rows, found
+}
+
 // hasLabel reports whether an object has the name of a secret in one field and the secret in another
 // one: {"name":"password","value":"x"}. A very long name counts, as in walk. It stops when ctx is over.
 func hasLabel(ctx context.Context, fields map[string]any, isLabel func(string) bool) bool {
@@ -728,7 +872,9 @@ func hasLabel(ctx context.Context, fields map[string]any, isLabel func(string) b
 	return false
 }
 
-func isLabel(field string) bool { return called(field, "name", "key") }
+func isLabel(field string) bool { return called(field, "name", "key", "attribute") }
+
+func isValue(field string) bool { return called(field, "value", "current_value") }
 
 // called reports whether a field has one of these names, however it is written.
 func called(field string, names ...string) bool {

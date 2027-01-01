@@ -65,7 +65,7 @@ func repairAll(t *testing.T, cfg, device string, word func(id string) string) (m
 		if err := json.NewDecoder(strings.NewReader(text)).Decode(&a); failed || err != nil || len(a.Steps) != 1 { // the relay can say more behind it
 			t.Fatalf("%s %s: %v %s", f.ID, f.Change, err, text)
 		}
-		if code, out := approve(cfg, word(a.Steps[0].ID)+"\n", a.Change); code != 0 || strings.Contains(string(f.Change), `"finding"`) && !strings.Contains(out, "gone? yes") {
+		if code, out := approve(cfg, testApprovalCode+"\n", a.Change); code != 0 || strings.Contains(string(f.Change), `"finding"`) && !strings.Contains(out, "gone? yes") {
 			t.Fatalf("%s: %d %s", f.ID, code, out)
 		}
 		if all = reviewed(t, ask, device); slices.ContainsFunc(all, func(o repairable) bool { return o.ID == f.ID && o.Object == f.Object }) {
