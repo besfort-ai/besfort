@@ -65,6 +65,9 @@ func init() { // the gate lets these addresses through, too
 	}
 }
 
+// Settings are the other settings, as read_settings has them.
+func (c *Client) Settings() anysetting.Source { return settingsOf{c} }
+
 const settingsNote = "What OPNsense 26.7 has. Settings of plugins and of old pages without an API are missing."
 
 type settingsOf struct{ *Client }
