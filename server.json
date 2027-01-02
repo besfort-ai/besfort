@@ -1,7 +1,21 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.besfort-ai/besfort",
+  "title": "Besfort",
   "description": "Read-only MCP server for IT infrastructure with human approval for changes.",
+  "websiteUrl": "https://besfort.ai",
+  "icons": [
+    {
+      "src": "https://besfort.ai/favicon.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": ["any"]
+    },
+    {
+      "src": "https://besfort.ai/apple-touch-icon.png",
+      "mimeType": "image/png",
+      "sizes": ["180x180"]
+    }
+  ],
   "repository": {
     "url": "https://github.com/besfort-ai/besfort",
     "source": "github"
@@ -9,8 +23,9 @@
   "version": "0.12.0",
   "packages": [
     {
-      "registryType": "oci",
-      "identifier": "ghcr.io/besfort-ai/besfort",
+      "registryType": "mcpb",
+      "identifier": "https://github.com/besfort-ai/besfort/releases/download/v0.12.0/besfort-v0.12.0-claude-desktop.mcpb",
+      "fileSha256": "8c829d51ea862a5433e8578587367316c84ea4460bb11578b2b2629898b1824a",
       "version": "0.12.0",
       "transport": {
         "type": "stdio"
