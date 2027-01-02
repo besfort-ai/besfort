@@ -1,7 +1,8 @@
 # What leaves my network?
 
-The relay itself sends nothing to its makers: no statistics, no crash reports, no search for updates.
-It opens no port. It connects only to the devices and the key store in its config, to a private range when you [search in it](search.md), to two addresses of Microsoft if the config names a
+The relay sends no statistics and no crash reports, and it doesn't search for updates. Its makers get something from it only if you
+connect it to Besfort Cloud, which they run: [what a Besfort server gets](#what-a-besfort-server-gets).
+The relay opens no port. It connects only to the devices and the key store in its config, to a private range when you [search in it](search.md), to two addresses of Microsoft if the config names a
 directory of Microsoft Entra, to your Besfort server if you connect
 one, or to the company proxy that `HTTPS_PROXY` names on the way there, and to the name server of the computer for their
 names. `besfort fingerprint` connects to the address that you name.
@@ -116,7 +117,9 @@ A device can need a few more requests, for example when it has several pages of 
 
 ## What a Besfort server gets
 
-You host the server yourself, so this goes to a computer of yours.
+Where this goes depends on the server that you connect. With [Besfort Cloud](https://besfort.ai), all of it goes to Besfort
+Cloud, so it leaves your network: [what Besfort Cloud sees](connect.md#what-besfort-cloud-sees). Only with a server that you
+host yourself does it go to a computer of yours.
 
 - When you connect: the one-time code, the relay's name, and the public half of a new key. The other half stays. Without
   `--name`, the relay's name is that of the computer.
@@ -125,15 +128,15 @@ You host the server yourself, so this goes to a computer of yours.
   why, and a note, for example that the relay is not made for this version.
 - For each question: the name of the device, whether the question failed, and the answer of the tool, after the relay has
   removed secrets.
-- When the server asks what a finding is about, in the review of a firewall, a switch or a domain: its name, such as
+- When the server asks what the findings of a review are about: the name of each object, such as
   `policy 3` or `user anna`, and a fingerprint of what the check looked at. With too many people in Domain Admins or groups
   in a circle, these are the names of all of them. The relay mixes in a secret of its own, so nobody can try out values.
 
 ## What stays on the computer
 
 The files: the config, the log, and [the record of every call](threat-model.md). The relay sends none of them anywhere.
-Each key goes only to its own device or key store. Names and addresses from the config go to your Besfort server, as said
-above, and to the AI client that asks for the list of devices.
+Each key goes only to its own device or key store. Names and addresses from the config go to the Besfort
+server that you connect, also when that is Besfort Cloud, as said above, and to the AI client that asks for the list of devices.
 
 `besfort support` sends nothing either: it writes [a file for somebody who helps you](problems.md#nothing-here-fits), and
 you decide who gets it.

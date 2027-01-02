@@ -4,6 +4,8 @@
 [![CI](https://github.com/besfort-ai/besfort/actions/workflows/ci.yml/badge.svg)](https://github.com/besfort-ai/besfort/actions/workflows/ci.yml)
 [![Latest Release](https://img.shields.io/github/v/tag/besfort-ai/besfort?label=release&sort=semver)](https://github.com/besfort-ai/besfort/releases)
 
+**Let AI work on your IT infrastructure.**
+
 Besfort is an open-source MIT **Model Context Protocol (MCP) server** and relay that runs in your network. It is **read-only by default** with **human approval** required for changes, connecting AI assistants (such as Claude Desktop or Claude Code) to **FortiGate**, **OPNsense**, **Active Directory**, **Entra ID**, **Veeam**, **UniFi**, **SNMP**, and **Azure**.
 
 ```sh
@@ -18,7 +20,7 @@ You choose which devices it can reach, your device keys never leave your network
 
 The newest release is [v0.12.0](https://github.com/besfort-ai/besfort/releases/tag/v0.12.0), released on 30 December 2026. `besfort --version` shows yours.
 
-Use the relay alone on your own computer for free, or connect it to **Besfort Cloud** (`besfort.ai`) for remote passkey approvals, team sign-in (SSO), a second approver, weekly reviews, and a 1-year audit trail.
+Use the relay alone on your own computer for free, or connect it to **Besfort Cloud** (`besfort.ai`) for remote passkey approvals, team sign-in (SSO), reports, and a 1-year audit trail.
 
 [What works today](#what-works-today) | [Install](#install) | [Connect to Besfort Cloud](#connect-to-besfort-cloud)
 
@@ -92,13 +94,11 @@ Every call is written to a tamper-evident local log (`besfort audit`, checked wi
 
 ## Connect to Besfort Cloud
 
-Running the relay alone works on one computer. When you want to approve changes from your phone or browser, give your team access without copying device keys, or keep an audit trail for management and auditors, connect the same relay to [Besfort Cloud](https://besfort.ai):
+Running the relay alone works on one computer. When you want to approve changes from your phone or browser, give your team access without copying device keys, or keep an audit trail for management and auditors, connect the same relay to [Besfort Cloud](https://besfort.ai).
 
-```sh
-besfort connect
-```
+With early access, Besfort Cloud shows you the command that connects this relay.
 
-Device keys stay on your relay; Cloud initiates no inbound connections.
+Device keys stay on your relay; Cloud initiates no inbound connections. [What Besfort Cloud sees](docs/connect.md#what-besfort-cloud-sees).
 
 ## What works today
 
