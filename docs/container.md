@@ -1,7 +1,7 @@
 # Run the relay in a container
 
-For a computer that runs its programs in Docker. The relay in it is connected to a Besfort server. There is no ready image
-to download yet: you build it from a release, which takes a minute. The image has only the relay and the certificate authorities
+For a computer that runs its programs in Docker. The relay in it is connected to a Besfort server. You build the image
+from a release, which takes a minute. The image has only the relay and the certificate authorities
 of the internet in it, no shell, and it never runs as root.
 
 **Read this first: where the keys lie.** On Linux without a container, systemd encrypts the relay's keys. A container has no

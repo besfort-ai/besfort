@@ -16,7 +16,7 @@ You choose which devices it can reach, your device keys never leave your network
 - "Can somebody reach our admin pages from the internet?"
 - "What should we fix first?"
 
-The newest release is [v0.12.0](https://github.com/besfort-ai/besfort/releases/tag/v0.12.0) of 30 December 2026. `besfort --version` shows yours.
+The newest release is [v0.12.0](https://github.com/besfort-ai/besfort/releases/tag/v0.12.0), released on 30 December 2026. `besfort --version` shows yours.
 
 Use the relay alone on your own computer for free, or connect it to **Besfort Cloud** (`besfort.ai`) for remote passkey approvals, team sign-in (SSO), a second approver, weekly reviews, and a 1-year audit trail.
 
@@ -29,7 +29,7 @@ The built-in review finds risky rules nobody remembers. It runs locally on your 
 ```text
 $ besfort review
 
-## [HIGH] Policy 3 (RDP from internet) opens RDP to the whole internet (FGT-003)
+## [HIGH] Policy 3 (RDP from internet) opens RDP to the whole internet
 
 Traffic from port1 with source all is allowed to RDP-Server on RDP.
 
