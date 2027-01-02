@@ -184,8 +184,7 @@ client sees the names and says which one it asks.
   ones that failed.
 - One that hangs or is gone takes nothing from the others, and the start of the relay waits for none of them.
 - All of them together share one limit: 300 calls a minute, at most 50 at once. One person and one FortiGate each get
-  60 calls a minute, at most 10 at once. In v0.12.0 and older, there is only one limit for all together: 60 calls a
-  minute, or more with over 10 FortiGates.
+  60 calls a minute, at most 10 at once.
 - From 11 FortiGates on, the limit for one person and one FortiGate grows, so that one question to each of them fits: with
   50 it is 300 a minute, 50 at once. It never grows over 600 a minute, 100 at once. The limit for all together is always at
   least twice as much: with 50 FortiGates 600 a minute, and never over 1,200.

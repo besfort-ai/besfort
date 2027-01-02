@@ -1,7 +1,5 @@
 # Veeam setup: an application that can only look
 
-**Your relay has to be v0.4.0 or newer, and v0.5.0 for the review.** An older one doesn't start with this in its config. [Update it first](update.md).
-
 The relay signs in with [an application that you create in Veeam](#1-the-application-in-veeam). If your Veeam doesn't offer
 that, the relay can't connect. So look there first.
 
@@ -104,13 +102,13 @@ When the role is missing, the first question about backups says so.
 
 | Message | What to do |
 |---|---|
-| `HTTP 401` or `403: the sign-in was refused` | Compare the ID in `user`. Is the port in `url` the one of the REST API, 9419 unless somebody changed it? Is the secret stored right, and hasn't it ended? Otherwise set a new secret. If Veeam was just starting, they can be right, and the relay tries again by itself. With v0.7.0 or older, start the relay again then. After a new secret, start it again with every version, if it is running |
+| `HTTP 401` or `403: the sign-in was refused` | Compare the ID in `user`. Is the port in `url` the one of the REST API, 9419 unless somebody changed it? Is the secret stored right, and hasn't it ended? Otherwise set a new secret. If Veeam was just starting, they can be right, and the relay tries again by itself. After a new secret, start it again, if it is running |
 | `HTTP 400` | The ID or the secret can be wrong, or the server can be older than 13.2. Does your Veeam still offer the [application](#1-the-application-in-veeam)? Without it, the relay can't connect |
 | `HTTP 403: the application of the relay needs the role Backup Viewer` | Not from the check, but from a question about backups. Give the application this role, then start the relay again if it is running. Without a new start it can take 14 minutes until the role counts |
 | `HTTP 403: something refuses the request` | Veeam lets everybody read its clock, so something else refuses it. Look at what is between the relay and the server, such as a proxy |
 | `HTTP 404`, `HTTP 302` or the like | Something else answers at this address. Look at the port |
 | `HTTP 500` or a higher number, such as 503 | After a restart, wait some minutes until Veeam is ready. Otherwise the server has a problem of its own: look at Veeam's services there |
-| `nothing takes the connection` | After a restart, wait some minutes until Veeam is ready. Otherwise look whether Veeam's services run, at the port, and at the firewall in between. In v0.7.0 and older, the message is `the relay can't reach` |
+| `nothing takes the connection` | After a restart, wait some minutes until Veeam is ready. Otherwise look whether Veeam's services run, at the port, and at the firewall in between |
 | `no longer takes the token of the sign-in` | The relay signed in again, and it didn't help. Look whether the application is still there |
 | `the relay can't reach` | After a restart, wait some minutes until Veeam is ready. Otherwise look at the address, the port and the firewall in between |
 
@@ -160,8 +158,7 @@ What the assistant reads goes to the company that runs its AI model, unless the 
   the capacity, because they don't in Veeam's own guide either.
 - **Space that is `not known`** is neither full nor fine. It is there when Veeam sends no number, or one that can't be right:
   a capacity of 0, a number below 0, or more free space than capacity. For storage in a cloud that may be normal.
-- **`newest_copy`** of a storage is when its newest copy was made that Veeam calls neither corrupted nor incomplete (not in
-  v0.8.2 and older). It doesn't say that this is a good copy. The relay reads about the newest 1,000 copies of the server. What isn't
+- **`newest_copy`** of a storage is when its newest copy was made that Veeam calls neither corrupted nor incomplete. It doesn't say that this is a good copy. The relay reads about the newest 1,000 copies of the server. What isn't
   among them is `older than` the last one it read. A part of a larger storage has none.
 - **Storage that is `offline`** can be a disk that somebody took out. Its state and numbers can be old, and the answer has no date for them.
   So `online` and `offline` can both be out of date. When disks are swapped, one that isn't there right now can be missing in the list.
@@ -204,8 +201,7 @@ the least free space, in percent. A search looks at names only, and says that it
 
 **A time can be `not known`.** Then a field such as `started_as_sent` shows what the server wrote. That happens when the
 clocks of the server and the relay differ by more than 15 minutes, when a time that should be over is later than the
-server's clock, or when the time of a copy or a job has no time zone. In v0.7.0 and older, it also happens for each run
-with a time without a zone. The answer then says why.
+server's clock, or when the time of a copy or a job has no time zone. The answer then says why.
 
 ### Keep users and public addresses in the company
 

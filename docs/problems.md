@@ -19,8 +19,8 @@ again: each try with a wrong password counts.
 | macOS or Windows warns you, or refuses to start it | The programs have no signature from Apple or Microsoft | [Check that it is the file we built](start.md#1-download). Then allow it. macOS: System Settings > Privacy & Security > [Open Anyway](https://support.apple.com/en-us/102445). Windows: right-click the downloaded zip, Properties, tick Unblock, and [unpack and copy it again](start.md#2-unpack) |
 | `besfort: command not found`, or PowerShell says that it doesn't know `besfort` | The terminal doesn't know the folder of the program | On Windows, type the line with [`Set-Alias`](start.md#2-unpack) in each new window. Elsewhere, write the whole path or [add the folder to your `PATH`](../README.md#install) |
 | `config: open ...: no such file or directory`, on Windows `The system cannot find ...` | There is no config yet, or it is in another place | Run `besfort init`, or name the file with `--config`. As root, and on Windows as Administrator, the relay looks [in another folder](claude-desktop.md#where-things-are) |
-| `this user may not read it` behind the name of the config. In v0.5.0 only `permission denied`, on Windows `Access is denied` | Another user made the file, for example root for a service | A command of yours: run it as this user, for example with `sudo`. A service: give its user the right to read the config, as in step 1 of the guide for [Linux](connect.md#linux) or of the one for a [container](container.md) |
-| `is missing` behind the name of a setting | The config doesn't have this setting | The message says what belongs there, in v0.5.0 not for each one. The guide of the device shows a whole example |
+| `this user may not read it` behind the name of the config | Another user made the file, for example root for a service | A command of yours: run it as this user, for example with `sudo`. A service: give its user the right to read the config, as in step 1 of the guide for [Linux](connect.md#linux) or of the one for a [container](container.md) |
+| `is missing` behind the name of a setting | The config doesn't have this setting | The message says what belongs there. The guide of the device shows a whole example |
 | `the code was not used, because there is no config` | `besfort connect` needs the config first | Run `besfort init`, enter your devices, and run the same command again. The code is still good, as long as its time isn't over |
 | `line 5: ...` behind the name of the config | There is a mistake in this line of the config, and the message says which | Correct it, and run `besfort check` again |
 
@@ -30,9 +30,9 @@ again: each try with a wrong password counts.
 |---|---|---|
 | `credential must begin with keychain:, dpapi:, systemd:, env:, file:, openbao: or infisical:` | The key itself is in the config, or a name without its beginning | The config only says where the key is. [Store the key](fortigate-setup.md#2-rest-api-admin) and take it out of the file. If the file was shared, make a new key |
 | `credential in env: there is no secret under this name` | This terminal doesn't have the key. It is only in the one where you typed it | Enter it again in this terminal |
-| `credential in env: the variable is empty`, in v0.4.0 `the secret is empty` | Nothing was pasted before you pressed Enter | Enter the key again |
+| `credential in env: the variable is empty` | Nothing was pasted before you pressed Enter | Enter the key again |
 | The same two with `keychain:`, `file:` or `systemd:` | The key was not stored under the name in the config, or stored for another user | Compare the names. [Store the key](fortigate-setup.md#2-rest-api-admin) as the user who runs the relay |
-| `this place for keys is not on this system`, in v0.1.0 `secret backend not available` | `keychain:` is for macOS, `dpapi:` for Windows, `systemd:` for Linux | Use the one for your system |
+| `this place for keys is not on this system` | `keychain:` is for macOS, `dpapi:` for Windows, `systemd:` for Linux | Use the one for your system |
 | `CREDENTIALS_DIRECTORY is not set` | On Linux, only a service can read a key stored with `systemd:` | [Let systemd start the check](connect.md#linux). Do you only want to try the relay? Then do [step 4 of the start](start.md#4-tell-the-relay-about-your-fortigate) as your normal user, not as root |
 | `HTTP 401: token refused` | The key is old or wrong, its admin is off, the FortiGate doesn't expect this computer, or it is just starting | Compare the admin's trusted hosts with the address of this computer. Over a VPN it is often another one. After a start of the FortiGate, wait until it is up, then restart the relay |
 | `HTTP 429` | The FortiGate blocks this computer for a while | Wait. [How long, and why](fortigate-setup.md#4-check) |
@@ -47,7 +47,7 @@ again: each try with a wrong password counts.
 | `did not answer in time` | Something took the connection, but the answer didn't come. The FortiGate is too slow, or something else is at that port | Wait and try again. The relay [waits a moment itself](fortigate-setup.md#4-check) before it asks again |
 | `the name ... is not known in the relay's network` | This computer can't look up the name | Use the IP address |
 | `the name server of the relay's computer could not say where ... is` | The name server doesn't answer, answers with an error, or none is set on this computer | Check it, or use the IP address |
-| `expired on`, or `is not valid before`. In v0.3.1 `the device's certificate is expired or not valid yet` | The message shows the date of the certificate and what the clock of this computer says. One of them is wrong | Is the clock wrong? [Set it](#the-clock-of-the-computer). If not, the FortiGate needs a new certificate |
+| `expired on`, or `is not valid before` | The message shows the date of the certificate and what the clock of this computer says. One of them is wrong | Is the clock wrong? [Set it](#the-clock-of-the-computer). If not, the FortiGate needs a new certificate |
 | `is signed by an authority whose own certificate` | The certificate of the FortiGate can be in order, but the one of your authority is out of date, or one between the two | Is the clock wrong? [Set it](#the-clock-of-the-computer). If not, renew the certificate of the authority and put the new one into the file that `ca_file` names |
 | `certificate does not match the pinned SHA-256` | The FortiGate has a new certificate, or somebody else answers | [Find out which one](fortigate-setup.md#certificate-changed) before you change anything |
 | `not signed by an authority this relay trusts`, and the config has neither `pin_sha256` nor `ca_file` | Mostly the FortiGate made its certificate itself. But somebody else can answer too, for example a company proxy | [Compare the certificate with the one on the FortiGate](fortigate-setup.md#3-certificate). Only when both are the same, add its fingerprint |
@@ -81,8 +81,7 @@ Most of the table above goes for a domain, too, but a browser can't open `ldaps:
 1. Run `besfort check`. When it stops at once with `error:` and a message about the config, the client can't start the
    relay either. The same is true when the key or a password is missing for every device. `FAILED` behind one device is
    not the reason: the relay starts then too, and its answers say what is wrong.
-   The check also says when the [record of calls](#the-record-of-calls) was changed, because the relay doesn't start then. With
-   v0.5.0, run `besfort audit verify` as well.
+   The check also says when the [record of calls](#the-record-of-calls) was changed, because the relay doesn't start then.
 2. Look at the path in the client's settings. It has to be the whole path to the program, not just `besfort`.
 3. Quit the client completely and open it again. Closing the window isn't enough for Claude Desktop.
 4. Look into the client's log. The relay writes there why it stopped. [Where it is](claude-desktop.md#where-things-are)
@@ -114,7 +113,7 @@ This is also true on Linux when the relays run [under a user of their own](linux
 | `marks_notice` | A mark such as `[removed by relay: secret]` was in the text before the last check. An earlier step of the relay can have written it, or somebody at the device | Look at the text on the device if it matters |
 | `could not set up this device when it started` | Its key or a password is missing, or a setting is wrong. The other devices work | Run `besfort check` on the computer of the relay. It says what is wrong. Correct it, then restart the relay |
 | `could not write its audit log` | The relay answers nothing that it can't write down. Mostly the disk is full | Make room on the disk that holds the [record of calls](#the-record-of-calls). The relay then goes on by itself, without a restart. `besfort check` says it too. For the service on Linux, [let systemd start the check](connect.md#linux): root can still have room when the service has none |
-| `Too many calls in a short time` | The relay allows 300 calls a minute in all, and 60 for one person or one device, at most 10 of them at once. People who ask the same device share its 60. With more than 10 devices it is more. In v0.12.0 and older, all together get 60. A call that comes a little too early waits up to 10 seconds | Wait a minute. `calls_per_minute` in the config changes the number, and is then for all together. More about [many FortiGates](fortigate-setup.md#several-fortigates) |
+| `Too many calls in a short time` | The relay allows 300 calls a minute in all, and 60 for one person or one device, at most 10 of them at once. People who ask the same device share its 60. With more than 10 devices it is more. A call that comes a little too early waits up to 10 seconds | Wait a minute. `calls_per_minute` in the config changes the number, and is then for all together. More about [many FortiGates](fortigate-setup.md#several-fortigates) |
 | A check stands under "not checked" | The relay couldn't read what the check needs | The reason is behind it. Often it is the admin's profile |
 | Many policies "with no hits" | The FortiGate counts from its last start | Look again after some weeks |
 | `This relay is made for FortiOS` 7.4 | Your FortiGate has another version. The relay reads it, too | Compare important answers with the FortiGate |
@@ -170,10 +169,10 @@ An [older version of the relay](connect.md#3-look-move-disconnect) can say the s
 The relay checks the whole record each time it starts, and answers nothing before that. `besfort audit verify` and `besfort check` take
 about as long. From 500 MB on, `besfort check` says so. This is what we measured with four processors:
 
-| Calls in the file | Size | Time | Time with v0.1.0 |
-|---|---|---|---|
-| 100,000 | 65 MB | 2 seconds | 8 seconds |
-| 1,000,000 | 650 MB | 17 seconds | 80 seconds |
+| Calls in the file | Size | Time |
+|---|---|---|
+| 100,000 | 65 MB | 2 seconds |
+| 1,000,000 | 650 MB | 17 seconds |
 
 A million calls are 2,700 on each day of a year. Does the start take too long for you, or does your AI client give up
 before the relay is ready? Then put the file aside with the three steps above. Nothing gets lost: `besfort audit`
@@ -187,16 +186,16 @@ keep the text that `verify` shows [on another computer](#the-record-of-calls).
 | `certificate signed by unknown authority` | The server's certificate comes from your own authority, or something else answers, for example a company proxy. The message names the authority | Find out whose it is. Only when it is your own authority, name it with [`--ca-file`](connect.md#1-connect). For a proxy, [read this](connect.md#behind-a-company-proxy) |
 | `the server cannot be reached` | The address is wrong, the server is off, or this computer needs a proxy. The rest of the message says what the relay saw | Open the address in a browser on this computer. For a proxy, [name it](connect.md#behind-a-company-proxy) |
 | `its name is not known in this network (DNS)` | The address is misspelled, or this computer asks a name server that doesn't know it | Compare the address. Does it open in a browser on another computer? Then look at the name server of this one |
-| `this computer could not look up its name (DNS)`. In v0.3.1 `the name server of this computer gives no answer (DNS)` | The name server doesn't answer, answers with an error, or none is set here | Look at the network settings of this computer |
-| `expired on`, or `is not valid before`. In v0.3.1 `the certificate has expired or is not valid yet` | The message shows the date of the certificate and what the clock of this computer says. One of them is wrong | Is the clock wrong? [Set it](#the-clock-of-the-computer). If not, the server needs a new certificate |
+| `this computer could not look up its name (DNS)` | The name server doesn't answer, answers with an error, or none is set here | Look at the network settings of this computer |
+| `expired on`, or `is not valid before` | The message shows the date of the certificate and what the clock of this computer says. One of them is wrong | Is the clock wrong? [Set it](#the-clock-of-the-computer). If not, the server needs a new certificate |
 | `is signed by an authority whose own certificate` | The certificate of the server can be in order, but the one of the authority is out of date, or one between the two | Is the clock wrong? [Set it](#the-clock-of-the-computer). If not, renew the certificate of the authority. Is it your own? Then name the new one with [`--ca-file`](connect.md#1-connect) |
 | `the proxy wants a sign-in` | `HTTPS_PROXY` has no name and password, or wrong ones. Or the proxy wants a Windows sign-in, which the relay doesn't know | [Write both into it](connect.md#behind-a-company-proxy), or ask for an exception for this computer |
 | `HTTPS_PROXY is not written as` | A character in the name or the password would be read as something else | [Write it with `%`](connect.md#behind-a-company-proxy) |
 | `the proxy did not reach the server either` | The proxy works, but the server is off, or the proxy doesn't know its address | Look whether the server runs. Then ask the people who run the proxy whether it can find the address |
 | `the proxy does not let the relay through`, `does not pass WebSocket connections` | The proxy blocks the address or this kind of connection | Ask the people who run the proxy to allow WebSocket connections to the address of the server |
 | `something on the way cut the connection`, again and again after the same time | A proxy or firewall ends long connections | Ask for an exception for the address of the server |
-| `on Linux only root can keep the relay's key`. In v0.4.0 `the place for the relay's key cannot be read` with `permission denied` | You ran `besfort connect` as a normal user | Run it as root, for example with `sudo`. The code is still good, as long as its time isn't over. Root has [a config of its own](connect.md#1-connect) |
-| `If the relay was set up as root`. In v0.4.0 only `server.json: permission denied` | The relay was set up as root, and you ran the command as a normal user | Run it as root, for example with `sudo` |
+| `on Linux only root can keep the relay's key` | You ran `besfort connect` as a normal user | Run it as root, for example with `sudo`. The code is still good, as long as its time isn't over. Root has [a config of its own](connect.md#1-connect) |
+| `If the relay was set up as root` | The relay was set up as root, and you ran the command as a normal user | Run it as root, for example with `sudo` |
 | `this code is wrong, was used already or has expired` | A code works once and only for a few minutes | Get a new one on the page "Relay" |
 | `this relay is not known to the server` | Somebody removed it there, or connected another computer. The server has one relay for each organization, and the new one takes the place | First find out whether another computer is connected now. Connecting this one again ends the other one. Then `besfort disconnect`, and connect it with a new code |
 | `another relay connected with the same key` | `besfort run` was started twice, for example by hand next to the service, or the computer was copied | Stop one of the two. Only one computer can be connected. A new code for a second one ends the first |

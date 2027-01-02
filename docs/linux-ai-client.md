@@ -195,7 +195,7 @@ in another terminal. Make a new key on the FortiGate, store it as in step 1, and
 
 ## What the client can do now
 
-- It can ask everything that the [tools](tools.md) answer, up to 32 clients at the same time (eight in v0.8.2 and older).
+- It can ask everything that the [tools](tools.md) answer, up to 32 clients at the same time.
   Everybody who is `SocketUser` can do that, with any program.
 - As long as it can't become root, it can't read the key or the config, and it can't change the record of calls. It can't
   send the key to another address, because only root can change the config.
