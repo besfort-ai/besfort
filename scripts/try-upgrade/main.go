@@ -8,8 +8,8 @@
 //	go run ./scripts/try-upgrade              # from the newest release
 //	go run ./scripts/try-upgrade -from v0.3.0 # the oldest one that knows all these devices
 //
-// Go builds the older version from its public source. Everything lies in a new folder, which it removes at the end. It
-// reads no config and no key of a relay on this computer. On Windows, the key for the made-up server is for a while where
+// Go builds the older version from its public source, which git gets. Everything lies in a new folder, which it removes at the
+// end. It reads no config and no key of a relay on this computer. On Windows, the key for the made-up server is for a while where
 // each relay keeps its own there, under a name that is free, and "besfort disconnect" deletes it at the end.
 package main
 
@@ -140,21 +140,26 @@ func build(ctx context.Context, dir, from string) (older, newer string, err erro
 		name += ".exe"
 	}
 	older, newer = filepath.Join(dir, "older", name), filepath.Join(dir, "newer", name)
-	command := func(in string, args ...string) (string, error) {
-		c := exec.CommandContext(ctx, "go", args...) //nolint:gosec // only the commands below
-		c.Dir, c.Stderr, c.Env = in, os.Stderr, append(os.Environ(), "GOBIN="+filepath.Dir(older))
+	command := func(in, program string, args ...string) (string, error) {
+		c := exec.CommandContext(ctx, program, args...) //nolint:gosec // only the commands below
+		c.Dir, c.Stderr = in, os.Stderr
 		out, err := c.Output()
 		return strings.TrimSpace(string(out)), err
 	}
 	if from == "" {
-		if from, err = command(dir, "list", "-m", "-f", "{{.Version}}", module+"@latest"); err != nil {
+		if from, err = command(dir, "go", "list", "-m", "-f", "{{.Version}}", module+"@latest"); err != nil {
 			return "", "", fmt.Errorf("asking for the newest release: %w", err)
 		}
 	}
-	if _, err := command(dir, "install", module+"/cmd/besfort@"+from); err != nil {
+	// Not with "go install": v0.12.0 and older have another path in their go.mod, and Go refuses them under this one.
+	source := filepath.Join(dir, "source")
+	if _, err := command(dir, "git", "-c", "advice.detachedHead=false", "clone", "--quiet", "--depth=1", "--branch="+from, "https://"+module, source); err != nil {
+		return "", "", fmt.Errorf("getting the source of %s: %w", from, err)
+	}
+	if _, err := command(source, "go", "build", "-o", older, "./cmd/besfort"); err != nil {
 		return "", "", fmt.Errorf("building %s: %w", from, err)
 	}
-	if _, err := command("", "build", "-o", newer, "./cmd/besfort"); err != nil {
+	if _, err := command("", "go", "build", "-o", newer, "./cmd/besfort"); err != nil {
 		return "", "", fmt.Errorf("building this folder: %w", err)
 	}
 	fmt.Printf("From %s to the version of this folder, on %s %s\n", from, runtime.GOOS, runtime.GOARCH)

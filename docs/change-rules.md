@@ -54,7 +54,7 @@ A rule on a FortiGate takes a security profile that another rule has already, or
 
 ## Turn it on
 
-**** one command does it for a FortiGate. In these versions, and for an OPNsense, [do it by hand](#1-make-a-second-key).
+**Not in v0.12.0 and older:** one command does it for a FortiGate. In these versions, and for an OPNsense, [do it by hand](#1-make-a-second-key).
 
 1. Make a [second key on the FortiGate](#1-make-a-second-key), with only the rights that stand there. You don't have to store it.
 2. On the relay's computer, start `sudo /usr/local/bin/besfort changes on` in a terminal.
@@ -111,7 +111,7 @@ end
 A key without **Firewall: Alias: Edit** works too. Then the OPNsense refuses a change of an alias. The same goes for a FortiGate without
 the two lines for `address` and `service`.
 
-**** before the relay deletes an alias on an OPNsense, it also looks at the Source NAT rules. For this, the
+**Not in v0.11.0 and older:** before the relay deletes an alias on an OPNsense, it also looks at the Source NAT rules. For this, the
 **first** key, the one for reading, needs the right **Firewall: NAT: Source NAT** as well. Add it to
 [the group of that key](opnsense-setup.md#1-the-user-and-the-key). Without it, the relay deletes no alias and says which right is missing.
 That also goes for taking back a change that made an alias. When a Source NAT rule uses the alias, the relay names the rule, and the alias stays.

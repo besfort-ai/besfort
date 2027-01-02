@@ -1,7 +1,7 @@
 # Run the relay in a container
 
-For a computer that runs its programs in Docker. The relay in it is connected to a Besfort server. You build the image
-from a release, which takes a minute. The image has only the relay and the certificate authorities
+For a computer that runs its programs in Docker. The relay in it is connected to a Besfort server. You take the
+ready image of a release, or build it yourself, which takes a minute. The image has only the relay and the certificate authorities
 of the internet in it, no shell, and it never runs as root.
 
 **Read this first: where the keys lie.** On Linux without a container, systemd encrypts the relay's keys. A container has no
@@ -14,10 +14,22 @@ Give nobody else access to this folder or to Docker on this computer. Two ways t
   `/srv/besfort/keys`. A `ca_file` goes beside the config.
 - Leave the folder out of your backups. You can make all of its keys anew.
 
-## 1. Build the image
+## 1. Get the image
 
-Download the Linux file of the [release](https://github.com/besfort-ai/besfort/releases/latest) and check it, as in the
-[start guide](start.md#1-download). Then, in the folder where you unpacked it:
+**Not in v0.12.0 and older:** each release has a ready image for Linux on Intel and ARM. It can come some minutes after the
+release. Take the number of the [release](https://github.com/besfort-ai/besfort/releases/latest) that you want:
+
+```sh
+docker pull ghcr.io/besfort-ai/besfort:v0.13.0
+docker tag ghcr.io/besfort-ai/besfort:v0.13.0 besfort-relay
+```
+
+The second line gives it the name that the commands on this page use. Before GitHub makes the image, it checks the SHA-256 of the
+two Linux files of the release, and the proof that they were built from this repository.
+
+**Or build it yourself,** also for an older release. Download the Linux file of the
+[release](https://github.com/besfort-ai/besfort/releases) and check it, as in the [start guide](start.md#1-download). Then, in the
+folder where you unpacked it:
 
 ```sh
 curl -fO https://raw.githubusercontent.com/besfort-ai/besfort/main/container/Dockerfile
@@ -126,7 +138,7 @@ Compose, which `podman compose` starts, and `systemctl enable --now podman.socke
 
 ## 5. Update, go back, remove
 
-- **Update:** give the old image a second name with `docker tag besfort-relay besfort-relay:old`. Then build the new one as in step 1,
+- **Update:** give the old image a second name with `docker tag besfort-relay besfort-relay:old`. Then get the new one as in step 1,
   try it with `relay check`, and run `docker compose up -d`.
 - **Go back:** stop the relay with `docker compose down` and put the record aside, because an older version can take a newer
   file for changed:
