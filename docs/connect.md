@@ -6,8 +6,29 @@ remote passkey approvals, team sign-in, audit records, and reports.
 The relay opens one outgoing HTTPS connection to your Besfort server and keeps it.
 You open no port. The relay's key is made on this computer and never leaves it.
 
-The server's page can show your devices: once a minute the relay checks them and tells the server
-their name, address, firmware version, whether they answer, and if not, why. Their credentials stay with the relay.
+## What Besfort Cloud sees
+
+This is what passes between your relay and Besfort Cloud, or any other Besfort server that you connect it to:
+
+- **Connected devices.** About once a minute the relay checks them and sends their name, type, address and software
+  version, whether they answer and since when, and if not, why. It can add a note, for example about the version.
+- **Requests.** What your AI client or a page of the server asks passes through the server: the tool, its
+  arguments and who asks.
+- **Answers to these requests.** They pass through the server on their way back. An answer is what the
+  [tool](tools.md) returns, such as firewall rules or the accounts of a domain. Some tools return what the device says
+  with few changes, such as `read_api_path`. Before an answer leaves, the relay removes the passwords and keys that it
+  recognizes. It doesn't recognize every one. With each answer, the relay sends the name of the device it asked and whether
+  the call failed.
+- **What a finding is about.** When the server asks for it with a review, the relay adds the name of each object, such as
+  `policy 3` or `user anna`, and a fingerprint of what the check looked at. With too many people in Domain Admins or groups
+  in a circle, these are the names of all of them.
+- **About the relay itself.** Its name, its version and the list of its tools. When you connect it, also the one-time code
+  and the public half of its key.
+
+More about this, and every other connection of the relay: [What leaves my network?](network.md#what-a-besfort-server-gets)
+
+The credentials of your devices stay with the relay. The server doesn't connect to your devices: only the relay
+does. [How the connection is protected](threat-model.md#connection-to-a-besfort-server)
 
 Does the relay have to run in Docker? Then follow [its own guide](container.md) instead of this page.
 
