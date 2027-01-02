@@ -1,19 +1,19 @@
 {
-    "version": "0.12.0",
+    "version": "0.13.0",
     "description": "Relay between AI assistants and your firewalls, network, users and backups",
     "homepage": "https://github.com/besfort-ai/besfort",
     "license": "MIT,Apache-2.0",
     "notes": "This is the program, not a service that runs all the time: https://github.com/besfort-ai/besfort/blob/main/docs/homebrew-scoop.md",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/besfort-ai/besfort/releases/download/v0.12.0/besfort-v0.12.0-windows-amd64.zip",
-            "hash": "259f4a4d8c5f632a128a6594db0be6678695aa1d15f8a46e695d40a8632e5b41",
-            "extract_dir": "besfort-v0.12.0-windows-amd64"
+            "url": "https://github.com/besfort-ai/besfort/releases/download/v0.13.0/besfort-v0.13.0-windows-amd64.zip",
+            "hash": "e16c5ecf4cf7df43145f5db8a6a907b34b89401b30ba3bbc605b1c7b5da5deb1",
+            "extract_dir": "besfort-v0.13.0-windows-amd64"
         },
         "arm64": {
-            "url": "https://github.com/besfort-ai/besfort/releases/download/v0.12.0/besfort-v0.12.0-windows-arm64.zip",
-            "hash": "cebdaff1143a09cf347927acf3fc1494b96d15416a7e5322245cf72cfbe40d16",
-            "extract_dir": "besfort-v0.12.0-windows-arm64"
+            "url": "https://github.com/besfort-ai/besfort/releases/download/v0.13.0/besfort-v0.13.0-windows-arm64.zip",
+            "hash": "e5f2b63860f5a427ae5a520da742aa256d6fe424d73f4954061379f00d0980b8",
+            "extract_dir": "besfort-v0.13.0-windows-arm64"
         }
     },
     "bin": "besfort.exe"
