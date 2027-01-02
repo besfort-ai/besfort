@@ -345,6 +345,17 @@ jobs:
           gh pr create --base main --head "$branch" --title "$title" \
             --body "Homebrew and Scoop now install $NUMBER: the version, the commit of its tag and the SHA-256 of the two zips for Windows, as published in the release."
 
+  image:
+    name: image on ghcr.io
+    needs: [plan, publish]
+    uses: ./.github/workflows/image.yml
+    permissions:
+      contents: read
+      packages: write
+      attestations: read
+    with:
+      number: ${{ needs.plan.outputs.number }}
+
   tidy:
     name: delete the files of a trial
     if: github.event_name == 'workflow_dispatch'
