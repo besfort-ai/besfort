@@ -6,6 +6,7 @@ package guard
 import (
 	"context"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/hex"
 	"html"
 	"regexp"
@@ -127,7 +128,7 @@ func utf16LE(s string) []byte {
 	units := utf16.Encode([]rune(s))
 	b := make([]byte, 0, len(units)*2)
 	for _, u := range units {
-		b = append(b, byte(u), byte(u>>8))
+		b = binary.LittleEndian.AppendUint16(b, u)
 	}
 	return b
 }
