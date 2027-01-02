@@ -68,7 +68,7 @@ func TestHomebrewScoopScript(t *testing.T) {
 				}
 			}
 			before := map[string]string{}
-			for _, path := range []string{"scripts/homebrew-scoop.sh", "Formula/besfort.rb", "bucket/besfort.json"} {
+			for _, path := range []string{"scripts/homebrew-scoop.sh", "Formula/besfort.rb", "bucket/besfort.json", "README.md"} {
 				b, err := os.ReadFile("../../" + path)
 				if err != nil {
 					t.Fatal(err)

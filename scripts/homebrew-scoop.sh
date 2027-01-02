@@ -55,6 +55,11 @@ awk -v number="$number" -v amd64="$amd64" -v arm64="$arm64" '
   END { exit !(version == 1 && urls == 2 && amd == 1 && arm == 1 && hashes == 2 && !wrong) }
 ' bucket/besfort.json >"$new/besfort.json" || stop "bucket/besfort.json does not have the lines for version, url and hash."
 
+# The README names the newest release, and a test compares it with these two files. A release it names keeps its day.
+if ! grep -qF "The newest release is [$number](" README.md; then
+  sed -E "s#^The newest release is \[v[0-9.]+\]\([^)]*\), released on [0-9]+ [A-Za-z]+ [0-9]{4}#The newest release is [$number]($repository/releases/tag/$number), released on $(LC_ALL=C date -u '+%e %B %Y' | sed 's/^ //')#" README.md >"$new/README.md"
+  cat "$new/README.md" >README.md
+fi
 cat "$new/besfort.rb" >Formula/besfort.rb
 cat "$new/besfort.json" >bucket/besfort.json
 echo "Formula/besfort.rb and bucket/besfort.json now name $number ($commit)."

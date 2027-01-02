@@ -322,10 +322,11 @@ jobs:
           go-version-file: go.mod
           cache: false
       - run: bash scripts/homebrew-scoop.sh "$NUMBER"
+      - run: make docs # the page of checks says which ones the newest release has
       - run: go test -count=1 -run '^TestHomebrewAndScoop' ./cmd/besfort
       - name: Open the pull request
         run: |
-          if git diff --quiet -- Formula/besfort.rb bucket/besfort.json; then
+          if git diff --quiet -- Formula/besfort.rb bucket/besfort.json README.md docs cmd/besfort/testdata; then
             echo "Both files name $NUMBER already."
             exit 0
           fi
@@ -334,7 +335,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
-          git commit -s -m "$title" -- Formula/besfort.rb bucket/besfort.json
+          git commit -s -m "$title" -- Formula/besfort.rb bucket/besfort.json README.md docs cmd/besfort/testdata
           gh auth setup-git
           git push --force origin "HEAD:refs/heads/$branch" # a job that runs again replaces its own branch
           open=$(gh pr list --head "$branch" --base main --state open --json number --jq length)
