@@ -20,13 +20,13 @@
     "url": "https://github.com/besfort-ai/besfort",
     "source": "github"
   },
-  "version": "0.12.0",
+  "version": "0.13.0",
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/besfort-ai/besfort/releases/download/v0.12.0/besfort-v0.12.0-claude-desktop.mcpb",
-      "fileSha256": "8c829d51ea862a5433e8578587367316c84ea4460bb11578b2b2629898b1824a",
-      "version": "0.12.0",
+      "identifier": "https://github.com/besfort-ai/besfort/releases/download/v0.13.0/besfort-v0.13.0-claude-desktop.mcpb",
+      "fileSha256": "3174ee381b804bb6b75222959699c6bc386193564cc023ab29c2129e34af2fd0",
+      "version": "0.13.0",
       "transport": {
         "type": "stdio"
       }

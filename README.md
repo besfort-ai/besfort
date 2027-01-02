@@ -16,7 +16,7 @@ You choose which devices it can reach, your device keys never leave your network
 - "Can somebody reach our admin pages from the internet?"
 - "What should we fix first?"
 
-The newest release is [v0.12.0](https://github.com/besfort-ai/besfort/releases/tag/v0.12.0), released on 30 December 2026. `besfort --version` shows yours.
+The newest release is [v0.13.0](https://github.com/besfort-ai/besfort/releases/tag/v0.13.0), released on 2 January 2027. `besfort --version` shows yours.
 
 Use the relay alone on your own computer for free, or connect it to **Besfort Cloud** (`besfort.ai`) for remote passkey approvals, team sign-in (SSO), a second approver, weekly reviews, and a 1-year audit trail.
 
