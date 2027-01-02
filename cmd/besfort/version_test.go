@@ -54,7 +54,7 @@ func newestRelease(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	line := regexp.MustCompile(`(?m)^The newest release is \[(v[0-9.]+)\]\(https://github\.com/besfort-ai/besfort/releases/tag/(v[0-9.]+)\) of [0-9]{1,2} [A-Z][a-z]+ 20[0-9]{2}\.`)
+	line := regexp.MustCompile(`(?m)^The newest release is \[(v[0-9.]+)\]\(https://github\.com/besfort-ai/besfort/releases/tag/(v[0-9.]+)\), released on [0-9]{1,2} [A-Z][a-z]+ 20[0-9]{2}\.`)
 	m := line.FindStringSubmatch(string(text))
 	if m == nil || m[1] != m[2] || !releaseRE.MatchString(m[1]) {
 		t.Fatalf("the README should name the newest release with its link and its date: %q", m)

@@ -120,7 +120,7 @@ They all start the relay the same way: the whole path to the program, and the ar
 
 | Client | Settings file |
 |---|---|
-| [VS Code with Copilot](https://code.visualstudio.com/docs/agent-customization/mcp-servers) | `~/.copilot/mcp-config.json` |
+| [VS Code with Copilot](https://code.visualstudio.com/docs/agent-customization/mcp-servers) | `mcp.json`: run **MCP: Open User Configuration** from the Command Palette |
 | [Cursor](https://cursor.com/docs/mcp) | `~/.cursor/mcp.json` |
 | [Cline](https://docs.cline.bot/mcp/configuring-mcp-servers) | in the editor: MCP Servers > Configure > Configure MCP Servers. In the terminal: `~/.cline/data/settings/cline_mcp_settings.json` |
 | [LM Studio](https://lmstudio.ai/docs/app/mcp) | Program > Install > Edit mcp.json |
@@ -129,21 +129,23 @@ They all start the relay the same way: the whole path to the program, and the ar
 
 The places come from the page of each maker, so look there when a file isn't where the table says.
 
-**VS Code:**
+**VS Code:** the file `mcp.json` of your user profile. For the default profile it is
+`~/Library/Application Support/Code/User/mcp.json` on macOS, `~/.config/Code/User/mcp.json` on Linux and
+`%APPDATA%\Code\User\mcp.json` on Windows. The servers stand under `"servers"`, not under `"mcpServers"`:
 
 ```json
 {
-  "mcpServers": {
+  "servers": {
     "besfort": {
       "type": "stdio",
       "command": "/usr/local/bin/besfort",
-      "args": ["mcp"],
-      "tools": ["*"],
-      "timeout": 150000
+      "args": ["mcp"]
     }
   }
 }
 ```
+
+To use the relay in one project only, put the same text into `.vscode/mcp.json` in its folder.
 
 **Cursor, Cline and LM Studio:**
 
@@ -183,8 +185,8 @@ extensions:
     timeout: 300
 ```
 
-**Time:** a call to the relay may take two minutes, and some clients stop earlier. The examples for VS Code and Codex
-allow 150 seconds. In Cline, add `"timeout": 150` to the part of the relay, in LM Studio `"timeout": 150000`. For Cursor we
+**Time:** a call to the relay may take two minutes, and some clients stop earlier. The example for Codex
+allows 150 seconds. In Cline, add `"timeout": 150` to the part of the relay, in LM Studio `"timeout": 150000`. For Cursor we
 found no setting.
 
 **On Linux,** [a relay with a user of its own](linux-ai-client.md) keeps the key away from the client, and you need nothing
@@ -195,8 +197,7 @@ the relay, and without the key it doesn't start. Pass it on by its name, so that
 
 | Client | Add to the part of the relay |
 |---|---|
-| VS Code | `"env": {"FGT_KEY": "${FGT_KEY}"}` |
-| Cline in the editor, Cursor | `"env": {"FGT_KEY": "${env:FGT_KEY}"}` |
+| Cline in the editor, Cursor, VS Code | `"env": {"FGT_KEY": "${env:FGT_KEY}"}` |
 | Codex | `env_vars = ["FGT_KEY"]` |
 
 For a switch, do the same with both names from your config, `SW1_AUTH` and `SW1_PRIV`. For an OPNsense, it is
