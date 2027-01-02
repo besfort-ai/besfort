@@ -1,0 +1,74 @@
+# Puts the container image of a release on ghcr.io: container/Dockerfile around the Linux programs of that release, for
+# Intel and ARM. release.yml starts it after it published a release. By hand on main it does the same for a release that
+# is out already: `gh workflow run image.yml -f number=v0.1.0`. An image that is there is never replaced.
+name: image
+
+on:
+  workflow_call:
+    inputs:
+      number:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      number:
+        description: The release, such as v0.1.0
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: container image
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      attestations: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NUMBER: ${{ inputs.number }}
+      IMAGE: ghcr.io/besfort-ai/besfort
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The Linux files of the release, checked
+        run: |
+          [[ "$NUMBER" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || { echo "Not a release number: $NUMBER" >&2; exit 1; }
+          mkdir "$RUNNER_TEMP/files"
+          cd "$RUNNER_TEMP/files"
+          gh release download "$NUMBER" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --pattern "besfort-$NUMBER-linux-*.tar.gz"
+          for arch in amd64 arm64; do
+            file="besfort-$NUMBER-linux-$arch.tar.gz"
+            grep "  $file\$" SHA256SUMS | sha256sum -c -
+            gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" --source-ref refs/heads/main \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
+            tar -xzf "$file"
+          done
+      - name: Build and push
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          if docker buildx imagetools inspect "$IMAGE:$NUMBER" >/dev/null 2>&1; then
+            echo "$IMAGE:$NUMBER is there already."
+            exit 0
+          fi
+          for arch in amd64 arm64; do
+            docker build --platform "linux/$arch" -t "$IMAGE:$NUMBER-$arch" \
+              --label "org.opencontainers.image.version=$NUMBER" \
+              -f container/Dockerfile "$RUNNER_TEMP/files/besfort-$NUMBER-linux-$arch"
+            [ "$(docker image inspect -f '{{.Architecture}}' "$IMAGE:$NUMBER-$arch")" = "$arch" ]
+          done
+          said=$(docker run --rm --network none "$IMAGE:$NUMBER-amd64" --version)
+          [[ "$said" == "besfort $NUMBER ("* ]]
+          docker push "$IMAGE:$NUMBER-amd64"
+          docker push "$IMAGE:$NUMBER-arm64"
+          tags=(-t "$IMAGE:$NUMBER")
+          if [ "$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" = "$NUMBER" ]; then
+            tags+=(-t "$IMAGE:latest")
+          fi
+          docker buildx imagetools create "${tags[@]}" "$IMAGE:$NUMBER-amd64" "$IMAGE:$NUMBER-arm64"
