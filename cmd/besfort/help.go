@@ -111,7 +111,7 @@ is another one.
 Example:
   besfort compare monday.conf friday.conf
 `,
-	"mcp": `besfort mcp [--socket PATH] or besfort mcp [--listen PATH] [--log]
+	"mcp": `besfort mcp [--socket PATH], besfort mcp [--listen PATH] [--log] or besfort mcp [--catalog]
 
 The connection for an AI client on this computer. You don't start it yourself: you write it into the settings
 of the AI client, which then starts it. In a terminal it only waits for a client.
@@ -121,6 +121,8 @@ of the AI client, which then starts it. In a terminal it only waits for a client
   --listen PATH  the other side of it, for Windows: run all the time, and answer up to 32 AI clients that come through
                  this socket. Whoever can open its folder can ask there, so the folder must be closed for others
   --log          with --listen: write the messages to mcp.log next to the default config
+  --catalog      only show which tools the relay has, for a program that lists MCP servers. It reads no config
+                 and writes no file, and each call answers that no device is configured
 
 Examples, for Claude Code on macOS, and on Linux with the relay as a service:
   claude mcp add --scope user besfort -- /usr/local/bin/besfort mcp

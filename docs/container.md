@@ -146,6 +146,21 @@ The relay reads its keys as files from `/run/secrets`, or from the folder in `BE
 Kubernetes come in the same way. Give the file `besfort-relay`, the relay's own key, only to its user: it doesn't start when everybody can read
 that one.
 
+## Only look at the tools
+
+To see which tools the relay has, without a device, a config or a key, build the image from the source. In a copy of this
+repository:
+
+```sh
+docker build -t besfort-catalog .
+docker run --rm -i --read-only besfort-catalog
+```
+
+It speaks MCP on its input and output, so an MCP client or a directory of MCP servers starts it. It runs `besfort mcp --catalog`:
+the client gets the tools that read, for all kinds of devices, and each call answers that no device is configured. The tools for
+changes, such as `prepare_change`, are not listed. Nothing is read from a device, and no file is written. This image is not for a
+relay with devices.
+
 ## When a step doesn't work
 
 Please [open an issue](https://github.com/besfort-ai/besfort/issues) and say which step it was.

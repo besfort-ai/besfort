@@ -103,6 +103,7 @@ because a part of the device's answer or of the output is missing, 4 the relay c
 run until somebody connects it.
 
 The config file defaults to %s.
+The variable BESFORT_CONFIG names another one, and --config counts before it.
 `
 
 func main() {
@@ -134,7 +135,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	log.SetOutput(quietLog{stderr})
 	global := flag.NewFlagSet("besfort", flag.ContinueOnError)
 	global.SetOutput(stderr)
-	cfgPath := global.String("config", config.DefaultPath(), "config file")
+	cfgPath := global.String("config", cmp.Or(os.Getenv("BESFORT_CONFIG"), config.DefaultPath()), "config file")
 	showVersion := global.Bool("version", false, "print the version")
 	global.Usage = func() { fmt.Fprintf(stderr, usage, shownVersion(version), config.DefaultPath()) }
 	if err := global.Parse(args); errors.Is(err, flag.ErrHelp) {
@@ -186,6 +187,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		switch {
 		case wrong != nil:
 			return 2
+		case way.catalog:
+			err = cmdCatalog(ctx, stderr)
 		case way.socket != "":
 			err = cmdSocket(ctx, way.socket, stdin, messages)
 		case way.log:
@@ -1721,7 +1724,12 @@ func serveMCP(ctx context.Context, cfg *config.Config, listen string, logger *sl
 		return serveSocket(ctx, listen, tools, logger)
 	}
 	logger.Info("besfort serving MCP on stdio", "version", version, "devices", cfg.Devices(), "audit_file", cfg.AuditFile)
-	err = tools.Server().Run(ctx, &mcp.StdioTransport{})
+	return serveStdio(ctx, tools)
+}
+
+// serveStdio offers the tools to the AI client that started this program.
+func serveStdio(ctx context.Context, tools *mcpserver.Tools) error {
+	err := tools.Server().Run(ctx, &mcp.StdioTransport{})
 	if errors.Is(err, context.Canceled) || errors.Is(err, io.EOF) {
 		return nil
 	}

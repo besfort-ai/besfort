@@ -474,3 +474,30 @@ func TestRealAuditFile(t *testing.T) {
 		t.Fatalf("verify = %d, %v", n, err)
 	}
 }
+
+// A catalog is recorded nowhere that lasts, so it must never have a device to read.
+func TestCatalogTakesNoDevice(t *testing.T) {
+	m, err := fortios.New("lab-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewTLSServer(m)
+	defer ts.Close()
+	sum := sha256.Sum256(ts.Certificate().Raw)
+	cl, err := fortigate.NewClient(fortigate.DeviceConfig{Name: "fw1", URL: ts.URL, VDOM: "root", Token: "lab-token", PinSHA256: devicetls.FormatPin(sum[:])})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := fortigate.New(cl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log, err := audit.Open(filepath.Join(t.TempDir(), "audit.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	if _, err := mcpserver.NewTools(mcpserver.Options{Audit: log, Catalog: true}, conn); err == nil {
+		t.Error("a catalog with a device was taken")
+	}
+}
