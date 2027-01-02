@@ -610,9 +610,9 @@ type prepareArgs struct {
 
 type stepArgs struct {
 	Action string               `json:"action" jsonschema:"add, edit, delete or move"`
-	Object string               `json:"object" jsonschema:"what it is about, from change_options. Where that has any_setting, also a table of the FortiGate by its own name from list_settings, such as system/ntp, only with edit"`
+	Object string               `json:"object" jsonschema:"what it is about, from change_options. Where that has any_setting, also a table of the FortiGate by its own name from list_settings, such as system/ntp. Such a step is a change of its own"`
 	ID     string               `json:"id,omitempty" jsonschema:"the one to edit, delete or move. For a firewall rule: on a FortiGate its number (policy ID), on an OPNsense its id from list_firewall_rules, or its whole name when only one rule has it. For an entry of a table: its name or number from read_settings. Leave it out for a table that is a single page"`
-	Name   string               `json:"name,omitempty" jsonschema:"only for add: the name of the new one"`
+	Name   string               `json:"name,omitempty" jsonschema:"only for add: the name of the new one. For a table: its name or number, the field that read_settings names in named_by"`
 	Fields map[string]sdk.Words `json:"fields,omitempty" jsonschema:"for add and edit: each field from change_options with its whole new value. For a table: the FortiGate's own fields, as read_settings with describe names them, and each value as text. Leave out what stays"`
 	Before string               `json:"right_before,omitempty" jsonschema:"for add and move: the id of the one that comes right after it. Without it, it goes to the end"`
 }
@@ -864,7 +864,7 @@ func (c changer) options(ctx context.Context, in optionsArgs) (any, error) {
 	}
 	answer := map[string]any{"device": in.Device, "objects": all}
 	if _, ok := d.(change.Describer); ok && c.relay.Settings != nil && c.relay.Settings(in.Device) == nil {
-		answer["any_setting"] = "object also takes the name of a table from list_settings, only with edit, one entry for each change. read_settings with describe names its fields. Some tables and fields are always refused, such as accounts, passwords, certificates, high availability, VPN tunnels and lists."
+		answer["any_setting"] = "object also takes the name of a table from list_settings, in exactly that spelling: add, edit or delete an entry, move one where the order counts, or edit a page. One entry for each change. read_settings with describe names the fields. What a new entry doesn't name gets the FortiGate's own default. An entry that is in use is not deleted. Some tables and fields are always refused, such as accounts, passwords, certificates, high availability, VPN tunnels and lists."
 	}
 	return answer, nil
 }
@@ -974,8 +974,8 @@ func known(device string, table change.Table, settings bool, one stepArgs) error
 	}
 	o, ok := table[one.Object]
 	if !ok && settings && change.IsSetting(one.Object) { // the device says itself what it has
-		if one.Action != change.Edit {
-			return refuse("a table takes only the action edit")
+		if !slices.Contains([]string{change.Add, change.Edit, change.Delete, change.Move}, one.Action) {
+			return refuse("the action has to be add, edit, delete or move")
 		}
 		return nil
 	}
@@ -1021,7 +1021,7 @@ func (c changer) wish(ctx context.Context, d change.Device, in prepareArgs, who 
 		if one.Before != "" && one.Action != change.Add && one.Action != change.Move {
 			return change.Preview{}, errors.New("only a new object and a move have a place")
 		}
-		if change.IsSetting(s.Object) && s.ID == "" {
+		if change.IsSetting(s.Object) && s.ID == "" && s.Action != change.Add {
 			s.ID = s.Object // the only page of this table
 		}
 		if s.Object == change.RuleObject && s.Action != change.Add && s.ID != "" && !aNumber.MatchString(s.ID) {

@@ -16,7 +16,7 @@ It needs relay v0.7.0 and server v0.4.0 or newer. Relay v0.7.0 and v0.7.1 only c
 | Add, change or delete an address, a service, or a group of them | yes | no |
 | Add, change or delete an alias: hosts, networks, ports, or a group of aliases | no | yes |
 | Change where an alias gets its list from: a web address, countries (GeoIP) or networks by their number (BGP ASN) | no | yes |
-| Change [any other setting](#change-any-other-setting) that is there, when you switch that on. Not in v0.12.0 and older | yes | no |
+| Change [any other setting](#change-any-other-setting), and add, delete or move entries of other tables, when you switch that on. Not in v0.12.0 and older | yes | no |
 | How you approve each of them, also taking it back | with your passkey on the page "Changes", or at the relay's own computer | the same |
 
 The relay can [take back](#take-it-back) a change that ended as `done`, as long as nobody changed the same thing since. It can't take back a change
@@ -293,8 +293,8 @@ the user of the relay's service. With another one, put that name there. Without 
 
 ## Change any other setting
 
-**Not in v0.12.0 and older.** On a FortiGate, the relay can also change an entry of other tables, or a page of settings, such as a route
-or the time servers. It can't add, delete or move such an entry.
+**Not in v0.12.0 and older.** On a FortiGate, the relay can also add, change, delete or move an entry of other tables, such as a route, or
+change a page of settings, such as the time servers.
 
 **This is off, also where changes are on.** To switch it on for one FortiGate:
 
@@ -310,7 +310,17 @@ or the time servers. It can't add, delete or move such an entry.
 rights that it has too many. Write the line again afterwards.
 
 Then ask, for example: "Set the gateway of route 2 on fw1 to 192.168.1.9." The assistant takes the names of the FortiGate for the table and its
-fields, as [`read_settings`](any-setting.md) shows them. Each entry is a change of its own. You approve it like every other change.
+fields, as [`read_settings`](any-setting.md) shows them, in exactly that spelling. Each entry is a change of its own. You approve it like every other change.
+
+- **Add:** What you don't name gets the FortiGate's own default value. The preview lists the fields that you gave, and the new entry is in use
+  at once. A name or number that is there already is refused. Afterwards, the relay reads the new entry. If the FortiGate itself put something
+  into it that the relay always refuses, the relay deletes the entry again. It does the same when the FortiGate refuses to put the new entry at its place.
+- **Delete:** The relay first asks the FortiGate what uses the entry. If something does, it says where, and sends nothing. It also sends nothing
+  when the FortiGate doesn't say whether the entry is used.
+- **Take a delete back:** The entry comes back with the same name or number, its values and its lists. A password or key in it is gone for good, because the
+  relay never reads one out. Then the first line of the preview says that the entry can't come back complete, and names the fields.
+- **Move:** Only in tables where the FortiGate goes by the first entry that fits, such as `router/policy` or `firewall/shaping-policy`.
+  Only there, you can also say where a new entry goes.
 
 **Read the first lines of the preview.** They say what is special:
 
@@ -319,6 +329,7 @@ fields, as [`read_settings`](any-setting.md) shows them. Each entry is a change 
 | `The relay hasn't tried this kind of change on a real FortiGate` | This stands in every such preview. Compare it with the FortiGate, and choose a time when a mistake does little harm |
 | `Not tried on this version` | This FortiGate has another version than the one that Besfort was made for |
 | `Can't be taken back, because ...` | The relay can't write the value that is there now. Note it down first |
+| `The deleted entry can't come back complete ...` | The relay can't read these fields, for example a password. Have their values ready before you approve |
 | `The relay may lose this firewall` | The change can cut the way to the FortiGate or to the Besfort server. The relay doesn't take it back by itself. Make it only when somebody can reach the FortiGate another way and put the old value back there |
 
 **Afterwards, the relay compares the whole entry,** not only what you changed. When something else is different, the change is `different`, and the
@@ -338,7 +349,12 @@ on this FortiGate, because the relay then removes this backup.
 - Everything that is a command or runs one, such as scripts and automation.
 - Who reaches the FortiGate itself, such as `allowaccess` of an interface, the serial console (`system/console`), or whether a FortiAnalyzer may read its configuration (`access-config`).
 - The settings of an IPsec VPN tunnel, and a list inside an entry, such as the interfaces of a zone.
-- An entry that it can't read.
+- An entry that it can't read, or one with a slash, a backslash or one of `% ? # ;` in its name.
+- To delete an entry that has a value of its own in one of these fields, such as `allowaccess`, because the relay couldn't put it back.
+- To delete an entry that the relay couldn't make again under the same name or number: one with more than 79 characters, with one of `< > ( ) " ' &` or with a blank at the start or end in its name, or with the number 0.
+- To delete an entry when a new one needs a field that the relay can't read or never writes, such as a required password, or a required web address with a password in it. The relay couldn't make the entry again without it. This also counts for a field inside a list of the entry.
+- A short form or another spelling of a name. The relay compares with the name that the FortiGate itself gives a table, a field and a choice.
+- A text that only stands in the place of a hidden value, such as `(secret, not shown)`, `ENC ...` or `********`.
 - Every such change while `hide_users_and_public_addresses` is on for this FortiGate, because the preview would show what that hides.
 
 For rules, addresses and services, it takes its own words, with their own checks.

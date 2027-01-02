@@ -159,6 +159,14 @@ func (e *KeptError) Unwrap() error { return e.Err }
 // Is says that this is an ErrRefused.
 func (e *KeptError) Is(other error) bool { return other == ErrRefused }
 
+// WithdrawnError is an ErrRefused by the relay itself: it looked at what the device made of a step, and took that step back.
+type WithdrawnError struct{ Why string }
+
+func (e *WithdrawnError) Error() string { return e.Why }
+
+// Is says that this is an ErrRefused.
+func (e *WithdrawnError) Is(other error) bool { return other == ErrRefused }
+
 // InUseError says that an object can't be deleted, and what still uses it.
 type InUseError struct {
 	Object, ID string
@@ -166,6 +174,9 @@ type InUseError struct {
 }
 
 func (e *InUseError) Error() string {
+	if IsSetting(e.Object) {
+		return "this entry of " + e.Object + " is still in use: " + Listed(e.By)
+	}
 	return "this " + e.Object + " is still in use: " + strings.Join(e.By, ", ")
 }
 
@@ -628,8 +639,17 @@ func (r *Relay) fill(ctx context.Context, d Device, s Step, lists map[string][]T
 	if err != nil {
 		return s, err
 	}
-	if !slices.Contains(o.Actions, s.Action) {
+	switch {
+	case slices.Contains(o.Actions, s.Action):
+	case IsSetting(s.Object) && s.Action == Move && slices.Contains(o.Actions, Add):
+		return s, fmt.Errorf("the relay knows of no order that counts in %s, so it moves nothing there", s.Object)
+	case IsSetting(s.Object) && (s.Action == Add || s.Action == Delete || s.Action == Move):
+		return s, fmt.Errorf("%s is one page of settings without entries, so it takes only the action edit", s.Object)
+	default:
 		return s, errors.New("the relay knows no such change")
+	}
+	if IsSetting(s.Object) && s.Action == Add && s.Next != "" && !o.Ordered {
+		return s, fmt.Errorf("the relay knows of no order that counts in %s, so leave out right_before", s.Object)
 	}
 	table := Table{s.Object: o}
 	s.Values = slices.Clone(s.Values)
@@ -647,6 +667,9 @@ func (r *Relay) fill(ctx context.Context, d Device, s Step, lists map[string][]T
 	all, off := lists[s.Object], true
 	if s.Action == Add {
 		s.Whole, s.Rest, s.Was, s.WasName = "", "", "", ""
+		if len(s.Lost) != 0 {
+			s.First = append([]string{"The entry doesn't come back complete. The relay couldn't read these fields, so look at them on the device afterwards: " + Listed(s.Lost)}, s.First...)
+		}
 	} else {
 		t, err := d.Read(ctx, s.Object, s.ID)
 		if err != nil {
@@ -671,7 +694,13 @@ func (r *Relay) fill(ctx context.Context, d Device, s Step, lists map[string][]T
 			return s, err
 		}
 		if s.Action == Delete {
+			if t.Never != "" && was == nil {
+				return s, fmt.Errorf("the relay doesn't delete this entry, because it couldn't put it back. It has something in the field %s. Delete it on the device", t.Never)
+			}
 			s.values(ctx, o, t, r.hides(d.Name()))
+			if s.Lost = t.Lost; len(s.Lost) != 0 {
+				s.First = append([]string{"The deleted entry can't come back complete, because the relay can't read these fields of it: " + Listed(s.Lost)}, s.First...)
+			}
 		}
 	}
 	if s.Placed {
@@ -744,7 +773,7 @@ func (s *Step) now(ctx context.Context, o Object, t Thing, undo bool) (err error
 		if slices.Equal(before, v.After) {
 			return fmt.Errorf("the %s of this %s is like this already", v.Field, s.Object)
 		}
-		if f.Fits != nil && f.Fits(before) != nil && !slices.ContainsFunc(before, func(one string) bool { return written(ctx, one) != nil }) {
+		if f.Fits != nil && f.Fits(before) != nil && !slices.ContainsFunc(before, func(one string) bool { return IsMark(one) || written(ctx, one) != nil }) {
 			s.First, s.Final = append(s.First, "Can't be taken back, because the device has a value in "+v.Field+" now that it doesn't name among those that the field takes"), true
 		} else if err := f.Takes(ctx, before); err != nil {
 			return fmt.Errorf("the %s as it is now: %w", v.Field, err)
@@ -804,12 +833,14 @@ func (s Step) restIs(o Object, t Thing) (bool, error) {
 
 // values are all fields of an object that goes, for the person who approves, and the whole of it for the way back.
 func (s *Step) values(ctx context.Context, o Object, t Thing, hides bool) {
-	s.Values, s.All = nil, maps.Clone(t.Fields)
+	s.Values, s.All = nil, o.bare(t.Fields)
 	for _, name := range o.Private {
 		delete(s.All, name)
 	}
-	for _, name := range slices.Sorted(maps.Keys(t.Values)) {
-		v := t.Values[name]
+	all := maps.Clone(t.Values)
+	maps.Copy(all, t.Lists)
+	for _, name := range slices.Sorted(maps.Keys(all)) {
+		v := all[name]
 		if hides && o.Fields[name].Is == Words || slices.ContainsFunc(v, func(one string) bool { return shown(ctx, one) != nil }) {
 			v = []string{"(not shown)"}
 		}
@@ -1037,6 +1068,9 @@ func (r *Relay) approve(ctx context.Context, id, hash, approver string) (State, 
 		}
 		if kept := (*KeptError)(nil); errors.As(sent, &kept) {
 			why = "It can't be done now."
+		}
+		if back := (*WithdrawnError)(nil); errors.As(sent, &back) {
+			why = "The relay took it back."
 		}
 		s.Advice = advise(sent)
 		return r.end(ctx, s, NotDone, why)
@@ -1359,12 +1393,15 @@ func (r *Relay) look(ctx context.Context, d Device, s *State, sure bool) (where 
 	if len(s.Got) != len(s.Steps) { // a change of an older relay, or one that never began
 		s.Got = make([]Got, len(s.Steps))
 	}
+	s.Also = ""
 	lists, taken := map[string][]Thing{}, map[string][]string{} // two kinds can have the same ID
+	ordered := map[string]bool{}
 	for i, st := range s.Steps {
 		o, err := objectOf(ctx, d, st.Object)
 		if err != nil {
 			return "", nil, fmt.Errorf("the relay can't look at this change any more: %w", err)
 		}
+		ordered[st.Object] = o.Ordered
 		if _, ok := lists[st.Object]; st.Action != Edit && !ok {
 			if lists[st.Object], err = d.List(ctx, st.Object); err != nil {
 				return "", nil, err
@@ -1390,7 +1427,7 @@ func (r *Relay) look(ctx context.Context, d Device, s *State, sure bool) (where 
 		each = append(each, one)
 	}
 	for o, all := range lists {
-		if !s.fits(o, d.Table()[o].Ordered, ids(all), each) {
+		if !s.fits(o, ordered[o], ids(all), each) {
 			return Different, each, nil
 		}
 	}
@@ -1410,7 +1447,6 @@ func (r *Relay) look(ctx context.Context, d Device, s *State, sure bool) (where 
 func (s *State) step(ctx context.Context, d Device, o Object, i int, all []Thing, taken map[string][]string) (string, *Thing, error) {
 	st := s.Steps[i]
 	if st.Action == Edit {
-		s.Also = ""
 		t, err := d.Read(ctx, st.Object, st.ID)
 		if err != nil {
 			return "", nil, err
@@ -1443,6 +1479,10 @@ func (s *State) step(ctx context.Context, d Device, o Object, i int, all []Thing
 				continue
 			}
 			taken[st.Object] = append(taken[st.Object], t.ID)
+			if t.Never != "" {
+				s.Also = "The new entry has something in the field " + t.Never + ". Look at it on the device."
+				return Different, &t, nil
+			}
 			return Done, &t, nil
 		}
 		return NotDone, nil, nil // fits says when there is another one

@@ -53,6 +53,13 @@ type Changeable struct {
 	Also map[string]any
 	// Says is what the answer to a change of a table has besides, done or refused, such as a value of the entry.
 	Says map[string]any
+	// Used is what uses an entry of a table besides these, by the table and the entry, such as "router/static 2". Each one is a table, an
+	// entry and a field. An entry in use is not deleted.
+	Used map[string][][3]string
+	// NoCount leaves out how often an entry is used.
+	NoCount bool
+	// Refuses says for one change of a table besides these whether the FortiGate refuses it.
+	Refuses func(r *http.Request) bool
 }
 
 // SetEntry changes an entry of any table, or its only page, as another admin would. id is the value of the field that names it.
@@ -80,6 +87,116 @@ func (c *Changeable) SetEntry(table, id string, fields map[string]any) bool {
 	return false
 }
 
+// list runs do with the entries of a table, and keeps what it gives back. key is the field that names an entry.
+func (c *Changeable) list(table string, do func(list []map[string]any, key string, all map[string]descriptionOf) []map[string]any) bool {
+	c.Server.mu.Lock()
+	defer c.Server.mu.Unlock()
+	path := "/api/v2/cmdb/" + table
+	var about struct {
+		Mkey     string
+		Children map[string]descriptionOf
+	}
+	_ = json.Unmarshal([]byte(descriptions[path]), &about)
+	var list []map[string]any
+	if about.Mkey == "" || json.Unmarshal(c.results[path], &list) != nil {
+		return false
+	}
+	if list = do(list, about.Mkey, about.Children); list == nil {
+		return false
+	}
+	c.results[path], _ = json.Marshal(list)
+	return true
+}
+
+type descriptionOf struct {
+	Category string
+	Type     string
+	Default  any
+}
+
+// AddEntry puts a new entry at the end of a table, with the defaults of the FortiGate and with what Also has, and says what names it.
+func (c *Changeable) AddEntry(table string, fields map[string]any) (id string, ok bool) {
+	ok = c.list(table, func(list []map[string]any, key string, all map[string]descriptionOf) []map[string]any {
+		id = fmt.Sprint(fields[key])
+		if fields[key] == nil || slices.ContainsFunc(list, func(one map[string]any) bool { return fmt.Sprint(one[key]) == id }) {
+			return nil
+		}
+		one := map[string]any{"q_origin_key": fields[key]}
+		for name, f := range all {
+			if one[name] = f.Default; f.Category == "table" {
+				one[name] = []any{}
+			} else if f.Default == nil {
+				one[name] = ""
+			} else if f.Type == "integer" {
+				one[name] = json.Number(fmt.Sprint(f.Default))
+			}
+		}
+		maps.Copy(one, fields)
+		maps.Copy(one, c.Also)
+		return append(list, one)
+	})
+	return id, ok
+}
+
+// DeleteEntry takes an entry out of a table.
+func (c *Changeable) DeleteEntry(table, id string) bool {
+	return c.list(table, func(list []map[string]any, key string, _ map[string]descriptionOf) []map[string]any {
+		n := len(list)
+		if list = slices.DeleteFunc(list, func(one map[string]any) bool { return fmt.Sprint(one[key]) == id }); len(list) == n {
+			return nil
+		}
+		return list
+	})
+}
+
+// MoveEntry puts an entry right before or right after another one.
+func (c *Changeable) MoveEntry(table, id, before, after string) bool {
+	return c.list(table, func(list []map[string]any, key string, _ map[string]descriptionOf) []map[string]any {
+		at := func(id string) int {
+			return slices.IndexFunc(list, func(one map[string]any) bool { return fmt.Sprint(one[key]) == id })
+		}
+		from := at(id)
+		if from < 0 || at(before+after) < 0 {
+			return nil
+		}
+		one := list[from]
+		list = slices.Delete(list, from, from+1)
+		to := at(before + after)
+		if after != "" {
+			to++
+		}
+		return slices.Insert(list, to, one)
+	})
+}
+
+// uses answers the questions for what uses an entry of a table that the mock describes: the count in its list, and the places.
+func (c *Changeable) uses(r *http.Request, lab func(path string) json.RawMessage) (json.RawMessage, int) {
+	q := r.URL.Query()
+	if r.URL.Path == PathUsage {
+		using := []any{}
+		for _, one := range c.Used[q.Get("q_path")+"/"+q.Get("q_name")+" "+q.Get("mkey")] {
+			area, name, _ := strings.Cut(one[0], "/")
+			using = append(using, map[string]any{"path": area, "name": name, "mkey": one[1], "attribute": one[2]})
+		}
+		b, _ := json.Marshal(map[string]any{"currently_using": using, "can_use": []any{}})
+		return b, http.StatusOK
+	}
+	var about struct{ Mkey string }
+	if q.Get("with_meta") != "1" || json.Unmarshal([]byte(descriptions[r.URL.Path]), &about) != nil || about.Mkey == "" || c.NoCount {
+		return nil, 0
+	}
+	var list []map[string]any
+	_ = json.Unmarshal(lab(r.URL.Path), &list)
+	for _, one := range list {
+		one["q_ref"] = len(c.Used[strings.TrimPrefix(r.URL.Path, "/api/v2/cmdb/")+" "+fmt.Sprint(one[about.Mkey])])
+	}
+	b, _ := json.Marshal(list)
+	return b, http.StatusOK
+}
+
+// PathUsage is where a FortiGate says what uses an entry.
+const PathUsage = "/api/v2/monitor/system/object/usage"
+
 // Entries are the entries of any table as they are now, as JSON.
 func (c *Changeable) Entries(table string) string {
 	c.Server.mu.Lock()
@@ -104,16 +221,35 @@ func (c *Changeable) changeEntry(w http.ResponseWriter, r *http.Request) {
 		answer(c.Refuse, map[string]any{"status": "error"})
 		return
 	}
+	if c.Refuses != nil && c.Refuses(r) {
+		sayNo(w, r.Method)
+		return
+	}
 	parts := append(strings.SplitN(strings.TrimPrefix(r.URL.Path, "/api/v2/cmdb/"), "/", 3), "", "") // the area, the table, the entry
 	id := parts[2]
 	var fields map[string]any
-	if json.Unmarshal(b, &fields) != nil {
+	if len(b) != 0 && json.Unmarshal(b, &fields) != nil {
 		writeStatus(w, http.StatusBadRequest)
 		return
 	}
-	maps.Copy(fields, c.Also)
-	if !c.SetEntry(parts[0]+"/"+parts[1], id, fields) {
-		writeStatus(w, http.StatusNotFound)
+	table, ok := parts[0]+"/"+parts[1], false
+	switch q := r.URL.Query(); {
+	case r.Method == http.MethodPost && id == "" && fields != nil:
+		id, ok = c.AddEntry(table, fields)
+	case r.Method == http.MethodDelete && id != "":
+		ok = len(c.Used[table+" "+id]) == 0 && c.DeleteEntry(table, id)
+	case r.Method == http.MethodPut && q.Get("action") == "move":
+		ok = c.MoveEntry(table, id, q.Get("before"), q.Get("after"))
+	case r.Method == http.MethodPut && fields != nil:
+		maps.Copy(fields, c.Also)
+		if !c.SetEntry(table, id, fields) {
+			writeStatus(w, http.StatusNotFound)
+			return
+		}
+		ok = true
+	}
+	if !ok {
+		sayNo(w, r.Method)
 		return
 	}
 	if c.After != nil && !c.After() {
@@ -280,7 +416,7 @@ func at(r *http.Request) (list, id string, one, ok bool) {
 func (c *Changeable) live(r *http.Request, lab func(path string) json.RawMessage) (json.RawMessage, int) {
 	list, id, one, ok := at(r)
 	if !ok {
-		return nil, 0
+		return c.uses(r, lab)
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -460,7 +596,7 @@ func (c *Changeable) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		panic(http.ErrAbortHandler)
 	}
 	list, id, one, ok := at(r)
-	if !ok && r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/api/v2/cmdb/") && r.Header.Get("Authorization") == "Bearer "+c.Key {
+	if !ok && r.Method != http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v2/cmdb/") && r.Header.Get("Authorization") == "Bearer "+c.Key {
 		c.changeEntry(w, r)
 		return
 	}

@@ -52,6 +52,15 @@ type Object struct {
 	Off Value
 	// First are the sentences that the text of a change begins with.
 	First []string
+	// Bare takes the marks out that stand in place of a value, so that none of them goes back to the device. Without it, there are none.
+	Bare func(fields map[string]any) map[string]any
+}
+
+func (o Object) bare(fields map[string]any) map[string]any {
+	if o.Bare == nil {
+		return maps.Clone(fields)
+	}
+	return o.Bare(fields)
 }
 
 // Return is no action: a deleted object comes back with Add, whole as it was.
@@ -120,11 +129,12 @@ type Step struct {
 	First []string          `json:"first,omitempty"` // what the text begins with
 	Final bool              `json:"final,omitempty"` // it can't be taken back
 	Each  map[string]string `json:"each,omitempty"`  // a hash for each field of a setting before
+	Lost  []string          `json:"lost,omitempty"`  // the fields of a deleted entry that can't come back
 }
 
 // back is the step that undoes this one.
 func (s Step) back() Step {
-	b := Step{Action: s.Action, Object: s.Object, ID: s.ID, Name: s.Name, Next: s.Was, Was: s.Next, NextName: s.WasName, WasName: s.NextName, Placed: s.Placed, All: s.All}
+	b := Step{Action: s.Action, Object: s.Object, ID: s.ID, Name: s.Name, Next: s.Was, Was: s.Next, NextName: s.WasName, WasName: s.NextName, Placed: s.Placed, All: s.All, Lost: s.Lost}
 	for _, v := range s.Values {
 		b.Values = append(b.Values, Value{Field: v.Field, Before: v.After, After: v.Before})
 	}
@@ -195,10 +205,19 @@ func (t Table) check(ctx context.Context, s Step) error {
 // removed is what stands in an answer in place of a text: the relay's own words, and the signs of a device for a password.
 var removed = regexp.MustCompile(`(?i)removed by relay:|\[removed:|cut by relay:|\((?:name |secret, |about people, )?not shown\)|^\s*(?:\*{4,}|ENC(?:\s+X+)?)\s*$`)
 
+// removedOwn is what else stands in place of a value in an entry of a table in the words of the device. In the comment of a rule, it is
+// a text like every other.
+var removedOwn = regexp.MustCompile(`(?i)\(not described, not shown\)|\(long text, not shown|\(not sent by the FortiGate\)|^\s*(?:[*•]{3,}|\(empty\))\s*$|^\s*(?-i:ENC)\s+\S+\s*$`)
+
+// IsMark says whether a text in such an entry stands in place of a value that isn't shown, in the words of the relay or of a device.
+func IsMark(s string) bool { return removed.MatchString(s) || removedOwn.MatchString(s) }
+
+var errMark = errors.New("it holds a text that stands in the place of something that isn't shown. Leave this field out, and it stays as it is")
+
 // written refuses a new value that shown refuses, or that only stands in the place of another one.
 func written(ctx context.Context, s string) error {
 	if removed.MatchString(s) {
-		return errors.New("it holds a text that stands in the place of something that isn't shown. Leave this field out, and it stays as it is")
+		return errMark
 	}
 	return shown(ctx, s)
 }
@@ -220,6 +239,9 @@ func (f Field) Takes(ctx context.Context, all []string) error {
 	for i, v := range all {
 		if err := written(ctx, v); err != nil {
 			return err
+		}
+		if f.Is == Own && IsMark(v) {
+			return errMark
 		}
 		if slices.Contains(all[:i], v) {
 			return errors.New("a value is in it twice")
@@ -270,6 +292,10 @@ type Thing struct {
 	Fields map[string]any      // all of it, so that a change of anything is seen
 	Waits  bool                // what is saved is not what the device does
 	Blind  []string            // the fields of which the device never shows whether it does what it saved
+	Lists  map[string][]string // lists inside an entry, for the text of a delete
+	Lost   []string            // the fields that the relay couldn't put back after a delete
+	// Never names a field with a value that the relay never writes, and says why. Empty is none.
+	Never string
 }
 
 // rest is the hash of the object without the fields of this step.
@@ -303,7 +329,7 @@ func (t Thing) has(values []Value) bool {
 func (o Object) same(t Thing, all map[string]any) (bool, error) {
 	var sums [2]string
 	for i, fields := range []map[string]any{t.Fields, all} {
-		fields = maps.Clone(fields)
+		fields = o.bare(fields)
 		for _, name := range slices.Concat(o.Given, o.Places, o.Private) {
 			delete(fields, name)
 		}

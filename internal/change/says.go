@@ -26,6 +26,9 @@ func (e *Told) Error() string { return fmt.Sprintf("HTTP %d: %s", e.Status, e.Ad
 
 // advise is the advice in an error of a device as a sentence of its own, or nothing.
 func advise(err error) string {
+	if back := (*WithdrawnError)(nil); errors.As(err, &back) {
+		return text(back) + "."
+	}
 	if kept := (*KeptError)(nil); errors.As(err, &kept) {
 		return "Something that was to be deleted stays: " + text(kept) + "."
 	}
