@@ -65,10 +65,12 @@ jobs:
           done
           said=$(docker run --rm --network none "$IMAGE:$NUMBER-amd64" --version)
           [[ "$said" == "besfort $NUMBER ("* ]]
-          docker push "$IMAGE:$NUMBER-amd64"
-          docker push "$IMAGE:$NUMBER-arm64"
+          # The registry has refused the first push of a run before, and took it when it was tried again.
+          again() { "$@" || { sleep 30; "$@"; } || { sleep 60; "$@"; }; }
+          again docker push "$IMAGE:$NUMBER-amd64"
+          again docker push "$IMAGE:$NUMBER-arm64"
           tags=(-t "$IMAGE:$NUMBER")
           if [ "$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" = "$NUMBER" ]; then
             tags+=(-t "$IMAGE:latest")
           fi
-          docker buildx imagetools create "${tags[@]}" "$IMAGE:$NUMBER-amd64" "$IMAGE:$NUMBER-arm64"
+          again docker buildx imagetools create "${tags[@]}" "$IMAGE:$NUMBER-amd64" "$IMAGE:$NUMBER-arm64"
