@@ -1,0 +1,95 @@
+= page-firewall-categories Firewall: Categories
+= page-status-openvpn Status: OpenVPN
+auth/group only accounts
+auth/priv only accounts
+auth/user only accounts
+captiveportal/template only files
+captiveportal/zone zone description captiveportal/service/reconfigure captiveportal/settings/add_zone set_zone del_zone
+core/hasync only ha
+core/tunables/item sysctl tunable core/tunables/reconfigure core/tunables/add_item set_item del_item
+cron/job only command
+dhcrelay/destinations destination name dhcrelay/service/reconfigure dhcrelay/settings/add_dest set_dest del_dest
+dhcrelay/relays relay interface dhcrelay/service/reconfigure dhcrelay/settings/add_relay set_relay del_relay
+dnsmasq page - dnsmasq/service/reconfigure dnsmasq/settings/set
+dnsmasq/dhcp_boot boot description dnsmasq/service/reconfigure dnsmasq/settings/add_boot set_boot del_boot
+dnsmasq/dhcp_options option description dnsmasq/service/reconfigure dnsmasq/settings/add_option set_option del_option
+dnsmasq/dhcp_ranges range description dnsmasq/service/reconfigure dnsmasq/settings/add_range set_range del_range
+dnsmasq/dhcp_tags tag tag dnsmasq/service/reconfigure dnsmasq/settings/add_tag set_tag del_tag
+dnsmasq/domainoverrides domainoverride domain dnsmasq/service/reconfigure dnsmasq/settings/add_domain set_domain del_domain
+dnsmasq/hosts host host dnsmasq/service/reconfigure dnsmasq/settings/add_host set_host del_host
+firewall/alias only own
+firewall/category category name - firewall/category/add_item set_item del_item with=name also=page-firewall-categories
+firewall/d_nat/rule rule descr firewall/d_nat/apply firewall/d_nat/add_rule set_rule del_rule
+firewall/filter/rule only own
+firewall/group/ifgroupentry group ifname firewall/group/reconfigure firewall/group/add_item set_item del_item with=ifname
+firewall/npt/rule rule description firewall/npt/apply firewall/npt/add_rule set_rule del_rule
+firewall/one_to_one/rule rule description firewall/one_to_one/apply firewall/one_to_one/add_rule set_rule del_rule
+firewall/source_nat/rule rule description firewall/source_nat/apply firewall/source_nat/add_rule set_rule del_rule
+hostdiscovery page - hostdiscovery/service/reconfigure hostdiscovery/settings/set
+ids page - ids/service/reconfigure ids/settings/set
+ids/policy policy description ids/service/reconfigure ids/settings/add_policy set_policy del_policy
+ids/policy_rule rule sid ids/service/reconfigure ids/settings/add_policy_rule set_policy_rule del_policy_rule
+ids/rule rule description ids/service/reconfigure ids/settings/add_user_rule set_user_rule del_user_rule
+interfaces page - interfaces/settings/reconfigure interfaces/settings/set
+interfaces/assignment/interface only late
+interfaces/bridge/bridged bridge descr interfaces/bridge_settings/reconfigure interfaces/bridge_settings/add_item set_item del_item
+interfaces/gif gif descr interfaces/gif_settings/reconfigure interfaces/gif_settings/add_item set_item del_item
+interfaces/gre gre descr interfaces/gre_settings/reconfigure interfaces/gre_settings/add_item set_item del_item
+interfaces/lagg lagg descr interfaces/lagg_settings/reconfigure interfaces/lagg_settings/add_item set_item del_item
+interfaces/loopback loopback description interfaces/loopback_settings/reconfigure interfaces/loopback_settings/add_item set_item del_item
+interfaces/neighbor neighbor descr interfaces/neighbor_settings/reconfigure interfaces/neighbor_settings/add_item set_item del_item
+interfaces/tap tap description interfaces/tap_settings/reconfigure interfaces/tap_settings/add_item set_item del_item
+interfaces/vip only form
+interfaces/vlan vlan descr interfaces/vlan_settings/reconfigure interfaces/vlan_settings/add_item set_item del_item with=if,tag,vlanif
+interfaces/vxlan vxlan vxlanid interfaces/vxlan_settings/reconfigure interfaces/vxlan_settings/add_item set_item del_item
+interfaces/wireless/clone wireless descr interfaces/wireless_settings/reconfigure interfaces/wireless_settings/add_item set_item del_item
+ipsec/connections/Connection only part
+ipsec/connections/child only part
+ipsec/connections/local only part
+ipsec/connections/remote only part
+ipsec/key_pairs/keyPair only keys
+ipsec/manual_spd/SPD spd description ipsec/service/reconfigure ipsec/manual_spd/add set del
+ipsec/pools/Pool only part
+ipsec/pre_shared_keys/preSharedKey only keys
+ipsec/vti vti description ipsec/service/reconfigure ipsec/vti/add set del
+kea/ctrl_agent only command
+kea/ddns page - kea/service/reconfigure kea/ddns/set
+kea/dhcpv4 page - kea/service/reconfigure kea/dhcpv4/set
+kea/dhcpv4/option option description kea/service/reconfigure kea/dhcpv4/add_option set_option del_option
+kea/dhcpv4/peer only ha
+kea/dhcpv4/reservation reservation description kea/service/reconfigure kea/dhcpv4/add_reservation set_reservation del_reservation
+kea/dhcpv4/subnet4 subnet4 subnet kea/service/reconfigure kea/dhcpv4/add_subnet set_subnet del_subnet
+kea/dhcpv6 page - kea/service/reconfigure kea/dhcpv6/set
+kea/dhcpv6/option option description kea/service/reconfigure kea/dhcpv6/add_option set_option del_option
+kea/dhcpv6/pd_pool pd_pool description kea/service/reconfigure kea/dhcpv6/add_pd_pool set_pd_pool del_pd_pool
+kea/dhcpv6/peer only ha
+kea/dhcpv6/reservation reservation description kea/service/reconfigure kea/dhcpv6/add_reservation set_reservation del_reservation
+kea/dhcpv6/subnet6 subnet6 subnet kea/service/reconfigure kea/dhcpv6/add_subnet set_subnet del_subnet
+monit only command
+monit/alert only command
+monit/service only command
+monit/test only command
+openvpn/client_overwrites/Overwrite cso description openvpn/service/reconfigure openvpn/client_overwrites/add set del also=page-status-openvpn
+openvpn/instances/Instance instance description openvpn/service/reconfigure openvpn/instances/add set del also=page-status-openvpn
+openvpn/instances/StaticKey only keys
+radvd/entries only all
+routes/route route descr routes/routes/reconfigure routes/routes/addroute setroute delroute with=network
+routing/gateway_item gateway_item name routing/settings/reconfigure routing/settings/add_gateway set_gateway del_gateway not=defaultgw
+routing/group/gateway_group gateway_group name routing/group_settings/reconfigure routing/group_settings/add set del
+syslog page - syslog/service/reconfigure syslog/settings/set
+syslog/destination destination description syslog/service/reconfigure syslog/settings/add_destination set_destination del_destination
+trafficshaper/pipe pipe description trafficshaper/service/reconfigure trafficshaper/settings/add_pipe set_pipe del_pipe
+trafficshaper/queue queue description trafficshaper/service/reconfigure trafficshaper/settings/add_queue set_queue del_queue
+trafficshaper/rule rule description trafficshaper/service/reconfigure trafficshaper/settings/add_rule set_rule del_rule
+trust only certs
+trust/ca only certs
+trust/cert only certs
+unbound page - unbound/service/reconfigure_general unbound/settings/set
+unbound/acl acl name unbound/service/reconfigure unbound/settings/add_acl set_acl del_acl
+unbound/alias alias hostname unbound/service/reconfigure unbound/settings/add_host_alias set_host_alias del_host_alias
+unbound/blocklist only part
+unbound/dot only type
+unbound/host host hostname unbound/service/reconfigure unbound/settings/add_host_override set_host_override del_host_override
+wireguard/client client name wireguard/service/reconfigure wireguard/client/add_client set_client del_client with=servers
+wireguard/general page - wireguard/service/reconfigure wireguard/general/set
+wireguard/server server name wireguard/service/reconfigure wireguard/server/add_server set_server del_server

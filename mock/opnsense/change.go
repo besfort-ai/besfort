@@ -50,6 +50,8 @@ type Changeable struct {
 	Bodies []string
 	// Invalid is a field that OPNsense doesn't take.
 	Invalid string
+	// Parts are other settings that can be changed.
+	Parts []*Part
 
 	mu   sync.Mutex
 	sent []string
@@ -333,6 +335,8 @@ func (c *Changeable) answer(w http.ResponseWriter, r *http.Request) {
 			}
 			answer = object{"status": "ok"}
 		}
+	} else if said, ok := c.part(path, r); ok {
+		answer = said
 	} else {
 		w.WriteHeader(http.StatusNotFound)
 		return
