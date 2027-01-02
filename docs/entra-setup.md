@@ -1,7 +1,5 @@
 # Microsoft Entra setup: an app for the relay
 
-**Your relay has to be v0.5.0 or newer.** An older one doesn't start with this in its config. [Update it first](update.md).
-
 The relay can read a directory of Microsoft Entra ID, the one behind Microsoft 365. For example, ask your AI client:
 
 - "Which guests haven't accepted their invitation yet?"
@@ -102,7 +100,7 @@ shows which of them the app has. All three only read:
 - `GroupMember.Read.All`
 - `RoleManagement.Read.Directory`
 
-With v0.6.0, the status also lists `ServiceHealth.Read.All`. No question needs it, so don't add it. An app that already has it
+No question needs `ServiceHealth.Read.All`, so don't add it. An app that already has it
 still works. With any other permission in Microsoft's token, the relay doesn't use the directory and says which one to take away. The same goes for an admin role that the token names. So don't use
 this app for anything else.
 

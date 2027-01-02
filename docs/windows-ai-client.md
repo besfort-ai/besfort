@@ -1,7 +1,5 @@
 # Keep the key away from the AI client on Windows
 
-**This page needs v0.5.0 or newer.** An older relay has no `besfort mcp --listen`. [Update it first](update.md).
-
 An AI client that runs commands on your computer, such as Claude Code, runs them as you. What you can read, it can read, and
 Windows also gives it the keys that are stored for you. So here the relay runs as somebody else: Windows starts it as a
 service, under its own account SYSTEM, and only that account and Administrators can open the key. The client reaches the relay
@@ -20,8 +18,7 @@ and it can. So never say Yes to a window that you didn't open yourself, and neve
 ## 1. The program, the config and the key
 
 Does the relay run on this computer [as a service for a Besfort server](connect.md#windows) already? Then it has a program, a config and
-keys, and the relay for the client uses the same ones. It must be v0.5.0 or newer, so [update it](update.md#3-windows-as-a-service)
-first if it isn't. Then go on with step 2.
+keys, and the relay for the client uses the same ones. Then go on with step 2.
 
 **The program** gets the key, so it must be the one that we built. A command of the client can change what is in your downloads, also after you
 checked it. So copy the file to where only an Administrator gets at it, and check it there. Nobody else can open that folder, because a link
@@ -98,7 +95,7 @@ For a second person, run the first line with that name, the second one, and then
 icacls $folder /grant "${person}:(RX)" "${person}:(OI)(IO)(R,W)"
 ```
 
-Do that only when the two trust each other. One of them can take all 32 places (eight in v0.8.2 and older) for as long as they want, and the record of calls has only the name that
+Do that only when the two trust each other. One of them can take all 32 places for as long as they want, and the record of calls has only the name that
 each client gives itself, not the person.
 
 ## 3. Start the relay
@@ -116,7 +113,7 @@ Start-ScheduledTask -TaskName "Besfort relay for AI clients"
 ```
 
 If the relay ever ends, Windows starts it again within five minutes. While it runs, nothing happens. Up to 32 clients can
-use it at the same time (eight in v0.8.2 and older).
+use it at the same time.
 
 ## 4. The AI client
 
@@ -175,7 +172,7 @@ Ask by hand, as yourself, with `& "C:\Program Files\Besfort\besfort.exe" mcp --s
 |---|---|---|
 | `no relay listens at` | The relay doesn't run | `Get-ScheduledTask "Besfort relay for AI clients"` shows whether Windows knows it. Why it ended is in `C:\ProgramData\Besfort\relay\mcp.log`. Read it as Administrator |
 | `this user may not ask the relay` | The folder is closed for you | Step 2, with the name that `whoami` shows |
-| `the relay stopped before it said anything` | 32 clients use it already (eight in v0.8.2 and older), or it ended just now | Close one of them, or look into the same file |
+| `the relay stopped before it said anything` | 32 clients use it already, or it ended just now | Close one of them, or look into the same file |
 | `is there already and is no socket of a relay`, in `mcp.log` | Something changed the socket. Somebody who may ask can do that | As Administrator, delete `C:\Program Files\Besfort\ask\mcp.sock`. The relay comes back within five minutes |
 | `so others on this computer could ask this relay`, in `mcp.log` | The folder is open to more than you named | Step 2 again |
 

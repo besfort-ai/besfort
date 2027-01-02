@@ -2,8 +2,6 @@
 
 The relay changes nothing by default. If you turn it on, it can make changes, one at a time, after you approve each one.
 
-It needs relay v0.7.0 and server v0.4.0 or newer. Relay v0.7.0 and v0.7.1 only change the comment of a rule (on a FortiGate), log every session of a rule, and switch a rule off. There, somebody approves switching a rule off, and taking a change back, at the relay's own computer. The rest needs relay v0.8.2 and server v0.5.0 or newer.
-
 | | FortiGate | OPNsense |
 |---|---|---|
 | Add a rule, delete it, move it | yes | yes |
@@ -54,7 +52,7 @@ A rule on a FortiGate takes a security profile that another rule has already, or
 
 ## Turn it on
 
-One command does it for a FortiGate. For an OPNsense, and in v0.12.0 and older, [do it by hand](#1-make-a-second-key).
+One command does it for a FortiGate. For an OPNsense, [do it by hand](#1-make-a-second-key).
 
 1. Make a [second key on the FortiGate](#1-make-a-second-key), with only the rights that stand there. You don't have to store it.
 2. On the relay's computer, start `sudo /usr/local/bin/besfort changes on` in a terminal.
@@ -70,7 +68,7 @@ before the `yes`, it changes nothing. At the end, it asks before it restarts the
 hands a new key only to a service that starts. After that, [add your passkey](#3-add-your-passkey).
 
 **Turn it off:** `sudo /usr/local/bin/besfort changes off fw1`, also for an OPNsense. Without a name, it is for
-all devices. This counts at once. When the relay that runs read the file only at its start, for example because it is an older version,
+all devices. This counts at once. When the relay that runs read the file only at its start,
 the command says so and asks before it restarts it. Changes that wait there end, and nobody can approve them any more, also when you turn
 changes on again. One that has begun goes on to its end. Then delete the second key on the device.
 
@@ -111,7 +109,7 @@ end
 A key without **Firewall: Alias: Edit** works too. Then the OPNsense refuses a change of an alias. The same goes for a FortiGate without
 the two lines for `address` and `service`.
 
-**Not in v0.11.0 and older:** before the relay deletes an alias on an OPNsense, it also looks at the Source NAT rules. For this, the
+Before the relay deletes an alias on an OPNsense, it also looks at the Source NAT rules. For this, the
 **first** key, the one for reading, needs the right **Firewall: NAT: Source NAT** as well. Add it to
 [the group of that key](opnsense-setup.md#1-the-user-and-the-key). Without it, the relay deletes no alias and says which right is missing.
 That also goes for taking back a change that made an alias. When a Source NAT rule uses the alias, the relay names the rule, and the alias stays.
@@ -166,14 +164,12 @@ in it, or when the file is gone or can't be read, the relay changes nothing ther
 
 1. Make a passkey on the page "Changes" of your Besfort server. It shows a code.
 2. On the relay's computer, start `sudo /usr/local/bin/besfort --config /etc/besfort/relay/config.json approver add`. Compare the whole code, then type its first four characters.
-3. The relay knows the passkey at once when the command says so. Otherwise, and in v0.12.0 and older, restart the relay: `sudo systemctl restart besfort`.
+3. The relay knows the passkey at once when the command says so. Otherwise, restart the relay: `sudo systemctl restart besfort`.
 
 **You have a passkey here already?** The new one takes its place, in the same step. The command asks first, and keeps the old one, too,
 when you type `yes`.
 
 **Leave out `--page`.** `approver add --page ADDRESS` is for a page for approving that has another address than your Besfort server.
-The person makes the passkey on the page "Changes" of the Besfort server, which leads to this address. No published version of the
-server leads there.
 
 ### Let two people sign
 
@@ -196,7 +192,7 @@ asked, and another one. Each signs the same text, in any order. Taking a change 
 - **With `"only_at_the_relay": true` in the same file, no second person is needed.** The relay then refuses every passkey, and one administrator
   approves each change alone, at the relay's own computer. So leave that line out when two people have to sign.
 - **With another number of signatures, nobody can approve what waits already.** These changes don't end: they stay in the list until their time
-  is over, and count toward the 100 that can wait for each person (20 in v0.12.0 and older). Put the number back within that time and restart the relay, and they can be
+  is over, and count toward the 100 that can wait for each person. Put the number back within that time and restart the relay, and they can be
   approved again. A signature that was there still counts. If you don't want that, end them, and ask for them again. `1` is the same as no such line.
 - **A signature starts a change only once.** When both signed and the change did not start, for example because another change of the device had
   no end yet, one of the two opens the page again and signs once more. The text then says which attempt it is. The signature of the
@@ -247,8 +243,7 @@ On a FortiGate, a rule takes interfaces and schedules that the device has alread
 addresses for one IPv4 address or a network, and services with TCP and UDP ports. A new rule has no
 security profiles and logs only security events, unless you ask for more.
 
-On an OPNsense, a new rule takes any interface that `list_interfaces` shows with an `id` (in v0.12.0 and older, only one that another rule
-uses already). When no rule in the new form names this interface yet, the preview says so. Then check that it is the right one. When the interface is gone
+On an OPNsense, a new rule takes any interface that `list_interfaces` shows with an `id`. When no rule in the new form names this interface yet, the preview says so. Then check that it is the right one. When the interface is gone
 by the time of the approval, or leads somewhere else, the relay changes nothing and names it. A group of interfaces only works when another rule
 uses it already. A rule only moves among rules of its own kind:
 those for several interfaces, those for a group of interfaces, and those for one interface.
@@ -281,7 +276,7 @@ aliases that it uses, with what is in them. If one of them is different, the rel
 prepare the change again. The text that you approve names what the relay can't look into, such as a security
 profile, a user group or a gateway.
 
-- **Several changes can wait,** up to 100 for each person (20 in v0.12.0 and older). In v0.8.2 and older, a newer one ends the one before on the same device.
+- **Several changes can wait,** up to 100 for each person.
 - **You want it another way?** Say so while it waits: "No, make it 192.0.2.62 instead." The new one takes the place of the old one.
 - **You don't want it any more?** "Forget the change on fw1."
 - **What became of them?** Ask in any chat: "What became of my changes?" You get those that wait, and the others of the last 7 days.
@@ -404,7 +399,6 @@ By hand: `approve --show NUMBER` says what the value was before and where the ba
 | `this rule has settings that a rule that denies may not keep ...` | Switch the rule off, or put a rule that denies before it. Both can be taken back |
 | `Besfort was made for ... This one has ...` | The device has another version. Compare the preview with the device, and approve it only when both say the same |
 | `the relay can't read which version this device has ...` | Change it on the device |
-| `the relay changes rules only on the versions in its guide` | This comes from relay v0.9.1 or older. [Update the relay](update.md), or change it on the device |
 | `the device did not say what the content of this alias is` | The alias fetches its list, and its address can hold a password or a key. Change it on the device |
 | `the relay found no interface ... on this device` | Ask for the list of interfaces, and take the `id` from there. When it was there at the preview, somebody took it away since |
 | `the device sent this one without the field ...`, `with a field whose name ...` or `the field ... in a form` | Change it on the device |

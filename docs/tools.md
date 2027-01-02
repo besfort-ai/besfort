@@ -47,7 +47,7 @@ first one that fits for sure. Rules above it that can fit too are in `may_come_f
 or an address by the name of a computer. The result is `accept` or `deny` only when all of these lead to the same. `ipsec` is a rule
 that sends the traffic into a VPN. In all other cases, the result is `not known`.
 
-- It takes one IP address on each side, a port, and TCP or UDP. It also takes `icmp` for ping, without a port (in v0.12.0 and older, ping is not in it).
+- It takes one IP address on each side, a port, and TCP or UDP. It also takes `icmp` for ping, without a port.
   A service for ICMP counts when it is for every type or for the echo request. For IPv6, that is a service for ICMP6. When the FortiGate doesn't say
   which type a service has, the answer is `not known`. Whether the FortiGate itself answers a ping is no question of these rules.
 - An interface that nobody names is the one with the address in its own network. When no interface has it on
@@ -371,7 +371,7 @@ same. In all other cases, it is `not known`.
 
 - OPNsense 27.1 has rules with the action `match`, which neither let through nor block. So such a rule never decides, and `decision_note` names it when it
   fits. With "quick", OPNsense looks at no rule below it, and the answer counts that. A rule with an action that the relay doesn't know is in `may_come_first`.
-- It takes one IP address on each side, a port, and TCP or UDP. It also takes `icmp` for ping, without a port (in v0.12.0 and older, ping is not in it).
+- It takes one IP address on each side, a port, and TCP or UDP. It also takes `icmp` for ping, without a port.
   A rule for ICMP counts when it is for every type or for the echo request. For IPv6, a rule for `IPV6-ICMP` counts, and one for `ICMP` is
   in `may_come_first`, because the relay can't tell whether it is for IPv6 too.
 - An interface that nobody names is the one with the address in its own network. For another source,
@@ -469,7 +469,7 @@ relay asks the device nothing more for it.
 
 **For all devices at once,** `list_end_dates` asks each one and lists the days, the first one on top. For Microsoft Entra ID and Azure it is the
 certificate with which the relay signs in, and the relay asks nobody for that. A device that doesn't answer, a switch, and a
-device that has no call left in this minute stand under `not_known` with the reason (in v0.12.0 and older, the limit is only for all devices together). **Look at each reason:** when the relay knows a device by `ca_file` and its certificate has ended, the relay
+device that has no call left in this minute stand under `not_known` with the reason. **Look at each reason:** when the relay knows a device by `ca_file` and its certificate has ended, the relay
 can't connect any more. Then the reason says so, with the day. A relay with nothing but switches doesn't have this tool.
 
 When 30 days or less are left, `certificate_note` and `besfort check` say so. For a certificate that is made for less than
@@ -589,14 +589,14 @@ repairs the finding. `question` stands there instead when only a person can know
   Use a FortiGate API admin with a read-only profile as the third layer.
   For Active Directory a gate on the connection lets only sign-in, search and sign-out
   through, and only searches for attributes from a fixed list.
-  For OPNsense, too, the tools that read send only GET, and only to addresses from a fixed list (nine in v0.8.2 and older). This list
+  For OPNsense, too, the tools that read send only GET, and only to addresses from a fixed list. This list
   is what keeps them from changing anything.
   From Veeam, the relay only reads. To sign in there, it sends one request, everything else are GET requests.
-  The code allows only this one sign-in, with its address and its content, and only eight addresses to read (seven in v0.7.0 and older).
+  The code allows only this one sign-in, with its address and its content, and only eight addresses to read.
   For UniFi the requests are GET only, and only for six kinds of addresses. The details of a WiFi, which have its password, are not among them.
   For Microsoft Entra, the relay only reads: one request to sign in, everything else is GET. It doesn't use a directory when it sees that
   the app may write. The code allows seven kinds of addresses to read, each with a fixed query or none: the users, the groups, the members of one group, three lists about admin roles, and one admin role by its ID. The one for members goes out with one more fixed header.
-  For Microsoft Azure it is the same: one request to sign in, and GET for eight lists (six in v0.7.1 and older). It uses no subscription in which it sees
+  For Microsoft Azure it is the same: one request to sign in, and GET for eight lists. It uses no subscription in which it sees
   that the app has another role than Reader.
 - **Credentials stay local.** Keys and passwords live in the store of the operating system (macOS Keychain,
   Windows DPAPI, systemd credentials), or where you keep them yourself: in a variable, a file, OpenBao or Infisical. The
@@ -615,6 +615,6 @@ repairs the finding. `question` stands there instead when only a person can know
   has a line too, with the outcome `canceled`, also when its question to a FortiGate still goes on. The decision `denied`
   says that the call never reached its tool. In one minute, 20 denied calls get their own line.
   The others are counted, and a line with `left_out` gives their number.
-- **Rate limit.** 300 calls a minute by default, and 60 for one person or one device (in v0.12.0 and older, 60 in all). People who ask the same device share its limit. It is more with over [10 devices](fortigate-setup.md#several-fortigates).
+- **Rate limit.** 300 calls a minute by default, and 60 for one person or one device. People who ask the same device share its limit. It is more with over [10 devices](fortigate-setup.md#several-fortigates).
 
 All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.

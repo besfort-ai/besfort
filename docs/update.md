@@ -153,7 +153,7 @@ passkeys without a `page` count again. Take out those that you don't want.
 out of `config.json` before you go back, and keep a copy for later.
 
 **Back to v0.7.1 or v0.7.0?** It doesn't know `"only_at_the_relay"` in `changes.json`, and doesn't start when it finds it. So take that line out before you
-go back. There, a passkey is then enough for a new comment and for the logging. If you don't want that, take out `passkeys`, too. An older relay changes less: the [guide](change-rules.md) says what.
+go back. There, a passkey is then enough for a new comment and for the logging. If you don't want that, take out `passkeys`, too.
 
 **Back to v0.5.0?** It doesn't know the part `azure`, and it doesn't know `hide_users_and_public_addresses` for a UniFi console. It doesn't start when
 it finds one of them. So take both out of `config.json` before you go back. From then on, the AI client gets the names of the connected clients again.

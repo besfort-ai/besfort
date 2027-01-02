@@ -1,6 +1,6 @@
 # UniFi setup: an API key for the relay
 
-**Your relay has to be v0.4.0 or newer, and v0.5.0 for the review.** An older one doesn't start with this in its config. [Update it first](update.md). **No relay yet?** Do steps 1 and 2 of [getting started](start.md#1-download) first, then come back here.
+**No relay yet?** Do steps 1 and 2 of [getting started](start.md#1-download) first, then come back here.
 
 The relay reads the UniFi Network application of a console in your own network, from version 10.1 on. It uses the
 [API that Ubiquiti describes](https://developer.ui.com/network/v10.1.84/openapi.json).
@@ -127,7 +127,7 @@ of connected clients can hold the names of people, for example of their phones, 
 ### Keep names and public addresses in the company
 
 With `"hide_users_and_public_addresses": true` for this console in the config, the name of each connected client gets a text such as
-`user-abc-1` instead (from v0.6.0 on: an older version doesn't start with it). It gets one also when it is the name of a printer, because nobody can tell a thing
+`user-abc-1` instead. It gets one also when it is the name of a printer, because nobody can tell a thing
 from a person by its name. E-mail addresses and public IP addresses in other texts get one, too.
 
 - **A client without a name** has its own IP address or hardware address as its name in UniFi. That one stays, because it stands beside the name anyway.
@@ -146,7 +146,6 @@ The FortiGate guide says
 - A client that is switched off or away is not in the list.
 - With several sites, every answer is for all of them. Ask for one site by its name to get only this one. With more than 500 sites, every
   answer except the review needs the name of one. The review is always for all of them, or for the first 500, and then it says so.
-  In v0.12.0 and older, the limit is 50 sites.
 - The relay asks the console for each site on its own, one after the other. With some hundred sites this takes a while. After two
   minutes the relay stops a call and says so, and some AI clients wait less. Then ask for one site by its name.
 - The review asks up to three times for each site, and nobody can ask it for one site only. If it takes too long in the chat, run

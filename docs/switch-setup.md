@@ -111,7 +111,7 @@ user is called a community. Put the IPv4 address of the computer that runs the r
 
 **It has to be the address that the MikroTik sees.** A relay in WSL, in a container or behind a router that translates
 addresses arrives with another one than its own. With a wrong address the MikroTik says nothing, and the relay names the
-second password and the allowed addresses as possible reasons. v0.3.1 names only the password.
+second password and the allowed addresses as possible reasons.
 
 **This needs RouterOS 7.25 or newer.** SHA-256 for SNMPv3 is there [since that version](https://forum.mikrotik.com/t/7-25-stable-is-released/273987).
 The long-term version 7.24 [has only MD5 and SHA-1](https://manual.mikrotik.com/docs/7.24/cli-reference/snmp/community/): update
@@ -138,9 +138,6 @@ from other protocols. MikroTik's page lists no table for power over Ethernet, so
 **What RouterOS 7.25.3 doesn't tell over SNMP:** the names of the VLANs, which ports carry a VLAN tagged, and duplex. The
 virtual one names no speed either. The answers say so under `not_offered`. The VLAN for untagged traffic of each port
 (`port_vlan`) is there.
-
-**With v0.3.1, `list_interfaces` gets no answer from this RouterOS** and ends with "did not answer in time". The other
-questions work.
 
 A backup file of the device can hold both passwords in readable form. Keep it like a password.
 
@@ -214,9 +211,9 @@ besfort check
 |---|---|
 | there is no secret under this name | the password of the setting in the brackets: store it under the name from the config. The other devices work without it. Start the relay again afterwards |
 | did not answer in time | the address, a firewall in between, or the list of allowed addresses on the switch. With a community: it is wrong, or the switch only takes SNMPv3. When the text goes on with "It told its id before": the second password and `priv`, or the allowed addresses |
-| the name ... is not known, or the name server could not say where it is. In v0.3.1: the address of the device can't be found or reached | the name in `address`, or the name server of this computer. The IP address works without one |
-| the relay can't reach ..., or the address in the settings can't be used | the network of this computer, and the address and the port in the config. In v0.3.1 it is the same text as in the row above |
-| did not give the whole answer in time. In v0.5.0: context deadline exceeded | the switch answers, but slowly, or it is [very large](#a-large-stack). Ask again when it is less busy |
+| the name ... is not known, or the name server could not say where it is | the name in `address`, or the name server of this computer. The IP address works without one |
+| the relay can't reach ..., or the address in the settings can't be used | the network of this computer, and the address and the port in the config |
+| did not give the whole answer in time | the switch answers, but slowly, or it is [very large](#a-large-stack). Ask again when it is less busy |
 | nothing answers at this address and port | SNMP is off on the switch, or the address or the port in the config is wrong |
 | answered SNMP version 1, but not version 2c | the relay doesn't read version 1. Switch on version 2c or 3 on the switch if it has one of them, or look at the switch on its own web page. If version 2c is on already, check the network and ask again |
 | does not know this user | the user name |

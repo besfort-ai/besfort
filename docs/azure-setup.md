@@ -1,7 +1,5 @@
 # Microsoft Azure setup: an app for the relay
 
-**Your relay has to be v0.6.0 or newer.** An older one doesn't start with this in its config. [Update it first](update.md).
-
 The relay can read the network rules in your subscriptions of Microsoft Azure. For example, ask your AI client:
 
 - "Which rules in Azure let the internet in?"
@@ -97,7 +95,7 @@ The relay's computer has to reach `login.microsoftonline.com` and `management.az
 `azure: ok, signed in to Microsoft Azure, subscriptions that the relay may use: 2 of 3, the certificate of the relay ends on
 2028-12-26` means that it works. A line below it names each subscription that the relay doesn't use, with the reason.
 **The number counts only what Azure names to the relay.** A subscription in which the app has no role is missing here and in every
-answer. The relay says so each time, from v0.6.1 on. Compare the number with the list in Azure's portal.
+answer. The relay says so each time. Compare the number with the list in Azure's portal.
 
 | Message | What to do |
 |---|---|
