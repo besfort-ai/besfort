@@ -126,6 +126,9 @@ func (c *Client) ask(ctx context.Context, method, object, id string, more url.Va
 			id = ""
 		}
 	}
+	if more.Has(usesOf) {
+		path = usagePath
+	}
 	if !ok {
 		return nil, false, errOther
 	}

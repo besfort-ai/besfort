@@ -86,13 +86,8 @@ func neverField(table string, f *anysetting.Field) string {
 	if f.Hidden() {
 		return noSecret
 	}
-	for _, one := range slices.Concat(neverFields, neverIn[strings.ToLower(table)]) {
-		if one.names.MatchString(f.Name) {
-			return one.why
-		}
-	}
-	if slices.ContainsFunc(f.PointsTo, pointsToNever.MatchString) {
-		return noAccounts
+	if why := neverNamed(table, f); why != "" {
+		return why
 	}
 	for i := range f.Fields {
 		if why := neverField(table, &f.Fields[i]); why != "" {
@@ -101,6 +96,22 @@ func neverField(table string, f *anysetting.Field) string {
 	}
 	return ""
 }
+
+// neverNamed is neverField for the field alone, by its name and by what it points to.
+func neverNamed(table string, f *anysetting.Field) string {
+	for _, one := range slices.Concat(neverFields, neverIn[strings.ToLower(table)]) {
+		if one.names.MatchString(f.Name) {
+			return one.why
+		}
+	}
+	if slices.ContainsFunc(f.PointsTo, pointsToNever.MatchString) {
+		return noAccounts
+	}
+	return ""
+}
+
+// ordered are the tables where the FortiGate goes by the first entry that fits. Only there, a place says something.
+var ordered = named(`firewall/(acl6?|DoS-policy6?|interface-policy6?|multicast-policy6?|security-policy|shaping-policy|proxy-policy|central-snat-map|ttl-policy)|router/policy6?`)
 
 // harmless are the tables whose change can't take the relay the way to the FortiGate or to its server. For every other one, the
 // preview warns.

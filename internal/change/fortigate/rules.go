@@ -378,8 +378,9 @@ func known(r *http.Request, body []byte) bool {
 	if err != nil || len(q["vdom"]) != 1 {
 		return false
 	}
-	if one, ok := r.Context().Value(settingKey{}).(setting); ok {
-		return len(q) == 1 && one.allows(r, body)
+	if one, ok := r.Context().Value(settingKey{}).(request); ok {
+		delete(q, "vdom")
+		return one.allows(r, q, body)
 	}
 	delete(q, "vdom")
 	object, id := "", ""
@@ -417,6 +418,9 @@ func known(r *http.Request, body []byte) bool {
 
 // List reads the objects of one kind, the rules in their order.
 func (c *Client) List(ctx context.Context, object string) ([]change.Thing, error) {
+	if change.IsSetting(object) {
+		return c.entries(ctx, object)
+	}
 	if _, ok := table[object]; !ok {
 		return nil, errOther
 	}

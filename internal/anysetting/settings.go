@@ -35,6 +35,7 @@ type Source interface {
 // Kind describes one kind of setting.
 type Kind struct {
 	Name   string
+	Own    string // the name as the device writes it in its answer. Empty when it doesn't say it
 	Single bool   // one page and no list
 	Key    string // the field that names an entry
 	Fields []Field

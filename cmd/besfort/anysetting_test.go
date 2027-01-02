@@ -44,7 +44,8 @@ func TestAnySetting(t *testing.T) {
 		t.Error(text)
 	}
 	for args, why := range map[string]string{
-		strings.Replace(wish, "edit", "delete", 1):                "only the action edit",
+		strings.Replace(page, "edit", "delete", 1):                "only the action edit",
+		strings.Replace(wish, "edit", "copy", 1):                  "add, edit, delete or move",
 		strings.Replace(wish, "router/static", "system/admin", 1): "accounts",
 	} {
 		if failed, text := ask("ann", "prepare_change", args, nil); !failed || !strings.Contains(text, why) {
@@ -61,6 +62,9 @@ func TestAnySetting(t *testing.T) {
 		return a.Change
 	}
 	first, second := prepared(page), prepared(wish)
+	for _, one := range []string{`"action":"add","object":"router/static","name":"3","fields":{"comment":"new"}`, `"action":"move","object":"router/policy","id":"3","right_before":"1"`, `"action":"delete","object":"router/policy","id":"2"`} {
+		prepared(`{"device":"edge","steps":[{` + one + `}]}`)
+	}
 	if code, out := approve(cfg, testApprovalCode+"\n", first); code != 0 || !strings.Contains(out, "hasn't tried this kind of change") || !strings.Contains(fgt.Entries("system/ntp"), `"syncinterval":120`) {
 		t.Errorf("%d %s", code, out)
 	}

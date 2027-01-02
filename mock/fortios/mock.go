@@ -74,6 +74,8 @@ type Server struct {
 	Now func() time.Time
 	// Hidden paths answer 403, to test a read-only profile without monitor access.
 	Hidden map[string]bool
+	// Describes are descriptions of more tables, by their path, as FortiOS writes them.
+	Describes map[string]string
 	// NoNetwork answers like FortiOS 7.4.14 when the key's profile may not read Network: with
 	// status 200, a mark on each interface and wrong values, and an SD-WAN without its lists.
 	NoNetwork bool
@@ -248,7 +250,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, live func(r *http
 	}
 	s.mu.Unlock()
 	if r.URL.Query().Get("action") == "schema" {
-		results = described(r.URL.Path)
+		if results = described(r.URL.Path); s.Describes[r.URL.Path] != "" {
+			results = json.RawMessage(s.Describes[r.URL.Path])
+		}
 	}
 	if raw, ok := results.(json.RawMessage); ok {
 		results = onlyAsked(raw, r.URL.Query().Get("format"))

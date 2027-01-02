@@ -68,6 +68,8 @@ func (s settingsOf) Kinds() []string { return tables }
 
 // table is what a FortiGate says about one of its tables.
 type table struct {
+	Path     string `json:"path"`
+	Name     string `json:"name"`
 	Category string `json:"category"`
 	Key      string `json:"mkey"`
 	Access   string `json:"access_group"`
@@ -108,7 +110,11 @@ func (s settingsOf) Describe(ctx context.Context, kind string) (*anysetting.Kind
 	if len(t.Children) == 0 {
 		return nil, fmt.Errorf("FortiGate %s doesn't describe %s, so the relay can't tell which values are secret and doesn't read it", s.name, kind)
 	}
-	return &anysetting.Kind{Name: kind, Single: t.Category != "table", Key: t.Key, Fields: t.Children.of(kind, "", s.hide != nil), Right: rightName(t.Access)}, nil
+	own := ""
+	if t.Path != "" && t.Name != "" {
+		own = t.Path + "/" + t.Name
+	}
+	return &anysetting.Kind{Name: kind, Own: own, Single: t.Category != "table", Key: t.Key, Fields: t.Children.of(kind, "", s.hide != nil), Right: rightName(t.Access)}, nil
 }
 
 // rightNames are the rights of an admin profile as its page shows them, by the word that a table has for its own.

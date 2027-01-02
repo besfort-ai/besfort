@@ -319,7 +319,7 @@ user/local user/group user/radius user/ldap user/tacacs+ user/saml user/fsso use
 		{set("router/static", "2", "seq-num", "9"), "names the entry"},
 		{set("router/static", "2", "dst", "10.0.0.0/8"), "255.255.255.0"},
 		{set("router/static", "2", "comment", "https://a:made-up@example.net/"), "password"},
-		{set("router/static", "2", "comment", "(long text, not shown: it can hold a password)"), noSecret},
+		{set("router/static", "2", "comment", "(long text, not shown: it can hold a password)"), "stands in the place of something"},
 		{set("system/interface", "port1", "alias", "x"), "can't read what system/interface consists of"},
 	} {
 		if _, err := w.relay.Prepare(t.Context(), one.wish); err == nil || !strings.Contains(err.Error(), one.why) || strings.Contains(err.Error(), "made-up") {
@@ -332,10 +332,13 @@ user/local user/group user/radius user/ldap user/tacacs+ user/saml user/fsso use
 		}
 	}
 	for _, action := range []string{change.Add, change.Delete, change.Move} {
-		x := set("router/static", "2")
+		x := set("system/ntp", "system/ntp")
 		x.Steps[0].Action = action
-		if _, err := w.relay.Prepare(t.Context(), x); err == nil {
-			t.Errorf("%s is there", action)
+		if _, err := w.relay.Prepare(t.Context(), x); err == nil || !strings.Contains(err.Error(), "one page of settings") {
+			t.Errorf("%s: %v", action, err)
+		}
+		if _, _, err := w.dev.sendSetting(t.Context(), x.Steps[0]); !errors.Is(err, change.ErrRefused) {
+			t.Errorf("%s was sent: %v", action, err)
 		}
 	}
 	two := set("router/static", "2", "comment", "x")
