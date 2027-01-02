@@ -1,8 +1,8 @@
 # The full suite (race, fuzz, cross-build, lint, govulncheck, licences, Windows
 # and macOS) lives here: start it by hand from the Actions tab or with
 # `gh workflow run full.yml`. release.yml runs it too, so no release skips the
-# vulnerability and licence gate. Only the race detector is left out there, as it
-# takes an hour: start this workflow by hand for it. Locally: `make check`.
+# vulnerability and licence gate. The tests are left out of a release, as they
+# ran before: start this workflow by hand for them. Locally: `make check`.
 name: full
 
 on:
@@ -20,7 +20,7 @@ jobs:
   test:
     name: test (linux)
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ github.event_name == 'push' && 25 || 90 }}
+    timeout-minutes: ${{ github.event_name == 'push' && 10 || 90 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,16 +32,21 @@ jobs:
       - run: go run ./scripts/show-processor
       - run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
       - run: go vet ./...
-      - run: go test ${{ github.event_name != 'push' && '-race' || '' }} -count=1 -timeout 60m ./...
+      - run: go test -race -count=1 -timeout 60m ./...
+        if: github.event_name != 'push' # not in a release: these ran before the change reached main
       - run: sudo -E env "PATH=$PATH" go test -v -count=1 -run TestAnotherUserOfThisComputer ./cmd/besfort
+        if: github.event_name != 'push' # not in a release: these ran before the change reached main
       - run: go run ./scripts/try-upgrade # from the newest release, and back
+        if: github.event_name != 'push' # not in a release: these ran before the change reached main
       - name: Fuzz parsers (short)
+        if: github.event_name != 'push' # not in a release: these ran before the change reached main
         run: |
           go test -run=NONE -fuzz=FuzzCheck -fuzztime=20s ./internal/guard
           go test -run=NONE -fuzz=FuzzIPMaskToPrefix -fuzztime=10s ./connectors/fortigate
           go test -run=NONE -fuzz=FuzzBackup -fuzztime=10s ./connectors/fortigate
           go test -run=NONE -fuzz=FuzzParse -fuzztime=20s ./pkg/link
       - name: Cross-build
+        if: github.event_name != 'push' # not in a release: these ran before the change reached main
         run: |
           GOOS=windows GOARCH=amd64 go build ./...
           GOOS=darwin GOARCH=arm64 go build ./...
@@ -94,4 +99,6 @@ jobs:
           go-version-file: go.mod
       - run: go run ./scripts/show-processor
       - run: go test -count=1 -timeout 30m ./...
+        if: github.event_name != 'push' # not in a release: these ran before the change reached main
       - run: go run ./scripts/try-upgrade # from the newest release, and back
+        if: github.event_name != 'push' # not in a release: these ran before the change reached main

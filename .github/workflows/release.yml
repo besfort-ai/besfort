@@ -56,9 +56,9 @@ jobs:
     if: needs.plan.outputs.go == 'true'
     uses: ./.github/workflows/full.yml
 
-  # What `make check` looks at and the full test run doesn't. The rest of it runs there.
+  # What `make check` looks at and the full test run doesn't.
   check:
-    name: wording, and tests that leave nothing behind
+    name: wording
     needs: plan
     if: needs.plan.outputs.go == 'true'
     runs-on: ubuntu-latest
@@ -72,9 +72,6 @@ jobs:
           go-version-file: go.mod
           cache: false
       - run: scripts/wording.sh
-      - run: go test -count=1 ./...
-      - name: The tests left no files behind
-        run: test -z "$(git status --porcelain --untracked-files=all --ignored)"
 
   parts:
     name: list of the parts
