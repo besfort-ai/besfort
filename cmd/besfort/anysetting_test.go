@@ -7,6 +7,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -71,5 +72,65 @@ func TestAnySetting(t *testing.T) {
 	write("") // off again, so what waits can't begin
 	if code, out := approve(cfg, testApprovalCode+"\n", second); code == 0 || !strings.Contains(out, "any_setting") || len(fgt.Changes()) != 1 {
 		t.Errorf("%d %s", code, out)
+	}
+}
+
+// What can't be taken back offers no way back: not on the page, not to the AI client and not in the terminal.
+func TestNoWayBackIsOffered(t *testing.T) {
+	typedByPerson(t)
+	cfg, fgt, _ := changeable(t)
+	path, b := filepath.Join(filepath.Dir(cfg), "changes.json"), newBrowser(t)
+	write := func(more string) {
+		t.Helper()
+		text := fmt.Sprintf(`{"fortigate":[{"name":"edge","credential":"env:FGT_CHANGE"%s}],"app":%q,"passkeys":[%s]}`, more, app, entry("ann", "", b))
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`,"any_setting":true`)
+	ask := serverAsks(t, cfg)
+	does := func(was string) (id, out string) {
+		t.Helper()
+		fgt.SetEntry("router/static", "2", map[string]any{"status": was})
+		failed, text := ask("ann", "prepare_change", `{"device":"edge","steps":[{"action":"edit","object":"router/static","id":"2","fields":{"status":"enable"}}]}`, nil)
+		var a changeAnswer
+		if err := json.Unmarshal([]byte(text), &a); failed || err != nil {
+			t.Fatalf("%v %s", err, text)
+		}
+		code, out := approve(cfg, testApprovalCode+"\n", a.Change)
+		if code != 0 {
+			t.Fatal(out)
+		}
+		return a.Change, out
+	}
+	looks := func(id string) (p page, next string) {
+		t.Helper()
+		failed, text := ask("ann", "change_preview", fmt.Sprintf(`{"id":%q}`, id), nil)
+		if err := json.Unmarshal([]byte(text), &p); failed || err != nil || p.State != "done" {
+			t.Fatalf("%v %s", err, text)
+		}
+		failed, text = ask("ann", "change_status", fmt.Sprintf(`{"change":%q}`, id), nil)
+		var a changeAnswer
+		if err := json.Unmarshal([]byte(text), &a); failed || err != nil {
+			t.Fatalf("%v %s", err, text)
+		}
+		return p, a.Next
+	}
+
+	id, out := does("disable")
+	if p, next := looks(id); !p.Back || !strings.Contains(next, "take_back "+id) || !strings.Contains(out, "--back "+id) {
+		t.Errorf("it can be taken back: %v, %s, %s", p.Back, next, out)
+	}
+	final, out := does("standby") // a value that the FortiGate doesn't name among those of the field
+	if p, next := looks(final); p.Back || strings.Contains(next, "take_back") || !strings.Contains(next, "can't be taken back") || strings.Contains(out, "--back") || !strings.Contains(out, "can't be taken back") {
+		t.Errorf("it can't be taken back: %v, %s, %s", p.Back, next, out)
+	}
+	if failed, text := ask("ann", "change_back", fmt.Sprintf(`{"id":%q}`, final), nil); !failed || !strings.Contains(text, "can't be taken back") {
+		t.Error(text)
+	}
+	write("") // no such change is allowed any more, so no way back either
+	ask = serverAsks(t, cfg)
+	if p, next := looks(id); p.Back || strings.Contains(next, "take_back") || !strings.Contains(next, "any_setting") {
+		t.Errorf("it isn't allowed any more: %v, %s", p.Back, next)
 	}
 }

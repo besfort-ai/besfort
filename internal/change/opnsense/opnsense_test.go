@@ -30,6 +30,7 @@ import (
 	"github.com/besfort-ai/besfort/internal/audit"
 	"github.com/besfort-ai/besfort/internal/change"
 	"github.com/besfort-ai/besfort/internal/devicetls"
+	"github.com/besfort-ai/besfort/internal/guard"
 	mock "github.com/besfort-ai/besfort/mock/opnsense"
 )
 
@@ -1095,5 +1096,85 @@ func TestRelayEndsInTheMiddle(t *testing.T) {
 		if len(w.fw.Sent()) != sent {
 			t.Errorf("%s: the next relay sent something", at)
 		}
+	}
+}
+
+// sends is the last stop before the network. It counts what gets there and answers nothing.
+type sends struct{ n int }
+
+func (s *sends) RoundTrip(*http.Request) (*http.Response, error) {
+	s.n++
+	return nil, io.EOF
+}
+
+// A request that the relay knows goes only to the address in its settings, and only over HTTPS.
+func TestOnlyThisFirewall(t *testing.T) {
+	w := start(t)
+	gate, next := w.dev.http.Transport.(only), &sends{}
+	gate.next = next
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		for name, c := range map[string]struct {
+			edit func(r *http.Request)
+			goes bool
+		}{
+			"as it is":               {func(*http.Request) {}, true},
+			"the same host, by name": {func(r *http.Request) { r.Host = r.URL.Host }, true},
+			"no name of a host":      {func(r *http.Request) { r.Host = "" }, true},
+			"HTTP":                   {func(r *http.Request) { r.URL.Scheme = "http" }, false},
+			"another computer":       {func(r *http.Request) { r.URL.Host, r.Host = "192.0.2.99", "192.0.2.99" }, false},
+			"another port":           {func(r *http.Request) { r.URL.Host, r.Host = r.URL.Hostname()+":1", "" }, false},
+			"another Host header":    {func(r *http.Request) { r.Host = "other.example.com" }, false},
+			"an empty question":      {func(r *http.Request) { r.URL.RawQuery, r.URL.ForceQuery = "", true }, false},
+		} {
+			path, body := aliasesPath, io.Reader(nil)
+			if method == http.MethodPost {
+				path, body = applyPath, strings.NewReader(nothing)
+			}
+			r, err := http.NewRequestWithContext(t.Context(), method, w.dev.base.String()+path, body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.edit(r)
+			next.n = 0
+			if _, err := gate.RoundTrip(r); errors.Is(err, errOther) == c.goes || (next.n == 1) != c.goes {
+				t.Errorf("%s, %s: %d went out, %v", method, name, next.n, err)
+			}
+		}
+	}
+}
+
+// Both keys are the relay's own, so no text that goes out can show one of their parts.
+func TestKeysStayInTheRelay(t *testing.T) {
+	w := start(t)
+	parts := []string{"made-up-read-key-4711", "made-up-read-secret-4712", "made-up-change-key-4713", "made-up-change-secret-4714"}
+	if _, err := New(Config{Name: "edge", URL: w.dev.base.String(), Read: Key{parts[0], parts[1]}, Change: Key{parts[2], parts[3]}, Ports: w.reads.Ports, Version: w.reads.Version}); err != nil {
+		t.Fatal(err)
+	}
+	for _, part := range parts {
+		if clean, reason := guard.Text(t.Context(), "the firewall said "+part); reason == "" || strings.Contains(clean, part) {
+			t.Errorf("%s goes out: %s", part, clean)
+		}
+	}
+}
+
+// A change goes only to the firewall with the right certificate, and the relay sees when that one ends.
+func TestCertificateOfAChange(t *testing.T) {
+	w := start(t)
+	for _, c := range [][3]string{{http.MethodGet, rulesPath, allFields}, {http.MethodPost, applyPath, ""}} {
+		ctx, shown := devicetls.Look(t.Context())
+		if _, err := w.dev.ask(ctx, c[0], c[1], c[2]); err != nil {
+			t.Fatal(err)
+		}
+		if shown.Certificate(time.Now(), true).CertificateEnds == "" {
+			t.Errorf("%s: nobody saw the certificate", c[0])
+		}
+	}
+	sent := len(w.fw.Sent())
+	other, err := New(Config{Name: "edge", URL: w.dev.base.String(), PinSHA256: strings.Repeat("ab", 32), Read: Key{mock.Key, "read-secret"}, Change: Key{"change-key", "change-secret"}, Ports: w.reads.Ports, Version: w.reads.Version})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := other.ask(t.Context(), http.MethodPost, applyPath, ""); err == nil || !strings.Contains(err.Error(), "does not match the pinned") || len(w.fw.Sent()) != sent {
+		t.Errorf("another certificate: %v", err)
 	}
 }

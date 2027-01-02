@@ -12,6 +12,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -213,5 +214,62 @@ func TestAnotherTextAfterTheCheckOfThePasskey(t *testing.T) {
 	}
 	if calls != 0 || len(d.rules) != 3 {
 		t.Errorf("%d calls of the added check, %d rules on the device", calls, len(d.rules))
+	}
+}
+
+// Enough people signed, and the change did not start, because another one of the device had no end yet. Whoever kept these signatures
+// can't start it with them later: the text says by then that this is another attempt, and somebody has to sign that.
+func TestASignatureStartsOnlyOneAttempt(t *testing.T) {
+	r, d, now := relay(t)
+	signs := signer(t, r, bea.ID)
+	var counts []bool
+	var kept passkey.Signed
+	r.Added = &Added{
+		Valid: 100 * time.Hour,
+		Check: func(_ State, person string, signed passkey.Signed, known func(string, passkey.Signed) error) (json.RawMessage, bool, error) {
+			if kept.ID != "" {
+				counts = append(counts, known(person, kept) == nil)
+			}
+			return json.RawMessage(`[]`), true, nil
+		},
+	}
+	p := prepared(t, r)
+	busy := State{Preview: p, Where: Started, At: *now, Sent: *now}
+	busy.ID = strings.Repeat("Z", 26)
+	if err := r.save(busy); err != nil {
+		t.Fatal(err)
+	}
+	first := signs(p)
+	if _, err := r.Sign(t.Context(), p.ID, bea.ID, first); err == nil || !strings.Contains(err.Error(), "nobody knows yet how change "+busy.ID) {
+		t.Fatal(err)
+	}
+	if err := os.Remove(r.path(busy.ID, ".json")); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := r.Sign(t.Context(), p.ID, bea.ID, first); err == nil || !strings.Contains(err.Error(), "signed something else") || s.Where != Prepared || len(d.rules) != 3 {
+		t.Errorf("the old signature started it: %v %s", err, s.Where)
+	}
+	s, err := r.State(p.ID)
+	if err != nil || s.Where != Prepared || s.Hash() == p.Hash() || !strings.Contains(s.Text(), "Attempt:  2") || strings.Contains(p.Text(), "Attempt:") {
+		t.Fatalf("%v\n%s", err, s.Text())
+	}
+	// It is still the same change for whoever asks for it again.
+	if again := prepared(t, r); again.ID != p.ID || again.Hash() != s.Hash() {
+		t.Errorf("another change: %s", again.Text())
+	}
+	kept = first
+	if s, err = r.Sign(t.Context(), p.ID, bea.ID, signs(s.Preview)); err != nil || s.Where != Done || len(d.rules) != 4 {
+		t.Errorf("%v %+v", err, s)
+	}
+	if !slices.Equal(counts, []bool{true}) {
+		t.Errorf("a signature of the attempt before doesn't count beside the new one: %v", counts)
+	}
+	// The record has the text that was signed last.
+	if s, err = r.State(p.ID); err != nil || !strings.Contains(s.Text(), "Attempt:  2") {
+		t.Errorf("%v\n%s", err, s.Text())
+	}
+	record, err := os.ReadFile(filepath.Join(filepath.Dir(r.Dir), "audit.jsonl"))
+	if err != nil || strings.Count(string(record), `"approved":"`+p.Hash()+`"`) != 1 || strings.Count(string(record), `"approved":"`+s.Hash()+`"`) != 3 {
+		t.Errorf("%v %s", err, record)
 	}
 }

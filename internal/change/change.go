@@ -200,6 +200,9 @@ type Preview struct {
 	For   audit.Party `json:"for"`
 	Made  time.Time   `json:"made"`
 	Until time.Time   `json:"until"`
+	// Tried is how often enough people signed this change and it did not start. It is a part of the text, so a signature is for
+	// one attempt only.
+	Tried int `json:"tried,omitempty"`
 }
 
 // Text is what the person reads, and what the approval is about, word for word.
@@ -293,6 +296,9 @@ func (p Preview) Text() string {
 	line("Asked by", strconv.Quote(p.For.Name)+" "+strconv.Quote(p.For.ID))
 	line("Valid to", p.Until.UTC().Format(time.RFC3339))
 	line("Number", p.ID)
+	if p.Tried > 0 {
+		line("Attempt", strconv.Itoa(p.Tried+1)+". Enough people signed this before, and it did not start")
+	}
 	return b.String()
 }
 
@@ -433,17 +439,33 @@ func (r *Relay) TakeBack(ctx context.Context, id string, who audit.Party) (Previ
 	if err != nil {
 		return Preview{}, err
 	}
-	if s.Where != Done {
-		return Preview{}, fmt.Errorf("change %s is %s, so there is nothing to take back", id, s.Where)
+	if err := r.CanTakeBack(s); err != nil {
+		return Preview{}, err
 	}
-	if slices.ContainsFunc(s.Steps, func(st Step) bool { return st.Final }) {
-		return Preview{}, errors.New("this change can't be taken back. Its text says why")
+	return r.prepare(ctx, Wish{Device: s.Device, Kind: s.Kind, Steps: s.undo(), For: who}, &s)
+}
+
+// CanTakeBack says why TakeBack refuses this change, as far as that shows without a question to the device. Whoever offers the way back
+// asks this first.
+func (r *Relay) CanTakeBack(s State) error {
+	d, steps := r.Devices[s.Device], s.undo()
+	switch {
+	case s.Where != Done:
+		return fmt.Errorf("change %s is %s, so there is nothing to take back", s.ID, s.Where)
+	case slices.ContainsFunc(s.Steps, func(st Step) bool { return st.Final }):
+		return errors.New("this change can't be taken back. Its text says why")
+	case d == nil:
+		return errors.New("no change is allowed on this device")
 	}
-	w := Wish{Device: s.Device, Kind: s.Kind, For: who}
+	return cmp.Or(r.on(s.Device), r.setting(s.Device, steps), r.keeps(d, steps))
+}
+
+// undo are the steps that undo this change, the last one first.
+func (s State) undo() (all []Step) {
 	for i := range slices.Backward(s.Steps) {
-		w.Steps = append(w.Steps, s.back(i))
+		all = append(all, s.back(i))
 	}
-	return r.prepare(ctx, w, &s)
+	return all
 }
 
 // back is what undoes this step of the change.
@@ -918,23 +940,30 @@ func (r *Relay) Approve(ctx context.Context, id, hash, approver string) (State, 
 	if err := r.atRelay(id); err != nil {
 		return State{}, err
 	}
-	return r.start(ctx, id, hash, approver)
+	return r.start(ctx, id, hash, approver, asInFile)
 }
 
 var errNoField = errors.New("this table has no such field. read_settings with describe names those that it has")
 
 var errOther = errors.New("what was approved is not what the relay prepared. Nothing was done")
 
-func (r *Relay) start(ctx context.Context, id, hash, approver string) (State, error) {
-	s, err := r.approve(ctx, id, hash, approver)
+// asInFile is for an approval of the text as the file has it now.
+const asInFile = -1
+
+// start begins a change. tried is which attempt the approval is for: by now, the file can be at the next one.
+func (r *Relay) start(ctx context.Context, id, hash, approver string, tried int) (State, error) {
+	s, err := r.approve(ctx, id, hash, approver, tried)
 	_ = r.alone(r.tidy) // when it fails, Finish tries again. It says nothing about the change
 	return s, err
 }
 
-func (r *Relay) approve(ctx context.Context, id, hash, approver string) (State, error) {
+func (r *Relay) approve(ctx context.Context, id, hash, approver string, tried int) (State, error) {
 	s, err := r.load(id)
 	if err != nil {
 		return s, err
+	}
+	if tried != asInFile {
+		s.Tried = tried
 	}
 	now := r.Now()
 	switch {
@@ -1794,9 +1823,9 @@ func (r *Relay) room(p Preview, instead string) (there *Preview, old *State, err
 	return there, old, nil
 }
 
-// like says whether a preview is the same but for its number and its time.
+// like says whether a preview is the same but for its number, its time and how often it was tried.
 func (p Preview) like(o Preview) bool {
-	o.ID, o.Made, o.Until = p.ID, p.Made, p.Until
+	o.ID, o.Made, o.Until, o.Tried = p.ID, p.Made, p.Until, p.Tried
 	return p.Hash() == o.Hash() && p.Kind == o.Kind && maps.Equal(p.Order, o.Order)
 }
 

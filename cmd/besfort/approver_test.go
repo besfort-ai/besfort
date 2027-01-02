@@ -31,6 +31,7 @@ import (
 
 	"github.com/besfort-ai/besfort/internal/audit"
 	"github.com/besfort-ai/besfort/internal/change"
+	"github.com/besfort-ai/besfort/internal/change/passkey"
 	"github.com/besfort-ai/besfort/internal/change/passkey/browser"
 	"github.com/besfort-ai/besfort/internal/mcpserver"
 	"github.com/besfort-ai/besfort/pkg/link"
@@ -635,7 +636,7 @@ func TestAnUnknownPartOfTheSettings(t *testing.T) {
 		if got = string(b); refuse {
 			return nil, errors.New("not like this")
 		}
-		return &change.Added{Page: func(change.State) any { return "from the check" }, Shows: func(change.Preview, string) bool { return true }}, nil
+		return &change.Added{Page: func(change.State, func(string, passkey.Signed) error) any { return "from the check" }, Shows: func(change.Preview, string) bool { return true }}, nil
 	}}
 	ask = serverAsks(t, cfg)
 	if failed, out := ask("ann", "prepare_change", wishFor5, nil); !failed {

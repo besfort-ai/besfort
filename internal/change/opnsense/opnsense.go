@@ -26,6 +26,7 @@ import (
 
 	"github.com/besfort-ai/besfort/internal/change"
 	"github.com/besfort-ai/besfort/internal/devicetls"
+	"github.com/besfort-ai/besfort/internal/guard"
 )
 
 const (
@@ -87,10 +88,13 @@ func New(cfg Config) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("OPNsense %s: %w", cfg.Name, err)
 	}
+	for _, part := range []string{cfg.Read.Key, cfg.Read.Secret, cfg.Change.Key, cfg.Change.Secret} {
+		guard.Own(part) // so that it never gets into an answer, an error or the audit file
+	}
 	return &Client{name: cfg.Name, ports: cfg.Ports, version: cfg.Version, interfaces: cfg.Interfaces, ways: cfg.Ways, base: &url.URL{Scheme: "https", Host: host}, keys: map[string]Key{http.MethodGet: cfg.Read, http.MethodPost: cfg.Change}, http: &http.Client{
 		Timeout: perAsk,
 		// No connection is used twice: on an old one, Go could send a request again by itself.
-		Transport:     only{&http.Transport{DialContext: devicetls.Dial(perAsk), TLSClientConfig: tls, DisableKeepAlives: true}},
+		Transport:     only{host, &http.Transport{DialContext: devicetls.Dial(perAsk), TLSClientConfig: tls, DisableKeepAlives: true}},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}, nil
 }
@@ -107,12 +111,18 @@ var (
 	isElse     = regexp.MustCompile(`^(` + applyPath + `|` + loadsAlias + `|` + delAlias + uuid + `|` + delPath + uuid + `|` + movePath + uuid + `/` + uuid + `|(` + togglePath + `|` + logPath + `)` + uuid + `/[01])$`)
 )
 
-// only lets through what this package is for.
-type only struct{ next http.RoundTripper }
+// only lets through what this package is for, and only to this firewall.
+type only struct {
+	host string
+	next http.RoundTripper
+}
 
 var errOther = errors.New("OPNsense: this request is not one of the changes that the relay knows")
 
 func (o only) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.URL.Scheme != "https" || r.URL.Host != o.host || r.Host != "" && r.Host != o.host || r.URL.ForceQuery {
+		return nil, errOther
+	}
 	at := r.URL.Path + "?" + r.URL.RawQuery
 	reads := r.Method == http.MethodGet && r.Body == nil && (at == rulesPath+"?"+allFields || at == aliasesPath+"?" || at == sourcePath+"?" || at == exportPath+"?")
 	if !reads && (r.Method != http.MethodPost || r.Body == nil || r.URL.RawQuery != "") || r.URL.RawPath != "" || r.URL.Opaque != "" {
@@ -165,6 +175,7 @@ func (c *Client) send(ctx context.Context, method, path, query, sent string) (ch
 		return e, fmt.Errorf("OPNsense %s: %w", c.name, change.Broken(err, write))
 	}
 	defer func() { _ = res.Body.Close() }()
+	devicetls.Saw(req.Context(), res.TLS)
 	b, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer+1))
 	e.Status, e.Answer = res.StatusCode, string(b)
 	said := &change.Told{Status: res.StatusCode, Advice: advice(res.StatusCode, write, path)}

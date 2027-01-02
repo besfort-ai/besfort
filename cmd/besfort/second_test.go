@@ -30,6 +30,7 @@ type two struct {
 	keys   map[string]*browser.Browser
 	change string
 	sum    [32]byte
+	sent   map[string]string // the last signature of each
 }
 
 // people adds a passkey for each of them, and then the line that asks for two signatures.
@@ -110,7 +111,17 @@ func (w *two) sign(who string) (bool, string) {
 	if err != nil {
 		w.t.Fatal(err)
 	}
+	if w.sent == nil {
+		w.sent = map[string]string{}
+	}
+	w.sent[who] = string(b)
 	return w.ask(who, "change_sign", string(b), nil)
+}
+
+// replay sends the last signature of this person once more, as somebody who kept it could.
+func (w *two) replay(who string) (bool, string) {
+	w.t.Helper()
+	return w.ask(who, "change_sign", w.sent[who], nil)
 }
 
 func TestTwoPeopleSign(t *testing.T) {
@@ -211,6 +222,12 @@ func TestBothSignedAndTheDeviceWasBusy(t *testing.T) {
 		if len(fgt.Changes()) != n {
 			t.Fatal("something was sent")
 		}
+		if failed, text := w.replay(again); !failed || !strings.Contains(text, "signed something else") || len(fgt.Changes()) != n {
+			t.Errorf("%s did not sign again, and it started: %s", again, text)
+		}
+		if p := w.waits(again, w.change); !strings.Contains(p.Text, "Attempt:  2") {
+			t.Errorf("the text doesn't say that this is another attempt: %s", p.Text)
+		}
 		if failed, text := w.sign(again); failed || fgt.Rule(5)["comments"] != "new text" {
 			t.Errorf("%s again: %s", again, text)
 		}
@@ -229,6 +246,10 @@ func TestBothSignedAndTheRelayStartsAgain(t *testing.T) {
 		if added, err := json.Marshal(p.Added); failed || err != nil || p.State != change.Prepared || strings.Count(string(added), `"person"`) != 2 {
 			t.Errorf("after the start: %s", text)
 		}
+		if failed, text := w.replay(again); !failed || fgt.Rule(5)["comments"] == "new text" {
+			t.Errorf("%s did not sign again, and it started: %s", again, text)
+		}
+		w.waits(again, w.change)
 		if failed, text := w.sign(again); failed || fgt.Rule(5)["comments"] != "new text" {
 			t.Errorf("%s again: %s", again, text)
 		}
@@ -385,8 +406,26 @@ func TestWhoStillHasToSign(t *testing.T) {
 		t.Fatal(err)
 	}
 	look(both)
+	signers := func() string {
+		t.Helper()
+		p, failed, text := w.show("bob", w.change)
+		if failed {
+			t.Fatal(text)
+		}
+		added, err := json.Marshal(p.Added)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(added)
+	}
+	if got := signers(); !strings.Contains(got, `"signed":[]`) {
+		t.Errorf("a signature that doesn't count stands on the page: %s", got)
+	}
 	if err := os.WriteFile(path, with, 0o600); err != nil {
 		t.Fatal(err)
+	}
+	if got := signers(); !strings.Contains(got, `"person":"ann"`) {
+		t.Errorf("a signature that counts is missing on the page: %s", got)
 	}
 	sign("bob")
 	if a := w.status("ann"); a.State != change.Done || fgt.Rule(5)["comments"] != "new text" {
