@@ -4,15 +4,6 @@ This page is about the relay as it is in the repository today.
 
 <!-- Is something here newer than the newest release? It belongs into a list here, in the order of the alphabet, which begins with **Not in** and the version. Nothing newer? Take the list out. -->
 
-**Not in v0.12.0 and older:**
-
-- A change can need the signatures of two people.
-- An alias of an OPNsense that fetches its list can be changed.
-- Any other setting of a FortiGate can be changed, when `any_setting` is on for it in `changes.json`.
-- `besfort changes on` and `besfort changes off` turn changes on and off. `changes on` also checks the key for changes.
-- On an OPNsense, an interface that no rule in the new form names yet can get its first rule.
-- The relay reads `changes.json` again before each change. v0.12.0 and older read it only when they start.
-
 Scope: the relay with its tools that read, for FortiGate firewalls, network switches, Active Directory,
 Microsoft Azure, Microsoft Entra ID, OPNsense, UniFi and Veeam, as a local MCP server, and `besfort review` with a connected FortiGate or a
 [backup file](#a-backup-file). [Its files](#the-relays-own-files) and the

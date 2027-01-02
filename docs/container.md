@@ -16,7 +16,7 @@ Give nobody else access to this folder or to Docker on this computer. Two ways t
 
 ## 1. Get the image
 
-**Not in v0.12.0 and older:** each release has a ready image for Linux on Intel and ARM. It can come some minutes after the
+Each release has a ready image for Linux on Intel and ARM. It can come some minutes after the
 release. Take the number of the [release](https://github.com/besfort-ai/besfort/releases/latest) that you want:
 
 ```sh

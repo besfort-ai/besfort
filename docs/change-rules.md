@@ -16,7 +16,7 @@ It needs relay v0.7.0 and server v0.4.0 or newer. Relay v0.7.0 and v0.7.1 only c
 | Add, change or delete an address, a service, or a group of them | yes | no |
 | Add, change or delete an alias: hosts, networks, ports, or a group of aliases | no | yes |
 | Change where an alias gets its list from: a web address, countries (GeoIP) or networks by their number (BGP ASN) | no | yes |
-| Change [any other setting](#change-any-other-setting), and add, delete or move entries of other tables, when you switch that on. Not in v0.12.0 and older | yes | no |
+| Change [any other setting](#change-any-other-setting), and add, delete or move entries of other tables, when you switch that on | yes | no |
 | How you approve each of them, also taking it back | with your passkey on the page "Changes", or at the relay's own computer | the same |
 
 The relay can [take back](#take-it-back) a change that ended as `done`, as long as nobody changed the same thing since. It can't take back a change
@@ -54,7 +54,7 @@ A rule on a FortiGate takes a security profile that another rule has already, or
 
 ## Turn it on
 
-**Not in v0.12.0 and older:** one command does it for a FortiGate. In these versions, and for an OPNsense, [do it by hand](#1-make-a-second-key).
+One command does it for a FortiGate. For an OPNsense, and in v0.12.0 and older, [do it by hand](#1-make-a-second-key).
 
 1. Make a [second key on the FortiGate](#1-make-a-second-key), with only the rights that stand there. You don't have to store it.
 2. On the relay's computer, start `sudo /usr/local/bin/besfort changes on` in a terminal.
@@ -177,7 +177,7 @@ server leads there.
 
 ### Let two people sign
 
-**Not in v0.12.0.** With `"signatures": 2` in `changes.json`, a change starts only after two people signed it with their passkeys: the one who
+With `"signatures": 2` in `changes.json`, a change starts only after two people signed it with their passkeys: the one who
 asked, and another one. Each signs the same text, in any order. Taking a change back needs both, too.
 
 1. Add a passkey for each of them, as above. One person with two passkeys is still one person.
@@ -297,7 +297,7 @@ the user of the relay's service. With another one, put that name there. Without 
 
 ## Change any other setting
 
-**Not in v0.12.0 and older.** On a FortiGate, the relay can also add, change, delete or move an entry of other tables, such as a route, or
+On a FortiGate, the relay can also add, change, delete or move an entry of other tables, such as a route, or
 change a page of settings, such as the time servers.
 
 **This is off, also where changes are on.** To switch it on for one FortiGate:
