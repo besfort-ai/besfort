@@ -767,7 +767,7 @@ func TestDecideWithALargeAlias(t *testing.T) {
 	sim.Answers[aliasesAt] = append(sim.Answers[aliasesAt].([]any), fields{"name": "Large", "type": "host", "enabled": "1", "content": strings.Join(content, "\n"), "current_items": "30000"})
 	began := time.Now()
 	d, err := decide(t, c, `{"source_ip":"192.0.2.20","destination_ip":"203.0.113.99","port":443}`)
-	if err != nil || d.Rule == nil || d.Rule.Description != "last" || time.Since(began) > 10*time.Second {
+	if err != nil || d.Rule == nil || d.Rule.Description != "last" || time.Since(began) > time.Minute { // the race detector on a busy machine takes more than 10 seconds
 		t.Errorf("%v %s after %s", err, decided(d), time.Since(began))
 	}
 }

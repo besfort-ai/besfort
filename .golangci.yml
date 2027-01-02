@@ -18,6 +18,10 @@ linters:
       # Paths come from the admin's own config file and command line.
       - linters: [gosec]
         text: "G304"
+      # The same for what the command line and the config name, followed by gosec to where it is read or written.
+      - path: ^cmd/besfort/
+        linters: [gosec]
+        text: "G703"
       - path: _test\.go
         linters: [errcheck, gosec, bodyclose]
       - path: mock/

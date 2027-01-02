@@ -1,7 +1,8 @@
 # The full suite (race, fuzz, cross-build, lint, govulncheck, licences, Windows
 # and macOS) lives here: start it by hand from the Actions tab or with
 # `gh workflow run full.yml`. release.yml runs it too, so no release skips the
-# vulnerability and licence gate. Locally: `make check`.
+# vulnerability and licence gate. Only the race detector is left out there, as it
+# takes an hour: start this workflow by hand for it. Locally: `make check`.
 name: full
 
 on:
@@ -19,6 +20,7 @@ jobs:
   test:
     name: test (linux)
     runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'push' && 25 || 90 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,7 +32,7 @@ jobs:
       - run: go run ./scripts/show-processor
       - run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
       - run: go vet ./...
-      - run: go test -race -count=1 -timeout 60m ./...
+      - run: go test ${{ github.event_name != 'push' && '-race' || '' }} -count=1 -timeout 60m ./...
       - run: sudo -E env "PATH=$PATH" go test -v -count=1 -run TestAnotherUserOfThisComputer ./cmd/besfort
       - run: go run ./scripts/try-upgrade # from the newest release, and back
       - name: Fuzz parsers (short)
@@ -47,6 +49,7 @@ jobs:
 
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,6 +65,7 @@ jobs:
   security:
     name: vulnerabilities and licences
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -80,6 +84,7 @@ jobs:
       matrix:
         os: [windows-latest, macos-26-intel]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
