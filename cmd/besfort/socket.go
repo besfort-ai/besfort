@@ -28,9 +28,10 @@ var errUsage = errors.New("wrong arguments")
 
 // mcpWay is how the relay talks to AI clients. Without a path it is one client, over this program's input and output.
 type mcpWay struct {
-	socket string // hand everything to the relay that listens there
-	listen string // be the relay that listens there
-	log    bool   // that one writes its messages into a file
+	socket  string // hand everything to the relay that listens there
+	listen  string // be the relay that listens there
+	log     bool   // that one writes its messages into a file
+	catalog bool   // only list the tools, without a config
 }
 
 // mcpArgs reads what stands behind mcp.
@@ -40,8 +41,9 @@ func mcpArgs(args []string, stderr io.Writer) (way mcpWay, err error) {
 	flags.StringVar(&way.socket, "socket", "", "")
 	flags.StringVar(&way.listen, "listen", "", "")
 	flags.BoolVar(&way.log, "log", false, "")
-	if err := flags.Parse(args); err != nil || flags.NArg() > 0 || len(args) > 0 && (way.socket == "") == (way.listen == "") || way.log && way.listen == "" {
-		fmt.Fprintln(stderr, "error: besfort mcp takes nothing but --socket PATH, or --listen PATH with or without --log, behind it, so nothing was done. --config belongs before the command: besfort --config FILE mcp")
+	flags.BoolVar(&way.catalog, "catalog", false, "")
+	if err := flags.Parse(args); err != nil || flags.NArg() > 0 || !way.catalog && len(args) > 0 && (way.socket == "") == (way.listen == "") || way.catalog && (way.socket != "" || way.listen != "") || way.log && way.listen == "" {
+		fmt.Fprintln(stderr, "error: besfort mcp takes nothing but --catalog, --socket PATH, or --listen PATH with or without --log, behind it, so nothing was done. --config belongs before the command: besfort --config FILE mcp")
 		return mcpWay{}, errUsage
 	}
 	return way, nil
