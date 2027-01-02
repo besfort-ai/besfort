@@ -134,9 +134,16 @@ func TestWhoIsMissing(t *testing.T) {
 // The page gets who asked, who signed and when, and no signature.
 func TestPage(t *testing.T) {
 	s := change.State{Preview: change.Preview{For: audit.Party{ID: "ann", Name: "Ann"}}}
+	gone := ""
+	known := func(person string, _ passkey.Signed) error {
+		if person == gone {
+			return errors.New("unknown")
+		}
+		return nil
+	}
 	look := func(want string) {
 		t.Helper()
-		if b, err := json.Marshal(page(s)); err != nil || string(b) != want {
+		if b, err := json.Marshal(page(s, known)); err != nil || string(b) != want {
 			t.Errorf("%s, not %s: %v", b, want, err)
 		}
 	}
@@ -145,4 +152,25 @@ func TestPage(t *testing.T) {
 	look(`{"asked":"ann","signed":[{"person":"ann","at":"2027-01-02T03:04:05Z"}],"needs":2}`)
 	s.Kept = json.RawMessage(`{}`)
 	look(`{"asked":"ann","signed":[],"needs":2}`)
+}
+
+// Somebody whose passkey was taken away since is no signer of a change that waits. What is over keeps the names of those who signed it.
+func TestPageWithoutThoseWhoDoNotCount(t *testing.T) {
+	for where, want := range map[string]string{change.Prepared: "bob", change.Started: "ann bob", change.Done: "ann bob", change.NotDone: "ann bob"} {
+		s := change.State{Preview: change.Preview{For: audit.Party{ID: "ann"}}, Where: where}
+		s.Kept, _ = json.Marshal([]Signature{{Person: "ann"}, {Person: "bob"}})
+		p, _ := page(s, func(person string, _ passkey.Signed) error {
+			if person == "ann" {
+				return errors.New("unknown")
+			}
+			return nil
+		}).(Page)
+		var names []string
+		for _, x := range p.Signed {
+			names = append(names, x.Person)
+		}
+		if got := strings.Join(names, " "); got != want || p.Asked != "ann" {
+			t.Errorf("%s: %s, not %s", where, got, want)
+		}
+	}
 }

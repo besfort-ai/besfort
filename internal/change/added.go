@@ -32,15 +32,16 @@ type Added struct {
 	// Shows says whether the page of this change opens. The relay asks only when it knows a passkey of this person.
 	Shows func(p Preview, person string) bool
 	// Check runs after the check of the passkey, and before anything starts. An error says no. Without start, the change waits on.
-	// known is the relay's own check of a passkey for this text. kept stays with the change.
+	// known is the relay's own check of a passkey for this text, or for the one of an attempt before it. kept stays with the change.
+	// Each start uses up the attempt, so none of these signatures can start the change once more by itself.
 	Check func(s State, person string, signed passkey.Signed, known func(string, passkey.Signed) error) (kept json.RawMessage, start bool, err error)
 	// Missing says who still has to sign a change that waits: the one who asked, or another person. With neither, enough people signed,
 	// and it did not start. known is as for Check. Without this function, it is the one who asked. An error says why nobody can now.
 	Missing func(s State, known func(string, passkey.Signed) error) (asker, another bool, err error)
 	// Here says whether a command at the relay's own computer can approve this change, without Check. Without this function, none can.
 	Here func(State) error
-	// Page is what the page of the app gets to know about it.
-	Page func(State) any
+	// Page is what the page of the app gets to know about it. known is as for Check.
+	Page func(s State, known func(string, passkey.Signed) error) any
 }
 
 // Extra is the check that the program adds, before it reads changes.json. Without one, it is nil.
@@ -129,6 +130,24 @@ func (r *Relay) known(s State, person string, signed passkey.Signed) error {
 	return keys[i].Verify(cmp.Or(keys[i].Page, who.App), sum[:], signed)
 }
 
+// counts is known for a signature that the relay kept. It can be for an attempt before this one.
+func (r *Relay) counts(s State, person string, signed passkey.Signed) error {
+	err := r.known(s, person, signed)
+	for err != nil && s.Tried > 0 {
+		s.Tried--
+		err = r.known(s, person, signed)
+	}
+	return err
+}
+
+// Page is what the page gets to know from the added check, or nil.
+func (r *Relay) Page(s State) any {
+	if r.Added == nil || r.Added.Page == nil {
+		return nil
+	}
+	return r.Added.Page(s, func(person string, signed passkey.Signed) error { return r.counts(s, person, signed) })
+}
+
 // Sign starts a change after this person signed the hash of its text with their passkey.
 func (r *Relay) Sign(ctx context.Context, id, person string, signed passkey.Signed) (State, error) {
 	s, err := r.load(id)
@@ -147,7 +166,7 @@ func (r *Relay) Sign(ctx context.Context, id, person string, signed passkey.Sign
 	if err := r.known(s, person, signed); err != nil {
 		return s, err
 	}
-	hash := s.Hash() // of the text that was signed
+	hash, tried := s.Hash(), s.Tried // of the text that was signed
 	if err := r.sameRules(s); err != nil {
 		return s, err
 	}
@@ -163,7 +182,7 @@ func (r *Relay) Sign(ctx context.Context, id, person string, signed passkey.Sign
 			if !r.waits(s) {
 				return errors.New("this change doesn't wait any more. Nothing was done")
 			}
-			kept, ok, err := r.Added.Check(s, person, signed, func(person string, signed passkey.Signed) error { return r.known(s, person, signed) })
+			kept, ok, err := r.Added.Check(s, person, signed, func(person string, signed passkey.Signed) error { return r.counts(s, person, signed) })
 			if err != nil {
 				return err
 			}
@@ -171,13 +190,15 @@ func (r *Relay) Sign(ctx context.Context, id, person string, signed passkey.Sign
 			if err := r.record(s, "signed"); err != nil {
 				return err
 			}
-			s.Approver, start = "", ok
+			if s.Approver, start = "", ok; ok {
+				s.Tried++ // before it starts, so that nobody can use these signatures again, whatever happens from here on
+			}
 			return r.save(s)
 		}); err != nil || !start {
 			return s, err
 		}
 	}
-	return r.start(ctx, id, hash, "passkey:"+person)
+	return r.start(ctx, id, hash, "passkey:"+person, tried)
 }
 
 // Missing says who still has to sign a change that waits, as in Added. The error says why nobody can approve it now.
@@ -188,7 +209,7 @@ func (r *Relay) Missing(s State) (asker, another bool, err error) {
 	if r.Added == nil || r.Added.Missing == nil {
 		return true, false, nil
 	}
-	return r.Added.Missing(s, func(person string, signed passkey.Signed) error { return r.known(s, person, signed) })
+	return r.Added.Missing(s, func(person string, signed passkey.Signed) error { return r.counts(s, person, signed) })
 }
 
 func (r *Relay) sameRules(s State) error {

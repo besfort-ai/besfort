@@ -32,8 +32,8 @@ type Signature struct {
 }
 
 // Page is what the page of the Besfort server gets to know: who asked, who signed and when, and how many have to. It is only for
-// people to read. Somebody whose passkey was taken away since still stands there until the next signature, because only that is the moment when
-// the relay checks all of them again. So it is no proof that a signature counts.
+// people to read. While the change waits, somebody whose passkey was taken away since doesn't stand there. Once it is over, it names
+// those who signed it then.
 type Page struct {
 	Asked  string   `json:"asked"`
 	Signed []Signer `json:"signed"`
@@ -78,7 +78,8 @@ func check(s change.State, person string, signed passkey.Signed, known func(stri
 	// Somebody whose passkey was taken away since doesn't count any more.
 	all = slices.DeleteFunc(all, func(x Signature) bool { return known(x.Person, x.Signed) != nil })
 	// With two that count, the change could not start when the second one came: another change of the device had no end yet, or the
-	// relay stopped. A new signature then takes the place of the old one of this person, and starts it.
+	// relay stopped. A new signature then takes the place of the old one of this person, and starts it. It has to be a new one: the text
+	// says which attempt it is for, and the relay takes only a signature of the text as it is now.
 	both := len(all) >= 2
 	for _, x := range all {
 		if x.Person == person {
@@ -130,10 +131,13 @@ func kept(s change.State) (all []Signature, err error) {
 	return all, nil
 }
 
-func page(s change.State) any {
+func page(s change.State, known func(string, passkey.Signed) error) any {
 	p := Page{Asked: s.For.ID, Signed: []Signer{}, Needs: 2}
 	all, _ := kept(s) // the next signature says that it can't be read
 	for _, x := range all {
+		if s.Where == change.Prepared && known(x.Person, x.Signed) != nil {
+			continue
+		}
 		p.Signed = append(p.Signed, Signer{x.Person, x.At})
 	}
 	return p

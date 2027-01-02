@@ -469,7 +469,11 @@ func cmdApprove(ctx context.Context, cfgPath string, args []string, stdin io.Rea
 		if s.Finding != "" {
 			fmt.Fprintf(stdout, "Is the finding %s gone? %s.\n", s.Finding, s.Gone)
 		}
-		fmt.Fprintf(stdout, "Done. To take it back: besfort approve --back %s\n", s.ID)
+		if err := r.CanTakeBack(s); err != nil {
+			fmt.Fprintf(stdout, "Done. The relay can't undo it now: %s\n", shownError(err))
+		} else {
+			fmt.Fprintf(stdout, "Done. To take it back: besfort approve --back %s\n", s.ID)
+		}
 	case change.NotDone:
 		return fmt.Errorf("not done. %s", s.Reason())
 	case change.Different:
@@ -679,7 +683,8 @@ type page struct {
 	SHA256 string `json:"sha256"`
 	// Here says that a passkey is not enough for this change.
 	Here bool `json:"only_at_the_relay"`
-	// Back says that change_back can prepare the way back, and that the person has a passkey for it.
+	// Back says that change_back can prepare the way back, as far as the relay knows without the device, and that the person has a
+	// passkey for it.
 	Back bool `json:"can_go_back_here"`
 	// On are the addresses where the passkeys of this person count for a change that waits. The person opens one of them to approve.
 	On []string `json:"approve_on,omitempty"`
@@ -710,16 +715,14 @@ func (c changer) own(ctx context.Context, id string) (change.State, audit.Party,
 }
 
 func (c changer) pageOf(s change.State, who audit.Party) page {
-	p := page{changeAnswer: c.answerFor(s), Text: s.Text(), SHA256: s.Hash(), Here: c.relay.Here(s.Preview), Back: s.Where == change.Done && len(c.relay.Pages(who.ID)) > 0}
+	p := page{changeAnswer: c.answerFor(s), Text: s.Text(), SHA256: s.Hash(), Here: c.relay.Here(s.Preview), Back: len(c.relay.Pages(who.ID)) > 0 && c.relay.CanTakeBack(s) == nil}
 	if s.Where == change.Prepared && !p.Here {
 		p.On = c.relay.Pages(who.ID)
 		for _, k := range c.relay.Counting(who.ID) {
 			p.With = append(p.With, signer{k.Page, k.ID})
 		}
 	}
-	if a := c.relay.Added; a != nil && a.Page != nil {
-		p.Added = a.Page(s)
-	}
+	p.Added = c.relay.Page(s)
 	return p
 }
 
@@ -1317,7 +1320,12 @@ func (c changer) answerFor(s change.State) changeAnswer {
 	case change.Started:
 		a.Next = "It was approved, and nobody knows yet whether the device did it. Don't prepare it again. Ask change_status in 6 minutes. Tell the user to look at the device before anybody tries it again."
 	case change.Done:
-		a.Next = "The change is done. The relay read it again after the change. To undo it: prepare_change with take_back " + s.ID
+		a.Next = "The change is done. The relay read it again after the change. "
+		if err := c.relay.CanTakeBack(s); err != nil {
+			a.Next += "The relay can't undo it now: " + err.Error()
+		} else {
+			a.Next += "To undo it: prepare_change with take_back " + s.ID
+		}
 	case change.TakenBack:
 		a.Next = "This change was done, and a later change took it back."
 	case change.Different:

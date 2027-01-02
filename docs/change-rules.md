@@ -198,6 +198,10 @@ asked, and another one. Each signs the same text, in any order. Taking a change 
 - **With another number of signatures, nobody can approve what waits already.** These changes don't end: they stay in the list until their time
   is over, and count toward the 100 that can wait for each person (20 in v0.12.0 and older). Put the number back within that time and restart the relay, and they can be
   approved again. A signature that was there still counts. If you don't want that, end them, and ask for them again. `1` is the same as no such line.
+- **A signature starts a change only once.** When both signed and the change did not start, for example because another change of the device had
+  no end yet, one of the two opens the page again and signs once more. The text then says which attempt it is. The signature of the
+  other person still counts, but the old ones alone start nothing.
+- **The page shows only signatures that count.** While a change waits, somebody whose passkey was taken away since doesn't stand there.
 - **Ask your AI client who still has to sign.** The answer names the user, another person, or both.
 
 ## 4. Ask
@@ -387,6 +391,7 @@ By hand: `approve --show NUMBER` says what the value was before and where the ba
 | `another person already has this passkey ...` | No passkey was added. One passkey counts for one person only. This person makes one of their own on the page "Changes", then start `approver add` again |
 | `passkey ... and passkey ... are the same key under two people ...` | Changes are off until you repair `changes.json`. The numbers count the entries in `passkeys` from the top. Take out the one that is wrong, then restart the relay if it started with this file |
 | `the relay doesn't know this passkey for this person` | Nothing was changed. Add the passkey of whoever signs, [as above](#3-add-your-passkey) |
+| `the passkey signed something else` | Nothing was changed. The text of the change is another one by now, for example after an attempt that did not start. Open the page of the change again, read it, and sign it there |
 | `this person signed already. Now another one has to` | Nothing was changed yet. [A second person](#let-two-people-sign) signs the change with their own passkey |
 | `another person signed already. Now the one who asked has to` | Nothing was changed yet. The person who asked for the change signs it |
 | `the other person signed with this very passkey ...` | Nothing was changed. Each of the two needs a passkey of their own |
