@@ -118,7 +118,7 @@ or groups of a kind, and 500,000 names in the groups. A review of
 
 ## In a web page
 
-**Not in v0.12.0.** `cmd/besfort-wasm` runs the same checks as WebAssembly, for a page that does the review in the
+`cmd/besfort-wasm` runs the same checks as WebAssembly, for a page that does the review in the
 browser. Build it, and take the file that loads it from the same Go installation:
 
 ```bash

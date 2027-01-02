@@ -16,10 +16,10 @@ FortiGate or an OPNsense there are two general ones. Ask your AI client, for exa
 Both only read. The answers have the words of the firewall, not ours. Fields of a FortiGate that have their default value are left out and counted. Ask for them if you want to
 see them.
 
-**Not in v0.12.0 and older:** on a FortiGate, the relay can also [change such a setting, and add, delete or move an entry](change-rules.md#change-any-other-setting), after you
+On a FortiGate, the relay can also [change such a setting, and add, delete or move an entry](change-rules.md#change-any-other-setting), after you
 approved it. This is off until you switch it on.
 
-**Not in v0.12.0 and older:** when the firewall sends only part of a list (for example because the key may not see every entry),
+When the firewall sends only part of a list (for example because the key may not see every entry),
 `read_settings` still returns the entries that arrived and puts a `note` at the top saying how many came out of how many.
 Security checks and the other tools still refuse a cut list.
 
